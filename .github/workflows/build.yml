@@ -55,7 +55,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ChoirSinger-Windows
-          path: ChoirSinger-Windows.zip
+          path: dist/ChoirSinger
       - uses: actions/upload-artifact@v4
         with:
           name: check
@@ -65,4 +65,9 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME ChoirSinger-Windows.zip --title "合唱谱演唱 $env:GITHUB_REF_NAME" --notes "下载 ChoirSinger-Windows.zip，解压后双击 ChoirSinger.exe。"
+        run: |
+          # 在网页上点“发布”时，发布页已经存在，只需把软件传上去
+          gh release view $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE -ne 0) { gh release create $env:GITHUB_REF_NAME --title "合唱谱演唱 $env:GITHUB_REF_NAME" --notes "下载 ChoirSinger-Windows.zip，解压后双击 ChoirSinger.exe。" }
+          gh release upload $env:GITHUB_REF_NAME ChoirSinger-Windows.zip --clobber
+          exit $LASTEXITCODE
