@@ -46,7 +46,7 @@ class Timeline:
         self.s = ctk.ScalingTracker.get_widget_scaling(body_parent)
         look = dict(highlightthickness=0, borderwidth=0, width=200)
         self.ruler = tk.Canvas(ruler_parent, height=int(RULER * self.s), cursor="hand2", **look)
-        self.body = tk.Canvas(body_parent, height=int(ROW * self.s) * len(rows), **look)
+        self.body = tk.Canvas(body_parent, height=10, **look)
         self.body.bind("<Configure>", lambda e: self.redraw())
         self.body.bind("<Button-1>", self._press)
         self.body.bind("<B1-Motion>", self._move)
@@ -76,7 +76,7 @@ class Timeline:
 
     def _locate(self, event):
         """鼠标在第几行、什么时间、力度多少、是不是在力度区。"""
-        x, y = self.body.canvasx(event.x), event.y / self.s
+        x, y = self.body.canvasx(event.x), self.body.canvasy(event.y) / self.s
         r = min(max(int(y // ROW), 0), len(self.rows) - 1)
         inside = y - r * ROW
         level = (CURVE_BOTTOM - inside) / (CURVE_BOTTOM - CURVE_TOP) * LOUDEST
@@ -97,7 +97,7 @@ class Timeline:
         """移动播放线；follow 时画面跟着走。"""
         self.position = seconds
         x = self._x(seconds)
-        self.body.coords("playhead", x, 0, x, int(ROW * self.s) * len(self.rows))
+        self.body.coords("playhead", x, 0, x, ROW * self.s * len(self.rows))
         self.ruler.coords("playhead", x - 5 * self.s, RULER * self.s - 9 * self.s, x + 5 * self.s,
                           RULER * self.s - 9 * self.s, x, RULER * self.s)
         left, right = self.body.canvasx(0), self.body.canvasx(self.body.winfo_width())
@@ -168,7 +168,7 @@ class Timeline:
 
     # ---------- 鼠标 ----------
     def _near(self, r, event):
-        x, y, reach = self.body.canvasx(event.x), event.y, 9 * self.s
+        x, y, reach = self.body.canvasx(event.x), self.body.canvasy(event.y), 9 * self.s
         return lambda p: abs(self._x(p[0]) - x) < reach and abs(self._y(r, p[1]) - y) < reach
 
     def _hover(self, event):
@@ -191,7 +191,7 @@ class Timeline:
             return
         r, i = self.held
         # 拖出这一行时仍然算这一行
-        level = (CURVE_BOTTOM - (event.y / self.s - r * ROW)) / (CURVE_BOTTOM - CURVE_TOP) * LOUDEST
+        level = (CURVE_BOTTOM - (self.body.canvasy(event.y) / self.s - r * ROW)) / (CURVE_BOTTOM - CURVE_TOP) * LOUDEST
         line = self.rows[r].line
         line.loudness = drag(line.loudness, i, self._time(self.body.canvasx(event.x)), level)
         self._show_level(r, i)

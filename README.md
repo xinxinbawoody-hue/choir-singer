@@ -59,6 +59,7 @@
 | `choir_singer/mixer.py` | 按力度、音量、静音混音并导出 |
 | `choir_singer/player.py` | 播放、暂停、跳转 |
 | `choir_singer/app.py` | 窗口界面 |
+| `choir_singer/headers.py` | 左边一栏：声音、音量、静音、独奏 |
 | `choir_singer/timeline.py` | 时间轴和力度曲线 |
 | `choir_singer/theme.py` | 颜色和字体 |
 | `choir_singer/i18n.py` | 界面的中英文对照 |

@@ -14,6 +14,7 @@ import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import i18n, piano, settings, voices
+from .headers import Headers
 from .i18n import t
 from .lyrics import has_latin
 from .mixer import Mixer
@@ -22,7 +23,7 @@ from .render import Cancelled, Job, default_voice, positions, render
 from .score import ScoreError, read_score
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, shade)
-from .timeline import ROW, RULER, Timeline
+from .timeline import RULER, Timeline
 
 SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显示时再翻译
 QUALITY = {"快速试听（每声部 1 人）": (1, 8), "标准（每声部 2 人）": (2, 20), "大合唱（每声部 3 人）": (3, 20)}
@@ -122,7 +123,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.drop.rowconfigure(3, weight=1)
 
         top = ctk.CTkFrame(self.drop, fg_color="transparent")
-        top.grid(columnspan=2, sticky="ew", padx=20, pady=(16, 6))
+        top.grid(columnspan=3, sticky="ew", padx=20, pady=(16, 6))
         self.open_button = self._button(top, t("换一份谱子"), self.choose_score, width=120)
         self.open_button.pack(side="right")
         for text, factor in (("＋", 1.5), ("－", 1 / 1.5)):
@@ -134,25 +135,24 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.notice = self._label(self.drop, size=12, color=SOFT, justify="left", height=0, wraplength=980)
         self._show_notice()
 
-        side = 286                           # 左边每个声部的控制区宽度
-        ctk.CTkFrame(self.drop, width=side, height=RULER, fg_color="transparent").grid(row=2, column=0, padx=(12, 0))
         ruler = ctk.CTkFrame(self.drop, fg_color="transparent", height=RULER)
-        ruler.grid(row=2, column=1, sticky="ew", padx=(0, 26))
-        table = ctk.CTkScrollableFrame(self.drop, fg_color="transparent", scrollbar_button_color=EDGE,
-                                       scrollbar_button_hover_color=SOFT)
-        table.grid(row=3, columnspan=2, sticky="nsew", padx=(6, 4))
-        table.columnconfigure(1, weight=1)
-        controls = ctk.CTkFrame(table, width=side, height=ROW * len(self.rows), fg_color="transparent")
-        controls.grid(row=0, column=0)
-        controls.grid_propagate(False)
-        for r, row in enumerate(self.rows):
-            self._build_row(controls, r, row, side)
-        self.timeline = Timeline(ruler, table, self.score, self.rows, self._seek, self._edited)
+        ruler.grid(row=2, column=1, sticky="ew")
+        self.headers = Headers(self.drop, self.rows, self._choose_voice, self._mix_changed, self._reset)
+        self.headers.canvas.grid(row=3, column=0, sticky="ns", padx=(12, 0))
+        self.timeline = Timeline(ruler, self.drop, self.score, self.rows, self._seek, self._edited)
         self.timeline.ruler.pack(fill="x")
-        self.timeline.body.grid(row=0, column=1, sticky="ew")
+        self.timeline.body.grid(row=3, column=1, sticky="nsew")
+        down = ctk.CTkScrollbar(self.drop, width=14, command=self._scroll_rows, button_color=EDGE, button_hover_color=SOFT)
+        down.grid(row=3, column=2, sticky="ns", padx=(6, 6))
+        self.timeline.body.configure(yscrollcommand=down.set)
+        for canvas in (self.headers.canvas, self.timeline.body):
+            canvas.configure(yscrollincrement=1)
+            canvas.bind("<MouseWheel>", lambda e: self._scroll_rows("scroll", round(-e.delta * .6), "units"))
+            for button, step in ((4, -70), (5, 70)):      # Linux 的滚轮
+                canvas.bind(f"<Button-{button}>", lambda e, step=step: self._scroll_rows("scroll", step, "units"))
         across = ctk.CTkScrollbar(self.drop, orientation="horizontal", height=12, command=self.timeline.scroll,
                                   button_color=EDGE, button_hover_color=SOFT)
-        across.grid(row=4, column=1, sticky="ew", padx=(0, 26), pady=(2, 8))
+        across.grid(row=4, column=1, sticky="ew", pady=(2, 8))
         self.timeline.body.configure(xscrollcommand=across.set)
 
         options = ctk.CTkFrame(self.page, fg_color="transparent")
@@ -188,53 +188,18 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._show_time()
         self._busy(self.working)
 
-    def _build_row(self, parent, r, row, width):
-        box = ctk.CTkFrame(parent, width=width, height=ROW, fg_color="transparent")
-        box.place(x=0, y=r * ROW)
-        box.pack_propagate(False)
-        first = ctk.CTkFrame(box, fg_color="transparent", height=30)
-        first.pack(fill="x", padx=(10, 14), pady=(8, 0))
-        row.solo_button = self._toggle_button(first, "S", row, "solo")
-        row.mute_button = self._toggle_button(first, "M", row, "muted")
-        name = row.line.name if len(row.line.name) < 19 else row.line.name[:18] + "…"
-        self._label(first, name, 14, True, color=row.color, height=24).pack(side="left")
-        notes = [n.midi for n in row.line.notes]
-        self._label(first, f"{pitch_name(min(notes))}–{pitch_name(max(notes))}", 11, color=SOFT, height=24).pack(side="left", padx=8)
-        second = ctk.CTkFrame(box, fg_color="transparent")
-        second.pack(fill="x", padx=(10, 14), pady=(6, 0))
-        choices = row.choices()
-        row.menu = self._menu(second, [text for _, text in choices], [k for k, _ in choices].index(row.voice), 158,
-                              lambda i, row=row: self._choose_voice(row, i))
-        row.menu.configure(dynamic_resizing=False)
-        row.menu.pack(side="left")
-        row.slider = ctk.CTkSlider(second, from_=0, to=2, width=94, height=16, button_color=row.color,
-                                   button_hover_color=row.color, progress_color=row.color, fg_color=QUIET,
-                                   command=row.set_volume)
-        row.slider.set(row.volume)
-        row.slider.pack(side="right")
-        row.reset = self._label(box, t("恢复谱面力度"), 11, color=SOFT, cursor="hand2", height=18)
-        row.reset.bind("<Button-1>", lambda e, row=row: self._reset(row))
-        if row.edited:
-            row.reset.pack(anchor="w", padx=12)
+    def _scroll_rows(self, *args):
+        """左右两块画布一起上下滚动。"""
+        self.headers.canvas.yview(*args)
+        self.timeline.body.yview(*args)
 
-    def _toggle_button(self, parent, letter, row, field):
-        def show():
-            on = getattr(row, field)
-            button.configure(fg_color=row.color if on else QUIET, text_color=ON_ACCENT if on else SOFT,
-                             hover_color=row.color if on else QUIET_PRESSED)
-
-        def click():
-            setattr(row, field, not getattr(row, field))
+    def _mix_changed(self):
+        """静音或独奏变了。"""
+        for row in self.rows:
+            row.hushed = any(x.solo for x in self.rows) and not row.solo
             row.apply()
-            show()
-            for other in self.rows:
-                other.hushed = any(x.solo for x in self.rows) and not other.solo
-                self.timeline.refresh(other)
-        button = ctk.CTkButton(parent, text=letter, width=26, height=24, corner_radius=6, font=self._font(11, True),
-                               command=click)
-        button.pack(side="right", padx=(4, 0))
-        show()
-        return button
+            self.headers.refresh(row)
+            self.timeline.refresh(row)
 
     def _show_notice(self):
         texts = list(map(str, self.score.warnings))
@@ -242,7 +207,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             texts.append(t("这些歌词不认识，读音是猜的：{words}", words=", ".join(self.unknown[:20])))
         self.notice.configure(text="\n".join(texts))
         if texts:
-            self.notice.grid(row=1, columnspan=2, sticky="w", padx=20)
+            self.notice.grid(row=1, columnspan=3, sticky="w", padx=20)
 
     def _switch_language(self, name):
         """换语言：重新画一遍界面，保留已经打开的谱子和做过的选择。"""
@@ -344,10 +309,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             row.voice = voice
             row.drop_track()
             self._refresh_mixer()
-        choices = row.choices()
-        row.menu.configure(values=[text for _, text in choices],
-                           command=lambda text: self._choose_voice(row, [x for _, x in row.choices()].index(text)))
-        row.menu.set(dict(choices)[row.voice])
+        self.headers.refresh(row)
         self.timeline.refresh(row)
 
     # ---------- 播放和调整 ----------
@@ -388,7 +350,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _edited(self, row):
         """力度曲线改过了。人声马上生效；钢琴要按新的力度重新弹一遍，很快。"""
-        row.show_reset()
+        self.headers.refresh(row)
         if not (row.line.piano and row.track) or self.working:
             return
         track, voice, length, recipe = row.track, row.voice, len(row.track.sound), row.recipe
@@ -465,10 +427,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for w in (self.open_button, self.language):
             w.configure(state=state)
         if self.score:
-            for w in [self.quality, self.latin, self.go] + [row.menu for row in self.rows]:
+            for w in (self.quality, self.latin, self.go):
                 w.configure(state=state)
             for row in self.rows:
                 row.locked = busy
+                self.headers.refresh(row)
             self.go.configure(text=t("开始演唱"))
             self._refresh_mixer()
             if self.result and not busy:
@@ -557,17 +520,21 @@ class Row:
                 ("browse", t("选择 SF2 音源…")), ("", t(SKIP_PIANO))]
 
     @property
+    def voice_name(self):
+        return dict(self.choices())[self.voice]
+
+    @property
+    def range(self):
+        notes = [n.midi for n in self.line.notes]
+        return f"{pitch_name(min(notes))}–{pitch_name(max(notes))}"
+
+    @property
     def silent(self):
         return self.muted or self.hushed or not self.voice
 
     @property
     def edited(self):
         return list(self.line.loudness) != self.original
-
-    def show_reset(self):
-        self.reset.pack_forget()
-        if self.edited:
-            self.reset.pack(anchor="w", padx=12)
 
     def set_volume(self, volume):
         self.volume = volume

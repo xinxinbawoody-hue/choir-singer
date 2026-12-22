@@ -1,4 +1,5 @@
 """不需要下载声库的测试：歌词、乐句、混音。"""
+import copy
 import tempfile
 import unittest
 from pathlib import Path
@@ -99,6 +100,24 @@ class RenderTest(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in Path(folder).iterdir()), ["1_S_A.wav", "2_B.wav", "合唱.wav"])
             self.assertEqual(target.name, "合唱.wav")
             self.assertAlmostEqual(np.abs(sf.read(target)[0]).max(), .89, 2)
+
+    def test_same_phrase_is_sung_once(self):
+        ns = notes("长", "长", "长", "长")
+        ns[2].start, ns[2].end, ns[3].start, ns[3].end = 3, 4, 4, 5       # 休止后又唱一遍同样的两个音
+        sings = []
+
+        def load(voice):
+            bank = self.fake(voice)
+            return SimpleNamespace(**{**vars(bank), "sing": lambda *a, **kw: sings.append(1) or bank.sing(*a, **kw)})
+        lines = [Line("T1", ns), Line("T2", copy.deepcopy(ns))]
+        seen = []
+        tracks, _ = render([Job(line, "tiger") for line in lines], 5, singers=2, load_bank=load,
+                           progress=lambda f, text: seen.append(f))
+        self.assertEqual(len(sings), 2)
+        self.assertAlmostEqual(max(seen[:-1]), 1)
+        heard = np.abs(tracks[1].sound[:, 0].astype(int))
+        self.assertTrue(heard[SR:2 * SR].any() and heard[4 * SR:5 * SR].any())
+        np.testing.assert_array_equal(tracks[0].sound, tracks[1].sound)
 
     def test_cancel(self):
         with self.assertRaises(Cancelled):

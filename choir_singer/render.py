@@ -1,5 +1,6 @@
 """合成：人声逐句唱，钢琴照谱子弹，每个声部得到一条音轨。"""
 import copy
+from collections import Counter
 from dataclasses import dataclass
 
 import numpy as np
@@ -55,8 +56,11 @@ def render(jobs, seconds, singers=2, steps=20, latin="english", progress=lambda 
         sounds, bad = to_sounds(notes, banks[job.voice], latin)
         unknown += [w for w in bad if w not in unknown]
         plans.append(split_phrases(notes, sounds))
-    total = max(sum(p[0][-1].end - p[0][0].start for plan in plans for p in plan) * singers, 1e-9)
-    done, tracks = 0, []
+    # 分声部常常有整句相同的地方，重复的段落也是：一样的句子只唱一次
+    keys = [[_same(job, *p) for p in plan] for job, plan in zip(jobs, plans)]
+    left = Counter(k for ks in keys for k in ks)
+    total = max(sum(k[-1] for k in left) * singers, 1e-9)
+    done, tracks, sung = 0, [], {}
     for index, (job, plan) in enumerate(zip(jobs, plans)):
         if job.line.piano:
             progress(done / total, t("正在弹：{part}", part=job.line.name))
@@ -69,18 +73,33 @@ def render(jobs, seconds, singers=2, steps=20, latin="english", progress=lambda 
         for person in range(singers):
             # 每个人起音略有先后，音色和音高细节也不同，听起来才像一群人
             late = np.random.default_rng(person).normal(0, .012) if person else 0
-            for notes, sounds in plan:
+            for key, (notes, sounds) in zip(keys[index], plan):
                 if cancelled():
                     raise Cancelled
                 progress(done / total, t("正在唱：{part}（第 {person}/{singers} 人）",
                                          part=job.line.name, person=person + 1, singers=singers))
-                begin, wave = banks[job.voice].sing(notes, sounds, style=person, steps=steps, **tone)
-                _add(dry, wave, int((begin + late) * SR))
-                done += notes[-1].end - notes[0].start
+                if (key, person) not in sung:
+                    begin, wave = banks[job.voice].sing(notes, sounds, style=person, steps=steps, **tone)
+                    sung[key, person] = begin - notes[0].start, wave
+                    done += key[-1]
+                ahead, wave = sung[key, person]
+                _add(dry, wave, int((notes[0].start + ahead + late) * SR))
+                if person == singers - 1:
+                    left[key] -= 1
+                    if not left[key]:        # 后面不会再用到，腾出内存
+                        for k in range(singers):
+                            sung.pop((key, k), None)
                 singing(index, (person + notes[-1].end / job.line.end) / singers)
         tracks.append(Track(job.line, dry, job.pan))
     progress(1, t("正在混音……"))
     return tracks, unknown
+
+
+def _same(job, notes, sounds):
+    """两句的这个值相等，唱出来就一样。最后一项是这一句的长度（秒）。"""
+    start, low = notes[0].start, job.line.middle < 58
+    return (job.voice, low, tuple((round(n.start - start, 3), round(n.end - start, 3), n.midi) for n in notes),
+            tuple(s and (tuple(s.before), tuple(s.body)) for s in sounds), round(notes[-1].end - start, 3))
 
 
 def _add(track, wave, at):
