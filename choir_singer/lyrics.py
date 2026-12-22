@@ -16,10 +16,13 @@ class Sound:
     body: list
 
 
+SLANG = {"tryna": "t r ay n ax".split()}      # 歌词里常见、词典里没有的写法
+
+
 @lru_cache(maxsize=1)
 def english_words():
     """CMU 发音词典：约 13 万个英文单词的读音。"""
-    words = {}
+    words = dict(SLANG)
     for line in (Path(__file__).parent / "data" / "cmudict.dict").read_text("utf-8").splitlines():
         word, *phonemes = line.split(" #")[0].split()
         if "(" not in word:                  # 一个词有几种读音时用第一种
@@ -38,6 +41,12 @@ def to_sounds(notes, bank, latin="english"):
     """
     sounds, unknown = [None] * len(notes), []
     pinyin = iter(lazy_pinyin("".join(HANZI.findall("".join(n.lyric or "" for n in notes))), v_to_u=False))
+    stutters = {}                            # 重复的音节属于哪个单词，比如 ri 属于 rise
+    if latin == "english":
+        for parts in _english_parts(notes):
+            count = _stutter(parts, bank)
+            if count:
+                stutters[_letters(parts[0])] = "".join(parts[count:])
     i = 0
     while i < len(notes):
         text = notes[i].lyric
@@ -54,14 +63,14 @@ def to_sounds(notes, bank, latin="english"):
             sounds[i] = _syllable(_letters(text).replace("ü", "v"), text, bank, unknown)
             i += 1
         else:
-            where, word = [i], text          # 收集同一个单词的所有音节
-            j = i + 1
-            while j < len(notes) and (not notes[j].lyric or notes[j].joined):
+            where, j = [i], i + 1            # 收集同一个单词的所有音节
+            while j < len(notes) and (not notes[j].lyric or notes[j].joined
+                                      or _letters(notes[j - 1].lyric or "").endswith("'") and _letters(notes[j].lyric) == "t"):
                 if notes[j].lyric:
                     where.append(j)
-                    word += notes[j].lyric
                 j += 1
-            for k, sound in zip(where, _word(word, len(where), bank, unknown)):
+            parts = [notes[k].lyric for k in where]
+            for k, sound in zip(where, _syllables(parts, stutters, bank, unknown)):
                 sounds[k] = sound
             i = j
     return sounds, unknown
@@ -84,6 +93,52 @@ def _cut(phonemes, bank):
     if first >= 2 and phonemes[first - 1] in bank.glides:
         first -= 1
     return Sound(phonemes[:first], phonemes[first:])
+
+
+def _english_parts(notes):
+    """每个英文单词的音节：[["ri", "ri", "rise"], ["till"], ……]"""
+    words = []
+    for n in notes:
+        if n.lyric and not HANZI.search(n.lyric):
+            if n.joined and words:
+                words[-1].append(n.lyric)
+            else:
+                words.append([n.lyric])
+    return words
+
+
+def _known(word, bank):
+    key = _letters(word)
+    return bank.english.get(key) or english_words().get(key) or english_words().get(key.strip("'"))
+
+
+def _stutter(parts, bank):
+    """ri-ri-rise 这种写法里，开头有几个音节是在重复后面单词的开头；不是就返回 0。"""
+    keys = [_letters(p) for p in parts]
+    if len(parts) < 2 or not keys[0] or _known("".join(parts), bank):
+        return 0
+    count = next((i for i, k in enumerate(keys) if k != keys[0]), len(keys))
+    # 最后一个重复的音节可能就是单词的第一个音节，比如 no-no-nowhere 写成 no-no-where
+    for start in (count, count - 1):
+        rest = "".join(keys[start:])
+        if start and rest != keys[0] and rest.startswith(keys[0]) and _known(rest, bank):
+            return start
+    return 0
+
+
+def _syllables(parts, stutters, bank, unknown):
+    """一个单词的每个音节怎么发音。"""
+    count = _stutter(parts, bank)
+    target = "".join(parts[count:])
+    if not count and all(_letters(p) == _letters(parts[0]) for p in parts) and not _known("".join(parts), bank):
+        # 只有重复、没有写出完整的单词：在这个声部别的地方找
+        target = stutters.get(_letters(parts[0]))
+        count = len(parts) if target else 0
+    if not count:
+        return _word("".join(parts), len(parts), bank, unknown)
+    first = _word(target, 1, bank, unknown)[0]
+    opening = Sound(first.before, first.body[:1])        # 只要开头的辅音和第一个元音
+    return [opening] * count + (_word(target, len(parts) - count, bank, unknown) if count < len(parts) else [])
 
 
 def _word(word, count, bank, unknown):

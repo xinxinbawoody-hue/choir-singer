@@ -18,7 +18,7 @@ from choir_singer.singer import SR, fit_durations, split_phrases
 from choir_singer.timeline import drag, grab
 from choir_singer.voices import parse_dictionary
 
-VOWELS = "a ang ong iao ay er ax ae uw iy ih ow eh".split()
+VOWELS = "a aa ang ong iao ay er ax ae uw iy ih ow eh".split()
 BANK = SimpleNamespace(
     chinese={"a": ["a"], "chang": ["ch", "ang"], "zhang": ["zh", "ang"], "zhong": ["zh", "ong"], "xiao": ["x", "iao"],
              "liang": ["l", "y", "ang"]},
@@ -46,6 +46,21 @@ class LyricsTest(unittest.TestCase):
     def test_word_over_several_notes(self):
         self.assertEqual(spell("Hal", "+le", "+lu", "-", "+jah")[0],
                          [("hh", "ae"), ("l", "ax"), ("l", "uw"), None, ("y", "ax")])
+
+    def test_stuttered_word_repeats_its_own_opening(self):
+        opening = ("r", "ay")
+        self.assertEqual(spell("ri", "+ri", "+ri", "+rise")[0], [opening] * 3 + [("r", "ay z")])
+        # 后面断掉的重复，跟着前面唱过的那个单词
+        self.assertEqual(spell("ri", "+rise", "ri", "+ri", "till")[0][2:4], [opening] * 2)
+        self.assertEqual(spell("no", "+no", "+where")[0], [("n", "ow"), ("n", "ow"), ("w", "eh r")])
+        self.assertEqual(spell("ke", "+ke", "+keep")[0], [("k", "iy"), ("k", "iy"), ("k", "iy p")])
+
+    def test_dont_split_over_two_notes(self):
+        self.assertEqual(spell("don'", "t")[0], [("d", "ow n t"), None])
+
+    def test_ordinary_words_are_not_stutters(self):
+        self.assertEqual(spell("Ma", "+ma")[0], [("m", "aa"), ("m", "ax")])
+        self.assertEqual(spell("la", "+la", "+la")[0], [("l", "aa")] * 3)
 
     def test_word_on_fewer_notes_than_vowels(self):
         self.assertEqual(spell("fire,")[0], [("f", "ay er")])

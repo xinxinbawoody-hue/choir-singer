@@ -71,6 +71,11 @@ class ScoreTest(unittest.TestCase):
                          + note("C5", extra='<tie type="stop"/>') + note("D5")))
         self.assertEqual([(n.start, n.end, n.lyric) for n in lines[0].notes], [(0, 2, "天"), (2, 3, None)])
 
+    def test_stray_hyphen_does_not_glue_two_words(self):
+        lines = read_lines(("S", note("C5", 1, "an", syllabic="begin") + note("C5", 1, "y", syllabic="end")
+                            + note("C5", 1, "We're", syllabic="end") + note("C5", 1, "go")))
+        self.assertEqual([n.joined for n in lines[0].notes], [False, True, False, False])
+
     def test_several_hanzi_on_one_note(self):
         lines = read_lines(("S", note("C5", 2, "天地")))
         self.assertEqual([(n.start, n.end, n.lyric) for n in lines[0].notes], [(0, 1, "天"), (1, 2, "地")])

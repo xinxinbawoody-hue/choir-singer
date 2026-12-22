@@ -144,13 +144,14 @@ def _play_order(measures, warnings):
 
 
 def _lyric(note, verse):
-    """返回 (歌词, 是否和前一个音节同属一个单词)。没有这一段歌词时用第一段。"""
+    """返回 (歌词, 是否接着前一个音节, 后面是否还有音节)。没有这一段歌词时用第一段。"""
     lyrics = {l.get("number", "1"): l for l in note.findall("lyric")}
     if not lyrics:
-        return None, False
+        return None, False, False
     chosen = lyrics[str(verse) if str(verse) in lyrics else min(lyrics)]
     text = "".join(t.text or "" for t in chosen.findall("text")).strip()
-    return text or None, chosen.findtext("syllabic") in ("middle", "end")
+    kind = chosen.findtext("syllabic")
+    return text or None, kind in ("middle", "end"), kind in ("begin", "middle")
 
 
 def _read_xml(root):
@@ -266,10 +267,10 @@ def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, pedal, 
                 start, last_start, now = now, now, now + length
             pitch = el.find("pitch")
             if pitch is not None:
-                lyric, joined = _lyric(el, verse)
+                lyric, joined, unfinished = _lyric(el, verse)
                 key = (el.findtext("staff") or "1", el.findtext("voice") or "1")
                 voices.setdefault(key, {}).setdefault(start, []).append(dict(
-                    end=start + length, lyric=lyric, joined=joined,
+                    end=start + length, lyric=lyric, joined=joined, unfinished=unfinished,
                     midi=(12 * (int(pitch.findtext("octave")) + 1) + STEP[pitch.findtext("step")]
                           + round(float(pitch.findtext("alter") or 0))),
                     tie=any(t.get("type") == "stop" for t in el.findall("tie")),
@@ -281,7 +282,7 @@ def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, pedal, 
 
 
 def _pick_line(chords, i):
-    notes = []
+    notes, unfinished = [], False
     for start, chord in sorted(chords.items()):
         chord = sorted(chord, key=lambda n: -n["midi"])
         n = chord[min(i, len(chord) - 1)]
@@ -292,7 +293,10 @@ def _pick_line(chords, i):
         else:
             if last:
                 last.end = min(last.end, start)
-            notes.append(Note(start, n["end"], n["midi"], sung["lyric"], sung["joined"], n["breath"]))
+            # 打谱时常有多余的连字符，比如 more. 后面的 We're 标成了“词尾”：前一个词已经写完就不连
+            notes.append(Note(start, n["end"], n["midi"], sung["lyric"], sung["joined"] and unfinished, n["breath"]))
+            if sung["lyric"]:
+                unfinished = sung["unfinished"]
     return notes
 
 
