@@ -8,6 +8,7 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import fftconvolve
 
+from .i18n import t
 from .lyrics import to_sounds
 from .singer import SR, Bank, split_phrases
 
@@ -29,11 +30,14 @@ def default_voice(line):
 
 
 def render(jobs, out, singers=2, steps=20, latin="english", progress=lambda fraction, text: None,
-           cancelled=lambda: False, load_bank=Bank):
-    """返回 (合唱文件, 不认识的词)。progress 会收到 0 到 1 的进度。"""
+           singing=lambda part, fraction: None, cancelled=lambda: False, load_bank=Bank):
+    """返回 (合唱文件, 不认识的词)。
+
+    progress 收到总进度（0 到 1）和说明文字；singing 收到第几个声部、这个声部唱完了多少。
+    """
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    progress(0, "正在准备声音……")
+    progress(0, t("正在准备声音……"))
     banks = {v: load_bank(v) for v in {j.voice for j in jobs}}
     unknown, plans = [], []
     for job in jobs:
@@ -44,7 +48,7 @@ def render(jobs, out, singers=2, steps=20, latin="english", progress=lambda frac
     total = sum(p[0][-1].end - p[0][0].start for plan in plans for p in plan) * singers
     length = int((max(j.line.notes[-1].end for j in jobs) + 2) * SR)
     done, tracks = 0, []
-    for job, plan in zip(jobs, plans):
+    for index, (job, plan) in enumerate(zip(jobs, plans)):
         track = np.zeros(length, np.float32)
         # 女声声库唱男低音：先高八度唱再降下来，并把音色调厚
         tone = dict(shift=12, gender=-.5) if job.voice == "qixuan" and job.line.middle < 58 else {}
@@ -54,23 +58,25 @@ def render(jobs, out, singers=2, steps=20, latin="english", progress=lambda frac
             for notes, sounds in plan:
                 if cancelled():
                     raise Cancelled
-                progress(done / total, f"正在唱：{job.line.name}（第 {person + 1}/{singers} 人）")
-                t, wave = banks[job.voice].sing(notes, sounds, style=person, steps=steps, **tone)
-                _add(track, wave, int((t + late) * SR))
+                progress(done / total, t("正在唱：{part}（第 {person}/{singers} 人）",
+                                           part=job.line.name, person=person + 1, singers=singers))
+                begin, wave = banks[job.voice].sing(notes, sounds, style=person, steps=steps, **tone)
+                _add(track, wave, int((begin + late) * SR))
                 done += notes[-1].end - notes[0].start
+                singing(index, (person + notes[-1].end / job.line.notes[-1].end) / singers)
         times, levels = zip(*job.line.loudness)
         track *= np.interp(np.arange(length) / SR, times, levels).astype(np.float32) / np.sqrt(singers)
         tracks.append(track * _balance(track) * job.volume)
 
-    progress(.99, "正在混音……")
-    loudest = max(max(np.abs(t).max() for t in tracks), 1e-9)
+    progress(.99, t("正在混音……"))
+    loudest = max(max(np.abs(track).max() for track in tracks), 1e-9)
     for k, (job, track) in enumerate(zip(jobs, tracks)):
         name = re.sub(r'[\\/:*?"<>|\s]+', "_", job.line.name)
         sf.write(out / f"{k + 1}_{name}.wav", track * .89 / loudest, SR)
     mix = mix_down(tracks)
-    target = out / "合唱.wav"
+    target = out / (t("合唱") + ".wav")
     sf.write(target, mix, SR)
-    progress(1, "完成")
+    progress(1, t("完成"))
     return target, unknown
 
 

@@ -10,6 +10,8 @@ from bisect import bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .i18n import Text
+
 STEP = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 DYNAMICS = {"ppp": .30, "pp": .40, "p": .55, "mp": .70, "mf": .85, "f": 1.0, "ff": 1.15, "fff": 1.3}
 NOT_SUNG = re.compile(r"piano|organ|钢琴|鋼琴|管风琴|伴奏", re.I)
@@ -64,16 +66,16 @@ def _find_musescore():
 
 def _convert(source, target):
     program = _find_musescore()
-    hint = "请在 MuseScore 里选“文件 → 导出 → MusicXML”，再打开导出的文件。"
+    hint = Text("请在 MuseScore 里选“文件 → 导出 → MusicXML”，再打开导出的文件。")
     if not program:
-        raise ScoreError("没有找到 MuseScore。" + hint)
+        raise ScoreError(Text("没有找到 MuseScore。{hint}", hint=hint))
     try:
         subprocess.run([program, "-o", str(target), str(source)], capture_output=True, timeout=120,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.TimeoutExpired):
         pass
     if not target.exists():
-        raise ScoreError("自动导出没有成功。" + hint)
+        raise ScoreError(Text("自动导出没有成功。{hint}", hint=hint))
     return target
 
 
@@ -86,7 +88,7 @@ def _load_xml(path):
                 return ET.fromstring(z.read(root.get("full-path")))
         return ET.parse(path).getroot()
     except (ET.ParseError, KeyError, StopIteration, OSError) as e:
-        raise ScoreError("这个文件打不开，请确认它是 MuseScore 导出的 MusicXML。") from e
+        raise ScoreError(Text("这个文件打不开，请确认它是 MuseScore 导出的 MusicXML。")) from e
 
 
 def _play_order(measures, warnings):
@@ -118,7 +120,7 @@ def _play_order(measures, warnings):
         i += 1
     for m in measures:
         if any(s.get(k) for s in m.iter("sound") for k in ("dacapo", "dalsegno", "tocoda")):
-            warnings.append("谱子里有 D.C. 或 D.S. 记号，目前不会跳回去唱。")
+            warnings.append(Text("谱子里有 D.C. 或 D.S. 记号，目前不会跳回去唱。"))
             break
     return order
 
@@ -135,12 +137,12 @@ def _lyric(note, verse):
 
 def _read_xml(root):
     if root.tag != "score-partwise":
-        raise ScoreError("这种 MusicXML 格式不支持，请用 MuseScore 重新导出。")
+        raise ScoreError(Text("这种 MusicXML 格式不支持，请用 MuseScore 重新导出。"))
     names = {p.get("id"): (p.findtext("part-name") or p.get("id")).strip() for p in root.iter("score-part")}
     warnings, tempos, lines = [], [], []
     parts = root.findall("part")
     if not parts:
-        raise ScoreError("谱子里没有声部。")
+        raise ScoreError(Text("谱子里没有声部。"))
     order = _play_order(max((p.findall("measure") for p in parts),
                             key=lambda ms: sum(1 for m in ms for _ in m.iter("repeat"))), warnings)
 
@@ -159,7 +161,7 @@ def _read_xml(root):
 
         has_lyrics = any(n["lyric"] for v in voices.values() for c in v.values() for n in c)
         if NOT_SUNG.search(name) and not has_lyrics:
-            warnings.append(f"跳过了“{name}”，它看起来是伴奏。")
+            warnings.append(Text("跳过了“{name}”，它看起来是伴奏。", name=name))
             continue
         for (staff, voice), chords in sorted(voices.items()):
             size = max(len(c) for c in chords.values())
@@ -170,7 +172,7 @@ def _read_xml(root):
                 lines.append(Line(label, _pick_line(chords, i),
                                   _loudness(dyn.get(staff, []), wedges.get(staff, []))))
     if not lines:
-        raise ScoreError("谱子里没有可以唱的声部。")
+        raise ScoreError(Text("谱子里没有可以唱的声部。"))
 
     _fill_missing_lyrics(lines, warnings)
     to_sec = _tempo_map(tempos)
@@ -282,7 +284,8 @@ def _fill_missing_lyrics(lines, warnings):
             for n in line.notes:
                 n.lyric, n.joined = source.get(n.start, (None, False))
             borrowed = any(n.lyric for n in line.notes)
-            warnings.append(f"“{line.name}”没有歌词，" + ("借用了其他声部的歌词。" if borrowed else "会全部唱“啊”。"))
+            warnings.append(Text("“{name}”没有歌词，借用了其他声部的歌词。" if borrowed
+                                 else "“{name}”没有歌词，会全部唱“啊”。", name=line.name))
         if not line.notes[0].lyric:
             line.notes[0].lyric = "啊"
 

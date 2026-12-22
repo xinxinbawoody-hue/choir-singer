@@ -7,3 +7,4 @@ dist/
 voices/
 *.onnx
 *_演唱/
+*_sung/

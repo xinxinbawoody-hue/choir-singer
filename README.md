@@ -6,8 +6,10 @@
 
 1. 在 [Releases](../../releases) 下载 `ChoirSinger-Windows.zip`，**解压**后双击 `ChoirSinger.exe`。
    软件没有购买数字签名，Windows 可能会拦一下，点“更多信息 → 仍要运行”即可。
-2. 点“打开谱子”，选 MuseScore 文件（`.mscz`）或导出的 MusicXML。`examples` 文件夹里有两份示例。
+2. 把 MuseScore 文件（`.mscz`）或导出的 MusicXML 拖进窗口，也可以点“选择文件”。`examples` 文件夹里有两份示例。
 3. 给每个声部选声音，点“开始演唱”。第一次会下载声音，约 1 GB，之后就不用了。
+
+界面右上角可以切换中文和英文。
 
 结果保存在谱子旁边的“谱子名_演唱”文件夹里：一个总混音，加上每个声部单独一个文件。
 
@@ -45,6 +47,7 @@
 | `choir_singer/singer.py` | 用声音模型唱出一句 |
 | `choir_singer/render.py` | 唱完所有声部并混音 |
 | `choir_singer/app.py` | 窗口界面 |
+| `choir_singer/i18n.py` | 界面的中英文对照 |
 
 从代码运行（Python 3.10 以上）：
 

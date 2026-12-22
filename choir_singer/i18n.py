@@ -1,0 +1,127 @@
+"""界面语言。代码里直接写中文，英文译文放在下面的表里。"""
+import json
+import locale
+import sys
+
+from .voices import app_folder
+
+LANGUAGES = {"zh": "中文", "en": "English"}
+current = "zh"
+
+
+class Text:
+    """一句可以随时换语言的话：显示的时候才翻译。"""
+
+    def __init__(self, key, **values):
+        self.key, self.values = key, values
+
+    def __str__(self):
+        words = self.key if current == "zh" else ENGLISH.get(self.key, self.key)
+        return words.format(**{k: str(v) if isinstance(v, Text) else v for k, v in self.values.items()})
+
+
+def t(key, **values):
+    return str(Text(key, **values))
+
+
+def use(language):
+    global current
+    current = language
+
+
+def load():
+    """用上次选的语言；第一次打开时跟随系统。"""
+    try:
+        saved = json.loads((app_folder() / "settings.json").read_text("utf-8"))["language"]
+    except (OSError, ValueError, KeyError, TypeError):
+        saved = None
+    use(saved if saved in LANGUAGES else _system_language())
+
+
+def save():
+    try:
+        app_folder().mkdir(parents=True, exist_ok=True)
+        (app_folder() / "settings.json").write_text(json.dumps({"language": current}), "utf-8")
+    except OSError:
+        pass                                 # 存不了设置不影响使用
+
+
+def _system_language():
+    if sys.platform == "win32":
+        import ctypes
+        # 语言编号的低 10 位是主语言，4 表示中文
+        return "zh" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 4 else "en"
+    return "zh" if (locale.getlocale()[0] or "").startswith("zh") else "en"
+
+
+ENGLISH = {
+    "合唱谱演唱": "Choir Singer",
+    "把谱子拖到这里": "Drop your score here",
+    "支持 MuseScore 文件（.mscz）和导出的 MusicXML": "MuseScore files (.mscz) and exported MusicXML",
+    "选择文件": "Choose file",
+    "换一份谱子": "Change score",
+    "{count} 个声部，{time}": "Parts: {count}, {time}",
+    "这不是谱子文件。请拖入 .mscz、.musicxml、.mxl 或 .xml。":
+        "This is not a score. Drop a .mscz, .musicxml, .mxl or .xml file.",
+    "效果": "Quality",
+    "快速试听（每声部 1 人）": "Quick preview (1 singer per part)",
+    "标准（每声部 2 人）": "Standard (2 singers per part)",
+    "大合唱（每声部 3 人）": "Large choir (3 singers per part)",
+    "字母歌词按": "Read Latin letters as",
+    "英文": "English",
+    "汉语拼音": "Pinyin",
+    "开始演唱": "Sing",
+    "停止": "Stop",
+    "播放": "Play",
+    "打开文件夹": "Open folder",
+    "声音": "Voice",
+    "音量": "Volume",
+    "不唱": "Silent",
+    "乐谱": "Scores",
+    "所有文件": "All files",
+    "正在读谱……": "Reading the score…",
+    "正在停止……": "Stopping…",
+    "请至少给一个声部选声音。": "Choose a voice for at least one part.",
+    "正在下载 {name}：{percent}": "Downloading {name}: {percent}",
+    "下载声音": "Download voices",
+    "第一次使用要下载声音，共约 {size} MB。它们由各自的作者提供：":
+        "The voices need to be downloaded once, about {size} MB. They are provided by their authors:",
+    "查看完整条款": "Read the full terms",
+    "同意并下载": "Agree and download",
+    "取消": "Cancel",
+    "出错了，请把下面的内容发给开发者：": "Something went wrong. Please send this to the developer:",
+    "完成，已保存到“{folder}”文件夹": "Done. Saved in the folder “{folder}”",
+    "这些歌词不认识，读音是猜的：{words}": "Unknown words, pronunciation guessed: {words}",
+    "已停止": "Stopped",
+    "没有完成": "Not finished",
+    "正在准备声音……": "Preparing the voices…",
+    "正在唱：{part}（第 {person}/{singers} 人）": "Singing: {part} (singer {person} of {singers})",
+    "正在混音……": "Mixing…",
+    "完成": "Done",
+    "合唱": "Choir",
+    "演唱": "sung",
+    "绮萱（女声）": "Qixuan (female)",
+    "TIGER（男声）": "TIGER (male)",
+    "公开发布作品时，要注明由 AI 合成，并写出“绮萱”和“DiffSinger”。声码器（OpenVPI）仅限非商业用途。":
+        "When you publish a work, state that it was made with AI and credit “绮萱” (Qixuan) and “DiffSinger”. "
+        "The vocoder (OpenVPI) is for non-commercial use only.",
+    "仅限非商业用途，请注明声库“TIGER”（作者 tigermeat）。商用需要向作者购买授权。":
+        "Non-commercial use only. Please credit the voice “TIGER” by tigermeat. "
+        "Commercial use requires a licence from the author.",
+    "下载中断了，请重试。": "The download was interrupted. Please try again.",
+    "请在 MuseScore 里选“文件 → 导出 → MusicXML”，再打开导出的文件。":
+        "In MuseScore, choose File → Export → MusicXML, then open the exported file.",
+    "没有找到 MuseScore。{hint}": "MuseScore was not found. {hint}",
+    "自动导出没有成功。{hint}": "The automatic export did not work. {hint}",
+    "这个文件打不开，请确认它是 MuseScore 导出的 MusicXML。":
+        "This file cannot be opened. Please check that it is MusicXML exported from MuseScore.",
+    "谱子里有 D.C. 或 D.S. 记号，目前不会跳回去唱。":
+        "The score has D.C. or D.S. marks. These jumps are not supported yet.",
+    "这种 MusicXML 格式不支持，请用 MuseScore 重新导出。":
+        "This kind of MusicXML is not supported. Please export it again from MuseScore.",
+    "谱子里没有声部。": "The score has no parts.",
+    "跳过了“{name}”，它看起来是伴奏。": "Skipped “{name}”, which looks like an accompaniment.",
+    "谱子里没有可以唱的声部。": "The score has no parts to sing.",
+    "“{name}”没有歌词，借用了其他声部的歌词。": "“{name}” has no lyrics, so it uses the lyrics of the other parts.",
+    "“{name}”没有歌词，会全部唱“啊”。": "“{name}” has no lyrics, so it will sing “ah”.",
+}

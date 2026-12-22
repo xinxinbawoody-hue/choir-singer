@@ -10,6 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+class DownloadError(Exception):
+    """下载没有完成，消息可以直接给用户看。"""
+
+
 @dataclass(frozen=True)
 class VoiceInfo:
     id: str
@@ -33,12 +37,15 @@ VOICES = {v.id: v for v in (
 )}
 
 
-def voices_folder():
-    if os.environ.get("CHOIR_SINGER_VOICES"):
-        return Path(os.environ["CHOIR_SINGER_VOICES"])
+def app_folder():
+    """存放声音和设置的地方。"""
     if sys.platform == "win32":
-        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ChoirSinger" / "voices"
-    return Path.home() / ".local" / "share" / "choir-singer" / "voices"
+        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ChoirSinger"
+    return Path.home() / ".local" / "share" / "choir-singer"
+
+
+def voices_folder():
+    return Path(os.environ.get("CHOIR_SINGER_VOICES") or app_folder() / "voices")
 
 
 def is_installed(voice_id):
@@ -65,7 +72,7 @@ def install(voice_id, progress=lambda fraction: None, cancelled=lambda: False):
                     done += len(chunk)
                     progress(min(.95, done / total * .95))
             if expected and got != expected:
-                raise OSError("下载中断了，请重试。")
+                raise DownloadError("下载中断了，请重试。")
             _unzip(temp, folder / sub)
             temp.unlink()
         (folder / "ready").write_text("ok")

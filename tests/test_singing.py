@@ -88,7 +88,7 @@ class RenderTest(unittest.TestCase):
         jobs = [Job(Line("S/A", notes("长")), "qixuan"), Job(Line("B", notes("长")), "tiger")]
         with tempfile.TemporaryDirectory() as folder:
             seen = []
-            target, _ = render(jobs, folder, progress=lambda f, t: seen.append(f), load_bank=self.fake)
+            target, _ = render(jobs, folder, progress=lambda f, text: seen.append(f), load_bank=self.fake)
             self.assertEqual(sorted(p.name for p in Path(folder).iterdir()), ["1_S_A.wav", "2_B.wav", "合唱.wav"])
             self.assertEqual(seen, sorted(seen))
             self.assertEqual(target.name, "合唱.wav")
