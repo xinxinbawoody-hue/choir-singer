@@ -1,6 +1,6 @@
 # 合唱谱演唱
 
-打开 MuseScore 的合唱谱，软件会把每个声部连歌词一起唱出来，再混成一段合唱。支持中文和英文，有女声和男声。
+打开 MuseScore 的合唱谱，软件会把每个声部连歌词一起唱出来，钢琴伴奏也一起弹，再混成一段合唱。支持中文和英文，有女声和男声。
 
 ## 使用（Windows）
 
@@ -9,16 +9,24 @@
 2. 把 MuseScore 文件（`.mscz`）或导出的 MusicXML 拖进窗口，也可以点“选择文件”。`examples` 文件夹里有两份示例。
 3. 给每个声部选声音，点“开始演唱”。第一次会下载声音，约 1 GB，之后就不用了。
 
-界面右上角可以切换中文和英文。
+4. 唱完后按 ▶（或空格键）直接听。界面右上角可以切换中文和英文。
 
-结果保存在谱子旁边的“谱子名_演唱”文件夹里：一个总混音，加上每个声部单独一个文件。
+结果会自动保存在谱子旁边的“谱子名_演唱”文件夹里：一个总混音，加上每个声部单独一个文件。改过力度或音量以后，点“导出音频”再存一次。
+
+### 播放和调整
+
+- 点时间轴上的任意位置，就从那里开始放。`Ctrl` + 滚轮放大缩小，`Shift` + 滚轮左右移动。
+- 每个声部有音量滑块、静音（M）和独奏（S）。
+- 每个声部下面的曲线是力度。点一下加一个点，拖动改变强弱，右键删除。改动马上能听到，不用重新唱。
+- 钢琴可以换成自己的音源：在钢琴那一行的菜单里点“选择 SF2 音源…”。软件会记住你的选择。
 
 打开 `.mscz` 需要电脑上装有 MuseScore。没有装的话，请在 MuseScore 里选“文件 → 导出 → MusicXML”。
 
 ## 能做什么，不能做什么
 
 - 会照着谱子的速度、强弱记号、渐强渐弱、换气记号、连音和反复来唱，第二遍唱第二段歌词。
-- 没写歌词的声部，会借用其他声部同一时刻的字。
+- 名字里有“钢琴”或 Piano、又没有歌词的声部当作钢琴伴奏，会照着踏板、重音和跳音记号弹。
+- 没写歌词的其他声部，会借用其他声部同一时刻的字。
 - 单词表里没有的英文词和拉丁文，读音是猜的。
 - 不支持 D.C. 和 D.S. 跳转。
 - 男声的歌手是美国人，唱中文会带一点口音。
@@ -32,8 +40,9 @@
 | [绮萱](https://github.com/yqzhishen/qixuan-diffsinger)（女声） | 颜绮萱、YQ之神等 | 公开发布作品时注明 AI 合成、“绮萱”和“DiffSinger” |
 | [TIGER](https://github.com/spicytigermeat/tiger_diffsinger)（男声） | tigermeat | 仅限非商业用途 |
 | [PC-NSF-HiFiGAN](https://github.com/openvpi/vocoders)（绮萱用的声码器） | OpenVPI | CC BY-NC-SA 4.0，仅限非商业用途 |
+| [YDP Grand Piano](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html)（默认的钢琴） | FreePats | CC BY 3.0，公开发布作品时注明来源 |
 
-所以用本软件做的作品**不能商用**。完整条款以作者的页面为准。
+这些声音都由作者免费提供。请先看完条款再使用。其中有的仅限非商业用途，所以用本软件做的作品**不能商用**。完整条款以作者的页面为准。
 
 英文读音来自 [CMU 发音词典](https://github.com/cmusphinx/cmudict)，版权声明见 `choir_singer/data/cmudict-LICENSE.txt`。
 
@@ -45,9 +54,15 @@
 | `choir_singer/lyrics.py` | 把歌词变成发音 |
 | `choir_singer/voices.py` | 下载声音，读声音自带的字典 |
 | `choir_singer/singer.py` | 用声音模型唱出一句 |
-| `choir_singer/render.py` | 唱完所有声部并混音 |
+| `choir_singer/piano.py` | 用 SF2 音源弹钢琴 |
+| `choir_singer/render.py` | 把所有声部唱完、弹完 |
+| `choir_singer/mixer.py` | 按力度、音量、静音混音并导出 |
+| `choir_singer/player.py` | 播放、暂停、跳转 |
 | `choir_singer/app.py` | 窗口界面 |
+| `choir_singer/timeline.py` | 时间轴和力度曲线 |
+| `choir_singer/theme.py` | 颜色和字体 |
 | `choir_singer/i18n.py` | 界面的中英文对照 |
+| `choir_singer/settings.py` | 记住语言和钢琴音源 |
 
 从代码运行（Python 3.10 以上）：
 

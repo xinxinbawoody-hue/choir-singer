@@ -5,3 +5,5 @@ onnxruntime
 pypinyin
 customtkinter
 tkinterdnd2
+tinysoundfont
+pyaudio

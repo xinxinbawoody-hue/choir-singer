@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from choir_singer import i18n
-from choir_singer.app import LATIN, QUALITY, SKIP
+from choir_singer import i18n, settings
+from choir_singer.app import LATIN, QUALITY, SKIP, SKIP_PIANO
 from choir_singer.voices import VOICES
 
 SOURCE = Path(i18n.__file__).parent
@@ -17,10 +17,11 @@ class LanguageTest(unittest.TestCase):
         i18n.use("zh")
 
     def test_every_text_has_an_english_translation(self):
-        keys = {SKIP, *QUALITY, *LATIN, *(v.name for v in VOICES.values()), *(v.terms for v in VOICES.values())}
+        keys = {SKIP, SKIP_PIANO, *QUALITY, *LATIN, *(v.name for v in VOICES.values()), *(v.terms for v in VOICES.values())}
         for file in SOURCE.glob("*.py"):
             for call in ast.walk(ast.parse(file.read_text("utf-8"))):
-                if isinstance(call, ast.Call) and getattr(call.func, "id", "") in ("t", "Text", "ScoreError", "DownloadError"):
+                if isinstance(call, ast.Call) and getattr(call.func, "id", "") in ("t", "Text", "ScoreError", "DownloadError",
+                                                                                      "PianoError", "PlayerError"):
                     keys |= {c.value for a in call.args for c in ast.walk(a)
                              if isinstance(c, ast.Constant) and isinstance(c.value, str) and re.search("[\u4e00-\u9fff]", c.value)}
         self.assertEqual(sorted(keys - set(i18n.ENGLISH)), [])
@@ -35,7 +36,7 @@ class LanguageTest(unittest.TestCase):
         self.assertEqual(str(text), "MuseScore was not found. Cancel")
 
     def test_choice_is_remembered(self):
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(i18n, "app_folder", lambda: Path(folder) / "a"):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(settings, "app_folder", lambda: Path(folder) / "a"):
             i18n.use("en")
             i18n.save()
             i18n.use("zh")

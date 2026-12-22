@@ -5,11 +5,16 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import soundfile as sf
 
 from choir_singer.lyrics import to_sounds
-from choir_singer.render import Cancelled, Job, render
+from choir_singer import piano
+from choir_singer.mixer import Mixer, Track
+from choir_singer.player import Player
+from choir_singer.render import Cancelled, Job, positions, render
 from choir_singer.score import Line, Note
 from choir_singer.singer import SR, fit_durations, split_phrases
+from choir_singer.timeline import drag, grab
 from choir_singer.voices import parse_dictionary
 
 VOWELS = "a ang ong iao ay er ax ae uw iy ih ow eh".split()
@@ -85,17 +90,93 @@ class RenderTest(unittest.TestCase):
         return SimpleNamespace(**vars(BANK), sing=sing)
 
     def test_writes_mix_and_parts(self):
-        jobs = [Job(Line("S/A", notes("长")), "qixuan"), Job(Line("B", notes("长")), "tiger")]
+        jobs = [Job(Line("S/A", notes("长")), "qixuan", -.5), Job(Line("B", notes("长")), "tiger", .5)]
+        seen, mixer = [], Mixer()
+        mixer.tracks, unknown = render(jobs, 1, progress=lambda f, text: seen.append(f), load_bank=self.fake)
+        self.assertEqual((unknown, seen), ([], sorted(seen)))
         with tempfile.TemporaryDirectory() as folder:
-            seen = []
-            target, _ = render(jobs, folder, progress=lambda f, text: seen.append(f), load_bank=self.fake)
+            target = mixer.save(folder)
             self.assertEqual(sorted(p.name for p in Path(folder).iterdir()), ["1_S_A.wav", "2_B.wav", "合唱.wav"])
-            self.assertEqual(seen, sorted(seen))
             self.assertEqual(target.name, "合唱.wav")
+            self.assertAlmostEqual(np.abs(sf.read(target)[0]).max(), .89, 2)
 
     def test_cancel(self):
-        with tempfile.TemporaryDirectory() as folder, self.assertRaises(Cancelled):
-            render([Job(Line("S", notes("长")), "qixuan")], folder, load_bank=self.fake, cancelled=lambda: True)
+        with self.assertRaises(Cancelled):
+            render([Job(Line("S", notes("长")), "qixuan")], 1, load_bank=self.fake, cancelled=lambda: True)
+
+    def test_singers_stand_from_left_to_right(self):
+        lines = [Line("S", notes("长")), Line("P", notes("长"), piano=True), Line("B", notes("长"))]
+        self.assertEqual(positions(lines), [-.6, 0, .6])
+
+
+class PlayingTest(unittest.TestCase):
+    def setUp(self):
+        self.mixer = Mixer()
+        self.mixer.tracks = [Track(Line("S", notes("长")), np.ones(SR, np.float32) * .1),
+                             Track(Line("P", notes("长"), piano=True), np.ones((SR, 2), np.float32) * .1)]
+        self.mixer.measure()
+
+    def level(self):
+        return float(np.abs(self.mixer.block(SR // 2, 100)).max())
+
+    def test_mute_solo_and_volume(self):
+        voice, piano_track = self.mixer.tracks
+        voice.solo = True
+        self.assertEqual(self.mixer.audible(), [voice])
+        before = self.level()
+        voice.volume = .5
+        self.assertAlmostEqual(self.level(), before / 2, 4)
+        voice.muted = True
+        self.assertEqual(self.level(), 0)
+
+    def test_dynamics_change_a_singer_at_once_but_not_the_piano(self):
+        voice, piano_track = self.mixer.tracks
+        for track, factor in ((voice, .5), (piano_track, 1)):
+            track.line.loudness = [(0, 1.0)]
+            before = np.abs(track.block(0, 100)).max()
+            track.line.loudness = [(0, .5)]
+            self.assertAlmostEqual(np.abs(track.block(0, 100)).max(), before * factor, 4)
+
+    def test_player_seeks_stops_at_the_end_and_never_clips(self):
+        player = Player(self.mixer)
+        self.assertEqual(np.abs(player.next_block(50)).max(), 0)
+        player.playing = True
+        self.mixer.tracks[0].volume = 10
+        player.seek(.5)
+        self.assertLess(np.abs(player.next_block(1000)).max(), 1)
+        player.seek(9)
+        player.next_block(1000)
+        self.assertEqual((player.playing, player.seconds), (False, 1))
+
+    def test_all_muted_export_is_silent(self):
+        for track in self.mixer.tracks:
+            track.sound[:] = 0
+        self.mixer.measure()
+        self.assertEqual(self.mixer.master, 1)
+
+
+class PianoTest(unittest.TestCase):
+    def test_pedal_holds_until_it_is_lifted(self):
+        ns = [Note(0, 1, 60, None), Note(1, 2, 64, None), Note(3, 4, 60, None)]
+        self.assertEqual(piano.hold_with_pedal(ns, [(0, 2.5)]), [2.5, 2.5, 4])
+
+    def test_louder_marks_are_played_harder(self):
+        soft, loud = piano.velocity(.4, False), piano.velocity(1.2, False)
+        self.assertLess(soft, loud)
+        self.assertLessEqual(piano.velocity(1.35, True), 127)
+
+    def test_broken_sound_source(self):
+        with tempfile.NamedTemporaryFile(suffix=".sf2") as f, self.assertRaises(piano.PianoError):
+            piano.play(Line("P", notes("长"), piano=True), f.name, SR)
+
+
+class CurveTest(unittest.TestCase):
+    def test_click_adds_a_point_and_drag_stays_between_neighbours(self):
+        points, i = grab([(0, .5), (4, 1)], 2, .7, lambda p: False)
+        self.assertEqual((points, i), ([(0, .5), (2, .7), (4, 1)], 1))
+        self.assertEqual(drag(points, 1, 9, 5)[1], (4, 1.35))
+        self.assertEqual(drag(points, 0, 3, .2)[0], (0, .2))
+        self.assertEqual(grab(points, 2, .7, lambda p: p[0] == 2), (points, 1))
 
 
 if __name__ == "__main__":

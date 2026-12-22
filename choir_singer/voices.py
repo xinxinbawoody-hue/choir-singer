@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import sys
+import tarfile
 import urllib.request
 import zipfile
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ class VoiceInfo:
     urls: dict          # 子文件夹 -> 下载地址
     terms: str
     terms_url: str
+    sings: bool = True
 
 
 VOICES = {v.id: v for v in (
@@ -34,6 +36,10 @@ VOICES = {v.id: v for v in (
         "bank": "https://github.com/spicytigermeat/tiger_diffsinger/releases/download/v106/TIGER_DS_v106_PACK.zip",
     }, "仅限非商业用途，请注明声库“TIGER”（作者 tigermeat）。商用需要向作者购买授权。",
         "https://github.com/spicytigermeat/tiger_diffsinger/blob/main/LICENSE.md"),
+    VoiceInfo("piano", "钢琴（自动下载）", 37, {
+        "bank": "https://freepats.zenvoid.org/Piano/YDP-GrandPiano/YDP-GrandPiano-SF2-20160804.tar.bz2",
+    }, "雅马哈三角钢琴采样（FreePats / Zenph Studios），CC BY 3.0：可以自由使用，公开发布时注明来源。",
+        "https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html", sings=False),
 )}
 
 
@@ -83,6 +89,10 @@ def install(voice_id, progress=lambda fraction: None, cancelled=lambda: False):
 
 
 def _unzip(archive, folder):
+    if tarfile.is_tarfile(archive):
+        with tarfile.open(archive) as z:
+            z.extractall(folder, filter="data")
+        return
     with zipfile.ZipFile(archive) as z:
         z.extractall(folder)
     for inner in list(folder.rglob("*.zip")):      # TIGER 的声库是压缩包里的压缩包

@@ -1,9 +1,8 @@
 """界面语言。代码里直接写中文，英文译文放在下面的表里。"""
-import json
 import locale
 import sys
 
-from .voices import app_folder
+from . import settings
 
 LANGUAGES = {"zh": "中文", "en": "English"}
 current = "zh"
@@ -31,19 +30,12 @@ def use(language):
 
 def load():
     """用上次选的语言；第一次打开时跟随系统。"""
-    try:
-        saved = json.loads((app_folder() / "settings.json").read_text("utf-8"))["language"]
-    except (OSError, ValueError, KeyError, TypeError):
-        saved = None
+    saved = settings.get("language")
     use(saved if saved in LANGUAGES else _system_language())
 
 
 def save():
-    try:
-        app_folder().mkdir(parents=True, exist_ok=True)
-        (app_folder() / "settings.json").write_text(json.dumps({"language": current}), "utf-8")
-    except OSError:
-        pass                                 # 存不了设置不影响使用
+    settings.put("language", current)
 
 
 def _system_language():
@@ -72,11 +64,28 @@ ENGLISH = {
     "汉语拼音": "Pinyin",
     "开始演唱": "Sing",
     "停止": "Stop",
-    "播放": "Play",
     "打开文件夹": "Open folder",
     "声音": "Voice",
     "音量": "Volume",
     "不唱": "Silent",
+    "不弹": "Silent",
+    "钢琴（自动下载）": "Piano (download)",
+    "选择 SF2 音源…": "Choose an SF2 file…",
+    "选择钢琴音源": "Choose a piano sound",
+    "SF2 音源": "SF2 sounds",
+    "雅马哈三角钢琴采样（FreePats / Zenph Studios），CC BY 3.0：可以自由使用，公开发布时注明来源。":
+        "Yamaha grand piano samples (FreePats / Zenph Studios), CC BY 3.0: free to use, credit the source when you publish.",
+    "这个音源打不开：{name}": "This sound file cannot be opened: {name}",
+    "找不到音频设备，没法播放。导出的文件不受影响。": "No audio device was found, so playback is not possible. Exported files are not affected.",
+    "恢复谱面力度": "Reset dynamics",
+    "静音": "Mute",
+    "独奏": "Solo",
+    "导出音频": "Export audio",
+    "正在导出……": "Exporting…",
+    "正在弹：{part}": "Playing: {part}",
+    "正在更新钢琴……": "Updating the piano…",
+    "所有声部都已经是最新的": "All parts are already up to date",
+    "点时间轴可以跳转；拖动力度曲线可以调强弱，右键删除一个点": "Click the timeline to jump. Drag the dynamics curve to shape loudness, right-click a point to delete it",
     "乐谱": "Scores",
     "所有文件": "All files",
     "正在读谱……": "Reading the score…",
@@ -84,20 +93,20 @@ ENGLISH = {
     "请至少给一个声部选声音。": "Choose a voice for at least one part.",
     "正在下载 {name}：{percent}": "Downloading {name}: {percent}",
     "下载声音": "Download voices",
-    "第一次使用要下载声音，共约 {size} MB。它们由各自的作者提供：":
-        "The voices need to be downloaded once, about {size} MB. They are provided by their authors:",
+    "第一次使用要下载声音，共约 {size} MB。它们由各自的作者免费提供，请先看使用条款：":
+        "The voices need to be downloaded once, about {size} MB. "
+        "Their authors provide them for free. Please read the terms first:",
     "查看完整条款": "Read the full terms",
     "同意并下载": "Agree and download",
     "取消": "Cancel",
     "出错了，请把下面的内容发给开发者：": "Something went wrong. Please send this to the developer:",
-    "完成，已保存到“{folder}”文件夹": "Done. Saved in the folder “{folder}”",
+    "已保存到“{folder}”文件夹": "Saved in the folder “{folder}”",
     "这些歌词不认识，读音是猜的：{words}": "Unknown words, pronunciation guessed: {words}",
     "已停止": "Stopped",
     "没有完成": "Not finished",
     "正在准备声音……": "Preparing the voices…",
     "正在唱：{part}（第 {person}/{singers} 人）": "Singing: {part} (singer {person} of {singers})",
     "正在混音……": "Mixing…",
-    "完成": "Done",
     "合唱": "Choir",
     "演唱": "sung",
     "绮萱（女声）": "Qixuan (female)",
@@ -120,7 +129,6 @@ ENGLISH = {
     "这种 MusicXML 格式不支持，请用 MuseScore 重新导出。":
         "This kind of MusicXML is not supported. Please export it again from MuseScore.",
     "谱子里没有声部。": "The score has no parts.",
-    "跳过了“{name}”，它看起来是伴奏。": "Skipped “{name}”, which looks like an accompaniment.",
     "谱子里没有可以唱的声部。": "The score has no parts to sing.",
     "“{name}”没有歌词，借用了其他声部的歌词。": "“{name}” has no lyrics, so it uses the lyrics of the other parts.",
     "“{name}”没有歌词，会全部唱“啊”。": "“{name}” has no lyrics, so it will sing “ah”.",

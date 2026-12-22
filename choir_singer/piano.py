@@ -1,0 +1,57 @@
+"""用 SF2 音源弹钢琴伴奏。SF2 是通用的采样音源格式，可以换成任何一架钢琴。"""
+import numpy as np
+import tinysoundfont
+
+from .i18n import Text
+
+SR = 44100
+BLOCK = SR // 4
+
+
+class PianoError(Exception):
+    """音源用不了，消息可以直接给用户看。"""
+
+
+def hold_with_pedal(notes, pedal):
+    """踩着踏板时松手，声音会延续到抬起踏板；同一个键再弹一次就重新开始。返回每个音真正结束的时间。"""
+    ends = []
+    for n in notes:
+        up = next((b for a, b in pedal if a <= n.end < b), n.end)
+        again = min((m.start for m in notes if m.midi == n.midi and n.start < m.start), default=up)
+        ends.append(max(min(up, again), n.start + .02))
+    return ends
+
+
+def velocity(level, accent=False):
+    """音量曲线上的值（p 是 0.55，f 是 1.0）换算成按键力度 1 到 127。"""
+    return int(np.clip(round(30 + (level - .3) * 95 + 12 * accent), 1, 127))
+
+
+def play(line, soundfont, length, cancelled=lambda: False):
+    """返回立体声波形，长度是 length 个采样。"""
+    synth = tinysoundfont.Synth(gain=0, samplerate=SR)
+    try:
+        sound = synth.sfload(str(soundfont))
+        # 大多数钢琴音源放在 0 号位置；不是的话用找到的第一个
+        bank, preset = next(((b, p) for b in (0, 1, 8, 128) for p in range(128) if synth.sfpreset_name(sound, b, p)), (0, 0))
+        synth.program_select(0, sound, bank, preset)
+    except Exception as e:
+        raise PianoError(Text("这个音源打不开：{name}", name=soundfont)) from e
+    times, levels = zip(*line.loudness)
+    events = []
+    for n, end in zip(line.notes, hold_with_pedal(line.notes, line.pedal)):
+        events.append((int(n.start * SR), 1, n.midi, velocity(np.interp(n.start, times, levels), n.accent)))
+        events.append((int(end * SR), 0, n.midi, 0))
+    events.sort()
+    out, at, i = np.zeros((length, 2), np.float32), 0, 0
+    while at < length:
+        if cancelled():
+            raise InterruptedError
+        while i < len(events) and events[i][0] <= at:
+            _, on, key, strength = events[i]
+            synth.noteon(0, key, strength) if on else synth.noteoff(0, key)
+            i += 1
+        stop = min(length, at + BLOCK, events[i][0] if i < len(events) else length)
+        out[at:stop] = np.frombuffer(bytes(synth.generate(stop - at)), np.float32).reshape(-1, 2)
+        at = stop
+    return out

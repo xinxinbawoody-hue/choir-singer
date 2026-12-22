@@ -14,7 +14,7 @@ from .i18n import Text
 
 STEP = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 DYNAMICS = {"ppp": .30, "pp": .40, "p": .55, "mp": .70, "mf": .85, "f": 1.0, "ff": 1.15, "fff": 1.3}
-NOT_SUNG = re.compile(r"piano|organ|钢琴|鋼琴|管风琴|伴奏", re.I)
+PIANO = re.compile(r"piano|klavier|钢琴|鋼琴|伴奏", re.I)
 HANZI = re.compile(r"[\u3400-\u9fff]")
 
 
@@ -30,13 +30,21 @@ class Note:
     lyric: str | None = None   # None 表示延续上一个字（一字多音）
     joined: bool = False       # 英文：和前一个音节属于同一个单词
     breath: bool = False       # 音符后面有换气记号
+    accent: bool = False
 
 
 @dataclass
 class Line:
+    """一条旋律线；钢琴伴奏是一条同时有很多音的线。"""
     name: str
     notes: list
     loudness: list = field(default_factory=lambda: [(0.0, .85)])  # (秒, 音量)
+    piano: bool = False
+    pedal: list = field(default_factory=list)                     # 踩下踏板的时间段 (开始, 结束)
+
+    @property
+    def end(self):
+        return max(n.end for n in self.notes)
 
     @property
     def middle(self):
@@ -44,8 +52,18 @@ class Line:
         return midis[len(midis) // 2]
 
 
+@dataclass
+class Score:
+    lines: list
+    warnings: list
+    bars: list                 # [(开始的秒数, 小节号)]
+
+    @property
+    def end(self):
+        return max(line.end for line in self.lines)
+
+
 def read_score(path):
-    """返回 (旋律线列表, 提醒列表)。"""
     path = Path(path)
     if path.suffix.lower() in (".mscz", ".mscx"):
         with tempfile.TemporaryDirectory() as folder:
@@ -139,7 +157,10 @@ def _read_xml(root):
     if root.tag != "score-partwise":
         raise ScoreError(Text("这种 MusicXML 格式不支持，请用 MuseScore 重新导出。"))
     names = {p.get("id"): (p.findtext("part-name") or p.get("id")).strip() for p in root.iter("score-part")}
-    warnings, tempos, lines = [], [], []
+    # MIDI 音色 1 到 8 是各种钢琴
+    pianos = {p.get("id") for p in root.iter("score-part")
+              if (p.findtext("midi-instrument/midi-program") or "").strip() in map(str, range(1, 9))}
+    warnings, tempos, lines, bars = [], [], [], []
     parts = root.findall("part")
     if not parts:
         raise ScoreError(Text("谱子里没有声部。"))
@@ -153,15 +174,19 @@ def _read_xml(root):
         for m in measures:
             d = int(m.findtext("attributes/divisions") or d)
             divisions_at.append(d)
-        voices, dyn, wedges, clock = {}, {}, {}, 0.0
+        voices, dyn, wedges, pedal, clock, starts = {}, {}, {}, [], 0.0, []
         for index, verse in order:
             if index < len(measures):
+                starts.append((clock, measures[index].get("number", str(index + 1))))
                 clock = _read_measure(measures[index], divisions_at[index], clock, verse,
-                                      voices, dyn, wedges, tempos)
+                                      voices, dyn, wedges, pedal, tempos)
+        bars = max(bars, starts, key=len)
+        if not voices:
+            continue
 
         has_lyrics = any(n["lyric"] for v in voices.values() for c in v.values() for n in c)
-        if NOT_SUNG.search(name) and not has_lyrics:
-            warnings.append(Text("跳过了“{name}”，它看起来是伴奏。", name=name))
+        if not has_lyrics and (part.get("id") in pianos or PIANO.search(name)):
+            lines.append(_read_piano(name, voices, dyn, wedges, pedal, clock))
             continue
         for (staff, voice), chords in sorted(voices.items()):
             size = max(len(c) for c in chords.values())
@@ -174,17 +199,46 @@ def _read_xml(root):
     if not lines:
         raise ScoreError(Text("谱子里没有可以唱的声部。"))
 
-    _fill_missing_lyrics(lines, warnings)
+    _fill_missing_lyrics([line for line in lines if not line.piano], warnings)
     to_sec = _tempo_map(tempos)
     for line in lines:
-        line.notes = [piece for n in line.notes for piece in _split_hanzi(n)]
+        if not line.piano:
+            line.notes = [piece for n in line.notes for piece in _split_hanzi(n)]
         for n in line.notes:
             n.start, n.end = to_sec(n.start), to_sec(n.end)
         line.loudness = [(to_sec(t), v) for t, v in line.loudness]
-    return lines, warnings
+        line.pedal = [(to_sec(a), to_sec(b)) for a, b in line.pedal]
+    return Score(lines, warnings, [(to_sec(t), number) for t, number in bars])
 
 
-def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, tempos):
+def _read_piano(name, voices, dyn, wedges, pedal, end):
+    """两行谱合成一条线。强弱记号常常只写在两行中间，所以两只手共用。"""
+    notes = []
+    for chords in voices.values():
+        held = {}                            # 每个键上一次弹下的音，用来接连音线
+        for start, chord in sorted(chords.items()):
+            for n in chord:
+                last = held.get(n["midi"])
+                if n["tie"] and last and abs(last.end - start) < 1e-6:
+                    last.end = n["end"]
+                    continue
+                stop = start + (n["end"] - start) * (.5 if n["staccato"] else 1)
+                held[n["midi"]] = Note(start, stop, n["midi"], accent=n["accent"])
+                notes.append(held[n["midi"]])
+    down, spans = None, []
+    for t, kind in pedal:
+        if kind in ("stop", "change") and down is not None:
+            spans.append((down, t))
+            down = None
+        if kind in ("start", "change"):
+            down = t
+    if down is not None:
+        spans.append((down, end))
+    merge = lambda table: sorted({x for marks in table.values() for x in marks})
+    return Line(name, sorted(notes, key=lambda n: (n.start, n.midi)), _loudness(merge(dyn), merge(wedges)), True, spans)
+
+
+def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, pedal, tempos):
     now = longest = last_start = begin
     for el in measure:
         if el.tag == "backup":
@@ -202,6 +256,8 @@ def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, tempos)
                     dyn.setdefault(staff, []).append((at, DYNAMICS[d.tag]))
             for w in el.findall("direction-type/wedge"):
                 wedges.setdefault(staff, []).append((at, w.get("type")))
+            for p in el.findall("direction-type/pedal"):
+                pedal.append((at, p.get("type")))
         elif el.tag == "note" and el.find("grace") is None and el.find("cue") is None:
             length = float(el.findtext("duration") or 0) / divisions
             if el.find("chord") is not None:
@@ -217,7 +273,9 @@ def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, tempos)
                     midi=(12 * (int(pitch.findtext("octave")) + 1) + STEP[pitch.findtext("step")]
                           + round(float(pitch.findtext("alter") or 0))),
                     tie=any(t.get("type") == "stop" for t in el.findall("tie")),
-                    breath=el.find("notations/articulations/breath-mark") is not None))
+                    breath=el.find("notations/articulations/breath-mark") is not None,
+                    staccato=el.find("notations/articulations/staccato") is not None,
+                    accent=el.find("notations/articulations/accent") is not None))
         longest = max(longest, now)
     return longest
 

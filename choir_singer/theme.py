@@ -1,0 +1,32 @@
+"""颜色和字体。每个颜色都是 (浅色模式, 深色模式)，跟随系统。"""
+import sys
+
+import customtkinter as ctk
+
+FONT = "Microsoft YaHei UI" if sys.platform == "win32" else "WenQuanYi Zen Hei"
+
+PAGE = ("#EEF1F5", "#171A21")
+CARD = ("#FFFFFF", "#212630")
+EDGE = ("#D8DEE7", "#323947")
+INK = ("#1B2330", "#EDF0F5")
+SOFT = ("#647084", "#97A2B5")
+ACCENT = ("#3F55C6", "#6C82F0")
+PRESSED = ("#3246AC", "#5A70DE")
+ON_ACCENT = ("#FFFFFF", "#10131A")
+ON_ACCENT_OFF = ("#C6CDEF", "#39415F")
+QUIET = ("#E6EAF1", "#2D3441")               # 次要按钮
+QUIET_PRESSED = ("#D9DFE9", "#394151")
+PICKED = ("#FFFFFF", "#4A5468")
+PARTS = (("#CF4A74", "#EE7A9C"), ("#C9801E", "#EDB04F"), ("#23897A", "#4FC0AD"), ("#3C6FC4", "#74A5F2"),
+         ("#8453BE", "#B78CEB"), ("#5F7F2E", "#A3C467"))
+PIANO = ("#5B6880", "#A9B5CA")
+
+
+def shade(pair):
+    return pair[1] if ctk.get_appearance_mode() == "Dark" else pair[0]
+
+
+def blend(a, b, amount):
+    """把颜色 a 往 b 混合，amount 是 b 占的比例。"""
+    channels = lambda c: [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * amount):02x}" for x, y in zip(channels(a), channels(b)))
