@@ -1,0 +1,302 @@
+"""读谱：把 MuseScore 的乐谱整理成一条条可以唱的旋律线。"""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
+from bisect import bisect_right
+from dataclasses import dataclass, field
+from pathlib import Path
+
+STEP = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+DYNAMICS = {"ppp": .30, "pp": .40, "p": .55, "mp": .70, "mf": .85, "f": 1.0, "ff": 1.15, "fff": 1.3}
+NOT_SUNG = re.compile(r"piano|organ|钢琴|鋼琴|管风琴|伴奏", re.I)
+HANZI = re.compile(r"[\u3400-\u9fff]")
+
+
+class ScoreError(Exception):
+    """谱子读不了，消息可以直接给用户看。"""
+
+
+@dataclass
+class Note:
+    start: float               # 读谱时单位是拍，最后换算成秒
+    end: float
+    midi: int
+    lyric: str | None = None   # None 表示延续上一个字（一字多音）
+    joined: bool = False       # 英文：和前一个音节属于同一个单词
+    breath: bool = False       # 音符后面有换气记号
+
+
+@dataclass
+class Line:
+    name: str
+    notes: list
+    loudness: list = field(default_factory=lambda: [(0.0, .85)])  # (秒, 音量)
+
+    @property
+    def middle(self):
+        midis = sorted(n.midi for n in self.notes)
+        return midis[len(midis) // 2]
+
+
+def read_score(path):
+    """返回 (旋律线列表, 提醒列表)。"""
+    path = Path(path)
+    if path.suffix.lower() in (".mscz", ".mscx"):
+        with tempfile.TemporaryDirectory() as folder:
+            return _read_xml(_load_xml(_convert(path, Path(folder) / "score.musicxml")))
+    return _read_xml(_load_xml(path))
+
+
+def _find_musescore():
+    for name in ("MuseScore4", "mscore4", "mscore", "MuseScore3", "mscore3", "musescore3"):
+        if shutil.which(name):
+            return shutil.which(name)
+    for base in filter(None, (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"))):
+        found = sorted(Path(base).glob("MuseScore*/bin/MuseScore*.exe"), reverse=True)
+        if found:
+            return str(found[0])
+    return None
+
+
+def _convert(source, target):
+    program = _find_musescore()
+    hint = "请在 MuseScore 里选“文件 → 导出 → MusicXML”，再打开导出的文件。"
+    if not program:
+        raise ScoreError("没有找到 MuseScore。" + hint)
+    try:
+        subprocess.run([program, "-o", str(target), str(source)], capture_output=True, timeout=120,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    if not target.exists():
+        raise ScoreError("自动导出没有成功。" + hint)
+    return target
+
+
+def _load_xml(path):
+    try:
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as z:
+                box = ET.fromstring(z.read("META-INF/container.xml"))
+                root = next(e for e in box.iter() if e.tag.endswith("rootfile"))
+                return ET.fromstring(z.read(root.get("full-path")))
+        return ET.parse(path).getroot()
+    except (ET.ParseError, KeyError, StopIteration, OSError) as e:
+        raise ScoreError("这个文件打不开，请确认它是 MuseScore 导出的 MusicXML。") from e
+
+
+def _play_order(measures, warnings):
+    """展开反复记号，返回 [(第几小节, 第几遍)]。"""
+    order, i, start, turn, played = [], 0, 0, 1, set()
+    ending = None                          # 正在经过的“跳房子”
+    while i < len(measures):
+        m = measures[i]
+        if any(r.get("direction") == "forward" for r in m.iter("repeat")) and start != i:
+            start, turn = i, 1
+        for e in m.iter("ending"):
+            if e.get("type") == "start":
+                ending = {int(x) for x in re.findall(r"\d+", e.get("number", "1"))}
+        closing = any(e.get("type") in ("stop", "discontinue") for e in m.iter("ending"))
+        skipped = ending is not None and turn not in ending
+        if not skipped:
+            order.append((i, turn))
+        back = next((r for r in m.iter("repeat") if r.get("direction") == "backward"), None)
+        if closing:
+            ending = None
+        if back is not None and not skipped and turn < int(back.get("times") or 2) and (i, turn) not in played:
+            played.add((i, turn))
+            i, turn = start, turn + 1
+            continue
+        if back is not None and not skipped:
+            start = i + 1
+            if not any(True for x in measures[i + 1:i + 2] for _ in x.iter("ending")):
+                turn = 1
+        i += 1
+    for m in measures:
+        if any(s.get(k) for s in m.iter("sound") for k in ("dacapo", "dalsegno", "tocoda")):
+            warnings.append("谱子里有 D.C. 或 D.S. 记号，目前不会跳回去唱。")
+            break
+    return order
+
+
+def _lyric(note, verse):
+    """返回 (歌词, 是否和前一个音节同属一个单词)。没有这一段歌词时用第一段。"""
+    lyrics = {l.get("number", "1"): l for l in note.findall("lyric")}
+    if not lyrics:
+        return None, False
+    chosen = lyrics[str(verse) if str(verse) in lyrics else min(lyrics)]
+    text = "".join(t.text or "" for t in chosen.findall("text")).strip()
+    return text or None, chosen.findtext("syllabic") in ("middle", "end")
+
+
+def _read_xml(root):
+    if root.tag != "score-partwise":
+        raise ScoreError("这种 MusicXML 格式不支持，请用 MuseScore 重新导出。")
+    names = {p.get("id"): (p.findtext("part-name") or p.get("id")).strip() for p in root.iter("score-part")}
+    warnings, tempos, lines = [], [], []
+    parts = root.findall("part")
+    if not parts:
+        raise ScoreError("谱子里没有声部。")
+    order = _play_order(max((p.findall("measure") for p in parts),
+                            key=lambda ms: sum(1 for m in ms for _ in m.iter("repeat"))), warnings)
+
+    for part in parts:
+        name = names.get(part.get("id"), part.get("id"))
+        measures = part.findall("measure")
+        divisions_at, d = [], 1
+        for m in measures:
+            d = int(m.findtext("attributes/divisions") or d)
+            divisions_at.append(d)
+        voices, dyn, wedges, clock = {}, {}, {}, 0.0
+        for index, verse in order:
+            if index < len(measures):
+                clock = _read_measure(measures[index], divisions_at[index], clock, verse,
+                                      voices, dyn, wedges, tempos)
+
+        has_lyrics = any(n["lyric"] for v in voices.values() for c in v.values() for n in c)
+        if NOT_SUNG.search(name) and not has_lyrics:
+            warnings.append(f"跳过了“{name}”，它看起来是伴奏。")
+            continue
+        for (staff, voice), chords in sorted(voices.items()):
+            size = max(len(c) for c in chords.values())
+            for i in range(size):          # 同一声部里的和弦，从高到低拆成几条线
+                label = name
+                if len(voices) > 1 or size > 1:
+                    label += f" {staff}-{voice}" + (f"-{i + 1}" if size > 1 else "")
+                lines.append(Line(label, _pick_line(chords, i),
+                                  _loudness(dyn.get(staff, []), wedges.get(staff, []))))
+    if not lines:
+        raise ScoreError("谱子里没有可以唱的声部。")
+
+    _fill_missing_lyrics(lines, warnings)
+    to_sec = _tempo_map(tempos)
+    for line in lines:
+        line.notes = [piece for n in line.notes for piece in _split_hanzi(n)]
+        for n in line.notes:
+            n.start, n.end = to_sec(n.start), to_sec(n.end)
+        line.loudness = [(to_sec(t), v) for t, v in line.loudness]
+    return lines, warnings
+
+
+def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, tempos):
+    now = longest = last_start = begin
+    for el in measure:
+        if el.tag == "backup":
+            now -= float(el.findtext("duration")) / divisions
+        elif el.tag == "forward":
+            now += float(el.findtext("duration")) / divisions
+        elif el.tag in ("direction", "sound"):
+            at = now + float(el.findtext("offset") or 0) / divisions
+            for s in ([el] if el.tag == "sound" else el.findall("sound")):
+                if s.get("tempo"):
+                    tempos.append((at, float(s.get("tempo"))))
+            staff = el.findtext("staff") or "1"
+            for d in el.findall("direction-type/dynamics/*"):
+                if d.tag in DYNAMICS:
+                    dyn.setdefault(staff, []).append((at, DYNAMICS[d.tag]))
+            for w in el.findall("direction-type/wedge"):
+                wedges.setdefault(staff, []).append((at, w.get("type")))
+        elif el.tag == "note" and el.find("grace") is None and el.find("cue") is None:
+            length = float(el.findtext("duration") or 0) / divisions
+            if el.find("chord") is not None:
+                start = last_start
+            else:
+                start, last_start, now = now, now, now + length
+            pitch = el.find("pitch")
+            if pitch is not None:
+                lyric, joined = _lyric(el, verse)
+                key = (el.findtext("staff") or "1", el.findtext("voice") or "1")
+                voices.setdefault(key, {}).setdefault(start, []).append(dict(
+                    end=start + length, lyric=lyric, joined=joined,
+                    midi=(12 * (int(pitch.findtext("octave")) + 1) + STEP[pitch.findtext("step")]
+                          + round(float(pitch.findtext("alter") or 0))),
+                    tie=any(t.get("type") == "stop" for t in el.findall("tie")),
+                    breath=el.find("notations/articulations/breath-mark") is not None))
+        longest = max(longest, now)
+    return longest
+
+
+def _pick_line(chords, i):
+    notes = []
+    for start, chord in sorted(chords.items()):
+        chord = sorted(chord, key=lambda n: -n["midi"])
+        n = chord[min(i, len(chord) - 1)]
+        sung = next((c for c in chord if c["lyric"]), n)
+        last = notes[-1] if notes else None
+        if n["tie"] and last and last.midi == n["midi"] and abs(last.end - start) < 1e-6:
+            last.end, last.breath = n["end"], n["breath"]
+        else:
+            if last:
+                last.end = min(last.end, start)
+            notes.append(Note(start, n["end"], n["midi"], sung["lyric"], sung["joined"], n["breath"]))
+    return notes
+
+
+def _split_hanzi(note):
+    """一个音符上写了好几个汉字时，平分这个音符。"""
+    chars = HANZI.findall(note.lyric or "")
+    if len(chars) < 2:
+        return [note]
+    step = (note.end - note.start) / len(chars)
+    return [Note(note.start + k * step, note.start + (k + 1) * step, note.midi, c, False,
+                 note.breath and k == len(chars) - 1) for k, c in enumerate(chars)]
+
+
+def _loudness(marks, wedges):
+    """把 p、f 和渐强渐弱变成音量曲线上的点。"""
+    marks = sorted(marks)
+    points = [(0.0, marks[0][1] if marks and marks[0][0] <= 0 else .85)]
+    level_at = lambda t: next((v for s, v in reversed(marks) if s <= t), points[0][1])
+    events = [(t, "mark", v) for t, v in marks]
+    opened = None
+    for t, kind in wedges:
+        if kind in ("crescendo", "diminuendo"):
+            opened = (t, kind)
+        elif kind == "stop" and opened:
+            t0, k = opened
+            target = next((v for s, v in marks if t - .01 <= s <= t + 1), None)
+            if target is None:
+                target = level_at(t0) * (1.3 if k == "crescendo" else .75)
+            events.append((t0, "wedge", (t, target)))
+            opened = None
+    for t, kind, v in sorted(events, key=lambda e: (e[0], e[1])):
+        if t > points[-1][0]:
+            points.append((t, points[-1][1]))
+        points.append((t + .05, v) if kind == "mark" else (max(v[0], t + .05), v[1]))
+    return sorted(points, key=lambda p: p[0])
+
+
+def _fill_missing_lyrics(lines, warnings):
+    """某个声部没写歌词时，借用同时开始的其他声部的字；借不到就唱“啊”。"""
+    source = {}
+    for line in lines:
+        for n in line.notes:
+            if n.lyric:
+                source.setdefault(n.start, (n.lyric, n.joined))
+    for line in lines:
+        if not any(n.lyric for n in line.notes):
+            for n in line.notes:
+                n.lyric, n.joined = source.get(n.start, (None, False))
+            borrowed = any(n.lyric for n in line.notes)
+            warnings.append(f"“{line.name}”没有歌词，" + ("借用了其他声部的歌词。" if borrowed else "会全部唱“啊”。"))
+        if not line.notes[0].lyric:
+            line.notes[0].lyric = "啊"
+
+
+def _tempo_map(tempos):
+    marks = sorted(dict(tempos).items())
+    if not marks or marks[0][0] > 0:
+        marks.insert(0, (0.0, 90.0))
+    beats, secs = [marks[0][0]], [0.0]
+    for (b0, bpm), (b1, _) in zip(marks, marks[1:]):
+        secs.append(secs[-1] + (b1 - b0) * 60 / bpm)
+        beats.append(b1)
+
+    def to_sec(beat):
+        i = max(0, bisect_right(beats, beat) - 1)
+        return secs[i] + (beat - beats[i]) * 60 / marks[i][1]
+    return to_sec

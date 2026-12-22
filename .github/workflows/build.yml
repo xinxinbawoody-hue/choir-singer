@@ -1,0 +1,55 @@
+name: 测试并打包 Windows 软件
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt pyinstaller
+      - name: 测试
+        run: python -m unittest discover -s tests -v
+      - name: 打包
+        run: >
+          pyinstaller main.py --noconfirm --windowed --name ChoirSinger
+          --add-data "choir_singer/data;choir_singer/data"
+          --collect-data pypinyin --collect-all onnxruntime --collect-all soundfile
+      - name: 用打包好的软件真的唱一遍
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/ChoirSinger/ChoirSinger.exe -ArgumentList '--render','examples/evening-wind.musicxml','check' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "退出代码 $($p.ExitCode)" }
+          if ((Get-ChildItem check/*.wav).Count -ne 5) { throw "输出文件数量不对" }
+      - name: 压缩
+        shell: pwsh
+        run: |
+          Copy-Item README.md dist/ChoirSinger/
+          Copy-Item -Recurse examples dist/ChoirSinger/
+          Compress-Archive dist/ChoirSinger ChoirSinger-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChoirSinger-Windows
+          path: ChoirSinger-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: check
+          path: check
+      - name: 发布
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME ChoirSinger-Windows.zip --title "合唱谱演唱 $env:GITHUB_REF_NAME" --notes "下载 ChoirSinger-Windows.zip，解压后双击 ChoirSinger.exe。"
