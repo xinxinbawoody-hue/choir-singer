@@ -1,4 +1,5 @@
 """窗口界面。耗时的工作（下载、合成）放在后台线程，界面通过队列收消息，所以不会卡住。"""
+import ctypes
 import os
 import queue
 import subprocess
@@ -26,8 +27,9 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("合唱谱演唱")
-        self.geometry("760x620")
-        self.minsize(640, 520)
+        scale = self.winfo_fpixels("1i") / 96
+        self.geometry(f"{int(760 * scale)}x{int(620 * scale)}")
+        self.minsize(int(640 * scale), int(520 * scale))
         self.messages = queue.Queue()
         self.stop = threading.Event()
         self.lines, self.rows, self.score, self.result = [], [], None, None
@@ -265,6 +267,8 @@ def main():
     if sys.argv[1:2] == ["--render"]:
         sing_without_window(*sys.argv[2:4])
         return
+    if sys.platform == "win32":              # 高分辨率屏幕上字不发虚
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
     app = App()
     if len(sys.argv) > 1:                    # 把谱子拖到程序图标上也能打开
         app.load_score(sys.argv[1])
