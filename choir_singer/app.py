@@ -1,4 +1,5 @@
 """窗口界面。耗时的工作（下载、合成）放在后台线程，界面通过队列收消息，所以不会卡住。"""
+import ctypes
 import os
 import queue
 import subprocess
@@ -142,6 +143,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                                        scrollbar_button_hover_color=SOFT)
         table.grid(row=3, columnspan=2, sticky="nsew", padx=(6, 4))
         table.columnconfigure(1, weight=1)
+        clean_after_scrolling(table)
+        self.table = table
         controls = ctk.CTkFrame(table, width=side, height=ROW * len(self.rows), fg_color="transparent")
         controls.grid(row=0, column=0)
         controls.grid_propagate(False)
@@ -603,6 +606,24 @@ class Staff(tk.Canvas):
             for i, level in enumerate(tune):
                 x, y = w * (i + .12) / 6, 6 * s + (h - 18 * s) * level / 7
                 self.create_line(x, y, x + w / 6 * .72, y, fill=shade(color), width=7 * s, capstyle="round")
+
+
+def clean_after_scrolling(table):
+    """Windows 滚动时直接搬动屏幕上的像素，电脑忙的时候（比如正在唱）会留下重影。滚动后让整个区域重画一遍。"""
+    if sys.platform != "win32":
+        return
+    canvas, bar, waiting = table._parent_canvas, table._scrollbar, []
+
+    def repaint():
+        waiting.clear()
+        if canvas.winfo_exists():
+            ctypes.windll.user32.RedrawWindow(ctypes.c_void_p(canvas.winfo_id()), None, None, 0x81)   # 连同里面的所有小部件
+
+    def scrolled(first, last):
+        bar.set(first, last)
+        if not waiting:
+            waiting.append(canvas.after(30, repaint))
+    canvas.configure(yscrollcommand=scrolled)
 
 
 def clock(seconds):
