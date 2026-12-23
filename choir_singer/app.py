@@ -28,7 +28,7 @@ from .player import Player, PlayerError
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
 from .score import ScoreError, balanced_people, load_tree, read_tree, seats
 from .singer import Bank
-from .staffview import StaffView
+from .staffview import SPACES, StaffView
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, shade)
 from .timeline import RULER, Timeline
@@ -55,6 +55,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.path, self.score, self.rows, self.result = None, None, [], None
         self.document = None                 # 可以修改的谱子；score 是从它读出来的
         self.engraver, self.staff_zoom = Engraver(), 1.0
+        saved = settings.get("lyric_space")
+        self.space_choice = saved if saved in range(len(SPACES)) else 1
         self.view = settings.get("view") if settings.get("view") in VIEWS else "staff"
         self.live = self.live_wait = None    # 后台重唱：停止它的开关、排着队的下一次
         self.banks, self.bank_lock, self.bank_used = {}, threading.Lock(), 0
@@ -217,6 +219,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _switch_view(self, name):
         self._show_view(next(k for k, v in VIEWS.items() if t(v) == name))
+        self._show_space()
         self.tell(self._hint())
 
     def _show_view(self, view):
@@ -254,6 +257,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if has_latin(self.score.lines):
             self._label(options, t("字母歌词按"), color=SOFT).pack(side="left", padx=(20, 8))
             self.latin.pack(side="left")
+        self.space_box = ctk.CTkFrame(options, fg_color="transparent")       # 只有五线谱界面用得到
+        self._label(self.space_box, t("歌词间距"), color=SOFT).pack(side="left", padx=(20, 8))
+        self._menu(self.space_box, [t(k) for k in SPACES], self.space_choice, 100, self._choose_space).pack(side="left")
+        self._show_space()
 
         bottom = ctk.CTkFrame(self.page, fg_color="transparent")
         bottom.grid(row=3, sticky="ew", pady=(14, 0))
@@ -313,6 +320,18 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _keep_settings(self):
         session.save(self.path, self.rows, quality=self.quality_choice, latin=self.latin_choice)
+
+    def _choose_space(self, i):
+        self.space_choice = i
+        settings.put("lyric_space", i)
+        self.staff.engrave_soon(1)
+        self.staff.focus()
+
+    def _show_space(self):
+        if self.view == "staff":
+            self.space_box.pack(side="left")
+        else:
+            self.space_box.pack_forget()
 
     def _choose_effect(self, name, i):
         setattr(self, name, i)
@@ -1120,7 +1139,7 @@ def sing_without_window(path, out):
     """不开窗口直接唱完一份谱子，再排出第一页五线谱。自动检查打包好的软件时使用。"""
     document, engraver = Document(load_tree(path)), Engraver()
     score = read_tree(document.root)
-    engraver.ask(document.xml, (1100, 38, "#000000", "#FFFFFF"))
+    engraver.ask(document.xml, (1100, 38, "#000000", "#FFFFFF", SPACES["适中"]))
     for k in {default_voice(line) for line in score.lines}:
         if not voices.is_installed(k):
             voices.install(k)

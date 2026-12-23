@@ -37,7 +37,7 @@ class Page:
     words: dict = field(default_factory=dict)            # 编号 -> 歌词的 (x, y)
     systems: list = field(default_factory=list)
     bars: list = field(default_factory=list)             # 每一行有哪些小节，由界面填
-    look: tuple = ()                                     # 排这一页时的宽、大小和颜色
+    look: tuple = ()                                     # 排这一页时的宽、大小、颜色和歌词间距
     top: float = 0                                       # 在整份谱子里从哪里开始
 
 
@@ -102,14 +102,16 @@ def excerpt(root, first, last):
 
 
 def _fonts():
-    """写歌词用的字体。直接指定文件，比让它找遍系统里的字体快得多。"""
+    """写歌词用的字体。Verovio 按 Times 的字宽留位置，换成更宽的字体歌词就会挤在一起；汉字用另一种字体补。
+
+    直接指定文件，比让它找遍系统里的字体快得多。
+    """
     if sys.platform == "win32":
         folder = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
-        files = [str(folder / name) for name in ("msyh.ttc", "seguisym.ttf") if (folder / name).exists()]
-        if len(files) == 2:
-            return dict(skip_system_fonts=True, font_files=files, font_family="Microsoft YaHei", serif_family="Microsoft YaHei")
-        return dict(font_family="Segoe UI", serif_family="Segoe UI")
-    return dict(font_family="WenQuanYi Zen Hei", serif_family="WenQuanYi Zen Hei")
+        files = [str(folder / name) for name in ("times.ttf", "timesi.ttf", "timesbd.ttf", "msyh.ttc", "seguisym.ttf") if (folder / name).exists()]
+        names = dict(font_family="Times New Roman", serif_family="Times New Roman")
+        return names | dict(skip_system_fonts=True, font_files=files) if len(files) == 5 else names
+    return dict(font_family="Liberation Serif", serif_family="Liberation Serif")
 
 
 def read_svg(text):
@@ -184,7 +186,7 @@ class Engraver:
         self.process.start()
 
     def ask(self, xml, look, look_at=None):
-        """排整份谱子。xml 是压缩过的 MusicXML；look 是 (宽, 大小, 墨色, 底色)；先画有 look_at 这个音的那一页。"""
+        """排整份谱子。xml 是压缩过的 MusicXML；look 是 (宽, 大小, 墨色, 底色, 歌词间距)；先画有 look_at 这个音的那一页。"""
         return self._ask("whole", xml, look, look_at)
 
     def ask_system(self, xml, look, place, first, last):
@@ -235,17 +237,17 @@ def _work(asked, done):
             waiting[(kind, request[2][0]) if kind == "system" else (kind,)], wait = (number, *request), False
 
     def load(xml, look, **options):
-        width, scale, _, _ = look
+        width, scale, _, _, space = look
         tools.setOptions(dict(
             pageWidth=round(width * 100 / scale), pageHeight=round(900 * 100 / scale), adjustPageHeight=True, scale=scale,
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none", mnumInterval=1,
             pageMarginLeft=30, pageMarginRight=30, pageMarginTop=40, pageMarginBottom=40, minLastJustification=.8,
-            lyricWordSpace=1.8) | options)
+            lyricWordSpace=space) | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
     def draw(i, look, crop=False):
-        _, _, ink, paper = look
+        _, _, ink, paper, _ = look
         svg = tools.renderToSVG(i + 1)
         page = read_svg(svg)
         if crop and len(page.systems) > 1:   # 只要第一行，不要垫的那一行

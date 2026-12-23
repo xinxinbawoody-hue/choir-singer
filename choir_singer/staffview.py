@@ -12,6 +12,7 @@ from .i18n import t
 from .theme import ACCENT, CARD, EDGE, FONT, INK, QUIET, QUIET_PRESSED, SOFT, shade
 
 SCALE = 38                                   # 100% 时 Verovio 的大小
+SPACES = {"紧凑": 1.2, "适中": 2.2, "宽": 3.5, "很宽": 5.0}      # 歌词间距：名字 -> Verovio 的 lyricWordSpace
 GAP = .18                                    # 五线谱两条线的距离，是大小的几倍
 LENGTHS = ["whole", "half", "quarter", "eighth", "16th", "32nd"]
 NAMES = {"whole": "全音符", "half": "二分音符", "quarter": "四分音符", "eighth": "八分音符", "16th": "十六分音符", "32nd": "三十二分音符"}
@@ -427,7 +428,7 @@ class StaffView:
 
     @property
     def look(self):
-        return max(self.canvas.winfo_width(), 300), round(SCALE * self.zoom * self.s), shade(INK), shade(CARD)
+        return max(self.canvas.winfo_width(), 300), round(SCALE * self.zoom * self.s), shade(INK), shade(CARD), list(SPACES.values())[self.app.space_choice]
 
     def _resized(self, event):
         if event.width != self.shown_width:

@@ -199,6 +199,11 @@ ENGLISH = {
     "五线谱没有排出来。可以先用“音轨”界面，播放和演唱不受影响":
         "The score could not be drawn. Please use “Tracks” for now; playing and singing still work",
     "点音符就能改，双击写歌词；空格播放": "Click a note to edit it, double-click to write lyrics; Space plays",
+    "歌词间距": "Lyric spacing",
+    "紧凑": "Tight",
+    "适中": "Normal",
+    "宽": "Wide",
+    "很宽": "Very wide",
     # 改谱子
     "请先点选一个音符": "Please select a note first",
     "请先点选一个音符或休止符": "Please select a note or rest first",

@@ -161,7 +161,7 @@ class DraftTest(unittest.TestCase):
 class EngravingTest(unittest.TestCase):
     def test_every_note_has_a_place(self):
         d, engraver, got = Document(load_tree(EXAMPLE)), Engraver(), []
-        look = 1000, 38, "#000000", "#FFFFFF"
+        look = 1000, 38, "#000000", "#FFFFFF", 2
         engraver.ask(d.xml, look)
         end = time.monotonic() + 60
         while time.monotonic() < end and not (got and len(got) == got[0][2] + 1):
