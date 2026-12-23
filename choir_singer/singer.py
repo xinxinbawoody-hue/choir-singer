@@ -33,7 +33,12 @@ class Bank:
             "acoustic": "**/*acoustic*.onnx"}
         if not tiger:
             paths |= {"var_ling": "dsvariance/*linguistic.onnx", "var": "dsvariance/*variance.onnx"}
-        load = lambda p: ort.InferenceSession(str(p), providers=["CPUExecutionProvider"])
+        # 几句同时唱，每句用两个线程，比一句占满所有线程更快
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = 2
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        options.enable_cpu_mem_arena = False     # 稍慢一点，但省很多内存
+        load = lambda p: ort.InferenceSession(str(p), options, providers=["CPUExecutionProvider"])
         self.models = {k: load(find(p)) for k, p in paths.items()}
         self.models["vocoder"] = load(find("dsvocoder/*.onnx") if tiger
                                       else next((folder / "vocoder").rglob("*.onnx")))

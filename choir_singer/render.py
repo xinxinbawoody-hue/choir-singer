@@ -1,15 +1,19 @@
 """合成：人声逐句唱，钢琴照谱子弹，每个声部得到一条音轨。"""
 import copy
+import os
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from dataclasses import dataclass
 
 import numpy as np
 
 from . import piano
+from .cache import Cache
 from .i18n import t
 from .lyrics import to_sounds
 from .mixer import Track
 from .singer import SR, Bank, split_phrases
+from .voices import VOICES
 
 
 @dataclass
@@ -38,11 +42,12 @@ def positions(lines):
     return pans
 
 
-def render(jobs, seconds, singers=2, steps=20, latin="english", progress=lambda fraction, text: None,
+def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress=lambda fraction, text: None,
            singing=lambda part, fraction: None, cancelled=lambda: False, load_bank=Bank,
-           finished=lambda part, track: None):
+           finished=lambda part, track: None, cache=Cache(None)):
     """返回 (音轨列表, 不认识的词)。
 
+    每个声部听起来有 singers 个人，其中 real 个是真的分别唱的，其余由他们的声音变化出来。
     progress 收到总进度（0 到 1）和说明文字；singing 收到第几个声部、这个声部唱完了多少；
     finished 收到做好的音轨，后面的声部就算出错，它也已经保住了。
     """
@@ -61,44 +66,87 @@ def render(jobs, seconds, singers=2, steps=20, latin="english", progress=lambda 
     # 分声部常常有整句相同的地方，重复的段落也是：一样的句子只唱一次
     keys = [[_same(job, *p) for p in plan] for job, plan in zip(jobs, plans)]
     left = Counter(k for ks in keys for k in ks)
-    total = max(sum(k[-1] for k in left) * singers, 1e-9)
-    done, tracks, sung = 0, [None] * len(jobs), {}
-    # 钢琴很快，放在最前面：音源有问题马上就能发现
-    for index in sorted(range(len(jobs)), key=lambda i: not jobs[i].line.piano):
-        job, plan = jobs[index], plans[index]
-        if job.line.piano:
-            progress(done / total, t("正在弹：{part}", part=job.line.name))
-            tracks[index] = Track(job.line, piano.play(job.line, job.voice, length, cancelled))
-            singing(index, 1)
+    # 每一句是一件独立的活，按顺序排队，几句同时唱
+    pool = ThreadPoolExecutor(min(3, (os.cpu_count() or 2) // 2 + 1))    # 再多就太占内存
+    work = {}
+    for index, (job, plan) in enumerate(zip(jobs, plans)):
+        for person in range(real):
+            for key, phrase in zip(keys[index], plan):
+                if (key, person) not in work:
+                    work[key, person] = pool.submit(_sing, banks[job.voice], job, phrase, person, steps, key, cache, cancelled)
+    total = max(sum(key[-1] for key, _ in work), 1e-9)
+    size = {future: key[-1] for (key, _), future in work.items()}
+
+    def wait(future, text):
+        while True:
+            if cancelled():
+                raise Cancelled
+            progress(min(sum(size[f] for f in size if f.done()) / total, 1), text)
+            try:
+                return future.result(timeout=.2)
+            except TimeoutError:
+                if future.done():
+                    raise
+
+    tracks = [None] * len(jobs)
+    try:
+        # 钢琴很快，放在最前面：音源有问题马上就能发现
+        for index in sorted(range(len(jobs)), key=lambda i: not jobs[i].line.piano):
+            job, plan = jobs[index], plans[index]
+            if job.line.piano:
+                progress(0, t("正在弹：{part}", part=job.line.name))
+                tracks[index] = Track(job.line, piano.play(job.line, job.voice, length, cancelled))
+                singing(index, 1)
+                finished(index, tracks[index])
+                continue
+            dry = np.zeros(length, np.float32)
+            for key, (notes, _) in zip(keys[index], plan):
+                for person in range(singers):
+                    ahead, wave = wait(work[key, person % real], t("正在唱：{part}", part=job.line.name))
+                    at = notes[0].start + ahead
+                    if person >= real:
+                        wave = _double(wave, person, at)
+                    elif person:
+                        at += np.random.default_rng(person).normal(0, .012)
+                    _add(dry, wave, int(at * SR))
+                left[key] -= 1
+                if not left[key]:            # 后面不会再用到，腾出内存
+                    for person in range(real):
+                        del work[key, person]
+                singing(index, notes[-1].end / job.line.end)
+            tracks[index] = Track(job.line, dry, job.pan)
             finished(index, tracks[index])
-            continue
-        dry = np.zeros(length, np.float32)
-        # 女声声库唱男低音：先高八度唱再降下来，并把音色调厚
-        tone = dict(shift=12, gender=-.5) if job.voice == "qixuan" and job.line.middle < 58 else {}
-        for person in range(singers):
-            # 每个人起音略有先后，音色和音高细节也不同，听起来才像一群人
-            late = np.random.default_rng(person).normal(0, .012) if person else 0
-            for key, (notes, sounds) in zip(keys[index], plan):
-                if cancelled():
-                    raise Cancelled
-                progress(done / total, t("正在唱：{part}（第 {person}/{singers} 人）",
-                                         part=job.line.name, person=person + 1, singers=singers))
-                if (key, person) not in sung:
-                    begin, wave = banks[job.voice].sing(notes, sounds, style=person, steps=steps, **tone)
-                    sung[key, person] = begin - notes[0].start, wave
-                    done += key[-1]
-                ahead, wave = sung[key, person]
-                _add(dry, wave, int((notes[0].start + ahead + late) * SR))
-                if person == singers - 1:
-                    left[key] -= 1
-                    if not left[key]:        # 后面不会再用到，腾出内存
-                        for k in range(singers):
-                            sung.pop((key, k), None)
-                singing(index, (person + notes[-1].end / job.line.end) / singers)
-        tracks[index] = Track(job.line, dry, job.pan)
-        finished(index, tracks[index])
+    finally:
+        pool.shutdown(cancel_futures=True)
+        cache.trim()
     progress(1, t("正在混音……"))
     return tracks, unknown
+
+
+def _sing(bank, job, phrase, person, steps, key, cache, cancelled):
+    """唱一句，返回 (比第一个音提前多少秒, 声音)。"""
+    if cancelled():
+        raise Cancelled
+    recipe = (VOICES.get(job.voice), key, person, steps)
+    found = cache.get(recipe)
+    if found:
+        return found
+    # 女声声库唱男低音：先高八度唱再降下来，并把音色调厚
+    tone = dict(shift=12, gender=-.5) if job.voice == "qixuan" and job.line.middle < 58 else {}
+    begin, wave = bank.sing(*phrase, style=person, steps=steps, **tone)
+    ahead = begin - phrase[0][0].start
+    cache.put(recipe, ahead, wave)
+    return ahead, wave
+
+
+def _double(wave, person, seed):
+    """从一个人的声音变出另一个人：起音晚一点，快慢和音高再有些细小的漂移。比重新唱一遍快得多。"""
+    random = np.random.default_rng([person, int(max(seed, 0) * 1000)])
+    knots = int(len(wave) / SR / .5) + 2
+    late = .02 + .012 * (person - 1) + random.normal(0, .004, knots)
+    times = np.arange(len(wave) + int(.1 * SR)) / SR
+    return np.interp(times - np.interp(times, np.arange(knots) * .5, late), np.arange(len(wave)) / SR, wave,
+                     left=0, right=0).astype(np.float32)
 
 
 def _same(job, notes, sounds):

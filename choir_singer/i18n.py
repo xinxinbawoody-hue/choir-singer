@@ -56,7 +56,8 @@ ENGLISH = {
     "这不是谱子文件。请拖入 .mscz、.musicxml、.mxl 或 .xml。":
         "This is not a score. Drop a .mscz, .musicxml, .mxl or .xml file.",
     "效果": "Quality",
-    "快速试听（每声部 1 人）": "Quick preview (1 singer per part)",
+    "单人（每声部 1 人）": "Solo (1 singer per part)",
+    "精细（每声部 2 人，慢一倍以上）": "Fine (2 singers, more than twice as slow)",
     "标准（每声部 2 人）": "Standard (2 singers per part)",
     "大合唱（每声部 3 人）": "Large choir (3 singers per part)",
     "字母歌词按": "Read Latin letters as",
@@ -105,7 +106,7 @@ ENGLISH = {
     "已停止": "Stopped",
     "没有完成": "Not finished",
     "正在准备声音……": "Preparing the voices…",
-    "正在唱：{part}（第 {person}/{singers} 人）": "Singing: {part} (singer {person} of {singers})",
+    "正在唱：{part}": "Singing: {part}",
     "正在混音……": "Mixing…",
     "合唱": "Choir",
     "演唱": "sung",

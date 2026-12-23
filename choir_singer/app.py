@@ -14,6 +14,7 @@ import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import i18n, piano, settings, voices
+from .cache import Cache
 from .headers import Headers
 from .i18n import t
 from .lyrics import has_latin
@@ -26,7 +27,9 @@ from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAG
 from .timeline import RULER, Timeline
 
 SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显示时再翻译
-QUALITY = {"快速试听（每声部 1 人）": (1, 8), "标准（每声部 2 人）": (2, 20), "大合唱（每声部 3 人）": (3, 20)}
+# 每声部听起来几个人、声音细节计算几步、其中几个人是真的分别唱的（最费时间）
+QUALITY = {"单人（每声部 1 人）": (1, 10, 1), "标准（每声部 2 人）": (2, 10, 1), "大合唱（每声部 3 人）": (3, 10, 1),
+           "精细（每声部 2 人，慢一倍以上）": (2, 20, 2)}
 LATIN = {"英文": "english", "汉语拼音": "pinyin"}
 SCORES = (".musicxml", ".mxl", ".xml", ".mscz", ".mscx")
 class App(ctk.CTk, TkinterDnD.DnDWrapper):
@@ -257,10 +260,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if not any(row.voice for row in self.rows):
             self.status.configure(text=t("请至少给一个声部选声音。"))
             return
-        singers, steps = list(QUALITY.values())[self.quality_choice]
+        singers, steps, real = list(QUALITY.values())[self.quality_choice]
         latin = list(LATIN.values())[self.latin_choice]
         # 只重新合成改过声音或效果的声部
-        recipe = lambda row: (row.voice,) if row.line.piano else (row.voice, singers, steps, latin)
+        recipe = lambda row: (row.voice,) if row.line.piano else (row.voice, singers, steps, real, latin)
         rows = [row for row in self.rows if row.voice and row.recipe != recipe(row)]
         if not rows:
             self.status.configure(text=t("所有声部都已经是最新的"))
@@ -287,8 +290,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                                self.stop.is_set)
             jobs = [Job(row.line, sound_file(row.voice) if row.line.piano else row.voice, pans[id(row.line)]) for row in rows]
             finished = lambda part, track: self.messages.put(("part", (rows[part], track, recipe(rows[part]))))
-            return "sung", ([], render(jobs, seconds, singers, steps, latin, progress, singing, self.stop.is_set,
-                                       finished=finished)[1])
+            return "sung", ([], render(jobs, seconds, singers, steps, real, latin, progress, singing, self.stop.is_set,
+                                       finished=finished, cache=Cache(voices.app_folder() / "cache"))[1])
         self._work(work)
 
     def _working_look(self):

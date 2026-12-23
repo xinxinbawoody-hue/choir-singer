@@ -12,6 +12,7 @@ import soundfile as sf
 
 from choir_singer.lyrics import to_sounds
 from choir_singer import piano
+from choir_singer.cache import Cache
 from choir_singer.mixer import Mixer, Track
 from choir_singer.player import Player
 from choir_singer.render import Cancelled, Job, positions, render
@@ -143,7 +144,7 @@ class RenderTest(unittest.TestCase):
             return SimpleNamespace(**{**vars(bank), "sing": lambda *a, **kw: sings.append(1) or bank.sing(*a, **kw)})
         lines = [Line("T1", ns), Line("T2", copy.deepcopy(ns))]
         seen = []
-        tracks, _ = render([Job(line, "tiger") for line in lines], 5, singers=2, load_bank=load,
+        tracks, _ = render([Job(line, "tiger") for line in lines], 5, singers=2, real=2, load_bank=load,
                            progress=lambda f, text: seen.append(f))
         self.assertEqual(len(sings), 2)
         self.assertAlmostEqual(max(seen[:-1]), 1)
@@ -164,6 +165,26 @@ class RenderTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             render(jobs, 1, load_bank=broken, finished=lambda i, track: kept.append(i))
         self.assertEqual(kept, [0])
+
+    def test_sung_phrases_are_remembered(self):
+        sings = []
+
+        def load(voice):
+            bank = self.fake(voice)
+            return SimpleNamespace(**{**vars(bank), "sing": lambda *a, **kw: sings.append(1) or bank.sing(*a, **kw)})
+        with tempfile.TemporaryDirectory() as folder:
+            run = lambda **kw: render([Job(Line("S", notes("长")), "qixuan")], 1, load_bank=load,
+                                      cache=Cache(Path(folder) / "c"), **kw)[0][0].sound
+            first, second = run(singers=1), run(singers=1)
+            self.assertEqual(len(sings), 1)
+            self.assertLess(np.abs(first.astype(int) - second).max(), 40)
+            run(singers=2)                   # 多出来的人由第一个人变化出来，不用再唱
+            self.assertEqual(len(sings), 1)
+            run(singers=1, steps=20)
+            self.assertEqual(len(sings), 2)
+            with mock.patch("choir_singer.cache.LIMIT", 0):
+                Cache(Path(folder) / "c").trim()
+            self.assertEqual(list((Path(folder) / "c").iterdir()), [])
 
     def test_cancel(self):
         with self.assertRaises(Cancelled):
