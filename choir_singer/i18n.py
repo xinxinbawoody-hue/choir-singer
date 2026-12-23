@@ -115,6 +115,9 @@ ENGLISH = {
     "公开发布作品时，要注明由 AI 合成，并写出“绮萱”和“DiffSinger”。声码器（OpenVPI）仅限非商业用途。":
         "When you publish a work, state that it was made with AI and credit “绮萱” (Qixuan) and “DiffSinger”. "
         "The vocoder (OpenVPI) is for non-commercial use only.",
+    "CHiAKi（女声）": "CHiAKi (female)",
+    "可以免费使用，也可以商用。公开发布作品时，请注明“Vocal: CHiAKi (DiffSinger)”。":
+        "Free to use, also commercially. When you publish a work, credit it as “Vocal: CHiAKi (DiffSinger)”.",
     "仅限非商业用途，请注明声库“TIGER”（作者 tigermeat）。商用需要向作者购买授权。":
         "Non-commercial use only. Please credit the voice “TIGER” by tigermeat. "
         "Commercial use requires a licence from the author.",

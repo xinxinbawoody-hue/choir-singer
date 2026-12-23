@@ -15,11 +15,11 @@ from choir_singer import piano
 from choir_singer.cache import Cache
 from choir_singer.mixer import Mixer, Track
 from choir_singer.player import Player
-from choir_singer.render import Cancelled, Job, positions, render
+from choir_singer.render import Cancelled, Job, default_voice, positions, render
 from choir_singer.score import Line, Note
-from choir_singer.singer import SR, fit_durations, split_phrases
+from choir_singer.singer import LAYOUTS, SR, fit_durations, split_phrases
 from choir_singer.timeline import drag, grab
-from choir_singer.voices import parse_dictionary
+from choir_singer.voices import VOICES, parse_dictionary
 
 VOWELS = "a aa ang ong iao ay er ax ae uw iy ih ow eh".split()
 BANK = SimpleNamespace(
@@ -99,6 +99,13 @@ class SingerTest(unittest.TestCase):
                                         '- {grapheme: "ba", phonemes: [b, a]}\n- grapheme: bai\n  phonemes:\n  - zh/b\n  - zh/ai')
         self.assertEqual(table, {"ba": ["b", "a"], "bai": ["zh/b", "zh/ai"]})
         self.assertEqual(types, {"a": "vowel", "zh/b": "stop"})
+        # CHiAKi 的词典里逗号后面有时有两个空格
+        self.assertEqual(parse_dictionary("- {grapheme: che,  phonemes: [zh/ch, zh/e]}")[0], {"che": ["zh/ch", "zh/e"]})
+
+    def test_every_voice_can_be_loaded_and_defaults_stay(self):
+        self.assertEqual(set(VOICES) - {"piano"}, set(LAYOUTS))
+        for middle, voice in ((72, "qixuan"), (64, "qixuan"), (60, "tiger"), (48, "tiger")):
+            self.assertEqual(default_voice(SimpleNamespace(piano=False, middle=middle)), voice)
 
 
 def tiny_soundfont():

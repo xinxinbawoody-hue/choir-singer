@@ -18,6 +18,34 @@ HEAD, TAIL = 0.5, 0.3                       # 每个乐句前后留的空白（�
 KINDS = {"tensor(int64)": np.int64, "tensor(float)": np.float32, "tensor(bool)": bool}
 
 
+# 各声库的文件放在哪里。depth 是最后一步细化从多深开始，由声库作者规定上限；
+# var_steps 和 min_steps 是预测气声等细节、生成声音的步数，CHiAKi 步数少了咬字会变糊，按作者建议的来
+LAYOUTS = {
+    "qixuan": dict(
+        models={"dur_ling": "dsdur/**/*linguistic.onnx", "dur": "dsdur/**/*dur.onnx", "pitch_ling": "dspitch/**/*linguistic.onnx",
+                "pitch": "dspitch/**/*pitch.onnx", "var_ling": "dsvariance/*linguistic.onnx", "var": "dsvariance/*variance.onnx",
+                "acoustic": "**/*acoustic*.onnx"},
+        phonemes={"dur": "dsdur/**/*phonemes.*", "pitch": "dspitch/**/*phonemes.*", "var": "dsvariance/*phonemes.json",
+                  "acoustic": "*acoustic.phonemes.json"},
+        languages="*acoustic.languages.json", english="dsvariance/dsdict.yaml", depth=.6, var_steps=10, min_steps=1, styles=(), embeds={}),
+    "tiger": dict(
+        models={"dur_ling": "dsdur/**/*linguistic.onnx", "dur": "dsdur/**/*dur.onnx", "pitch_ling": "dspitch/**/*linguistic.onnx",
+                "pitch": "dspitch/**/*pitch.onnx", "acoustic": "**/*acoustic*.onnx"},
+        phonemes={"dur": "dsdur/**/*phonemes.*", "pitch": "dspitch/**/*phonemes.*", "acoustic": "dsacoustic/phonemes.txt"},
+        english="dsdur/dsdict-en.yaml", depth=.6, var_steps=10, min_steps=1, styles=("fresh", "vinyl", "royal"),
+        embeds={"dur": "dsdur/files/tiger_{}.emb", "pitch": "dspitch/files/tiger_{}.emb", "acoustic": "dsacoustic/tiger_{}.emb"}),
+    "chiaki": dict(
+        models={"dur_ling": "files/linguistic-dur.onnx", "dur": "files/dur.onnx", "pitch_ling": "files/linguistic-pitch.onnx",
+                "pitch": "files/pitch.onnx", "var_ling": "files/linguistic-variance.onnx", "var": "files/variance.onnx",
+                "acoustic": "files/acoustic.onnx"},
+        phonemes={"dur": "files/phonemes-variance.json", "pitch": "files/phonemes-variance.json",
+                  "var": "files/phonemes-variance.json", "acoustic": "files/phonemes.json"},
+        languages="files/languages.json", english="dsdur/dsdict-en.yaml", depth=.3, var_steps=40, min_steps=20, styles=("chiaki",),
+        embeds={"dur": "dsdur/embeds/{}.emb", "pitch": "dspitch/embeds/{}.emb", "var": "dsvariance/embeds/{}.emb",
+                "acoustic": "embeds/{}.emb"}),
+}
+
+
 class Bank:
     """一个声库：模型 + 字典。"""
 
@@ -25,51 +53,37 @@ class Bank:
         self.id = voice_id
         folder = Path(folder or voices_folder() / voice_id)
         root = next((folder / "bank").rglob("character.yaml")).parent
-        tiger = voice_id == "tiger"
         find = lambda pattern: next(root.glob(pattern))
-        paths = {
-            "dur_ling": "dsdur/**/*linguistic.onnx", "dur": "dsdur/**/*dur.onnx",
-            "pitch_ling": "dspitch/**/*linguistic.onnx", "pitch": "dspitch/**/*pitch.onnx",
-            "acoustic": "**/*acoustic*.onnx"}
-        if not tiger:
-            paths |= {"var_ling": "dsvariance/*linguistic.onnx", "var": "dsvariance/*variance.onnx"}
+        layout = LAYOUTS[voice_id]
         # 几句同时唱，每句用两个线程，比一句占满所有线程更快
         options = ort.SessionOptions()
         options.intra_op_num_threads = 2
         options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         options.enable_cpu_mem_arena = False     # 稍慢一点，但省很多内存
         load = lambda p: ort.InferenceSession(str(p), options, providers=["CPUExecutionProvider"])
-        self.models = {k: load(find(p)) for k, p in paths.items()}
-        self.models["vocoder"] = load(find("dsvocoder/*.onnx") if tiger
-                                      else next((folder / "vocoder").rglob("*.onnx")))
-        lists = {"dur": "dsdur/**/*phonemes.*", "pitch": "dspitch/**/*phonemes.*",
-                 "acoustic": "dsacoustic/phonemes.txt" if tiger else "*acoustic.phonemes.json"}
-        if not tiger:
-            lists["var"] = "dsvariance/*phonemes.json"
-        self.tokens = {k: read_phonemes(find(p)) for k, p in lists.items()}
-        self.languages = {} if tiger else json.loads(find("*acoustic.languages.json").read_text("utf-8"))
+        self.models = {k: load(find(p)) for k, p in layout["models"].items()}
+        # 绮萱没有自带声码器（把频谱变成波形的模型），用单独下载的
+        self.models["vocoder"] = load(next(root.glob("dsvocoder/*.onnx"), None) or next((folder / "vocoder").rglob("*.onnx")))
+        self.tokens = {k: read_phonemes(find(p)) for k, p in layout["phonemes"].items()}
+        self.languages = json.loads(find(layout["languages"]).read_text("utf-8")) if "languages" in layout else {}
+        self.depth, self.var_steps, self.min_steps = (layout[k] for k in ("depth", "var_steps", "min_steps"))
 
         self.chinese, types = parse_dictionary((root / "dsdur/dsdict-zh.yaml").read_text("utf-8"))
-        # TIGER 自带的英文字典按这位歌手的口音调过，优先使用；绮萱用通用词典就够了
-        self.english = {}
-        if tiger:
-            self.english, more = parse_dictionary((root / "dsdur/dsdict-en.yaml").read_text("utf-8"))
-            # 有些词条用了模型里没有的音素，这些词改用通用词典
-            self.english = {w: ps for w, ps in self.english.items() if all(p in self.tokens["dur"] for p in ps)}
-        else:
-            _, more = parse_dictionary((root / "dsvariance/dsdict.yaml").read_text("utf-8"))
+        self.english, more = parse_dictionary(find(layout["english"]).read_text("utf-8"))
         types |= more
+        # TIGER 的英文字典按这位歌手的口音调过，优先使用；其他声库用通用词典就够了。
+        # 有些词条用了模型里没有的音素，这些词也改用通用词典
+        self.english = {w: ps for w, ps in self.english.items()
+                        if voice_id == "tiger" and all(p in self.tokens["dur"] for p in ps)}
         self.vowels = {p for p, kind in types.items() if kind == "vowel"}
         self.glides = {p for p, kind in types.items() if kind in ("semivowel", "liquid")}
-        self.prefix = "" if tiger else "en/"
-        # TIGER 有几种唱法，轮流用在同一声部的不同歌手身上
-        styles = ("fresh", "vinyl", "royal") if tiger else ()
-        self.styles = [{k: np.fromfile(find(f"{d}/tiger_{s}.emb"), np.float32) for k, d in (
-            ("dur", "dsdur/files"), ("pitch", "dspitch/files"), ("acoustic", "dsacoustic"))} for s in styles]
+        # 声线。TIGER 有几种唱法，轮流用在同一声部的不同歌手身上
+        self.styles = [{k: np.fromfile(find(p.format(s)), np.float32) for k, p in layout["embeds"].items()}
+                       for s in layout["styles"]]
 
     def english_symbol(self, phoneme):
-        name = phoneme.removeprefix("en/")
-        return self.prefix + name
+        name = "en/" + phoneme.removeprefix("en/")
+        return name if name in self.tokens["dur"] else name[3:]
 
     def _run(self, name, **inputs):
         feed = {}
@@ -119,17 +133,18 @@ class Bank:
             note_dur=np.diff([0] + [frame(n.start) for n in notes] + [frame(end), total]),
             pitch=np.full(total, 60.), expr=np.ones(total), retake=np.ones(total, bool), steps=10)[0][0]
 
-        breath = voicing = None
+        extra = {}                           # 气声、浊音或张力，看声库有哪几种
         if "var" in self.models:
             enc, _ = self._run("var_ling", tokens=tokens("var"), languages=lang, ph_dur=durations)
-            breath, voicing = self._run(
-                "var", encoder_out=enc, ph_dur=durations, pitch=pitch, breathiness=np.zeros(total),
-                voicing=np.zeros(total), retake=np.ones((1, total, 2), bool), steps=10)
+            kinds = [o.name.removesuffix("_pred") for o in self.models["var"].get_outputs()]
+            extra = dict(zip(kinds, self._run(
+                "var", encoder_out=enc, ph_dur=durations, pitch=pitch, spk_embed=spk("var", total), steps=self.var_steps,
+                retake=np.ones((1, total, len(kinds)), bool), **{k: np.zeros(total) for k in kinds})))
 
         hz = lambda p: 440 * 2 ** ((p - 69) / 12)
         mel = self._run("acoustic", tokens=tokens("acoustic"), languages=lang, durations=durations,
-                        f0=hz(pitch), breathiness=breath, voicing=voicing, spk_embed=spk("acoustic", total),
-                        gender=np.full(total, gender), velocity=np.ones(total), depth=.6, steps=steps)[0]
+                        f0=hz(pitch), **extra, spk_embed=spk("acoustic", total),
+                        gender=np.full(total, gender), velocity=np.ones(total), depth=self.depth, steps=max(steps, self.min_steps))[0]
         return t0, self._run("vocoder", mel=mel, f0=hz(pitch - shift))[0].reshape(-1)
 
 

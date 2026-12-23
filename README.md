@@ -40,11 +40,12 @@
 | 声音 | 作者 | 主要条款 |
 | --- | --- | --- |
 | [绮萱](https://github.com/yqzhishen/qixuan-diffsinger)（女声） | 颜绮萱、YQ之神等 | 公开发布作品时注明 AI 合成、“绮萱”和“DiffSinger” |
+| [CHiAKi](https://huggingface.co/chiakic/chiaki-diffsinger) v1.8.2（女声，可选） | Suzukaze Chiaki | 可以商用，公开发布时注明“Vocal: CHiAKi (DiffSinger)”，见[使用规约](https://chiaki.ch/en/character/chiaki) |
 | [TIGER](https://github.com/spicytigermeat/tiger_diffsinger)（男声） | tigermeat | 仅限非商业用途 |
 | [PC-NSF-HiFiGAN](https://github.com/openvpi/vocoders)（绮萱用的声码器） | OpenVPI | CC BY-NC-SA 4.0，仅限非商业用途 |
 | [YDP Grand Piano](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html)（默认的钢琴） | FreePats | CC BY 3.0，公开发布作品时注明来源 |
 
-这些声音都由作者免费提供。请先看完条款再使用。其中有的仅限非商业用途，所以用本软件做的作品**不能商用**。完整条款以作者的页面为准。
+这些声音都由作者免费提供。请先看完条款再使用。其中有的仅限非商业用途，所以用绮萱或 TIGER 做的作品**不能商用**。完整条款以作者的页面为准。
 
 英文读音来自 [CMU 发音词典](https://github.com/cmusphinx/cmudict)，版权声明见 `choir_singer/data/cmudict-LICENSE.txt`。
 

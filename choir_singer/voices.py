@@ -32,6 +32,10 @@ VOICES = {v.id: v for v in (
         "vocoder": "https://github.com/openvpi/vocoders/releases/download/pc-nsf-hifigan-44.1k-hop512-128bin-2025.02/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.oudep",
     }, "公开发布作品时，要注明由 AI 合成，并写出“绮萱”和“DiffSinger”。声码器（OpenVPI）仅限非商业用途。",
         "https://github.com/yqzhishen/qixuan-diffsinger/blob/main/terms_of_use/Terms_of_Use.zh-CN.md"),
+    VoiceInfo("chiaki", "CHiAKi（女声）", 451, {
+        "bank": "https://huggingface.co/chiakic/chiaki-diffsinger/resolve/v1.8.2/Chiaki.zip",
+    }, "可以免费使用，也可以商用。公开发布作品时，请注明“Vocal: CHiAKi (DiffSinger)”。",
+        "https://chiaki.ch/en/character/chiaki"),
     VoiceInfo("tiger", "TIGER（男声）", 530, {
         "bank": "https://github.com/spicytigermeat/tiger_diffsinger/releases/download/v106/TIGER_DS_v106_PACK.zip",
     }, "仅限非商业用途，请注明声库“TIGER”（作者 tigermeat）。商用需要向作者购买授权。",
@@ -109,7 +113,7 @@ def parse_dictionary(text):
     table, types, name, current = {}, {}, None, None
     clean = lambda s: s.strip().strip("'\"")
     for line in text.splitlines():
-        if m := re.match(r"- \{grapheme: (.+), phonemes: \[(.*)\]\}", line):
+        if m := re.match(r"- \{grapheme: (.+),\s+phonemes: \[(.*)\]\}", line):
             table[clean(m[1])] = [clean(p) for p in m[2].split(",")]
         elif m := re.match(r"- \{symbol: (.+), type: (\w+)\}", line):
             types[clean(m[1])] = m[2]
