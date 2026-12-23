@@ -17,6 +17,7 @@ from choir_singer import backup, draft, session, settings
 from choir_singer.app import Base, Row
 from choir_singer.document import Document, EditError
 from choir_singer.engraving import Engraver, _part_pedals
+from choir_singer.fonts import installed, single
 from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, set_dynamic, set_strength, set_tempo, strength, stretch, tempos
 from choir_singer.mixer import SR, Mixer, Track
 from choir_singer.player import Player
@@ -330,7 +331,7 @@ class DraftTest(unittest.TestCase):
 
 class EngravingTest(unittest.TestCase):
     def test_every_note_has_a_place(self):
-        d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (2, "#000000", "#FFFFFF")
+        d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (2, "#000000", "#FFFFFF", (None, None))
         self.addCleanup(engraver.close)
         first = engraver.ask(d.xml, look)
         kind, _, pages = engraver.wait_for(first)
@@ -354,6 +355,24 @@ class EngravingTest(unittest.TestCase):
         again = engraver.wait_for(engraver.ask_system(d.xml, look, first, (0, 1), min(bars), max(bars), 1.5))
         self.assertFalse(again[5])
         self.assertLess(len(again[6]), len(pictures) + 1)
+
+    def test_chosen_fonts_change_the_picture(self):
+        """英文换了字体，位置按它的字宽留；中文只换样子。"""
+        fonts = installed()
+        latin = next(n for n in ("Courier New", "DejaVu Sans Mono") if n in fonts[1])
+        for name, files in ((latin, fonts[1][latin]), *list(fonts[0].items())[:3]):
+            for file in files:
+                self.assertIn(single(file, name)[:4], (b"\0\1\0\0", b"OTTO", b"true"))
+        engraver, d = Engraver(), Document(load_tree(EXAMPLE))
+        self.addCleanup(engraver.close)
+        d.change(d.set_lyric, next(iter(d.notes)), "晚风wind")
+        made = []
+        for chosen in ((None, None), (None, (latin, tuple(fonts[1][latin])))):
+            asked = engraver.ask(d.xml, (2, "#000000", "#FFFFFF", chosen))
+            page = engraver.wait_for(asked)[2][0]
+            made.append((engraver.wait_for(engraver.ask_tile(asked, (0, 0), 1.0))[4], page.words))
+        self.assertNotEqual(made[0][0], made[1][0])
+        self.assertNotEqual(made[0][1], made[1][1])
 
     def test_pedal_lines_do_not_touch(self):
         line = lambda *x: 'class="pedal"><polyline points="{},10 {},20 {},20 {},10 " /></g>'.format(x[0], x[0], x[1], x[1])
@@ -532,6 +551,40 @@ class SmallThingsTest(unittest.TestCase):
             player.ping(np.ones(1500, np.float32))
         first, second = (np.frombuffer(player._fill(None, 1024, None, 0)[0], np.float32) for _ in range(2))
         self.assertEqual((first.sum(), second.sum()), (2048, 952))
+
+
+class RenameTest(unittest.TestCase):
+    def test_a_part_can_be_renamed_and_put_back(self):
+        d = Document(load_tree(EXAMPLE))
+        names = lambda: [line.name for line in read_tree(d.root).lines]
+        before, keys, first = names(), [line.key for line in read_tree(d.root).lines], d.version
+        d.change(d.rename, 0, " 女高音 & 1 ")
+        self.assertEqual(d.title(0), "女高音 & 1")
+        self.assertEqual(names(), ["女高音 & 1"] + before[1:])
+        self.assertEqual([line.key for line in read_tree(d.root).lines], keys)
+        self.assertIsNone(d.xml.differs(d.kept[first]))
+        self.assertIn("女高音 &amp; 1", d.text())
+        self.assertEqual([line.name for line in read_tree(d.xml.tree()).lines][0], "女高音 & 1")
+        after = d.version
+        d.go_to(first)
+        self.assertEqual(names(), before)
+        d.go_to(after)
+        self.assertEqual(d.title(0), "女高音 & 1")
+        with self.assertRaises(EditError):
+            d.change(d.rename, 0, "  ")
+        self.assertEqual(d.title(0), "女高音 & 1")
+
+    def test_a_renamed_piano_is_still_a_piano(self):
+        d = Document(load_tree(EXAMPLE))
+        p = len(d.parts) - 1
+        for about in d.root.iter("score-part"):
+            for tag in ("midi-instrument", "score-instrument", "midi-device"):
+                for item in about.findall(tag):
+                    about.remove(item)
+        self.assertTrue(read_tree(d.root).lines[-1].piano)
+        d.change(d.rename, p, "Keys")
+        line = read_tree(d.root).lines[-1]
+        self.assertEqual((line.name, line.piano), ("Keys", True))
 
 
 if __name__ == "__main__":

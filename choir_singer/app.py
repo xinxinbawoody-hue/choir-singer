@@ -21,7 +21,7 @@ import customtkinter as ctk
 from PIL import Image
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import backup, draft, exporting, i18n, menus, piano, popup, session, settings, voices
+from . import backup, draft, exporting, fonts, i18n, menus, piano, popup, session, settings, voices
 from .cache import Cache
 from .document import Document, EditError, midi_of
 from .engraving import Engraver, hurry
@@ -34,6 +34,7 @@ from .player import Player
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
 from .score import ScoreError, balanced_people, load_tree, read_tree, seats
 from .singer import Bank
+from .speedlog import SpeedLog
 from .staffview import SPACES, NoteKey, StaffView
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, shade)
@@ -66,6 +67,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.document = None                 # 可以修改的谱子；score 是从它读出来的
         self.engraver, self.staff_zoom = Engraver(), None
         saved = settings.get("lyric_space")
+        self.fonts, self.speed = fonts.saved(), SpeedLog()
         self.space_choice = saved if saved in range(len(SPACES)) else 1
         self.keep_wait = self.settle_wait = None         # 排着队的：保存设置、读出改过的旋律
         self.looping = self.staff_busy = False
@@ -231,7 +233,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         ruler = ctk.CTkFrame(self.tracks, fg_color="transparent", height=RULER)
         ruler.grid(row=2, column=1, sticky="ew")
         self.headers = Headers(self.drop, self.rows, self._choose_voice, self._mix_changed, self._reset, self._remember,
-                               self._pedal)
+                               self._pedal, self._title_of, self._rename)
         self.headers.canvas.configure(yscrollcommand=self.side_bar.set)
         self.timeline = Timeline(ruler, self.tracks, self.score, self.rows, self._seek, self._edited)
         self.timeline.ruler.pack(fill="x")
@@ -248,6 +250,29 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                                   button_color=EDGE, button_hover_color=SOFT)
         across.grid(row=4, column=1, sticky="ew", pady=(2, 0))
         self.timeline.body.configure(xscrollcommand=across.set)
+
+    def _part_of(self, row):
+        """这一行是谱子里第几个声部。"""
+        part = row.line.key.split(" ")[0] if row.line.piano else row.line.part[0]
+        return next(p for p, x in enumerate(self.document.parts) if x.get("id") == part)
+
+    def _title_of(self, row):
+        return self.document.title(self._part_of(row))
+
+    def _rename(self, row, name):
+        p = self._part_of(row)
+        if self.edit(lambda d: d.rename(p, name), quick=False) is not None:
+            self.tell(t("声部改名为“{name}”，不对的话按 Ctrl+Z 撤回", name=self.document.title(p)))
+
+    def rename_part(self):
+        """从菜单改名：选中的音所在的声部，没选就是第一个。"""
+        if self.view == "staff" and not self.side_open:
+            self.toggle_side()
+        name = self.staff.selected[-1] if self.staff.selected else None
+        p = self.document.place[name][0] if name else 0
+        row = next((row for row in self.rows if self._part_of(row) == p), self.rows[0])
+        self._scroll_rows("moveto", self.rows.index(row) / len(self.rows))
+        self.headers.type_name(row)
 
     def _switch_view(self, name):
         self.show_view(next(k for k, v in VIEWS.items() if t(v) == name))
@@ -377,7 +402,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     # ---------- 撤回 ----------
     def _state(self):
         """可以撤回的一切：谱子是第几版，每个声部的设置。"""
-        return self.document.version, dict(zip(session.names(self.rows), (row.state for row in self.rows)))
+        return self.document.version, dict(zip(keys(self.rows), (row.state for row in self.rows)))
 
     def _remember(self):
         """改完一步就记下来。"""
@@ -403,6 +428,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.space_choice = i
         settings.put("lyric_space", i)
         self.staff.engrave_soon()
+        self.staff.focus()
+
+    def choose_fonts(self):
+        """给谱子上的中文和英文选字体。"""
+        chosen = fonts.ask_fonts(self, self.fonts)
+        if chosen and chosen != self.fonts:
+            self.fonts = chosen
+            fonts.save(*chosen)
+            self.staff.engrave_soon()
+            self.tell(t("正在换字体……"))
         self.staff.focus()
 
     def _choose_effect(self, name, i):
@@ -433,7 +468,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                     self.after_cancel(self.settle_wait)
                     self.settle_wait = None
                 self._take_score(read_tree(self.document.root))
-        for name, row in zip(session.names(self.rows), self.rows):
+        for name, row in zip(keys(self.rows), self.rows):
             before, state = row.state, states.get(name)
             if state is None or state == before:
                 continue
@@ -497,6 +532,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     # ---------- 自动备份 ----------
     def _keep_backup(self):
+        self.speed.save()
         self._back_up()
         self.after(BACKUP * 1000, self._keep_backup)
 
@@ -606,7 +642,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._sing_soon()
 
     def _use_rows(self, score, old):
-        """给新读出来的谱子安排每一行；old 里名字一样的行接着用，设置都还在。"""
+        """给新读出来的谱子安排每一行；old 里同一条线的行接着用，设置都还在。"""
         singers = [line for line in score.lines if not line.piano]
         rows = []
         for line, people, pan, seat in zip(score.lines, balanced_people(score.lines), positions(score.lines), seats(score.lines)):
@@ -614,7 +650,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             row.people = people
             rows.append(row)
             row.pan, row.seat = pan, seat
-        for i, name in enumerate(session.names(rows)):
+        for i, name in enumerate(keys(rows)):
             if name in old:
                 old[name].take_line(rows[i].line)
                 old[name].color, old[name].pan, old[name].seat = rows[i].color, rows[i].pan, rows[i].seat
@@ -632,7 +668,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return None
         if not quick:
             self._settle()
-        before = self.document.version
+        before, began = self.document.version, time.time()
         try:
             chosen = self.document.change(action, self.document)
         except EditError as e:
@@ -640,7 +676,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.tell(t(str(e)))
             return None
         changed = self._bars_since(before)
-        self.staff.changed(changed)          # 排版在别的进程里，和下面的读谱同时进行
+        self.staff.changed(changed, began)   # 排版在别的进程里，和下面的读谱同时进行
         try:
             score = None if quick else read_tree(self.document.root)
         except ScoreError as e:
@@ -700,7 +736,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """谱子改过了：换上新的旋律，声音先用改之前的，改过的地方换成简单音色。"""
         shape, place, zoom = [row.line.name for row in self.rows], self.timeline.position, self.timeline.zoom
         drawn = [row for row in self.rows if row.edited]
-        self._use_rows(score, dict(zip(session.names(self.rows), self.rows)))
+        self._use_rows(score, dict(zip(keys(self.rows), self.rows)))
         lost = [row.line.name for row in drawn if row in self.rows and not row.edited]
         if lost:
             self.tell(t("谱子的强弱记号改过了，这些声部用回谱子上的力度：{names}", names=", ".join(lost)))
@@ -1049,6 +1085,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _follow(self):
         """每秒约 30 次，让播放线跟着声音走。"""
+        self.speed.tick()
         if self.player.trouble:
             trouble, self.player.trouble = self.player.trouble, None
             messagebox.showerror(t("合唱谱演唱"), str(trouble))
@@ -1263,6 +1300,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.stop.set()
         self._stop_live()
         self._write_settings()
+        self.speed.save()
         self.engraver.close()
         self.player.close()
         super().destroy()
@@ -1441,6 +1479,11 @@ class Staff(tk.Canvas):
                 self.create_line(x, y, x + w / 6 * .72, y, fill=shade(color), width=7 * s, capstyle="round")
 
 
+def keys(rows):
+    """改谱子前后用来对上同一行。用编号，不用名字，因为名字也能改。"""
+    return [row.line.key for row in rows]
+
+
 def modified(path):
     """文件最后一次修改的时间；文件正在被改写或者不在了就是 None。"""
     try:
@@ -1476,7 +1519,7 @@ def sing_without_window(path, out):
     """不开窗口直接唱完一份谱子，再排出第一页五线谱。自动检查打包好的软件时使用。"""
     document, engraver = Document(load_tree(path)), Engraver()
     score = read_tree(document.root)
-    asked = engraver.ask(document.xml, (SPACES["适中"], "#000000", "#FFFFFF"))
+    asked = engraver.ask(document.xml, (SPACES["适中"], "#000000", "#FFFFFF", (None, None)))
     for k in {default_voice(line) for line in score.lines}:
         if not voices.is_installed(k):
             voices.install(k)

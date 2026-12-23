@@ -61,13 +61,15 @@ def _contents(app):
                 (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
                 (t("换速度…"), "", lambda: staff.change_sign("tempo")), None,
+                (t("改声部名称…"), "", app.rename_part),
                 (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure)])),
             (t("视图"), [
                 (tick(app.view == "staff", t("五线谱")), "", lambda: app.show_view("staff")),
                 (tick(app.view == "tracks", t("音轨")), "", lambda: app.show_view("tracks")), None,
                 (tick(app.view == "staff" and app.side_open, t("音量控制")), "F10", app.toggle_side), None,
                 (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
-                (t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None, t("歌词间距"),
+                (t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
+                (t("谱子上的字体…"), "", app.choose_fonts if editing else None), None, t("歌词间距"),
                 *((tick(i == app.space_choice, t(name)), "", lambda i=i: app.choose_space(i)) for i, name in enumerate(SPACES))]),
             (t("播放"), only(idle, [
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,

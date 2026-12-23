@@ -2,6 +2,7 @@
 
 排一整份谱子要一两秒，这期间 Verovio 不让同一个程序里的别的线程动，播放就会断。所以排版放在另一个进程里。
 """
+import base64
 import copy
 import multiprocessing
 import os
@@ -13,6 +14,9 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from math import ceil, floor
 from pathlib import Path
+from xml.sax.saxutils import escape
+
+from .fonts import CHINESE, single
 
 LINK = "{http://www.w3.org/1999/xlink}href"
 SVG = "{http://www.w3.org/2000/svg}"
@@ -24,6 +28,7 @@ SCALE = 38                                   # Verovio 的大小；看着多大�
 SHEET = 3260, 4610                           # 一页纸的宽和高（Verovio 的单位），和 A4 一样的形状。固定不变，所以缩放不用重新排版
 PEDAL_GAP = 136                              # 前后两条踏板线之间至少隔多少（SVG 里的单位）
 BOTTOM = 80                                  # 一页最下面留多少空
+PIECES = min(max(os.cpu_count() or 1, 2), 5)  # 一行谱最多分成几段同时画，也就是有几个画图的进程
 ABOVE = 29.6                                 # 每行谱上面留多少地方给速度、排练号这些
 
 
@@ -190,17 +195,20 @@ def excerpt(root, first, last):
     return root
 
 
-def _fonts():
-    """写歌词用的字体。Verovio 按 Times 的字宽留位置，换成更宽的字体歌词就会挤在一起；汉字用另一种字体补。
+def _fonts(chosen):
+    """画文字用的字体。chosen 是用户选的 (中文字体, 英文字体)，见 fonts.saved；没选的用默认的。
 
     直接指定文件，比让它找遍系统里的字体快得多。
     """
+    given = [str(file) for font in chosen if font for file in font[1]]
+    english = chosen[1][0] if chosen[1] else "Times New Roman" if sys.platform == "win32" else "Liberation Serif"
+    names = dict(font_family=english, serif_family=english, font_files=given)
     if sys.platform == "win32":
         folder = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
         files = [str(folder / name) for name in ("times.ttf", "timesi.ttf", "timesbd.ttf", "msyh.ttc", "seguisym.ttf") if (folder / name).exists()]
-        names = dict(font_family="Times New Roman", serif_family="Times New Roman")
-        return names | dict(skip_system_fonts=True, font_files=files) if len(files) == 5 else names
-    return dict(font_family="Liberation Serif", serif_family="Liberation Serif")
+        if len(files) == 5:
+            return names | dict(skip_system_fonts=True, font_files=given + [f for f in files if f not in given])
+    return names
 
 
 def read_svg(text):
@@ -278,13 +286,19 @@ def read_svg(text):
 
 
 def hurry(process=False):
-    """在 Windows 上，让这个线程（或者整个进程）比后台的演唱优先。别的系统不用管。"""
+    """在 Windows 上，让这个线程（或者整个进程）比后台的演唱优先。别的系统不用管。
+
+    没有窗口的进程，Windows 为了省电会让它跑得慢，笔记本上尤其明显。所以整个进程的时候，还要说明不要省电。
+    """
     if sys.platform == "win32":
         import ctypes
         kernel = ctypes.WinDLL("kernel32")
         kernel.GetCurrentProcess.restype = kernel.GetCurrentThread.restype = ctypes.c_void_p
         if process:
-            kernel.SetPriorityClass(ctypes.c_void_p(kernel.GetCurrentProcess()), 0x8000)      # 高于正常
+            this = ctypes.c_void_p(kernel.GetCurrentProcess())
+            kernel.SetPriorityClass(this, 0x8000)            # 高于正常
+            power = (ctypes.c_uint32 * 3)(1, 1, 0)           # PROCESS_POWER_THROTTLING_STATE：不要为了省电降低速度
+            kernel.SetProcessInformation(this, 4, ctypes.byref(power), ctypes.sizeof(power))
         else:
             kernel.SetThreadPriority(ctypes.c_void_p(kernel.GetCurrentThread()), 1)
 
@@ -299,6 +313,7 @@ class Engraver:
 
     def __init__(self):
         self.process, self.painters, self.number, self.parts = None, [], 0, {}
+        self.steps = {}                      # 第几次 -> 各个进程什么时候做了什么，给 speedlog 用
 
     def _start(self):
         self.close()
@@ -308,7 +323,7 @@ class Engraver:
         self.oldest = context.Value("q", 0)  # 比这更早要的图片不用画了
         self.process = context.Process(target=_work, args=(self.asked, self.paint, self.done, self.oldest), daemon=True)
         self.painters = [context.Process(target=_paint, args=(self.paint, self.done, self.oldest), daemon=True)
-                         for _ in range(min(max(os.cpu_count() or 1, 2), 5))]
+                         for _ in range(PIECES)]
         for process in (self.process, *self.painters):
             process.start()
 
@@ -328,7 +343,7 @@ class Engraver:
         return None
 
     def ask(self, xml, look):
-        """排整份谱子。xml 是 Document.xml；look 是 (歌词间距, 墨色, 纸色)。"""
+        """排整份谱子。xml 是 Document.xml；look 是 (歌词间距, 墨色, 纸色, (中文字体, 英文字体))。"""
         return self._ask("whole", xml, look)
 
     def ask_system(self, xml, look, layout, place, first, last, scale):
@@ -358,6 +373,10 @@ class Engraver:
                 kind, number, *result = self.done.get_nowait()
             except queue.Empty:
                 break
+            if kind == "step":
+                self.steps = {n: x for n, x in self.steps.items() if n > number - 50}
+                self.steps.setdefault(number, []).append(result[0])
+                continue
             if kind in ("system", "tile"):
                 self.parts.setdefault(number, [None, []])[0] = kind, *result
             elif kind == "picture":
@@ -387,7 +406,7 @@ def _paint(asked, done, oldest):
     hurry(process=True)
     while True:
         try:
-            number, kept, svg, paper, place = asked.get(timeout=2)
+            number, kept, svg, look, place = asked.get(timeout=2)
         except queue.Empty:
             if not multiprocessing.parent_process().is_alive():
                 os._exit(0)              # 软件已经关了
@@ -395,7 +414,10 @@ def _paint(asked, done, oldest):
         if not kept and number < oldest.value:
             continue
         try:
-            done.put(("picture", number, (bytes(resvg_py.svg_to_bytes(svg_string=svg, background=paper, **_fonts())), *place)))
+            began = time.time()
+            picture = bytes(resvg_py.svg_to_bytes(svg_string=svg, background=look[2], **_fonts(look[3])))
+            done.put(("step", number, ("paint", began, time.time())))
+            done.put(("picture", number, (picture, *place)))
         except Exception as e:
             done.put(("failed", number, repr(e)))
 
@@ -408,6 +430,12 @@ class Sheet:
         # 短得只剩一个点的歌词延长线，不如不画
         svg = re.sub(r'<rect x="\d+" y="\d+" height="22" width="(\d\d?|1[0-4]\d)" />', "", svg)
         svg = _part_pedals(svg)
+        chinese, english = look[3]
+        if english:
+            svg = re.sub(r'font-family="[^"]*, serif"', lambda m: f'font-family="{escape(english[0])}, serif"', svg)
+        if chinese:                          # 英文字体里也可能有汉字，所以要写明
+            svg = re.sub(rf"(?<=>)[^<>]*{CHINESE.pattern}[^<>]*(?=</tspan>)", lambda m: CHINESE.sub(
+                lambda c: f'<tspan font-family="{escape(chinese[0])}">{c[0]}</tspan>', m[0]), svg)
         self.page = read_svg(svg)
         self.places = [list(system.measures) for system in self.page.systems]      # 每行谱各小节的 (左边, 右边)
         # 速度标记里的小音符用的是乐谱字体，换成普通字体里有的
@@ -417,7 +445,8 @@ class Sheet:
         starts = [m.start() for m in re.finditer(r'<g [^>]*class="system"', svg)]
         end = svg.rindex("</g>", 0, svg.index("</svg>", starts[-1] if starts else 0))
         head = svg[:starts[0]] if starts else svg[:end]
-        size = f'width="{self.page.width}" height="{self.page.height}" '
+        # 里层的 svg 默认只露出自己范围里的东西，为此要多做一层和图片一样大的遮罩，图越大越慢，占了画图的一大半时间
+        size = f'overflow="visible" width="{self.page.width}" height="{self.page.height}" '
         self.head = re.sub(r"(<svg\b[^>]*?)(viewBox=)", lambda m: m[1] + size + m[2], head[head.index(">") + 1:], count=1)
         self.name = re.search(r'<svg\b[^>]*? id="([^"]+)"', svg)[1]      # 样式表里用到
         self.rows = [svg[a:b] for a, b in zip(starts, starts[1:] + [end])]
@@ -440,11 +469,12 @@ class Sheet:
         last = len(places) - 1 if last is None else last
         if not bars:
             groups = [(0, max(len(places) - 1, 0))]
-        else:                                # 每段的内容差不多多
-            share = max(sum(map(len, bars[first:last + 1])) / 3, 30000)
+        else:                                # 图越宽画得越久，所以每段差不多宽；太窄的不值得再分
+            wide = places[last][1] - places[first][0]
+            share = max(wide / PIECES, 400 / scale)
             groups, begin = [], first
             for k in range(first, last + 1):
-                if k == last or sum(map(len, bars[begin:k + 1])) >= share:
+                if k == last or places[k][1] - places[begin][0] + .4 * (places[k + 1][1] - places[k + 1][0]) >= share:
                     groups.append((begin, k))
                     begin = k + 1
         made, y, y1 = [], floor(top * scale), ceil(bottom * scale)
@@ -483,7 +513,7 @@ def _work(asked, paint, done, oldest):
     import verovio
     hurry(process=True)                      # 后台在唱的时候会占满处理器，排版要抢在前面
     verovio.enableLog(verovio.LOG_OFF)
-    tools, waiting = verovio.toolkit(), {}
+    tools, waiting, registered = verovio.toolkit(), {}, {}
     layouts = {}                             # 第几次排的 -> ([Page], {(页, 行): (Sheet, 里面第几行, 往下移多少)}, {(页, 行): 各小节的文字})
 
     def collect(wait=False):
@@ -500,25 +530,39 @@ def _work(asked, paint, done, oldest):
             waiting.pop(key, None)
             waiting[key] = number, *request
 
+    def measured(font):
+        """按这种字体的字宽留位置。返回排版软件里的字体名字；它读不了的字体就按默认的留。"""
+        if not font:
+            return "Tinos"
+        if font[0] not in registered:
+            registered[font[0]] = "Tinos"
+            for file in font[1]:
+                try:
+                    data = single(file, font[0])
+                    registered[font[0]] = tools.registerTextFontBase64(base64.b64encode(data).decode()) or registered[font[0]]
+                except Exception:
+                    pass
+        return registered[font[0]]
+
     def load(xml, look, **options):
         width, height = SHEET
         tools.setOptions(dict(
             pageWidth=width, pageHeight=height, adjustPageHeight=False, scale=SCALE, xmlIdSeed=1,
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none", mnumInterval=1,
             pageMarginLeft=110, pageMarginRight=110, pageMarginTop=150, pageMarginBottom=110, minLastJustification=.8,
-            lyricWordSpace=look[0]) | options)
+            lyricWordSpace=look[0], fontText=measured(look[3][1])) | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
-    def draw(kind, number, given, pieces, paper):
+    def draw(kind, number, given, pieces, look):
         done.put((kind, number, *given, len(pieces)))
         for svg, place in pieces:
-            paint.put((number, kind == "system", svg, paper, place))
+            paint.put((number, kind == "system", svg, look, place))
 
     def system(number, xml, look, layout, place, first, last, scale):
         if layout not in layouts:
             return
-        pages, sheets, texts = layouts[layout]
+        began, (pages, sheets, texts) = time.time(), layouts[layout]
         root = tidy(xml.tree())
         load(excerpt(root, first, last), look, breaks="encoded", adjustPageHeight=True, pageMarginTop=400)
         sheet = Sheet(tools.renderToSVG(1), look)
@@ -535,7 +579,8 @@ def _work(asked, paint, done, oldest):
         down = page.replace(r, new)
         sheets[place], texts[place] = (sheet, own, down), bars
         span = (changed[0], changed[-1]) if small else (0, None)     # 只画改过的小节，快得多
-        draw("system", number, (layout, place, new, not small), sheet.cut(own, top, bottom, scale, down, *span), look[2])
+        done.put(("step", number, ("engrave", began, time.time())))
+        draw("system", number, (layout, place, new, not small), sheet.cut(own, top, bottom, scale, down, *span), look)
 
     def whole(number, xml, look):
         load(tidy(xml.tree()), look)
@@ -566,7 +611,7 @@ def _work(asked, paint, done, oldest):
         if number >= oldest.value and layout in layouts and place in layouts[layout][1]:
             pages, sheets, _ = layouts[layout]
             (sheet, r, down), (top, bottom) = sheets[place], pages[place[0]].strip(place[1])
-            draw("tile", number, (layout, place), sheet.cut(r, top, bottom, scale, down), sheet.look[2])
+            draw("tile", number, (layout, place), sheet.cut(r, top, bottom, scale, down), sheet.look)
 
     while True:
         collect(wait=not waiting)

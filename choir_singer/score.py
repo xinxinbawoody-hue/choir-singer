@@ -50,6 +50,7 @@ class Line:
     pedalled: bool = True                                         # 用户可以关掉踏板
     written: list = field(default_factory=list)                   # 谱子原来的 loudness，用户改了力度也留着
     part: object = None                                           # 同一个声部拆成几条线时，它们的这个值相同
+    key: str = ""                                                 # 声部编号加上是第几条线：改了名字也不变
 
     @property
     def end(self):
@@ -229,15 +230,14 @@ def read_tree(root):
         has_lyrics = any(n["lyric"] for v in voices.values() for c in v.values() for n in c)
         if not has_lyrics and (part.get("id") in pianos or PIANO.search(name)):
             lines.append(_read_piano(name, voices, dyn, wedges, pedal, clock))
+            lines[-1].key = part.get("id")
             continue
         for (staff, voice), chords in sorted(voices.items()):
             size = max(len(c) for c in chords.values())
             for i in range(size):          # 同一声部里的和弦，从高到低拆成几条线
-                label = name
-                if len(voices) > 1 or size > 1:
-                    label += f" {staff}-{voice}" + (f"-{i + 1}" if size > 1 else "")
-                lines.append(Line(label, _pick_line(chords, i),
-                                  _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff)))
+                which = f" {staff}-{voice}" + (f"-{i + 1}" if size > 1 else "") if len(voices) > 1 or size > 1 else ""
+                lines.append(Line(name + which, _pick_line(chords, i),
+                                  _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which))
     if not lines:
         raise ScoreError(Text("谱子里没有可以唱的声部。"))
 

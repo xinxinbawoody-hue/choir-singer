@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 from .i18n import Text
+from .score import PIANO
 
 STEPS = "CDEFGAB"
 SEMITONES = dict(zip(STEPS, (0, 2, 4, 5, 7, 9, 11)))
@@ -110,7 +111,11 @@ class Snapshot:
         return self.head + "".join(f'<part id="{name}">{"".join(bars)}</part>' for name, bars in self.parts) + "</score-partwise>"
 
     def tree(self):
-        return ET.fromstring(self.text())
+        """一段一段地读：一口气读完一首歌要 0.1 秒，这期间别的线程（界面）动不了。"""
+        text, parser = self.text(), ET.XMLParser()
+        for at in range(0, len(text), 50000):
+            parser.feed(text[at:at + 50000])
+        return parser.close()
 
     def lines(self, first, last):
         """只留排第 first 到 last 小节用得到的内容：这几小节、前后各一小节，还有前面写过的谱号调号。"""
@@ -118,8 +123,8 @@ class Snapshot:
         return Snapshot(self.head, tuple((name, tuple(keep(i, bar) for i, bar in enumerate(bars[:last + 2]))) for name, bars in self.parts))
 
     def differs(self, other):
-        """和另一版比，哪些小节不一样；小节数变了就是 None。"""
-        if [len(bars) for _, bars in self.parts] != [len(bars) for _, bars in other.parts]:
+        """和另一版比，哪些小节不一样；小节数或者声部的名字变了就是 None。"""
+        if self.head != other.head or [len(bars) for _, bars in self.parts] != [len(bars) for _, bars in other.parts]:
             return None
         return {i for (_, a), (_, b) in zip(self.parts, other.parts) for i, (x, y) in enumerate(zip(a, b)) if x is not y and x != y}
 
@@ -158,6 +163,33 @@ def _lift_pedal(direction, pedal):
     return new
 
 
+def _short(name):
+    """声部名字的简称：“Soprano 2”是“S. 2”，“女高音”还是“女高音”。"""
+    words = name.split()
+    if not name.isascii():
+        return name if len(name) <= 4 else name[:2]
+    return " ".join(w if w.isdigit() or len(w) == 1 else w[0].upper() + "." for w in words)
+
+
+def _stay_piano(about):
+    """这个声部只是名字叫“钢琴”，没写用什么乐器。改名以前先写上，不然改完就当成人声了。"""
+    number = about.findtext("midi-instrument/midi-program") or ""
+    if number.strip() in map(str, range(1, 9)):
+        return
+    tone = about.find("midi-instrument")
+    if tone is None:
+        name = about.find("score-instrument")
+        if name is None:
+            name = ET.SubElement(about, "score-instrument", id=about.get("id") + "-I1")
+            ET.SubElement(name, "instrument-name").text = "Piano"
+        tone = ET.SubElement(about, "midi-instrument", id=name.get("id"))
+    program = tone.find("midi-program")
+    if program is None:
+        program = ET.Element("midi-program")
+        tone.insert(sum(x.tag in ("midi-channel", "midi-name", "midi-bank") for x in tone), program)
+    program.text = "1"
+
+
 class Document:
     def __init__(self, root):
         for item in root.iter():             # 去掉排版用的空白，存每一版都快一些
@@ -174,11 +206,14 @@ class Document:
         self.texts = {}                      # 小节内容的指纹 -> 它的文字
         self.numbers = itertools.count(1)
         self._index()
-        front = ET.Element(root.tag, root.attrib)
-        front.extend([item for item in root if item.tag != "part"])
-        front.text = "\n"                    # 保证写成有头有尾的样子
-        self.head = ET.tostring(front, encoding="unicode").removesuffix(f"</{root.tag}>")
+        self._write_head()
         self._keep()
+
+    def _write_head(self):
+        front = ET.Element(self.root.tag, self.root.attrib)
+        front.extend([item for item in self.root if item.tag != "part"])
+        front.text = "\n"                    # 保证写成有头有尾的样子
+        self.head = ET.tostring(front, encoding="unicode").removesuffix(f"</{self.root.tag}>")
 
     # ---------- 查找 ----------
     def _index(self):
@@ -391,6 +426,12 @@ class Document:
 
     def _restore(self, now, wanted):
         """只重新读内容不一样的小节。"""
+        if now.head != wanted.head:          # 声部改过名字
+            for item in [x for x in self.root if x.tag != "part"]:
+                self.root.remove(item)
+            for i, item in enumerate(ET.fromstring(wanted.head + f"</{self.root.tag}>")):
+                self.root.insert(i, item)
+            self.head = wanted.head
         for part, (_, old), (_, new) in zip(self.parts, now.parts, wanted.parts):
             measures = part.findall("measure")
             bars = [measures[i] if i < len(old) and old[i] == text else ET.fromstring(text) for i, text in enumerate(new)]
@@ -452,6 +493,36 @@ class Document:
                                 n.find("pitch") is not None and midi_of(n) == midi_of(note)
                                 and any(x.get("type") == other for x in n.findall("tie")) for n in self.event(beside)[3].notes):
                             self._tie(note, kind, False)
+
+    # ---------- 声部的名字 ----------
+    def _about(self, p):
+        return next((x for x in self.root.iter("score-part") if x.get("id") == self.parts[p].get("id")), None)
+
+    def title(self, p):
+        """第 p 个声部的名字。"""
+        about = self._about(p)
+        return ((about.findtext("part-name") if about is not None else "") or self.parts[p].get("id")).strip()
+
+    def rename(self, p, name):
+        """改第 p 个声部的名字；谱子后面几行写的简称也跟着改。"""
+        about, name = self._about(p), " ".join(name.split())
+        if about is None or not name:
+            raise EditError(Text("声部的名字不能空着"))
+        if PIANO.search(self.title(p)) and not PIANO.search(name):
+            _stay_piano(about)
+        words = about.find("part-name")
+        if words is None:
+            words = ET.Element("part-name")
+            about.insert(0, words)
+        words.text = name
+        words.attrib.pop("print-object", None)
+        short = about.find("part-abbreviation")
+        if short is not None and (short.text or "").strip():
+            short.text = _short(name)
+        for tag in ("part-name-display", "part-abbreviation-display"):
+            drop(about, tag)
+        self._write_head()
+        return []
 
     # ---------- 音高 ----------
     def move(self, names, semitones=0, octaves=0, steps=0):

@@ -1,5 +1,5 @@
 """五线谱界面：看谱、选音、改音高和长短、写歌词。画面由 engraving 排好，这里负责显示和操作。"""
-import sys
+import time
 import tkinter as tk
 from bisect import bisect_right
 from fractions import Fraction
@@ -12,6 +12,7 @@ import customtkinter as ctk
 import resvg_py
 from PIL import Image, ImageTk
 
+from . import fonts
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of
 from .engraving import GAP, SCALE, SHEET
 from .i18n import Text, t
@@ -509,9 +510,22 @@ class StaffView:
         """把选中的音从 before 里的高度挪到现在的高度。"""
         for name, height in self._heights().items():
             i = self._page_of(name)
-            if i is not None and name in before:
+            if i is not None and name in before and height != before[name]:
                 x, y, row = self.pages[i].spots[name]
+                self._cover(self.pages[i], x, y, row)
                 self.pages[i].spots[name] = x, y - (height - before[name]) * self.gap / 2, row
+
+    def _cover(self, page, x, y, row):
+        """图上原来的符头先盖掉，补上盖住的五线谱。不然新图画好以前，同一个音看起来有两个。"""
+        staff, g, c = self._staff_of(page, row, y), self.gap, self.canvas
+        if not staff:
+            return
+        c.create_rectangle(x - .12 * g, page.top + y - .56 * g, x + 1.3 * g, page.top + y + .56 * g, fill=shade(CARD), width=0, tags="cover")
+        for k in range(5):
+            line = staff[0] + k * (staff[1] - staff[0]) / 4
+            if abs(line - y) < .6 * g:
+                c.create_line(x - .15 * g, page.top + line, x + 1.35 * g, page.top + line, fill=blend(shade(INK), shade(CARD), .35),
+                              width=max(self.drawn * .5, 1), tags="cover")
 
     def set_length(self, value):
         self.value = value
@@ -912,7 +926,7 @@ class StaffView:
         self.select([name], show=True)
         x, y, size = self._word_place(i, name)
         words += "_" * document.extended(name)
-        face, paper = ("Times New Roman" if sys.platform == "win32" else "Liberation Serif", -size), blend(shade(ACCENT), shade(CARD), .86)
+        face, paper = (fonts.face(self.app.fonts, words), -size), blend(shade(ACCENT), shade(CARD), .86)
         measure = tkfont.Font(self.canvas, face).measure
         typed = tk.StringVar(self.canvas, words)
         entry = tk.Entry(self.canvas, textvariable=typed, font=face, relief="flat", borderwidth=0, highlightthickness=0, background=paper,
@@ -976,7 +990,7 @@ class StaffView:
         if i is None:
             return
         c, (x, y, size) = self.canvas, self._word_place(i, name)
-        face = "Times New Roman" if sys.platform == "win32" else "Liberation Serif", -size
+        face = fonts.face(self.app.fonts, new), -size
         wide = tkfont.Font(c, face).measure(old)
         c.create_rectangle(x - 1, y - .6 * size, x + wide + 1, y + .6 * size, fill=shade(CARD), width=0, tags="fresh")
         c.create_text(x, y, text=new, anchor="w", font=face, fill=shade(INK), tags="fresh")
@@ -1000,7 +1014,7 @@ class StaffView:
 
     @property
     def look(self):
-        return list(SPACES.values())[self.app.space_choice], shade(INK), shade(CARD)
+        return list(SPACES.values())[self.app.space_choice], shade(INK), shade(CARD), self.app.fonts
 
     def _resized(self, event):
         if event.width != self.shown_width:
@@ -1031,8 +1045,8 @@ class StaffView:
         if not self.pages:
             self._message(t("正在排五线谱……"))
 
-    def changed(self, bars):
-        """谱子改了：重排第 bars 小节所在的那几行，别的地方不动。小节数也变了时，bars 是 None，要排整份。"""
+    def changed(self, bars, began=None):
+        """谱子改了：重排第 bars 小节所在的那几行，别的地方不动。小节数也变了时，bars 是 None，要排整份。began 是什么时候开始改的。"""
         document = self.app.document
         if bars == set():
             return
@@ -1044,6 +1058,7 @@ class StaffView:
         for place, here in reversed(places) if quick else ():        # 最后要的最先排
             self.latest = self.engraver.ask_system(document.xml, self.look, self.layout, place, min(here), max(here), self.scale)
             self.heights[self.latest] = self._heights()
+            self.app.speed.asked(self.latest, began or time.time())
         self.heights = {k: v for k, v in self.heights.items() if k > self.latest - 40}
         if not quick or self.whole > self.layout:            # 正在排的整份已经旧了，也要重排
             self.engrave_soon()
@@ -1076,6 +1091,7 @@ class StaffView:
             elif result[0] == self.layout:
                 if kind == "system":
                     self._put_system(*result[1:], self.heights.get(number, {}))
+                    self.app.speed.shown(number, self.engraver.steps.pop(number, ()), self.scale, result[3])
                 else:
                     self._put_tile(*result[1:])
             self.heights = {k: v for k, v in self.heights.items() if k > number or kind != "system"}
@@ -1102,7 +1118,7 @@ class StaffView:
                 if kept.get(tuple(bars)):    # 清楚的图片画好以前，先用原来的
                     self.tiles[i, r] = [tile.old() for tile in kept[tuple(bars)]]
         self.pages, self.crowd, self.picked = pages, {}, None
-        c.delete("fresh")
+        c.delete("fresh", "cover")
         c.delete("message")
         self._stack()
         if held and (i := self._page_of(held[0])) is not None:
@@ -1161,7 +1177,7 @@ class StaffView:
         if self.asked.pop(place, None) or len(self.tiles[place]) > 12 or scale != self.scale:
             self.asked[place] = self.scale
             self.engraver.ask_tile(self.layout, place, self.scale)
-        self.canvas.delete("fresh")
+        self.canvas.delete("fresh", "cover")
         self._trace()
         self._show(fresh=True)
         # 这一行长高了压到下一行，或者音多了很多挤不下：再重排整份
@@ -1265,7 +1281,7 @@ class StaffView:
             if self.picked:
                 mark, page, drawn = self.picked
                 self.picked = mark, page, (*drawn[:3], *(v * factor for v in drawn[3:]))
-            c.delete("fresh")
+            c.delete("fresh", "cover")
         self._stack()
         self._look_at(x - at[0], self.pages[i].top + y - at[1])
         self._show(fresh=True, beyond=0)     # 看不见的先不管，这样跟手
