@@ -6,11 +6,13 @@ import unittest
 import xml.etree.ElementTree as ET
 from dataclasses import replace
 from fractions import Fraction
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
+from PIL import Image, ImageChops
 import soundfile as sf
 
 from choir_singer import backup, draft, session, settings
@@ -380,6 +382,15 @@ class EngravingTest(unittest.TestCase):
         again = engraver.wait_for(engraver.ask_system(d.xml, look, first, (0, 1), min(bars), max(bars), 1.5))
         self.assertFalse(again[5])
         self.assertLess(len(again[6]), len(pictures) + 1)
+        # 只改了一个声部，从上到下也只画那一条，和整张图里的那一块一模一样
+        whole = engraver.wait_for(engraver.ask_tile(first, (0, 1), 1.5))[4]
+        open_ = lambda picture: (Image.open(BytesIO(picture[0])).convert("L"), *picture[1:3])
+        (strip, x, y), = map(open_, again[6])
+        self.assertLess(strip.height, open_(whole[0])[0].height * .6)
+        there = Image.new("L", strip.size)
+        for picture, left, top in map(open_, whole):
+            there.paste(picture, (left - x, top - y))
+        self.assertLess(ImageChops.difference(strip, there).getextrema()[1], 24)         # 线的边缘可以差一点点
 
     def test_chosen_fonts_change_the_picture(self):
         """英文换了字体，位置按它的字宽留；中文只换样子。"""

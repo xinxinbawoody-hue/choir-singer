@@ -67,7 +67,8 @@ def _contents(app):
             (t("视图"), [
                 (tick(app.view == "staff", t("五线谱")), "", lambda: app.show_view("staff")),
                 (tick(app.view == "tracks", t("音轨")), "", lambda: app.show_view("tracks")), None,
-                (tick(app.view == "staff" and app.side_open, t("音量控制")), "F10", app.toggle_side), None,
+                (tick(app.view == "staff" and app.side_open, t("音量控制")), "F10", app.toggle_side),
+                (tick(app.side_out, t("音量控制单独放")), "", lambda: app.move_side(not app.side_out)), None,
                 (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
                 (t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
                 (t("谱子上的字体…"), "", app.choose_fonts if editing else None), None, t("歌词间距"),
@@ -75,6 +76,7 @@ def _contents(app):
             (t("播放"), only(idle, [
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,
                 (t("上一小节"), "", lambda: app.skip_bar(-1)), (t("下一小节"), "", lambda: app.skip_bar(1)),
+                (t("回到光标"), "", app.find_playhead),
                 (tick(app.looping, t("循环选中的一段")), "", app.toggle_loop)]))]
     return found + [(t("帮助"), [(t("怎么写谱"), "F1", app.show_help)])]
 

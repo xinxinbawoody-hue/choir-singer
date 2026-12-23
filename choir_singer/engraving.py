@@ -509,6 +509,24 @@ def _moved(old, r, new, changed):
         abs(old.words[n][1] - w[1] - down) > .4 for n, w in new.words.items() if n in old.words and n in after)
 
 
+def _narrow(old, r, new, changed, before, after, xml, top, bottom):
+    """只改了一两个声部，别的声部都在原处时，图片从上到下也只画那几条谱，又快几倍。返回 (上边, 下边)。"""
+    staves, down = old.systems[r].staves, old.systems[r].top - new.systems[0].top
+    many = [max(map(int, re.findall(r"<staves>(\d+)", "".join(bars))), default=1) for _, bars in xml.parts]
+    if sum(many) != len(staves):
+        return top, bottom
+    touched = [p for p, (a, b) in enumerate(zip(before, after)) if a != b]
+    for p, bars in enumerate(after):
+        if p not in touched:
+            for name in re.findall(r'<note[^>]*? id="([^"]+)"', "".join(bars[k] for k in changed)):
+                a, b = old.spots.get(name), new.spots.get(name)
+                if (a is None) != (b is None) or a and (abs(a[0] - b[0]) > .1 or abs(a[1] - b[1] - down) > .1):
+                    return top, bottom
+    # 画到上面和下面那条谱的中间为止，够放加线、力度记号和歌词
+    first, last = sum(many[:touched[0]]), sum(many[:touched[-1] + 1]) - 1
+    return (sum(staves[first - 1]) / 2 if first else top), (sum(staves[last + 1]) / 2 if last + 1 < len(staves) else bottom)
+
+
 def _work(asked, paint, done, oldest):
     """排版进程：总是先排改过的那一行，再送图片去画，最后才排整份。"""
     import verovio
@@ -585,6 +603,8 @@ def _work(asked, paint, done, oldest):
         # 渐强线改了长短，张开的角度整条都会变
         small = place in texts and changed and not _moved(page, r, new, changed) and not any("<wedge" in part[k] for part in bars for k in changed)
         top, bottom = page.strip(r)
+        if small:
+            top, bottom = _narrow(page, r, new, changed, texts[place], bars, xml, top, bottom)
         down = page.replace(r, new)
         sheets[place], texts[place] = (sheet, own, down), bars
         span = (changed[0], changed[-1]) if small else (0, None)     # 只画改过的小节，快得多

@@ -1,4 +1,5 @@
-"""弹出来的小面板：顶端菜单、力度记号的选择都用它。放在窗口里面，点别处或按 Esc 就收起。"""
+"""弹出来的小面板和小窗口：顶端菜单、力度记号的选择都用它。放在窗口里面，点别处或按 Esc 就收起。"""
+import sys
 import tkinter as tk
 
 import customtkinter as ctk
@@ -100,49 +101,83 @@ class Popup(tk.Frame):
         return False
 
 
-class Panel(Popup):
-    """一直开着的小面板：不挡事，抓住顶上那一条可以拖到别处，点别处不会收起来。"""
+class Sheet(Popup):
+    """小窗口里面的一块面板：点了选项也不收起来。"""
 
     room = 270
-    spot = None                              # 上次拖到了哪里，下次还在那里打开
 
-    def __init__(self, app, title):
-        tk.Frame.__init__(self, app, background=shade(CARD), highlightthickness=1, highlightbackground=shade(EDGE), highlightcolor=shade(EDGE))
+    def __init__(self, app, parent):
+        tk.Frame.__init__(self, parent, background=shade(CARD))
         self.app, self.owner, self.on_close = app, None, lambda: None
         self.s = ctk.ScalingTracker.get_widget_scaling(app)
-        px = lambda n: round(n * self.s)
-        bar = tk.Frame(self, background=shade(QUIET), cursor="fleur")
-        bar.pack(fill="x")
-        name = tk.Label(bar, text="⠿  " + title, font=self.font(12), background=shade(QUIET), foreground=shade(INK), anchor="w")
-        name.pack(side="left", fill="x", expand=True, padx=px(8), ipady=px(5))
-        cross = tk.Label(bar, text="✕", font=self.font(12), background=shade(QUIET), foreground=shade(SOFT), cursor="hand2")
-        cross.pack(side="right", ipadx=px(9), ipady=px(5))
-        cross.bind("<ButtonRelease-1>", lambda e: self.shut())
-        for part in (bar, name):
-            part.bind("<Button-1>", self._hold)
-            part.bind("<B1-Motion>", self._drag)
-
-    def _hold(self, event):
-        self.held = event.x_root - self.winfo_x(), event.y_root - self.winfo_y()
-
-    def _drag(self, event):
-        Panel.spot = event.x_root - self.held[0], event.y_root - self.held[1]
-        self.settle()
-
-    def settle(self, spot=None):
-        """放到拖到过的地方，没拖过就放在 spot（右上角的位置）。窗口变小了也不会跑到外面去。"""
-        self.update_idletasks()
-        wide, high = self.winfo_reqwidth(), self.winfo_reqheight()
-        x, y = Panel.spot or (spot[0] - wide, spot[1])
-        self.place(x=max(min(x, self.app.winfo_width() - wide - 4), 4), y=max(min(y, self.app.winfo_height() - high - 4), 4))
-        tk.Misc.tkraise(self)
 
     def choose(self, action):
         action()
 
-    def shut(self):
-        self.on_close()
-        self.destroy()
+
+class ToolWindow(tk.Toplevel):
+    """一直开着的小窗口，像 MuseScore 的面板：由 Windows 自己移动，所以拖的时候不留影子，也能拖到主窗口外面。"""
+
+    def __init__(self, app, title, name, on_close, tall=False):
+        """name 用来记住拖到了哪里；tall 的可以拉高拉矮。"""
+        super().__init__(app, background=shade(CARD))
+        self.withdraw()
+        self.app, self.name, self.tall = app, name, tall
+        self.title(title)
+        self.transient(app)                  # 总在主窗口上面，跟着它一起最小化
+        if sys.platform == "win32":
+            self.attributes("-toolwindow", True)
+        self.resizable(False, tall)
+        self.protocol("WM_DELETE_WINDOW", on_close)
+        self.inside = Sheet(app, self)
+        self.inside.pack(fill="both", expand=True)
+        self.bind("<Key>", self._pass_on)
+        self.bind("<Configure>", self._moved)
+        self.ready = False
+
+    def show(self, right, top, height=None):
+        """放在上次拖到的地方；没拖过就让右上角在主窗口里的 (right, top)。"""
+        self.update_idletasks()
+        app, wide, high = self.app, self.winfo_reqwidth(), height or self.winfo_reqheight()
+        spot = places.get(self.name)
+        x, y = (app.winfo_rootx() + spot[0], app.winfo_rooty() + spot[1]) if spot else (app.winfo_rootx() + right - wide, app.winfo_rooty() + top)
+        left, up = self.winfo_vrootx(), self.winfo_vrooty()                 # 有的人有好几个屏幕
+        x = max(min(x, left + max(self.winfo_vrootwidth(), self.winfo_screenwidth()) - wide), left)
+        y = max(min(y, up + max(self.winfo_vrootheight(), self.winfo_screenheight()) - high - round(80 * self.inside.s)), up)
+        self.geometry(f"{wide}x{high}+{x}+{y}" if self.tall else f"+{x}+{y}")
+        self._dark()
+        self.deiconify()
+        self.after(300, self._settled)
+
+    def _settled(self):
+        self.ready = True
+
+    def _moved(self, event):
+        if event.widget is self and self.ready:
+            places[self.name] = self.winfo_x() - self.app.winfo_rootx(), self.winfo_y() - self.app.winfo_rooty()
+
+    def _dark(self):
+        """深色界面时，标题栏也用深色。"""
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                on = ctypes.c_int(ctk.get_appearance_mode() == "Dark")
+                handle = ctypes.windll.user32.GetParent(self.winfo_id())
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(handle, 20, ctypes.byref(on), 4)
+            except (OSError, AttributeError):
+                pass
+
+    def _pass_on(self, event):
+        """点过这个小窗口以后，方向键、空格这些快捷键还是管五线谱。"""
+        if isinstance(event.widget, tk.Entry) or self.app.view != "staff":
+            return
+        canvas = self.app.staff.canvas
+        canvas.focus_force()
+        canvas.event_generate(f"<KeyPress-{event.keysym}>", state=event.state)
+        return "break"
+
+
+places = {}                                  # 小窗口上次拖到了哪里（相对主窗口），下次还在那里打开
 
 
 def close(app, event=None):
