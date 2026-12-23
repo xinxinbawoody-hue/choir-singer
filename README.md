@@ -73,6 +73,16 @@
 
 英文读音来自 [CMU 发音词典](https://github.com/cmusphinx/cmudict)，版权声明见 `choir_singer/data/cmudict-LICENSE.txt`。
 
+## 许可证
+
+Copyright (C) 2026 Woody (xinxinbawoody-hue)
+
+本项目的代码按 [GPL-3.0](LICENSE) 公开。你可以自由使用、修改和分享；如果发布修改过的版本，也要按 GPL-3.0 公开源代码，并保留上面的版权声明。软件按现状提供，不作任何担保。
+
+GPL-3.0 **只管代码**，不包括声库、声码器和钢琴音源。它们不在本项目里，仍按上表各自作者的条款使用，其中 TIGER 和 OpenVPI 声码器仅限非商业用途。CMU 发音词典和软件用到的其他组件也保留各自的许可证。
+
+你用这个软件做出来的歌不受 GPL 约束，但要遵守所用声音的条款。
+
 ## 代码怎么看
 
 | 文件 | 做什么 |

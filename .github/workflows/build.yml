@@ -51,7 +51,7 @@ jobs:
       - name: 压缩
         shell: pwsh
         run: |
-          Copy-Item README.md dist/ChoirSinger/
+          Copy-Item README.md, LICENSE dist/ChoirSinger/
           Copy-Item -Recurse examples dist/ChoirSinger/
           Compress-Archive dist/ChoirSinger ChoirSinger-Windows.zip
       - uses: actions/upload-artifact@v4
