@@ -4,6 +4,7 @@
 所以由一个单独的线程提前混好一小段存着，声卡来要的时候直接拿走，界面再忙也来得及。
 """
 import threading
+import time
 from collections import deque
 
 import numpy as np
@@ -28,6 +29,7 @@ class Player:
         self.ready, self.mixed = deque(), 0  # 提前混好的声音，和混到了哪里
         self.jumps = 0                       # 跳转过几次，用来丢掉跳转之前混的声音
         self.lock, self.closed = threading.Lock(), threading.Event()
+        self.asked = self.paused = None      # 声卡上次来要声音、上次按暂停的时间
 
     @property
     def seconds(self):
@@ -45,7 +47,16 @@ class Player:
     def toggle(self):
         self.pause() if self.playing else self.play()
 
+    @property
+    def stalled(self):
+        """正在播放，声卡却不来要声音了：多半是拔了耳机或关了音箱。"""
+        return self.playing and self.asked is not None and time.monotonic() - self.asked > 1.5
+
     def play(self):
+        # 停了一会儿再播放时重新打开声卡，这样会用现在接着的耳机或音箱
+        if self.stream and self.asked is not None and (
+                self.paused and time.monotonic() - self.paused > 3 or time.monotonic() - self.asked > 1.5):
+            self._let_go()
         if self.position >= self.mixer.length:
             self._jump(0)
         if self.stream is None:
@@ -56,12 +67,14 @@ class Player:
                                               frames_per_buffer=BLOCK, stream_callback=self._fill)
             except Exception as e:
                 raise PlayerError(Text("找不到音频设备，没法播放。导出的文件不受影响。")) from e
-            self.feeder = threading.Thread(target=self._feed, daemon=True)
-            self.feeder.start()
+            self.asked = time.monotonic()
+            if self.feeder is None:
+                self.feeder = threading.Thread(target=self._feed, daemon=True)
+                self.feeder.start()
         self.playing = True
 
     def pause(self):
-        self.playing = False
+        self.playing, self.paused = False, time.monotonic()
         self._jump(self.position)            # 暂停时可能会改音量，重新混
 
     def _feed(self):
@@ -79,6 +92,7 @@ class Player:
 
     def _fill(self, data, count, info, status):
         """声卡要声音时调用。暂停时给静音，设备一直开着，所以再按播放没有延迟。"""
+        self.asked = time.monotonic()
         return self.next_block(count).tobytes(), 0   # 0 就是 pyaudio.paContinue
 
     def next_block(self, count):
@@ -106,7 +120,14 @@ class Player:
 
     def close(self):
         self.closed.set()
-        if self.stream:
-            self.stream.close()
-        if self.audio:
-            self.audio.terminate()
+        self._let_go()
+
+    def _let_go(self):
+        """放开声卡。设备已经不在了的话会报错，不用管。"""
+        for thing, stop in ((self.stream, "close"), (self.audio, "terminate")):
+            try:
+                if thing:
+                    getattr(thing, stop)()
+            except Exception:
+                pass
+        self.stream = self.audio = None

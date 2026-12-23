@@ -1,0 +1,775 @@
+"""可以修改的谱子：音高、长短、歌词、小节。改的是内存里的 MusicXML，另存之前不碰原文件。
+
+时间都用“格”计算：一拍（四分音符）等于 divisions 格，这是 MusicXML 自己的单位。
+"""
+import copy
+import itertools
+import xml.etree.ElementTree as ET
+import zlib
+from dataclasses import dataclass, field
+from fractions import Fraction
+
+from .i18n import Text
+
+STEPS = "CDEFGAB"
+SEMITONES = dict(zip(STEPS, (0, 2, 4, 5, 7, 9, 11)))
+# 音符时值：名字 -> 几拍
+VALUES = {"whole": Fraction(4), "half": Fraction(2), "quarter": Fraction(1), "eighth": Fraction(1, 2),
+          "16th": Fraction(1, 4), "32nd": Fraction(1, 8), "64th": Fraction(1, 16)}
+FLAGS = {"eighth": 1, "16th": 2, "32nd": 3, "64th": 4}
+SIGNS = {-2: "flat-flat", -1: "flat", 0: "natural", 1: "sharp", 2: "double-sharp"}
+# 一个音符里各项内容规定的先后顺序
+ORDER = ["grace", "cue", "chord", "pitch", "unpitched", "rest", "duration", "tie", "instrument", "footnote", "level", "voice",
+         "type", "dot", "accidental", "time-modification", "stem", "notehead", "notehead-text", "staff", "beam", "notations",
+         "lyric", "play", "listen"]
+
+
+class EditError(Exception):
+    """这一步改不了，消息可以直接给用户看。"""
+
+
+@dataclass
+class Event:
+    """一个声部里的一个音、一个和弦或一个休止符。"""
+    start: int
+    length: int
+    notes: list = field(default_factory=list)
+
+    @property
+    def end(self):
+        return self.start + self.length
+
+    @property
+    def rest(self):
+        return self.notes[0].find("rest") is not None
+
+    @property
+    def tuplet(self):
+        return any(n.find("time-modification") is not None for n in self.notes)
+
+
+def voice_of(note):
+    return note.findtext("voice") or "1"
+
+
+def staff_of(note):
+    return note.findtext("staff") or "1"
+
+
+def put(note, tag, text=None, **attributes):
+    """在音符里放一项内容，位置按规定的顺序来。"""
+    item = ET.Element(tag, attributes)
+    item.text = text
+    place = ORDER.index(tag)
+    at = next((i for i, x in enumerate(note) if x.tag in ORDER and ORDER.index(x.tag) > place), len(note))
+    note.insert(at, item)
+    return item
+
+
+def drop(note, *tags):
+    for item in [x for x in note if x.tag in tags]:
+        note.remove(item)
+
+
+def pitch_of(note):
+    p = note.find("pitch")
+    return p.findtext("step"), round(float(p.findtext("alter") or 0)), int(p.findtext("octave"))
+
+
+def midi_of(note):
+    step, alter, octave = pitch_of(note)
+    return 12 * (octave + 1) + SEMITONES[step] + alter
+
+
+class Document:
+    def __init__(self, root):
+        self.root = root
+        self.version = 0                     # 每改一次就换一个新号码
+        self.saved = 0                       # 上次保存时的号码
+        self.kept = {}                       # 号码 -> 压缩的谱子，撤回时用
+        self.numbers = itertools.count(1)
+        self._index()
+        self._keep()
+
+    # ---------- 查找 ----------
+    def _index(self):
+        """给每个音符一个编号，并记下它在哪个声部、哪个小节。"""
+        self.parts, self.notes, self.place = self.root.findall("part"), {}, {}
+        used = {n.get("id") for n in self.root.iter("note")}
+        fresh = (f"n{i}" for i in itertools.count() if f"n{i}" not in used)
+        for p, part in enumerate(self.parts):
+            for m, measure in enumerate(part.findall("measure")):
+                for note in measure.findall("note"):
+                    if not note.get("id") or note.get("id") in self.notes:
+                        note.set("id", next(fresh))
+                    self.notes[note.get("id")], self.place[note.get("id")] = note, (p, m)
+
+    def measure(self, p, m):
+        measures = self.parts[p].findall("measure")
+        return measures[m] if m < len(measures) else None
+
+    def _attribute(self, p, m, name):
+        """到这一小节为止，拍号、调号之类最后一次写的是什么。"""
+        found = None
+        for measure in self.parts[p].findall("measure")[:m + 1]:
+            for a in measure.findall("attributes"):
+                found = a.find(name) if a.find(name) is not None else found
+        return found
+
+    def divisions(self, p, m):
+        found = self._attribute(p, m, "divisions")
+        return int(found.text) if found is not None else 1
+
+    def meter(self, p, m):
+        time = self._attribute(p, m, "time")
+        if time is None or time.find("beats") is None:
+            return 4, 4
+        return sum(map(int, time.findtext("beats").split("+"))), int(time.findtext("beat-type"))
+
+    def key(self, p, m):
+        """调号里升降的音：{音名: 升降}。"""
+        found = self._attribute(p, m, "key")
+        fifths = int(found.findtext("fifths") or 0) if found is not None else 0
+        return {s: 1 for s in "FCGDAEB"[:max(fifths, 0)]} | {s: -1 for s in "BEADGCF"[:max(-fifths, 0)]}
+
+    def events(self, measure, voice):
+        """这个小节里这个声部的所有音，按时间排好。"""
+        found, now, last = [], 0, None
+        for el in measure:
+            if el.tag in ("backup", "forward"):
+                now += int(el.findtext("duration")) * (1 if el.tag == "forward" else -1)
+            elif el.tag == "note" and el.find("grace") is None:
+                if el.find("chord") is not None:
+                    if last and voice_of(el) == voice:
+                        last.notes.append(el)
+                    continue
+                last = Event(now, int(el.findtext("duration") or 0), [el])
+                now = last.end
+                if voice_of(el) == voice:
+                    found.append(last)
+        return sorted(found, key=lambda e: e.start)
+
+    def event(self, name):
+        """编号对应的音：(第几个声部, 第几小节, 声部里的 voice, 音)。"""
+        if name not in self.notes:
+            raise EditError(Text("请先点选一个音符或休止符"))
+        note, (p, m) = self.notes[name], self.place[name]
+        voice = voice_of(note)
+        found = next((e for e in self.events(self.measure(p, m), voice) if any(n is note for n in e.notes)), None)
+        if found is None:
+            raise EditError(Text("装饰音暂时不能改"))
+        return p, m, voice, found
+
+    def around(self, name, step):
+        """同一个声部里前一个（-1）或后一个（1）音的编号，可以跨小节。"""
+        p, m, voice, event = self.event(name)
+        events = self.events(self.measure(p, m), voice)
+        i = next(i for i, e in enumerate(events) if e.notes[0] is event.notes[0]) + step
+        while not 0 <= i < len(events):
+            m += step
+            measure = self.measure(p, m) if m >= 0 else None
+            if measure is None:
+                return None
+            events = self.events(measure, voice)
+            i = 0 if step > 0 else len(events) - 1
+            if events:
+                break
+        return events[i].notes[0].get("id")
+
+    def between(self, first, last):
+        """从 first 到 last 之间所有音的编号；不在同一个声部就只有 last。"""
+        a, b = (self.event(x) for x in (first, last))
+        if (a[0], a[2]) != (b[0], b[2]):
+            return [last]
+        if (a[1], a[3].start) > (b[1], b[3].start):
+            a, b = b, a
+        return [n.get("id") for m in range(a[1], b[1] + 1) for e in self.events(self.measure(a[0], m), a[2])
+                if (a[1], a[3].start) <= (m, e.start) <= (b[1], b[3].start) for n in e.notes]
+
+    # ---------- 撤回和保存 ----------
+    def _keep(self):
+        self.kept[self.version] = zlib.compress(ET.tostring(self.root), 1)
+
+    def go_to(self, version):
+        if version != self.version:
+            self.root, self.version = ET.fromstring(zlib.decompress(self.kept[version])), version
+            self._index()
+
+    def forget(self, versions):
+        """只留下还能撤回到的那些。"""
+        self.kept = {v: x for v, x in self.kept.items() if v in versions or v == self.version}
+
+    @property
+    def unsaved(self):
+        return self.version != self.saved
+
+    def write(self, path):
+        text = ET.tostring(self.root, encoding="unicode")
+        path.write_text('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 '
+                        'Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n' + text, "utf-8")
+        self.saved = self.version
+
+    def change(self, action, *args):
+        """做一步修改。中途发现改不了，就恢复成原来的样子。返回改完以后应该选中的音。"""
+        try:
+            chosen = action(*args)
+        except EditError:
+            self.root = ET.fromstring(zlib.decompress(self.kept[self.version]))
+            self._index()
+            raise
+        self._index()
+        self.version = next(self.numbers)
+        self._keep()
+        return chosen
+
+    # ---------- 音高 ----------
+    def move(self, names, semitones=0, octaves=0):
+        """整体升降几个半音或八度。连着的延音线上的音一起动。"""
+        for note, p, m in self._tied(names):
+            key, (step, alter, octave) = self.key(p, m), pitch_of(note)
+            if semitones:
+                target = midi_of(note) + semitones
+                step, alter, octave = self._spell(target, key, semitones > 0)
+            self._set_pitch(note, step, alter, octave + octaves)
+        self._respell(names)
+        return names
+
+    def _spell(self, midi, key, up):
+        """优先写成调里的音；不在调里的，往上走用升号，往下走用降号。"""
+        choices = [(s, key.get(s, 0)) for s in STEPS] + [(s, 0) for s in STEPS] + [(s, 1 if up else -1) for s in STEPS]
+        for step, alter in choices:
+            if (SEMITONES[step] + alter - midi) % 12 == 0:
+                return step, alter, (midi - SEMITONES[step] - alter) // 12 - 1
+
+    def name_pitch(self, names, letter):
+        """把选中的音改成某个音名，取离原来最近的八度。"""
+        for note, p, m in self._tied(names):
+            self._set_pitch(note, letter, self.key(p, m).get(letter, 0), self._nearest(letter, pitch_of(note)))
+        self._respell(names)
+        return names
+
+    @staticmethod
+    def _nearest(letter, near):
+        place = STEPS.index(near[0]) + 7 * near[2]
+        return min(range(near[2] - 1, near[2] + 2), key=lambda o: abs(STEPS.index(letter) + 7 * o - place))
+
+    def _set_pitch(self, note, step, alter, octave):
+        if not 12 <= 12 * (octave + 1) + SEMITONES[step] + alter <= 119:
+            raise EditError(Text("超出范围了"))
+        pitch = note.find("pitch")
+        for item in list(pitch):
+            pitch.remove(item)
+        for tag, value in (("step", step), ("alter", alter), ("octave", octave)):
+            if tag != "alter" or value:
+                ET.SubElement(pitch, tag).text = str(value)
+        drop(note, "stem", "accidental")
+
+    def _tied(self, names):
+        """选中的音，加上用延音线和它们连在一起的音：[(音符, 第几个声部, 第几小节)]。"""
+        found = {}
+        for name in names:
+            p, m, voice, _ = self.event(name)
+            note = self.notes[name]
+            if note.find("pitch") is None:
+                continue
+            found[name] = note, p, m
+            for step, kind in ((-1, "stop"), (1, "start")):
+                now = note
+                while now is not None and any(t.get("type") == kind for t in now.findall("tie")):
+                    beside = self.around(now.get("id"), step)
+                    now = beside and next((n for n in self.event(beside)[3].notes if n.find("pitch") is not None
+                                           and pitch_of(n) == pitch_of(note)), None)
+                    if now is not None:
+                        found[now.get("id")] = now, *self.place[now.get("id")]
+        if not found:
+            raise EditError(Text("请先点选一个音符"))
+        return list(found.values())
+
+    def _respell(self, names):
+        """重新算这些小节里哪些音前面要写升降号。"""
+        for p, m in {self.place[note.get("id")] for note, *_ in self._tied(names)}:
+            self._write_accidentals(p, m)
+
+    def _write_accidentals(self, p, m):
+        measure, key = self.measure(p, m), self.key(p, m)
+        now, notes = 0, []
+        for el in measure:
+            if el.tag in ("backup", "forward"):
+                now += int(el.findtext("duration")) * (1 if el.tag == "forward" else -1)
+            elif el.tag == "note" and el.find("grace") is None:
+                length = int(el.findtext("duration") or 0)
+                notes.append((now - (length if el.find("chord") is not None else 0), el))
+                now += length if el.find("chord") is None else 0
+        state = {}
+        for _, note in sorted(notes, key=lambda x: x[0]):
+            if note.find("pitch") is None:
+                continue
+            step, alter, octave = pitch_of(note)
+            place = staff_of(note), step, octave
+            held = any(t.get("type") == "stop" for t in note.findall("tie"))
+            drop(note, "accidental")
+            if alter != state.get(place, key.get(step, 0)) and not held:
+                put(note, "accidental", SIGNS.get(alter, "natural"))
+            if not held:
+                state[place] = alter
+
+    # ---------- 长短 ----------
+    def set_length(self, name, value, dots=0):
+        """改长短。变短时后面补休止符；变长时盖住后面的音，超出小节就用延音线连到下一小节。"""
+        p, m, voice, event = self.event(name)
+        beats = VALUES[value] * (2 - Fraction(1, 2 ** dots))
+        length = self._cells(p, m, beats)
+        p, m, voice, event = self.event(name)
+        if event.tuplet:
+            raise EditError(Text("三连音这类音符暂时不能改长短"))
+        notes = event.notes
+        for note in notes:
+            self._untie(note, "start")
+        self._write(p, m, voice, event.start, length, notes)
+        return [name]
+
+    def _cells(self, p, m, beats):
+        """几拍是多少格。除不尽时，把整个声部的格子分细。"""
+        cells = beats * self.divisions(p, m)
+        if cells.denominator > 1:
+            for el in self.parts[p].iter():
+                if el.tag in ("divisions", "duration", "offset") and el.text:
+                    el.text = str(int(float(el.text)) * cells.denominator)
+            cells = beats * self.divisions(p, m)
+        return int(cells)
+
+    def _pieces(self, start, length, unit, dotted):
+        """一段时间拆成能写出来的时值：[(格数, 名字, 附点数)]。休止符不用附点，并且对齐拍子。"""
+        found = []
+        while length > 0:
+            for name, beats in VALUES.items():
+                for dots in ((1, 0) if dotted else (0,)):
+                    size = beats * unit * (Fraction(3, 2) if dots else 1)
+                    if size.denominator == 1 and size <= length and (dotted or start % size == 0):
+                        break
+                else:
+                    continue
+                break
+            else:
+                raise EditError(Text("这个长短写不出来"))
+            found.append((int(size), name, dots))
+            start, length = start + int(size), length - int(size)
+        return found
+
+    def _write(self, p, m, voice, start, length, notes):
+        """在一个声部的某个位置写上一个音（notes 是和弦里的各个音符），或者休止符（None），盖住原来的。"""
+        measure, unit = self.measure(p, m), self.divisions(p, m)
+        if measure is None:
+            raise EditError(Text("后面没有小节了，请先加一个小节"))
+        events = self.events(measure, voice)
+        if not events:
+            raise EditError(Text("下一小节里没有这个声部，写不过去"))
+        full = events[-1].end
+        rest_of_it = start + length - full
+        if rest_of_it > 0:                   # 超出小节：剩下的写到下一小节
+            length = full - start
+            if notes:
+                following = [self._copy(n) for n in notes]
+                for a, b in zip(notes, following):
+                    self._tie(a, "start"), self._tie(b, "stop")
+                    drop(b, "lyric")
+                old = self.divisions(p, m + 1) if self.measure(p, m + 1) is not None else unit
+                self._write(p, m + 1, voice, 0, int(Fraction(rest_of_it, unit) * old), following)
+            events = self.events(measure, voice)
+        end = start + length
+        covered = [e for e in events if e.start < end and e.end > start]
+        if any(e.tuplet for e in covered) and not all(start <= e.start and e.end <= end for e in covered):
+            raise EditError(Text("会盖住三连音的一部分，暂时不能这样改"))
+        staff = staff_of((covered or events)[0].notes[0])
+        children = list(measure)
+        index = lambda note: next(i for i, x in enumerate(children) if x is note)
+        if not covered:
+            raise EditError(Text("这里写不下"))
+        first, last = index(covered[0].notes[0]), index(covered[-1].notes[-1])
+        if any(x.tag in ("backup", "forward") for x in children[first:last]):
+            raise EditError(Text("这里的写法太复杂，暂时不能改"))
+
+        new = []
+        before, after = start - covered[0].start, covered[-1].end - end
+        if before > 0:                       # 前一个音被切短
+            new += self._spread(covered[0].notes, covered[0].start, before, unit, voice, staff)
+        new += self._spread(notes, start, length, unit, voice, staff)
+        if after > 0:
+            new += self._spread(None, end, after, unit, voice, staff)
+        for event in covered:
+            for note in event.notes:
+                if not any(note is n for n in new):
+                    self._untie(note, "stop"), self._untie(note, "start")
+        # 夹在中间的强弱和踏板记号留在原来的时间：现在它们排到了后面，要往回移
+        now, region_end = covered[0].start, covered[-1].end
+        removed = {id(n) for e in covered for n in e.notes}
+        for x in children[first:last + 1]:
+            if x.tag == "note" and x.find("chord") is None and x.find("grace") is None:
+                now += int(x.findtext("duration") or 0)
+            elif x.tag == "direction" and now != region_end:
+                offset = x.find("offset")
+                if offset is None:
+                    offset = ET.Element("offset")
+                    x.insert(max(i for i, y in enumerate(x) if y.tag == "direction-type") + 1, offset)
+                offset.text = str(int(float(offset.text or 0)) + now - region_end)
+        for x in children[first:last + 1]:
+            if id(x) in removed:
+                measure.remove(x)
+        for i, note in enumerate(new):
+            measure.insert(first + i, note)
+        self._index()
+        self._beam(p, m, voice)
+        self._write_accidentals(p, m)
+
+    def _spread(self, notes, start, length, unit, voice, staff):
+        """把一个音写成一个或几个用延音线连起来的音符。"""
+        made = []
+        pieces = self._pieces(start, length, unit, bool(notes) and notes[0].find("rest") is None)
+        for i, (size, name, dots) in enumerate(pieces):
+            if notes and notes[0].find("rest") is None:
+                chord = notes if not i else [self._copy(n) for n in notes]
+                for n in chord if i else ():
+                    drop(n, "lyric")
+                    self._tie(n, "stop")
+                    self._tie(n, "start", i + 1 < len(pieces))
+                if not i and len(pieces) > 1:
+                    # 最后一段才接着原来后面的延音线
+                    for n in chord:
+                        self._tie(n, "start")
+            else:
+                chord = [notes[0] if notes and not i else ET.Element("note")]
+                self._make_rest(chord[0], voice, staff)
+            for n in chord:
+                drop(n, "duration", "type", "dot", "beam", "stem")
+                put(n, "duration", str(size))
+                put(n, "type", name)
+                for _ in range(dots):
+                    put(n, "dot")
+            made += chord
+        return made
+
+    @staticmethod
+    def _make_rest(note, voice, staff):
+        for item in list(note):
+            note.remove(item)
+        note.attrib.pop("dynamics", None)
+        put(note, "rest"), put(note, "voice", voice), put(note, "staff", staff)
+
+    @staticmethod
+    def _copy(note):
+        new = copy.deepcopy(note)
+        new.attrib.pop("id", None)
+        return new
+
+    @staticmethod
+    def _tie(note, kind, on=True):
+        """加上或去掉延音线的一头。"""
+        for t in [t for t in note.findall("tie") if t.get("type") == kind]:
+            note.remove(t)
+        notations = note.find("notations")
+        if notations is not None:
+            for t in [t for t in notations.findall("tied") if t.get("type") == kind]:
+                notations.remove(t)
+        if on:
+            put(note, "tie", type=kind)
+            notations = notations if notations is not None else put(note, "notations")
+            notations.insert(0, ET.Element("tied", type=kind))
+        elif notations is not None and not len(notations):
+            note.remove(notations)
+
+    def _untie(self, note, kind):
+        """去掉延音线，连着的另一头也去掉。"""
+        if any(t.get("type") == kind for t in note.findall("tie")) and note.get("id") in self.notes:
+            beside = self.around(note.get("id"), 1 if kind == "start" else -1)
+            for n in self.event(beside)[3].notes if beside else ():
+                if n.find("pitch") is not None and pitch_of(n) == pitch_of(note):
+                    self._tie(n, "stop" if kind == "start" else "start", False)
+        self._tie(note, kind, False)
+
+    def _beam(self, p, m, voice):
+        """重新连符尾：一拍之内的八分音符和更短的音连在一起。"""
+        beats, kind = self.meter(p, m)
+        unit = Fraction(4 * self.divisions(p, m), kind)
+        size = unit * (3 if kind == 8 and beats % 3 == 0 else 1 if kind <= 4 else 2)
+        groups, last = [], None
+        for event in self.events(self.measure(p, m), voice):
+            for note in event.notes:
+                drop(note, "beam")
+            flags = 0 if event.rest else FLAGS.get(event.notes[0].findtext("type"), 0)
+            beat = event.start // size
+            if not flags:
+                last = None
+            elif last == beat:
+                groups[-1].append((event.notes[0], flags))
+            else:
+                groups.append([(event.notes[0], flags)])
+                last = beat
+        for group in groups:
+            if len(group) < 2:
+                continue
+            for level in range(1, max(f for _, f in group) + 1):
+                has = [f >= level for _, f in group]
+                for i, (note, _) in enumerate(group):
+                    if has[i]:
+                        left, right = i > 0 and has[i - 1], i + 1 < len(group) and has[i + 1]
+                        word = {(True, True): "continue", (False, True): "begin", (True, False): "end"}.get(
+                            (left, right), "backward hook" if i else "forward hook")
+                        put(note, "beam", word, number=str(level))
+
+    # ---------- 增删 ----------
+    def delete(self, names):
+        """单个音变成休止符；和弦里只去掉选中的那些音。"""
+        left = names[0]
+        for name in names:
+            if name not in self.notes:
+                continue
+            p, m, voice, event = self.event(name)
+            note = self.notes[name]
+            if event.rest:
+                continue
+            for kind in ("stop", "start"):
+                self._untie(note, kind)
+            if len(event.notes) > 1:
+                if note is event.notes[0]:   # 和弦的第一个音带着歌词和符尾，交给下一个音
+                    heir = event.notes[1]
+                    drop(heir, "chord", "beam", "lyric")
+                    for item in note.findall("lyric") + note.findall("beam"):
+                        given = put(heir, item.tag, item.text, **item.attrib)
+                        given.extend(list(item))
+                self.measure(p, m).remove(note)
+                left = event.notes[1 if note is event.notes[0] else 0].get("id")
+                self._index()
+            elif event.tuplet:
+                self._quiet(note)
+            else:
+                self._write(p, m, voice, event.start, event.length, None)
+                rest = next(e for e in self.events(self.measure(p, m), voice) if e.start == event.start)
+                rest.notes[0].set("id", name)        # 选中的还是它
+                self._index()
+        for name in names:
+            if name in self.place:
+                self._write_accidentals(*self.place[name])
+        return [next((n for n in names if n in self.notes), left)]
+
+    def _quiet(self, note):
+        """三连音里的音：原地变成休止符，长短不动。"""
+        drop(note, "pitch", "tie", "accidental", "stem", "beam", "lyric")
+        put(note, "rest")
+
+    def write_note(self, name, letter, value, dots=0):
+        """在选中的休止符上写一个音，返回这个音的编号。"""
+        p, m, voice, event = self.event(name)
+        near = self._neighbour_pitch(name)
+        length = self._cells(p, m, VALUES[value] * (2 - Fraction(1, 2 ** dots)))
+        p, m, voice, event = self.event(name)
+        if event.tuplet:
+            note = event.notes[0]
+            drop(note, "rest")
+        else:
+            note, length = ET.Element("note"), length
+            put(note, "voice", voice), put(note, "staff", staff_of(event.notes[0]))
+        put(note, "pitch")
+        self._set_pitch(note, letter, self.key(p, m).get(letter, 0), self._nearest(letter, near))
+        if not event.tuplet:
+            self._write(p, m, voice, event.start, length, [note])
+        self._index()
+        self._write_accidentals(p, m)
+        return [note.get("id")]
+
+    def _neighbour_pitch(self, name):
+        for step in (-1, 1):
+            beside = name
+            while beside := self.around(beside, step):
+                note = self.notes[beside]
+                if note.find("pitch") is not None:
+                    return pitch_of(note)
+        clef = self._attribute(*self.place[name], "clef")
+        return ("C", 0, 3) if clef is not None and clef.findtext("sign") == "F" else ("G", 0, 4)
+
+    def tie(self, name):
+        """和后面同样高的音连成一个长音；已经连着就断开。"""
+        note = self.notes.get(name)
+        if note is None or note.find("pitch") is None:
+            raise EditError(Text("请先点选一个音符"))
+        if any(t.get("type") == "start" for t in note.findall("tie")):
+            self._untie(note, "start")
+        else:
+            beside = self.around(name, 1)
+            other = next((n for n in self.event(beside)[3].notes if n.find("pitch") is not None
+                          and midi_of(n) == midi_of(note)), None) if beside else None
+            if other is None:
+                raise EditError(Text("后面的音不一样高，连不起来"))
+            self._tie(note, "start"), self._tie(other, "stop")
+            drop(other, "lyric")
+        self._write_accidentals(*self.place[name])
+        return [name]
+
+    # ---------- 复制粘贴 ----------
+    def copy(self, names):
+        """记下选中的音：[(几拍, 音符们)]。"""
+        clip, seen = [], set()
+        for name in names:
+            p, m, _, event = self.event(name)
+            if id(event.notes[0]) in seen:
+                continue
+            seen.add(id(event.notes[0]))
+            if event.tuplet:
+                raise EditError(Text("三连音暂时不能复制"))
+            clip.append((Fraction(event.length, self.divisions(p, m)), [self._copy(n) for n in event.notes]))
+        return clip
+
+    def paste(self, name, clip):
+        """从选中的位置开始写上复制的音，盖住原来的。可以贴到别的声部。"""
+        p, m, voice, event = self.event(name)
+        for beats, _ in clip:
+            self._cells(p, m, beats)
+        staff, chosen = staff_of(event.notes[0]), []
+        start = self.event(name)[3].start
+        for beats, notes in clip:
+            while start >= (full := max((e.end for e in self.events(self._need(p, m), voice)), default=0)):
+                start, m = start - full, m + 1
+            notes = [self._copy(n) for n in notes]
+            for n in notes:
+                for kind in ("start", "stop"):
+                    self._tie(n, kind, False)
+                drop(n, "voice", "staff", "beam")
+                put(n, "voice", voice), put(n, "staff", staff)
+            length = self._cells(p, m, beats)
+            self._write(p, m, voice, start, length, None if notes[0].find("rest") is not None else notes)
+            chosen += [n.get("id") for n in notes if n.get("id")]
+            start += length
+        return [n for n in chosen if n in self.notes] or [name]
+
+    def _need(self, p, m):
+        measure = self.measure(p, m)
+        if measure is None:
+            raise EditError(Text("后面没有小节了，请先加一个小节"))
+        return measure
+
+    # ---------- 歌词 ----------
+    def lyric(self, name):
+        """(歌词, 是否和后一个音节连成一个词)。"""
+        note = self.event(name)[3].notes[0]
+        found = self._first_lyric(note)
+        if found is None:
+            return "", False
+        return "".join(x.text or "" for x in found.findall("text")), found.findtext("syllabic") in ("begin", "middle")
+
+    @staticmethod
+    def _first_lyric(note):
+        return min(note.findall("lyric"), key=lambda x: x.get("number") or "1", default=None)
+
+    def set_lyric(self, name, text, joined=False):
+        note = self.event(name)[3].notes[0]
+        if note.find("pitch") is None:
+            raise EditError(Text("休止符上不能写歌词"))
+        found = self._first_lyric(note)
+        if not text:
+            if found is not None:
+                note.remove(found)
+            return [name]
+        before, inside = name, False
+        while before := self.around(before, -1):     # 前一个有歌词的音是不是还没唱完一个词
+            last = self._first_lyric(self.event(before)[3].notes[0])
+            if last is not None:
+                inside = last.findtext("syllabic") in ("begin", "middle")
+                break
+        if found is None:
+            found = put(note, "lyric", number="1")
+        for item in [x for x in found if x.tag in ("syllabic", "text", "elision", "extend")]:
+            found.remove(item)
+        kind = {(False, False): "single", (False, True): "begin", (True, True): "middle", (True, False): "end"}[inside, joined]
+        for i, (tag, words) in enumerate((("syllabic", kind), ("text", text))):
+            item = ET.Element(tag)
+            item.text = words
+            found.insert(i, item)
+        return [name]
+
+    # ---------- 小节 ----------
+    def add_measure(self, name):
+        """在选中的小节后面，给所有声部加一个空小节。"""
+        _, at = self.place[name]
+        for p, part in enumerate(self.parts):
+            measures = part.findall("measure")
+            if at >= len(measures):
+                continue
+            new, (beats, kind) = ET.Element("measure"), self.meter(p, at)
+            length = int(Fraction(4 * beats, kind) * self.divisions(p, at))
+            old = measures[at]
+            for barline in [b for b in old.findall("barline") if b.get("location", "right") == "right"]:
+                old.remove(barline)          # 结尾线跟着移到新的最后一小节
+                new.append(barline)
+            voices = {staff_of(n): voice_of(n) for n in reversed(old.findall("note"))} or {"1": "1"}
+            for i, (staff, voice) in enumerate(sorted(voices.items())):
+                if i:
+                    ET.SubElement(ET.SubElement(new, "backup"), "duration").text = str(length)
+                rest = ET.SubElement(new, "note")
+                put(rest, "rest", measure="yes"), put(rest, "duration", str(length)), put(rest, "voice", voice)
+                put(rest, "staff", staff)
+            for barline in new.findall("barline"):
+                new.remove(barline)
+                new.append(barline)
+            part.insert(list(part).index(old) + 1, new)
+        self._renumber()
+        self._index()
+        return [name]
+
+    def delete_measure(self, name):
+        """删掉选中的小节，所有声部一起删。"""
+        p, at = self.place[name]
+        if len(self.parts[p].findall("measure")) < 2:
+            raise EditError(Text("只剩一个小节了"))
+        for part in self.parts:
+            measures = part.findall("measure")
+            if at >= len(measures):
+                continue
+            old, beside = measures[at], measures[at + 1] if at + 1 < len(measures) else measures[at - 1]
+            if old.find("barline/repeat") is not None or old.find("barline/ending") is not None:
+                raise EditError(Text("这个小节有反复记号，请先在 MuseScore 里去掉再删"))
+            for voice in {voice_of(n) for n in old.findall("note")}:
+                events = self.events(old, voice)
+                for note in events[0].notes if events else ():
+                    self._untie(note, "stop")
+                for note in events[-1].notes if events else ():
+                    self._untie(note, "start")
+            if at + 1 < len(measures):       # 拍号、调号和速度交给下一小节
+                self._hand_over(old, beside)
+            else:
+                for barline in old.findall("barline"):
+                    beside.append(barline)
+            part.remove(old)
+        self._renumber()
+        self._index()
+        measure = self.measure(p, min(at, len(self.parts[p].findall("measure")) - 1))
+        return [n.get("id") for n in measure.findall("note")][:1]
+
+    @staticmethod
+    def _hand_over(old, new):
+        given = ET.Element("attributes")
+        for a in old.findall("attributes"):
+            for item in a:
+                for x in [x for x in given if x.tag == item.tag and x.get("number") == item.get("number")]:
+                    given.remove(x)
+                given.append(item)
+        first = new.find("attributes")
+        if first is None:
+            first = ET.Element("attributes")
+            new.insert(0, first)
+        have = {(x.tag, x.get("number")) for x in first}
+        order = ["divisions", "key", "time", "staves", "part-symbol", "instruments", "clef", "staff-details", "transpose"]
+        items = list(first) + [x for x in given if (x.tag, x.get("number")) not in have]
+        for x in list(first):
+            first.remove(x)
+        first.extend(sorted(items, key=lambda x: order.index(x.tag) if x.tag in order else 99))
+        at = list(new).index(first) + 1
+        for d in old.findall("direction"):
+            if d.find("sound[@tempo]") is not None and new.find("direction/sound[@tempo]") is None:
+                new.insert(at, d)
+
+    def _renumber(self):
+        for part in self.parts:
+            measures = part.findall("measure")
+            first = measures[0].get("number") or "1"
+            begin = int(first) if first.isdigit() else 1
+            for i, measure in enumerate(measures):
+                measure.set("number", str(begin + i))

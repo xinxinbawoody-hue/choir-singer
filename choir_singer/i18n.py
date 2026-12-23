@@ -62,6 +62,18 @@ ENGLISH = {
     "厚实（像大合唱）": "Full (like a large choir)",
     "{count} 人": "{count} people",
     "撤回": "Undo",
+    "最近打开": "Recent",
+    "重新读谱": "Reload score",
+    "谱子文件改过了。点“重新读谱”，设置会保留，只重唱改过的句子":
+        "The score file has changed. “Reload score” keeps your settings and sings only the changed phrases again",
+    "谱子的强弱记号改过了，这些声部用回谱子上的力度：{names}":
+        "The dynamics in the score have changed, so these parts follow the score again: {names}",
+    "，大约还要 {minutes} 分钟": ", about {minutes} min left",
+    "，不到 1 分钟就好": ", less than a minute left",
+    "声音设备断开了。请再按一次播放": "The audio device was disconnected. Please press play again",
+    "格式": "Format",
+    "WAV（音质最好，文件大）": "WAV (best quality, large)",
+    "MP3（文件小，方便发给别人）": "MP3 (small, easy to share)",
     "踏板：开": "Pedal: on",
     "踏板：关": "Pedal: off",
     "重做": "Redo",

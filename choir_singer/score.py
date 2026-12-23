@@ -32,6 +32,7 @@ class Note:
     joined: bool = False       # 英文：和前一个音节属于同一个单词
     breath: bool = False       # 音符后面有换气记号
     accent: bool = False
+    ref: str | None = field(default=None, compare=False)           # 在 MusicXML 里的编号
     strength: float | None = None              # 钢琴：谱子里给这个音单独写的按键力度（1 到 127）
 
 
@@ -62,6 +63,7 @@ class Score:
     lines: list
     warnings: list
     bars: list                 # [(开始的秒数, 小节号)]
+    times: dict = field(default_factory=dict)                     # 音符和休止符的编号 -> 每一遍开始的秒数
 
     @cached_property                         # 界面每画一个音符都要用到，不能每次都从头数一遍
     def end(self):
@@ -79,11 +81,16 @@ def balanced_people(lines, people=4):
 
 
 def read_score(path):
+    return read_tree(load_tree(path))
+
+
+def load_tree(path):
+    """读出 MusicXML 的内容；MuseScore 自己的文件先请 MuseScore 转一下。"""
     path = Path(path)
     if path.suffix.lower() in (".mscz", ".mscx"):
         with tempfile.TemporaryDirectory() as folder:
-            return _read_xml(_load_xml(_convert(path, Path(folder) / "score.musicxml")))
-    return _read_xml(_load_xml(path))
+            return _load_xml(_convert(path, Path(folder) / "score.musicxml"))
+    return _load_xml(path)
 
 
 def _find_musescore():
@@ -169,14 +176,14 @@ def _lyric(note, verse):
     return text or None, kind in ("middle", "end"), kind in ("begin", "middle")
 
 
-def _read_xml(root):
+def read_tree(root):
     if root.tag != "score-partwise":
         raise ScoreError(Text("这种 MusicXML 格式不支持，请用 MuseScore 重新导出。"))
     names = {p.get("id"): (p.findtext("part-name") or p.get("id")).strip() for p in root.iter("score-part")}
     # MIDI 音色 1 到 8 是各种钢琴
     pianos = {p.get("id") for p in root.iter("score-part")
               if (p.findtext("midi-instrument/midi-program") or "").strip() in map(str, range(1, 9))}
-    warnings, tempos, lines, bars = [], [], [], []
+    warnings, tempos, lines, bars, times = [], [], [], [], {}
     parts = root.findall("part")
     if not parts:
         raise ScoreError(Text("谱子里没有声部。"))
@@ -195,7 +202,7 @@ def _read_xml(root):
             if index < len(measures):
                 starts.append((clock, measures[index].get("number", str(index + 1))))
                 clock = _read_measure(measures[index], divisions_at[index], clock, verse,
-                                      voices, dyn, wedges, pedal, tempos)
+                                      voices, dyn, wedges, pedal, tempos, times)
         bars = max(bars, starts, key=len)
         if not voices:
             continue
@@ -227,7 +234,8 @@ def _read_xml(root):
         line.loudness = [(to_sec(t), v) for t, v in line.loudness]
         line.written = list(line.loudness)
         line.pedal = [(to_sec(a), to_sec(b)) for a, b in line.pedal]
-    return Score(lines, warnings, [(to_sec(t), number) for t, number in bars])
+    return Score(lines, warnings, [(to_sec(t), number) for t, number in bars],
+                 {name: [to_sec(t) for t in starts] for name, starts in times.items()})
 
 
 def _read_piano(name, voices, dyn, wedges, pedal, end):
@@ -242,7 +250,7 @@ def _read_piano(name, voices, dyn, wedges, pedal, end):
                     last.end = n["end"]
                     continue
                 stop = start + (n["end"] - start) * (.5 if n["staccato"] else 1)
-                held[n["midi"]] = Note(start, stop, n["midi"], accent=n["accent"], strength=n["strength"])
+                held[n["midi"]] = Note(start, stop, n["midi"], accent=n["accent"], strength=n["strength"], ref=n["id"])
                 notes.append(held[n["midi"]])
     down, spans = None, []
     for t, kind in pedal:
@@ -271,7 +279,7 @@ def _guess_pedal(notes, bars):
     return list(zip(changes, changes[1:] + [max(n.end for n in notes)]))
 
 
-def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, pedal, tempos):
+def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, pedal, tempos, times):
     now = longest = last_start = begin
     for el in measure:
         if el.tag == "backup":
@@ -297,12 +305,14 @@ def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, pedal, 
                 start = last_start
             else:
                 start, last_start, now = now, now, now + length
+            if el.get("id"):
+                times.setdefault(el.get("id"), []).append(start)
             pitch = el.find("pitch")
             if pitch is not None:
                 lyric, joined, unfinished = _lyric(el, verse)
                 key = (el.findtext("staff") or "1", el.findtext("voice") or "1")
                 voices.setdefault(key, {}).setdefault(start, []).append(dict(
-                    end=start + length, lyric=lyric, joined=joined, unfinished=unfinished,
+                    id=el.get("id"), end=start + length, lyric=lyric, joined=joined, unfinished=unfinished,
                     midi=(12 * (int(pitch.findtext("octave")) + 1) + STEP[pitch.findtext("step")]
                           + round(float(pitch.findtext("alter") or 0))),
                     tie=any(t.get("type") == "stop" for t in el.findall("tie")),
@@ -328,7 +338,7 @@ def _pick_line(chords, i):
             if last:
                 last.end = min(last.end, start)
             # 打谱时常有多余的连字符，比如 more. 后面的 We're 标成了“词尾”：前一个词已经写完就不连
-            notes.append(Note(start, n["end"], n["midi"], sung["lyric"], sung["joined"] and unfinished, n["breath"]))
+            notes.append(Note(start, n["end"], n["midi"], sung["lyric"], sung["joined"] and unfinished, n["breath"], ref=n["id"]))
             if sung["lyric"]:
                 unfinished = sung["unfinished"]
     return notes
@@ -341,7 +351,7 @@ def _split_hanzi(note):
         return [note]
     step = (note.end - note.start) / len(chars)
     return [Note(note.start + k * step, note.start + (k + 1) * step, note.midi, c, False,
-                 note.breath and k == len(chars) - 1) for k, c in enumerate(chars)]
+                 note.breath and k == len(chars) - 1, ref=note.ref) for k, c in enumerate(chars)]
 
 
 def _loudness(marks, wedges):

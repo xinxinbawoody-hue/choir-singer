@@ -1,6 +1,7 @@
 """合成：人声逐句唱，钢琴照谱子弹，每个声部得到一条音轨。"""
 import copy
 import os
+import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from dataclasses import dataclass
@@ -28,6 +29,25 @@ class Job:
 
 class Cancelled(Exception):
     pass
+
+
+class Countdown:
+    """估计还要唱多久。开头几秒是读以前记住的句子，特别快，不能算进去。"""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.begin, self.base = clock, clock(), None
+
+    def left(self, fraction):
+        now = self.clock()
+        if self.base is None:
+            if now - self.begin < 5:
+                return ""
+            self.base = now, fraction
+        done = fraction - self.base[1]
+        if now - self.base[0] < 10 or done < .02:
+            return ""
+        minutes = (1 - fraction) * (now - self.base[0]) / done / 60
+        return t("，大约还要 {minutes} 分钟", minutes=round(minutes + .5)) if minutes >= 1 else t("，不到 1 分钟就好")
 
 
 def default_voice(line):
