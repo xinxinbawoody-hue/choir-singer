@@ -6,6 +6,8 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.ndimage import map_coordinates
+from scipy.signal import istft, stft
 
 from . import piano
 from .cache import Cache
@@ -107,10 +109,9 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
                     at = notes[0].start + ahead
                     # 两条线唱同一句时是同一段声音，不变化一下就会叠成很响的一个人
                     who = job.seat * singers + person
-                    if who >= real:
-                        wave = _double(wave, who, at)
-                    elif person:
-                        at += np.random.default_rng(person).normal(0, .012)
+                    # AI 唱第二遍也几乎一模一样，所以只要不是第一个人就都变一下。CHiAKi 的条款不许改音色
+                    if who:
+                        wave = _double(wave, who, at, new_timbre=job.voice != "chiaki")
                     _add(dry, wave, int(at * SR))
                 left[key] -= 1
                 if not left[key]:            # 后面不会再用到，腾出内存
@@ -142,14 +143,33 @@ def _sing(bank, job, phrase, person, steps, key, cache, cancelled):
     return ahead, wave
 
 
-def _double(wave, person, seed):
-    """从一个人的声音变出另一个人：起音晚一点，快慢和音高再有些细小的漂移。比重新唱一遍快得多。"""
+def _double(wave, person, seed, new_timbre=True):
+    """从一个人的声音变出另一个人，比重新唱一遍快得多。
+
+    只是晚一点再放一遍的话，两份声音太像，叠起来像在空管子里说话。所以还要让快慢和音高各走各的，
+    打乱各个频率之间的相位，再把口腔的共鸣稍微移高或移低，像换了一个人的嗓子。
+    """
     random = np.random.default_rng([person, int(max(seed, 0) * 1000)])
-    knots = int(len(wave) / SR / .5) + 2
-    late = .02 + .012 * ((person - 1) % 3) + random.normal(0, .004, knots)
-    times = np.arange(len(wave) + int(.1 * SR)) / SR
-    return np.interp(times - np.interp(times, np.arange(knots) * .5, late), np.arange(len(wave)) / SR, wave,
-                     left=0, right=0).astype(np.float32)
+    body = np.random.default_rng(person)     # 同一个人从头到尾嗓子不变
+    count, step = len(wave) + int(.1 * SR), .35 * SR
+    late = body.uniform(.01, .022) + random.normal(0, .0035, int(count / step) + 5)
+    times = np.arange(count, dtype=np.float32)
+    drift = map_coordinates(late, [times / step], order=3, mode="nearest") * SR
+    moved = map_coordinates(wave, [times - drift], order=3, output=np.float32)
+
+    bins = stft(moved, SR, nperseg=2048, noverlap=1536)[2]
+    high, long = bins.shape
+    knots = random.uniform(-np.pi, np.pi, (high // 6 + 4, 1)) + random.normal(0, .9, (high // 6 + 4, long // 40 + 4)).cumsum(1)
+    grid = np.meshgrid(np.arange(high) / 6, np.arange(long) / 40, indexing="ij")
+    bins = bins * np.exp(.8j * map_coordinates(knots, grid, order=3, mode="nearest"))
+    if new_timbre:
+        ripple = np.fft.irfft(np.log(np.abs(bins) + 1e-7), axis=0)
+        ripple[50:-49] = 0                   # 只留下共鸣的形状，去掉一条条泛音
+        shape = np.fft.rfft(ripple, axis=0).real
+        source = np.clip(np.arange(high) / (1 + body.uniform(.015, .035) * (1 if person % 2 else -1)), 0, high - 1)
+        shifted = map_coordinates(shape, np.meshgrid(source, np.arange(long), indexing="ij"), order=1)
+        bins = bins * np.exp(np.clip(shifted - shape, -1.4, 1.4))
+    return istft(bins, SR, nperseg=2048, noverlap=1536)[1][:count].astype(np.float32)
 
 
 def _same(job, notes, sounds):

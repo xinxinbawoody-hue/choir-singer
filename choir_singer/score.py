@@ -32,6 +32,7 @@ class Note:
     joined: bool = False       # 英文：和前一个音节属于同一个单词
     breath: bool = False       # 音符后面有换气记号
     accent: bool = False
+    strength: float | None = None              # 钢琴：谱子里给这个音单独写的按键力度（1 到 127）
 
 
 @dataclass
@@ -42,6 +43,8 @@ class Line:
     loudness: list = field(default_factory=lambda: [(0.0, .85)])  # (秒, 音量)
     piano: bool = False
     pedal: list = field(default_factory=list)                     # 踩下踏板的时间段 (开始, 结束)
+    pedalled: bool = True                                         # 用户可以关掉踏板
+    written: list = field(default_factory=list)                   # 谱子原来的 loudness，用户改了力度也留着
     part: object = None                                           # 同一个声部拆成几条线时，它们的这个值相同
 
     @property
@@ -215,11 +218,14 @@ def _read_xml(root):
     _fill_missing_lyrics([line for line in lines if not line.piano], warnings)
     to_sec = _tempo_map(tempos)
     for line in lines:
+        if line.piano and not line.pedal:    # 没写踏板：先不踩，用户打开时按和声换踏板
+            line.pedal, line.pedalled = _guess_pedal(line.notes, [at for at, _ in bars]), False
         if not line.piano:
             line.notes = [piece for n in line.notes for piece in _split_hanzi(n)]
         for n in line.notes:
             n.start, n.end = to_sec(n.start), to_sec(n.end)
         line.loudness = [(to_sec(t), v) for t, v in line.loudness]
+        line.written = list(line.loudness)
         line.pedal = [(to_sec(a), to_sec(b)) for a, b in line.pedal]
     return Score(lines, warnings, [(to_sec(t), number) for t, number in bars])
 
@@ -236,19 +242,33 @@ def _read_piano(name, voices, dyn, wedges, pedal, end):
                     last.end = n["end"]
                     continue
                 stop = start + (n["end"] - start) * (.5 if n["staccato"] else 1)
-                held[n["midi"]] = Note(start, stop, n["midi"], accent=n["accent"])
+                held[n["midi"]] = Note(start, stop, n["midi"], accent=n["accent"], strength=n["strength"])
                 notes.append(held[n["midi"]])
     down, spans = None, []
     for t, kind in pedal:
         if kind in ("stop", "change") and down is not None:
             spans.append((down, t))
             down = None
-        if kind in ("start", "change"):
+        if kind in ("start", "change", "resume"):    # MuseScore 有时把踩下写成 resume
             down = t
     if down is not None:
         spans.append((down, end))
     merge = lambda table: sorted({x for marks in table.values() for x in marks})
     return Line(name, sorted(notes, key=lambda n: (n.start, n.midi)), _loudness(merge(dyn), merge(wedges)), True, spans)
+
+
+def _guess_pedal(notes, bars):
+    """每小节换一次踏板，低音换了也换一次。"""
+    changes, bass, bars = [], None, sorted(bars)
+    lowest = {}
+    for n in notes:
+        lowest[n.start] = min(n.midi, lowest.get(n.start, 127))
+    for at, midi in sorted(lowest.items()):
+        new_bar = changes and bisect_right(bars, at) != bisect_right(bars, changes[-1])
+        if not changes or new_bar or midi < 53 and midi % 12 != bass:
+            changes.append(at)
+            bass = midi % 12
+    return list(zip(changes, changes[1:] + [max(n.end for n in notes)]))
 
 
 def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, pedal, tempos):
@@ -288,7 +308,9 @@ def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, pedal, 
                     tie=any(t.get("type") == "stop" for t in el.findall("tie")),
                     breath=el.find("notations/articulations/breath-mark") is not None,
                     staccato=el.find("notations/articulations/staccato") is not None,
-                    accent=el.find("notations/articulations/accent") is not None))
+                    accent=el.find("notations/articulations/accent") is not None,
+                    # MusicXML 里写的是百分比，100 等于力度 90
+                    strength=float(el.get("dynamics")) * .9 if el.get("dynamics") else None))
         longest = max(longest, now)
     return longest
 

@@ -59,6 +59,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.dnd_bind("<<DropLeave>>", lambda e: self._highlight(False) or e.action)
         self.dnd_bind("<<Drop>>", self._dropped)
         self.bind("<space>", self._space)
+        self.bind("<Button-1>", lambda e: self.score and self.headers.finish_typing(), add="+")
         for keys, step in (("<Control-z>", -1), ("<Control-y>", 1), ("<Control-Shift-Z>", 1), ("<Control-Shift-z>", 1)):
             self.bind(keys, lambda e, step=step: self._undo(step))
         for keys, factor in (("plus", 1.5), ("equal", 1.5), ("KP_Add", 1.5), ("minus", 1 / 1.5), ("KP_Subtract", 1 / 1.5)):
@@ -149,7 +150,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
         ruler = ctk.CTkFrame(self.drop, fg_color="transparent", height=RULER)
         ruler.grid(row=2, column=1, sticky="ew")
-        self.headers = Headers(self.drop, self.rows, self._choose_voice, self._mix_changed, self._reset, self._remember)
+        self.headers = Headers(self.drop, self.rows, self._choose_voice, self._mix_changed, self._reset, self._remember,
+                               self._pedal)
         self.headers.canvas.grid(row=3, column=0, sticky="ns", padx=(12, 0))
         self.timeline = Timeline(ruler, self.drop, self.score, self.rows, self._seek, self._edited)
         self.timeline.ruler.pack(fill="x")
@@ -162,7 +164,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             canvas.bind("<MouseWheel>", lambda e: self._scroll_rows("scroll", round(-e.delta * .6), "units"))
             for button, step in ((4, -70), (5, 70)):      # Linux 的滚轮
                 canvas.bind(f"<Button-{button}>", lambda e, step=step: self._scroll_rows("scroll", step, "units"))
-        across = ctk.CTkScrollbar(self.drop, orientation="horizontal", height=12, command=self.timeline.scroll,
+        across = ctk.CTkScrollbar(self.drop, orientation="horizontal", height=12, command=self.timeline.look,
                                   button_color=EDGE, button_hover_color=SOFT)
         across.grid(row=4, column=1, sticky="ew", pady=(2, 8))
         self.timeline.body.configure(xscrollcommand=across.set)
@@ -245,7 +247,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             if state[0] != before[0]:        # 换回原来的声音
                 row.swap_track()
                 self._refresh_mixer()
-            if state[1] != before[1]:        # 恢复原来的力度
+            if state[1:3] != before[1:3]:    # 恢复原来的力度或踏板
                 self._replay(row)
         self._show_mix()
         self._show_history()
@@ -373,6 +375,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             w.configure(state=state)
 
     def _toggle(self):
+        self.timeline.following = True
         try:
             self.player.toggle()
         except PlayerError as e:
@@ -383,6 +386,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._toggle()
 
     def _seek(self, seconds):
+        self.timeline.following = True
         self.timeline.move_to(seconds)
         self.player.seek(seconds)
         self._show_time()
@@ -421,6 +425,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             sound = piano.play(row.line, sound_file(voice), length)
             return "sung", ([(row, type(track)(row.line, sound, balance=track.balance), recipe)], None)
         self._work(work)
+
+    def _pedal(self, row):
+        row.line.pedalled = not row.line.pedalled
+        self._edited(row)
 
     def _reset(self, row):
         if not row.locked:
@@ -635,11 +643,11 @@ class Row:
     @property
     def state(self):
         """可以撤回的设置。"""
-        return self.voice, tuple(self.line.loudness), self.volume, self.people, self.muted, self.solo
+        return self.voice, tuple(self.line.loudness), self.line.pedalled, self.volume, self.people, self.muted, self.solo
 
     @state.setter
     def state(self, state):
-        self.voice, loudness, self.volume, self.people, self.muted, self.solo = state
+        self.voice, loudness, self.line.pedalled, self.volume, self.people, self.muted, self.solo = state
         self.line.loudness = list(loudness)
         self.apply()
 

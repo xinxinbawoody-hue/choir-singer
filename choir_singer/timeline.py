@@ -57,6 +57,7 @@ class Timeline:
     def __init__(self, ruler_parent, body_parent, score, rows, on_seek, on_edit):
         self.score, self.rows, self.on_seek, self.on_edit = score, rows, on_seek, on_edit
         self.zoom, self.position, self.held = 1.0, 0.0, None
+        self.following = True                # 播放时画面跟着播放线走；用户自己拖开了就先不跟
         self.drawn, self.shown_width, self.waiting = (0, 0), 0, None      # 画好了哪一段、上次的宽度、排着队的重画
         self.s = ctk.ScalingTracker.get_widget_scaling(body_parent)
         look = dict(highlightthickness=0, borderwidth=0, width=200)
@@ -71,7 +72,7 @@ class Timeline:
         for event in ("<Button-1>", "<B1-Motion>"):
             self.ruler.bind(event, lambda e: self.on_seek(self._time(self.ruler.canvasx(e.x))))
         for canvas in (self.ruler, self.body):
-            canvas.bind("<Shift-MouseWheel>", lambda e: self.scroll("scroll", -1 if e.delta > 0 else 1, "units"))
+            canvas.bind("<Shift-MouseWheel>", lambda e: self.look("scroll", -1 if e.delta > 0 else 1, "units"))
             canvas.bind("<Control-MouseWheel>", lambda e: self.set_zoom(self.zoom * (1.25 if e.delta > 0 else .8)))
         ctk.AppearanceModeTracker.add(lambda mode: self.body.winfo_exists() and self.redraw(), self.body)
 
@@ -105,6 +106,15 @@ class Timeline:
         if left < self.drawn[0] or right > self.drawn[1]:
             self._draw()
 
+    def look(self, *args):
+        """用户自己左右移动画面：播放线不在画面里了，就停在用户看的地方。"""
+        self.scroll(*args)
+        self.following = self._sees(self.position)
+
+    def _sees(self, seconds):
+        left, right = self._view()
+        return left <= self._x(seconds) <= right - 20 * self.s
+
     def set_zoom(self, zoom):
         zoom = min(max(zoom, 1.0), max(1.0, self.score.end / 4))
         if zoom == self.zoom:
@@ -115,6 +125,7 @@ class Timeline:
         start = max(0, (self._x(middle) - self.body.winfo_width() / 2) / self.width)
         for canvas in (self.ruler, self.body):
             canvas.xview("moveto", start)
+        self.following = self._sees(self.position)
         self._draw_soon()
 
     def move_to(self, seconds, follow=False):
@@ -124,8 +135,9 @@ class Timeline:
         self.body.coords("playhead", x, 0, x, ROW * self.s * len(self.rows))
         self.ruler.coords("playhead", x - 5 * self.s, RULER * self.s - 9 * self.s, x + 5 * self.s,
                           RULER * self.s - 9 * self.s, x, RULER * self.s)
-        left, right = self._view()
-        if follow and not left <= x <= right - 20 * self.s:
+        if self._sees(seconds):
+            self.following = True            # 播放线又走进画面里，接着跟
+        elif follow and self.following:
             self.scroll("moveto", max(0, x - 40 * self.s) / self.width)
 
     def _view(self):

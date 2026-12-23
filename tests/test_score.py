@@ -60,7 +60,18 @@ class ScoreTest(unittest.TestCase):
                       + "<backup><duration>4</duration></backup>" + note("C2", 4, voice=5)))
         piano = score.lines[1]
         self.assertEqual([(n.start, n.end, n.midi) for n in piano.notes], [(0, 4, 36), (0, 2, 60), (0, 2, 64), (2, 4, 67)])
-        self.assertEqual(piano.pedal, [(0, 2)])
+        self.assertEqual((piano.pedal, piano.pedalled), ([(0, 2)], True))
+
+    def test_pedal_and_strength_as_musescore_writes_them(self):
+        pedal = lambda kind: f'<direction><direction-type><pedal type="{kind}" sign="yes"/></direction-type></direction>'
+        piano, = read_lines(("Piano", pedal("resume") + note("C4", 2).replace("<note>", '<note dynamics="50">') + pedal("stop")
+                             + pedal("resume") + note("G4", 2) + pedal("stop")))
+        self.assertEqual(piano.pedal, [(0, 2), (2, 4)])
+        self.assertEqual([n.strength for n in piano.notes], [45, None])
+
+    def test_pedal_is_guessed_but_off_when_the_score_has_none(self):
+        piano, = read_lines(("Piano", note("C2") + note("E4") + note("G2") + note("C4"), note("G2", 2) + note("B4", 2)))
+        self.assertEqual((piano.pedal, piano.pedalled), ([(0, 2), (2, 4), (4, 8)], False))
 
     def test_bar_numbers_and_length(self):
         score = read(("S", note("C5", 2, "天"), note("D5", 3, "地")))

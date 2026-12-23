@@ -17,10 +17,12 @@ class PianoError(Exception):
 
 
 def hold_with_pedal(notes, pedal):
-    """踩着踏板时松手，声音会延续到抬起踏板；同一个键再弹一次就重新开始。返回每个音真正结束的时间。"""
+    """踩着踏板时松手，声音会延续到抬起踏板；同一个键再弹一次就重新开始。
+
+    换踏板的那一刻正好松开的音不延续，不然前一个和弦会混进后一个。返回每个音真正结束的时间。"""
     ends = []
     for n in notes:
-        up = next((b for a, b in pedal if a <= n.end < b), n.end)
+        up = next((b for a, b in pedal if a + .02 < n.end < b), n.end)
         again = min((m.start for m in notes if m.midi == n.midi and n.start < m.start), default=up)
         ends.append(max(min(up, again), n.start + .02))
     return ends
@@ -29,6 +31,13 @@ def hold_with_pedal(notes, pedal):
 def velocity(level, accent=False):
     """音量曲线上的值（p 是 0.55，f 是 1.0）换算成按键力度 1 到 127。"""
     return int(np.clip(round(30 + (level - .3) * 95 + 12 * accent), 1, 127))
+
+
+def touch(line, note):
+    """这个音弹多重。谱子里单独写了力度的照着弹，再加上用户在力度曲线上的改动。"""
+    level = lambda points: velocity(float(np.interp(note.start, *zip(*points))), note.accent)
+    now = level(line.loudness)
+    return now if note.strength is None else int(np.clip(round(note.strength) + now - level(line.written), 1, 127))
 
 
 def _openable(path):
@@ -50,10 +59,9 @@ def play(line, soundfont, length, cancelled=lambda: False):
         synth.program_select(0, sound, bank, preset)
     except Exception as e:
         raise PianoError(Text("这个音源打不开：{name}", name=soundfont)) from e
-    times, levels = zip(*line.loudness)
     events = []
-    for n, end in zip(line.notes, hold_with_pedal(line.notes, line.pedal)):
-        events.append((int(n.start * SR), 1, n.midi, velocity(np.interp(n.start, times, levels), n.accent)))
+    for n, end in zip(line.notes, hold_with_pedal(line.notes, line.pedal if line.pedalled else [])):
+        events.append((int(n.start * SR), 1, n.midi, touch(line, n)))
         events.append((int(end * SR), 0, n.midi, 0))
     events.sort()
     out, at, i = np.zeros((length, 2), np.float32), 0, 0

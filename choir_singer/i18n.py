@@ -62,6 +62,8 @@ ENGLISH = {
     "厚实（像大合唱）": "Full (like a large choir)",
     "{count} 人": "{count} people",
     "撤回": "Undo",
+    "踏板：开": "Pedal: on",
+    "踏板：关": "Pedal: off",
     "重做": "Redo",
     "字母歌词按": "Read Latin letters as",
     "英文": "English",

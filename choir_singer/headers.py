@@ -1,13 +1,15 @@
 """左边一栏：每个声部的名字、声音、音量、人数、静音和独奏。整栏画在一块画布上，所以滚动时不会留下重影。"""
 import math
+import re
 import tkinter as tk
+import unicodedata
 from tkinter.font import Font
 
 import customtkinter as ctk
 from customtkinter.windows.widgets.core_widget_classes import DropdownMenu
 
 from .i18n import t
-from .theme import CARD, EDGE, FONT, INK, ON_ACCENT, QUIET, QUIET_PRESSED, SOFT, blend, shade
+from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, QUIET, QUIET_PRESSED, SOFT, blend, shade
 from .timeline import ROW
 
 WIDTH = 286
@@ -15,14 +17,18 @@ MENU = (10, 44, 168, 78)                     # 一行里各个控件的位置：
 MUTE, SOLO = (216, 10, 242, 34), (246, 10, 272, 34)
 SLIDER = (180, 42, 272, 58)
 FEWER, MORE = (180, 63, 202, 85), (250, 63, 272, 85)
+COUNT, LEVEL = (204, 63, 248, 85), (192, 88, 260, 104)       # 点一下可以输入数字
+PEDAL = (180, 63, 272, 85)
 RESET = (10, 80, 168, 98)
-LOUDEST = 2.0
+LOUDEST = 2.0                                # 滑块最右边；直接输入可以更大
+HIGHEST = 12                                 # 最多能输入多少分贝
 CROWD = 16                                   # 一条线最多几个人
 
 
 class Headers:
-    def __init__(self, parent, rows, on_voice, on_mix, on_reset, on_volume):
+    def __init__(self, parent, rows, on_voice, on_mix, on_reset, on_volume, on_pedal):
         self.rows, self.on_voice, self.on_mix, self.on_reset, self.on_volume = rows, on_voice, on_mix, on_reset, on_volume
+        self.on_pedal, self.typing = on_pedal, None
         self.s = ctk.ScalingTracker.get_widget_scaling(parent)
         self.held = self.over = self.menu = None
         self.canvas = tk.Canvas(parent, width=round(WIDTH * self.s), height=10, highlightthickness=0, borderwidth=0)
@@ -72,7 +78,7 @@ class Headers:
                                 capstyle="round", joinstyle="round", tags=tag)
 
         left, right, middle = SLIDER[0] + 4, SLIDER[2] - 4, (top + 50) * s
-        knob = left + (right - left) * row.volume / LOUDEST
+        knob = left + (right - left) * min(row.volume / LOUDEST, 1)
         for a, b, color, thick in ((left, right, QUIET, 4), (left, knob, row.color, 4)):
             self.canvas.create_line(a * s, middle, b * s, middle, fill=shade(color), width=thick * s, tags=tag)
         self.canvas.create_line(knob * s, middle - 5 * s, knob * s, middle + 5 * s, fill=shade(row.color), width=8 * s,
@@ -83,7 +89,12 @@ class Headers:
                 self._box(box, top, self._shade_of(r, box), 6, tag)
                 text((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, sign, INK, 11, anchor="center")
             text(across, 74, t("{count} 人", count=row.people), INK, 11, anchor="center")
-        text(across, 72 if row.line.piano else 96, decibels(row.volume), SOFT, 11, anchor="center")
+        else:
+            down = row.line.pedalled
+            self._box(PEDAL, top, row.color if down else self._shade_of(r, PEDAL), 6, tag)
+            text(across, 74, t("踏板：开") if down else t("踏板：关"), ON_ACCENT if down else SOFT, 11, anchor="center")
+        self._box(LEVEL, top, self._shade_of(r, LEVEL) if self.over == (r, LEVEL) else CARD, 5, tag)
+        text(across, 96, decibels(row.volume), INK if self.over == (r, LEVEL) else SOFT, 11, anchor="center")
         if row.edited:
             text(12, 89, t("恢复谱面力度"), INK if self.over == (r, RESET) else SOFT, 11)
 
@@ -105,7 +116,7 @@ class Headers:
         r = int(y // ROW)
         if not 0 <= r < len(self.rows):
             return None
-        for box in (MUTE, SOLO, MENU, SLIDER) + (() if self.rows[r].line.piano else (FEWER, MORE)) + ((RESET,) if self.rows[r].edited else ()):
+        for box in (MUTE, SOLO, MENU, SLIDER) + (LEVEL,) + ((PEDAL,) if self.rows[r].line.piano else (FEWER, MORE, COUNT)) + ((RESET,) if self.rows[r].edited else ()):
             if box[0] <= x <= box[2] and box[1] <= y - r * ROW <= box[3]:
                 return r, box
         return None
@@ -122,7 +133,51 @@ class Headers:
         for r in changed:
             self.refresh(self.rows[r])
 
+    def _type(self, r, row, box):
+        """在数字的位置放一个输入框。回车或点别处确定，Esc 取消。"""
+        self.finish_typing()
+        text = str(row.people) if box == COUNT else decibels(row.volume).split()[0].replace("−", "-").replace("∞", "60")
+        field = tk.Entry(self.canvas, font=(FONT, -round(11 * self.s)), justify="center", relief="flat", highlightthickness=1,
+                         highlightbackground=shade(ACCENT), highlightcolor=shade(ACCENT), background=shade(CARD),
+                         foreground=shade(INK), insertbackground=shade(INK))
+        field.insert(0, text)
+        field.select_range(0, "end")
+        middle = r * ROW + (box[1] + box[3]) / 2
+        item = self.canvas.create_window((box[0] + box[2]) / 2 * self.s, middle * self.s, window=field,
+                                         width=(box[2] - box[0] + 6) * self.s, height=22 * self.s)
+
+        def close(save=True):
+            if self.typing != close:
+                return
+            self.typing = None
+            words = field.get()
+            self.canvas.delete(item)
+            field.destroy()
+            number = read_number(words) if save and words != text else None
+            if number is None:
+                return
+            if box == COUNT:
+                row.set_people(min(max(round(number), 1), CROWD))
+            else:
+                row.set_volume(0.0 if number <= -60 else 10 ** (min(number, HIGHEST) / 20))
+            self.refresh(row)
+            self.on_volume()
+
+        self.typing = close
+        field.bind("<Return>", lambda e: close())
+        field.bind("<KP_Enter>", lambda e: close())
+        field.bind("<Escape>", lambda e: close(False))
+        field.bind("<FocusOut>", lambda e: close())
+        # 输入时，空格、加减号、Ctrl+Z 是在改数字，不是在操作整个窗口
+        field.bindtags((str(field), "Entry", "all"))
+        field.focus_set()
+
+    def finish_typing(self):
+        if self.typing:
+            self.typing()
+
     def _press(self, event):
+        self.finish_typing()
         target = self._find(event)
         if not target:
             return
@@ -134,6 +189,8 @@ class Headers:
         elif box == SLIDER:
             self.held = row
             return self._drag(event)
+        elif box in (LEVEL, COUNT):
+            return self._type(target[0], row, box)
         elif box in (FEWER, MORE):
             row.set_people(min(max(row.people + (1 if box == MORE else -1), 1), CROWD))
             self.refresh(row)
@@ -142,6 +199,8 @@ class Headers:
             return
         elif box == RESET:
             return self.on_reset(row)
+        elif box == PEDAL:
+            return self.on_pedal(row)
         else:
             return self._open_menu(target[0], row)
         self.on_mix()
@@ -181,6 +240,12 @@ class Headers:
 def decibels(volume):
     """音量滑块的位置换算成分贝，0 是原来的音量。"""
     return f"{20 * math.log10(volume):+.1f} dB".replace("+0.0", "0").replace("-", "−") if volume > .01 else "−∞ dB"
+
+
+def read_number(words):
+    """用户输入的数字，比如“-3.5”“＋2 dB”“4人”；看不懂就是 None。"""
+    found = re.search(r"[-+]?\d+(\.\d*)?|[-+]?\.\d+", unicodedata.normalize("NFKC", words).replace("−", "-").replace(",", "."))
+    return float(found.group()) if found else None
 
 
 def fit(text, measure, room):

@@ -16,7 +16,7 @@ from choir_singer.lyrics import to_sounds
 from choir_singer import piano
 from choir_singer.cache import Cache
 from choir_singer.exporting import file_names
-from choir_singer.headers import decibels
+from choir_singer.headers import decibels, read_number
 from choir_singer.history import History
 from choir_singer.mixer import Mixer, Track
 from choir_singer.player import Player
@@ -300,6 +300,16 @@ class PianoTest(unittest.TestCase):
         ns = [Note(0, 1, 60, None), Note(1, 2, 64, None), Note(3, 4, 60, None)]
         self.assertEqual(piano.hold_with_pedal(ns, [(0, 2.5)]), [2.5, 2.5, 4])
 
+    def test_chord_ending_at_a_pedal_change_does_not_ring_into_the_next(self):
+        ns = [Note(0, 1, 60), Note(1, 1.4, 62), Note(1.5, 2, 64)]
+        self.assertEqual(piano.hold_with_pedal(ns, [(0, 1), (1, 2)]), [1, 2, 2])
+
+    def test_written_strength_is_kept_and_the_curve_still_works(self):
+        line = Line("P", [], [(0, .85)], True, written=[(0, .85)])
+        self.assertEqual(piano.touch(line, Note(0, 1, 60, strength=40)), 40)
+        line.loudness = [(0, 1.05)]
+        self.assertEqual(piano.touch(line, Note(0, 1, 60, strength=40)), 59)
+
     def test_louder_marks_are_played_harder(self):
         soft, loud = piano.velocity(.4, False), piano.velocity(1.2, False)
         self.assertLess(soft, loud)
@@ -327,6 +337,9 @@ class PeopleTest(unittest.TestCase):
         self.assertEqual((balanced_people(lines), seats(lines)), ([2, 2, 4], [0, 1, 0]))
         lines = [Line("S", notes("长")), Line("A", notes("长"))]
         self.assertEqual((balanced_people(lines), seats(lines)), ([4, 4], [0, 0]))
+
+    def test_typed_numbers(self):
+        self.assertEqual([read_number(w) for w in ("-3.5", "−6 dB", "＋2", "4人", "1,5", "abc", "")], [-3.5, -6, 2, 4, 1.5, None, None])
 
     def test_decibels(self):
         self.assertEqual([decibels(v) for v in (1, 2, .5, 0)], ["0 dB", "+6.0 dB", "−6.0 dB", "−∞ dB"])
