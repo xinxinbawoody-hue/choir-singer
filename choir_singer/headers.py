@@ -13,6 +13,7 @@ from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, QUIET, QUIET_PRESSE
 from .timeline import ROW
 
 WIDTH = 286
+NAME = (6, 10, 210, 34)                      # 双击可以改名
 MENU = (10, 44, 168, 78)                     # 一行里各个控件的位置：左、上、右、下（按 100% 缩放）
 MUTE, SOLO = (216, 10, 242, 34), (246, 10, 272, 34)
 SLIDER = (180, 42, 272, 58)
@@ -26,9 +27,9 @@ CROWD = 16                                   # 一条线最多几个人
 
 
 class Headers:
-    def __init__(self, parent, rows, on_voice, on_mix, on_reset, on_volume, on_pedal):
+    def __init__(self, parent, rows, on_voice, on_mix, on_reset, on_volume, on_pedal, title, on_name):
         self.rows, self.on_voice, self.on_mix, self.on_reset, self.on_volume = rows, on_voice, on_mix, on_reset, on_volume
-        self.on_pedal, self.typing = on_pedal, None
+        self.on_pedal, self.typing, self.title, self.on_name = on_pedal, None, title, on_name
         self.s = ctk.ScalingTracker.get_widget_scaling(parent)
         self.held = self.over = self.menu = None
         self.canvas = tk.Canvas(parent, width=round(WIDTH * self.s), height=10, highlightthickness=0, borderwidth=0)
@@ -116,7 +117,7 @@ class Headers:
         r = int(y // ROW)
         if not 0 <= r < len(self.rows):
             return None
-        for box in (MUTE, SOLO, MENU, SLIDER) + (LEVEL,) + ((PEDAL,) if self.rows[r].line.piano else (FEWER, MORE, COUNT)) + ((RESET,) if self.rows[r].edited else ()):
+        for box in (NAME, MUTE, SOLO, MENU, SLIDER) + (LEVEL,) + ((PEDAL,) if self.rows[r].line.piano else (FEWER, MORE, COUNT)) + ((RESET,) if self.rows[r].edited else ()):
             if box[0] <= x <= box[2] and box[1] <= y - r * ROW <= box[3]:
                 return r, box
         return None
@@ -129,22 +130,22 @@ class Headers:
             return
         changed = {x[0] for x in (self.over, target) if x}
         self.over = target
-        self.canvas.configure(cursor="hand2" if target else "")
+        self.canvas.configure(cursor="xterm" if target and target[1] == NAME else "hand2" if target else "")
         for r in changed:
             self.refresh(self.rows[r])
 
     def _type(self, r, row, box):
         """在数字的位置放一个输入框。回车或点别处确定，Esc 取消。"""
         self.finish_typing()
-        text = str(row.people) if box == COUNT else decibels(row.volume).split()[0].replace("−", "-").replace("∞", "60")
-        field = tk.Entry(self.canvas, font=(FONT, -round(11 * self.s)), justify="center", relief="flat", highlightthickness=1,
+        text = self.title(row) if box == NAME else str(row.people) if box == COUNT else decibels(row.volume).split()[0].replace("−", "-").replace("∞", "60")
+        field = tk.Entry(self.canvas, font=(FONT, -round((14 if box == NAME else 11) * self.s)), justify="left" if box == NAME else "center", relief="flat", highlightthickness=1,
                          highlightbackground=shade(ACCENT), highlightcolor=shade(ACCENT), background=shade(CARD),
                          foreground=shade(INK), insertbackground=shade(INK))
         field.insert(0, text)
         field.select_range(0, "end")
         middle = r * ROW + (box[1] + box[3]) / 2
         item = self.canvas.create_window((box[0] + box[2]) / 2 * self.s, middle * self.s, window=field,
-                                         width=(box[2] - box[0] + 6) * self.s, height=22 * self.s)
+                                         width=(box[2] - box[0] + 6) * self.s, height=(28 if box == NAME else 22) * self.s)
 
         def close(save=True):
             if self.typing != close:
@@ -153,6 +154,10 @@ class Headers:
             words = field.get()
             self.canvas.delete(item)
             field.destroy()
+            if box == NAME:
+                if save and words.strip() and words != text:
+                    self.on_name(row, words)
+                return
             number = read_number(words) if save and words != text else None
             if number is None:
                 return
@@ -172,6 +177,11 @@ class Headers:
         field.bindtags((str(field), "Entry", "all"))
         field.focus_set()
 
+    def type_name(self, row):
+        """改这个声部的名字。"""
+        if not row.locked:
+            self._type(self.rows.index(row), row, NAME)
+
     def finish_typing(self):
         if self.typing:
             self.typing()
@@ -182,6 +192,8 @@ class Headers:
         if not target:
             return
         row, box = self.rows[target[0]], target[1]
+        if box == NAME:                      # 双击才改名，见 _double
+            return
         if box == MUTE:
             row.muted = not row.muted
         elif box == SOLO:
@@ -224,6 +236,8 @@ class Headers:
             self.rows[target[0]].set_volume(1.0)
             self.refresh(self.rows[target[0]])
             self.on_volume()
+        elif target and target[1] == NAME:
+            self.type_name(self.rows[target[0]])
         else:
             self._press(event)
 

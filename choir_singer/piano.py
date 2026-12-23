@@ -7,6 +7,7 @@ import numpy as np
 import tinysoundfont
 
 from .i18n import Text
+from .score import velocity
 
 SR = 44100
 BLOCK = SR // 4
@@ -26,11 +27,6 @@ def hold_with_pedal(notes, pedal):
         again = min((m.start for m in notes if m.midi == n.midi and n.start < m.start), default=up)
         ends.append(max(min(up, again), n.start + .02))
     return ends
-
-
-def velocity(level, accent=False):
-    """音量曲线上的值（p 是 0.55，f 是 1.0）换算成按键力度 1 到 127。"""
-    return int(np.clip(round(30 + (level - .3) * 95 + 12 * accent), 1, 127))
 
 
 def touch(line, note):

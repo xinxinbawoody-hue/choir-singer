@@ -1,4 +1,5 @@
 """混音台：把各声部按力度曲线、音量、静音和独奏混在一起。播放和导出用的是同一套计算，所以听到的就是导出的。"""
+import copy
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -18,7 +19,7 @@ class Track:
     """一个声部合成好的声音。"""
 
     def __init__(self, line, sound, pan=0.0, balance=None):
-        self.line = line
+        self.line, self.draft = line, False  # draft：还不是真唱，只是简单的音色
         self.volume, self.people, self.muted, self.solo = 1.0, PEOPLE, False, False
         if line.piano:
             sound = _make_room(sound)
@@ -31,6 +32,12 @@ class Track:
         self.scale = max(float(np.abs(sound).max()), 1e-9) / 32767
         self.sound = np.round(sound / self.scale).astype(np.int16)
 
+    def with_sound(self, line, sound):
+        """同样的设置，换上另一份声音。"""
+        new = copy.copy(self)
+        new.line, new.sound = line, sound
+        return new
+
     def block(self, start, count):
         part = self.sound[start:start + count]
         # 人声各唱各的，不会整齐地叠在一起：人数翻倍，音量大约只增加 3 分贝
@@ -38,7 +45,10 @@ class Track:
         gain = np.full(len(part), self.scale * self.volume * crowd, np.float32)
         if not self.line.piano:              # 钢琴的强弱已经弹在声音里了
             times, levels = zip(*self.line.loudness)
-            gain *= np.interp((start + np.arange(len(part))) / SR, times, levels).astype(np.float32)
+            now = (start + np.arange(len(part))) / SR
+            gain *= np.interp(now, times, levels).astype(np.float32)
+            if self.line.pushes:
+                gain *= np.interp(now, *zip(*self.line.pushes)).astype(np.float32)
         return part * gain[:, None]
 
 
@@ -137,6 +147,7 @@ def safe_name(name):
 
 
 def _write(path, block, length):
-    with sf.SoundFile(path, "w", SR, 2) as f:
+    extra = dict(compression_level=.1) if path.suffix == ".mp3" else {}      # 0 是音质最好，1 是文件最小
+    with sf.SoundFile(path, "w", SR, 2, **extra) as f:
         for at in range(0, length, SR):
             f.write(np.clip(block(at)[:length - at], -1, 1))

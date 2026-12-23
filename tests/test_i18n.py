@@ -6,7 +6,9 @@ from pathlib import Path
 from unittest import mock
 
 from choir_singer import i18n, settings
-from choir_singer.app import LATIN, QUALITY, SKIP, SKIP_PIANO
+from choir_singer.app import LATIN, QUALITY, SKIP, SKIP_PIANO, VIEWS
+from choir_singer.menus import HELP
+from choir_singer.staffview import NAMES, SPACES
 from choir_singer.voices import VOICES
 
 SOURCE = Path(i18n.__file__).parent
@@ -17,10 +19,10 @@ class LanguageTest(unittest.TestCase):
         i18n.use("zh")
 
     def test_every_text_has_an_english_translation(self):
-        keys = {SKIP, SKIP_PIANO, *QUALITY, *LATIN, *(v.name for v in VOICES.values()), *(v.terms for v in VOICES.values())}
+        keys = {*(w for title, lines in HELP for w in (title, *lines)), SKIP, SKIP_PIANO, *QUALITY, *LATIN, *VIEWS.values(), *NAMES.values(), *SPACES, *(v.name for v in VOICES.values()), *(v.terms for v in VOICES.values())}
         for file in SOURCE.glob("*.py"):
             for call in ast.walk(ast.parse(file.read_text("utf-8"))):
-                if isinstance(call, ast.Call) and getattr(call.func, "id", "") in ("t", "Text", "ScoreError", "DownloadError",
+                if isinstance(call, ast.Call) and getattr(call.func, "id", "") in ("t", "Text", "ScoreError", "DownloadError", "EditError",
                                                                                       "PianoError", "PlayerError"):
                     keys |= {c.value for a in call.args for c in ast.walk(a)
                              if isinstance(c, ast.Constant) and isinstance(c.value, str) and re.search("[\u4e00-\u9fff]", c.value)}

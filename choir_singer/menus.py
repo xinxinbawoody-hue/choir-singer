@@ -1,0 +1,152 @@
+"""窗口顶端的菜单和“怎么写谱”的说明。不常用的功能都收在这里，工具栏只留最常用的。"""
+import tkinter as tk
+
+import customtkinter as ctk
+
+from .i18n import t
+from .popup import Popup, close
+from .staffview import SPACES
+from .theme import CARD, FONT, INK, PAGE, QUIET, QUIET_PRESSED, SOFT, shade
+
+HELP = (
+    ("写音", (
+        "先在工具栏选长短，点“写音”（或者按 N），再到五线谱上点。点哪里就写在哪里，空小节也可以。写完按 Esc。",
+        "也可以点一下休止符，再按 C D E F G A B 键，会一个接一个往后写。")),
+    ("改音", (
+        "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符。",
+        "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。",
+        "连音线、断音、重音、换气、三连音和装饰音都在“记号”里。再点一次就去掉；倚音要点它再按 Delete。")),
+    ("改歌词", (
+        "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。",
+        "写完按空格到下一个音。一个单词分几个音唱，中间按减号，例如 fu-ture。",
+        "字后面的延长线：在字的末尾加上下划线 _ 就有，删掉 _ 就没有；也可以直接点那条线，按 Delete。")),
+    ("力度、渐强渐弱和踏板", (
+        "选中音，点“记号”，再选 p、f、渐强渐弱或者踏板线。要画在一段音下面，先点第一个音，按住 Shift 点最后一个音。",
+        "点谱上的 p、f 可以换成别的。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。",
+        "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。")),
+    ("小节、拍号、调号和速度", ("都在最上面的“音符”菜单里。拍号和调号可以选从第几小节换到第几小节。",)),
+    ("保存", (
+        "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
+        "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。",
+        "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”。")),
+    ("音量", ("点“音量控制”（或按 F10），右边会出现每个声部的音量、静音 M、独奏 S、人数和声音。再点一次收起来。",)),
+    ("播放", ("空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。",)),
+)
+
+
+def _contents(app):
+    """按现在的界面和语言列出菜单：[(标题, 各项)]，每项是 (文字, 快捷键, 做什么)。"""
+    idle, staff = not app.working, app.staff if app.score else None
+    editing = idle and app.score and app.view == "staff"
+    only = lambda usable, items: [(x[0], x[1], x[2] if usable else None) if isinstance(x, tuple) else x for x in items]
+    tick = lambda on, words: ("✓" if on else "") + words
+    files = [(t("打开谱子…"), "Ctrl+O", app.choose_score)]
+    if not app.score:
+        found = [(t("文件"), only(idle, files) + [None, (t("退出"), "", app.leave)])]
+    else:
+        found = [
+            (t("文件"), only(idle, files + [
+                (t("重新读谱"), "", lambda: app.load_score(app.path)), None,
+                (t("保存工程"), "Ctrl+S", app.save_project), (t("工程另存为…"), "", lambda: app.save_project(choose=True)), None,
+                (t("导出音频…"), "Ctrl+E", app.export_audio), (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), None,
+                (t("退出"), "", app.leave)])),
+            (t("编辑"), only(editing, [
+                (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
+                (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste), None,
+                (t("删除选中的音或记号"), "Delete", staff.delete)])),
+            (t("音符"), only(editing, [
+                (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
+                (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), (t("延音线"), "T", staff.tie), None,
+                (t("连音线"), "S", staff.slur), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
+                (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks), None,
+                (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
+                (t("换速度…"), "", lambda: staff.change_sign("tempo")), None,
+                (t("改声部名称…"), "", app.rename_part),
+                (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure)])),
+            (t("视图"), [
+                (tick(app.view == "staff", t("五线谱")), "", lambda: app.show_view("staff")),
+                (tick(app.view == "tracks", t("音轨")), "", lambda: app.show_view("tracks")), None,
+                (tick(app.view == "staff" and app.side_open, t("音量控制")), "F10", app.toggle_side), None,
+                (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
+                (t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
+                (t("谱子上的字体…"), "", app.choose_fonts if editing else None), None, t("歌词间距"),
+                *((tick(i == app.space_choice, t(name)), "", lambda i=i: app.choose_space(i)) for i, name in enumerate(SPACES))]),
+            (t("播放"), only(idle, [
+                (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,
+                (t("上一小节"), "", lambda: app.skip_bar(-1)), (t("下一小节"), "", lambda: app.skip_bar(1)),
+                (tick(app.looping, t("循环选中的一段")), "", app.toggle_loop)]))]
+    return found + [(t("帮助"), [(t("怎么写谱"), "F1", app.show_help)])]
+
+
+def build(app, parent):
+    """窗口左上角的一排菜单。点开一个以后，移到旁边就换成旁边的。"""
+    bar = tk.Frame(parent, background=shade(PAGE))
+    s = ctk.ScalingTracker.get_widget_scaling(parent)
+    labels = []
+
+    def drop(k):
+        label = labels[k]
+        opened = Popup(app, label)
+        opened.rows(_contents(app)[k][1])
+        opened.on_close = lambda: label.winfo_exists() and label.configure(background=shade(PAGE))
+        label.configure(background=shade(QUIET_PRESSED))
+        opened.show(label.winfo_rootx(), label.winfo_rooty() + label.winfo_height() + 2)
+
+    def press(k):
+        owner = app.popup.owner if app.popup else None
+        close(app)
+        if owner is not labels[k]:
+            drop(k)
+
+    def enter(k):
+        if app.popup and app.popup.owner in labels:
+            if app.popup.owner is not labels[k]:
+                drop(k)
+        else:
+            labels[k].configure(background=shade(QUIET))
+
+    def leave(k):
+        if not (app.popup and app.popup.owner is labels[k]):
+            labels[k].configure(background=shade(PAGE))
+    for k, title in enumerate(["文件", "编辑", "音符", "视图", "播放", "帮助"] if app.score else ["文件", "帮助"]):
+        label = tk.Label(bar, text=t(title), font=(FONT, -round(14 * s)), background=shade(PAGE), foreground=shade(INK),
+                         padx=round(12 * s), pady=round(6 * s))
+        label.pack(side="left")
+        label.bind("<Button-1>", lambda e, k=k: press(k))
+        label.bind("<Enter>", lambda e, k=k: enter(k))
+        label.bind("<Leave>", lambda e, k=k: leave(k))
+        labels.append(label)
+
+    def recolor(mode):
+        if bar.winfo_exists():
+            for widget in (bar, *labels):
+                widget.configure(background=shade(PAGE))
+            for label in labels:
+                label.configure(foreground=shade(INK))
+    ctk.AppearanceModeTracker.add(recolor, bar)
+    return bar
+
+
+def show_help(app):
+    """“怎么写谱”的窗口。可以一直开着，边看边写。"""
+    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box.title(t("怎么写谱"))
+    box.transient(app)
+    box.resizable(False, False)
+    box.geometry(f"+{app.winfo_rootx() + 120}+{app.winfo_rooty() + 40}")
+    page = ctk.CTkFrame(box, fg_color="transparent")
+    page.pack(padx=24, pady=20)
+    sides = [ctk.CTkFrame(page, fg_color="transparent") for _ in range(2)]      # 分成两栏，矮的屏幕也放得下
+    for k, side in enumerate(sides):
+        side.grid(row=0, column=k, sticky="n", padx=(0, 12) if not k else 0)
+    for k, (title, lines) in enumerate(HELP):
+        card = ctk.CTkFrame(sides[k > 2], fg_color=CARD, corner_radius=10)
+        card.pack(fill="x", pady=5)
+        app._label(card, t(title), 14, True).pack(anchor="w", padx=16, pady=(10, 2))
+        for i, words in enumerate(lines):
+            app._label(card, t(words), color=SOFT, wraplength=400, justify="left").pack(
+                anchor="w", padx=16, pady=(0, 10 if i + 1 == len(lines) else 4))
+    app._button(page, t("知道了"), box.destroy, main=True, width=120).grid(row=1, column=1, sticky="e", pady=(12, 0))
+    box.bind("<Escape>", lambda e: box.destroy())
+    box.after(150, box.focus_set)
+    return box

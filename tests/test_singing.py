@@ -264,6 +264,7 @@ class PlayingTest(unittest.TestCase):
     def test_sound_is_mixed_ahead_and_a_jump_drops_it(self):
         player = Player(self.mixer)
         player.stream = player.feeder = SimpleNamespace(close=lambda: None)
+        player._do = lambda job: job()
         player.play()
         self.assertEqual((np.abs(player.next_block(1024)).max(), player.position), (0, 0))      # 还没混好：静音，不往前走
         feeder = threading.Thread(target=player._feed, daemon=True)

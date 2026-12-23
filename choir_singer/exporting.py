@@ -5,12 +5,13 @@ from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
+from . import settings
 from .i18n import t
 from .mixer import safe_name
 from .theme import ACCENT, CARD, EDGE, INK, PAGE, PRESSED, SOFT
 
 
-def file_names(name, picked):
+def file_names(name, picked, kind="wav"):
     """每条选中的轨道存成什么文件名。picked 是 [(声部名，总混音是 None, 音轨)]。"""
     files, used = {}, set()
     for part, track in picked:
@@ -19,7 +20,7 @@ def file_names(name, picked):
         while new.lower() in used:           # 两个声部重名
             new, number = f"{stem}_{number}", number + 1
         used.add(new.lower())
-        files[new + ".wav"] = track
+        files[f"{new}.{kind}"] = track
     return files
 
 
@@ -58,7 +59,7 @@ def ask(app, rows, folder, name):
         """现在的选择对应哪些文件。"""
         words = re.sub(r'[\\/:*?"<>|]+', "_", name_field.get()).strip(" .") or safe_name(name)
         picked = [(part, track) for value, part, track in ticks if value.get()]
-        return {Path(folder_field.get().strip()) / file: track for file, track in file_names(words, picked).items()}
+        return {Path(folder_field.get().strip()) / file: track for file, track in file_names(words, picked, kinds[kind.get()]).items()}
 
     def show(event=None):
         files = list(chosen())
@@ -82,6 +83,7 @@ def ask(app, rows, folder, name):
         old = [p.name for p in files if p.exists()]
         if old and not messagebox.askyesno(t("导出音频"), t("这些文件已经有了，要覆盖吗？") + "\n\n" + "\n".join(old), parent=box):
             return
+        settings.put("format", kinds[kind.get()])
         answer.append(files)
         box.destroy()
 
@@ -93,6 +95,10 @@ def ask(app, rows, folder, name):
     name_field = entry(page, name, 450)
     name_field.pack(anchor="w", pady=(0, 16))
     name_field.bind("<KeyRelease>", show)
+    heading(t("格式"))
+    kinds = {t("WAV（音质最好，文件大）"): "wav", t("MP3（文件小，方便发给别人）"): "mp3"}
+    kind = app._menu(page, list(kinds), 1 if settings.get("format") == "mp3" else 0, 450, lambda i: show())
+    kind.pack(anchor="w", pady=(0, 16))
     heading(t("文件夹"))
     line = ctk.CTkFrame(page, fg_color="transparent")
     line.pack(fill="x", pady=(0, 14))
