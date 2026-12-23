@@ -4,8 +4,10 @@
 
 ## 使用（Windows）
 
-1. 在 [Releases](../../releases) 下载 `ChoirSinger-Windows.zip`，**解压**后双击 `ChoirSinger.exe`。
-   软件没有购买数字签名，Windows 可能会拦一下，点“更多信息 → 仍要运行”即可。
+需要 64 位的 Windows 10 或 11，不用另外安装 Python。
+
+1. 在 [Releases](../../releases) 下载 `ChoirSinger-Windows.zip`，右键**全部解压缩**，再双击里面的 `start.bat`。第一次打开可能要等十几秒。
+   如果提示“无法验证发布者”，点“运行”：`start.bat` 没有数字签名。如果杀毒软件说有病毒或威胁，请不要继续，在 [Issues](../../issues) 告诉作者。
 2. 把 MuseScore 文件（`.mscz`）或导出的 MusicXML 拖进窗口，也可以点“选择文件”。`examples` 文件夹里有两份示例。
 3. 还没演唱时就可以按 ▶，先用简单的音色听一遍旋律。
 4. 在“音轨”界面给每个声部选声音，点“开始演唱”。第一次会下载声音，约 1 GB，之后就不用了。
@@ -26,6 +28,8 @@
 - 换速度在“音符”菜单里：从第几小节起，每分钟多少拍。
 - 换拍号、换调号、加小节、删小节都在“音符”菜单里。拍号和调号可以选从第几小节换到第几小节。换的只是写法，唱出来的音高和时间不变。
 - 歌词挤在一起或者太散，在“视图 → 歌词间距”里换一档，软件会记住。
+- 换字体：“视图 → 谱子上的字体…”，中文和英文分别选。
+- 改声部名称：在音量控制那一栏双击名字，或者用“音符 → 改声部名称…”。
 - 点歌词就能改；没有歌词的音，双击它来写：空格或回车到下一个音，减号接着写同一个单词的下一个音节。末尾加下划线 `_` 就有延长线，去掉就没有。
 - 选中音以后点“记号”，可以加 p、f、渐强渐弱和踏板线。点谱上的 p、f 可以换；点渐强渐弱或踏板线，拖两头的圆点改长短，按 `Delete` 删掉。
 - 只想改一个音的力度：选中它，在工具栏的“力度”里填 1 到 127。空着就跟着谱上的 p、f 走。
@@ -104,6 +108,9 @@ Copyright (C) 2026 Woody (xinxinbawoody-hue)
 | `choir_singer/document.py` | 改谱子：音高、长短、歌词、小节 |
 | `choir_singer/marks.py` | 强弱记号、渐强渐弱、踏板线和单独一个音的力度 |
 | `choir_singer/popup.py` | 顶端菜单和弹出来的小面板 |
+| `choir_singer/fonts.py` | 谱子上的字体 |
+| `choir_singer/backup.py` | 自动备份 |
+| `choir_singer/speedlog.py` | 记下改谱子用了多久，只存在自己电脑里 |
 | `choir_singer/signatures.py` | 换调号和拍号 |
 | `choir_singer/engraving.py` | 把谱子排成五线谱的图片 |
 | `choir_singer/staffview.py` | 五线谱界面 |
@@ -137,4 +144,4 @@ python main.py
 
 运行测试：`python -m unittest discover -s tests`
 
-每次把代码推到 GitHub，都会自动测试并打包 Windows 软件；推送 `v1.0` 这样的标签，会自动发布到 Releases。
+每次把代码推到 GitHub，都会自动测试并打包 Windows 软件（`packaging/build_portable.py`）。打包好的文件夹里是官方签名的 Python 和本项目的代码，没有自制的 exe，因为没有签名的 exe 常被杀毒软件误删。发布到 Releases 由作者手动完成。

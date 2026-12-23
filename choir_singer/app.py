@@ -1555,6 +1555,9 @@ def main():
         return
     hurry()
     smooth()
+    if sys.platform == "win32":              # 任务栏上用自己的图标，不和别的 Python 程序排在一起
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("xinxinbawoody-hue.ChoirSinger")
     app = App()
     if len(sys.argv) > 1:                    # 把谱子拖到程序图标上也能打开
         app.load_score(sys.argv[1])
