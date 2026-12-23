@@ -106,8 +106,11 @@ class Snapshot:
     head: str                                # 声部前面的全部内容
     parts: tuple                             # 每个声部的 (编号, 各小节的文字)
 
+    def text(self):
+        return self.head + "".join(f'<part id="{name}">{"".join(bars)}</part>' for name, bars in self.parts) + "</score-partwise>"
+
     def tree(self):
-        return ET.fromstring(self.head + "".join(f'<part id="{name}">{"".join(bars)}</part>' for name, bars in self.parts) + "</score-partwise>")
+        return ET.fromstring(self.text())
 
     def lines(self, first, last):
         """只留排第 first 到 last 小节用得到的内容：这几小节、前后各一小节，还有前面写过的谱号调号。"""
@@ -508,7 +511,7 @@ class Document:
                 following = [self._copy(n) for n in notes]
                 for a, b in zip(notes, following):
                     self._tie(a, "start"), self._tie(b, "stop")
-                    drop(b, "lyric")
+                    self._continue(b)
                 old = self.divisions(p, m + 1) if self.measure(p, m + 1) is not None else unit
                 self._write(p, m + 1, voice, 0, int(Fraction(rest_of_it, unit) * old), following)
             events = self.events(measure, voice)
@@ -536,6 +539,7 @@ class Document:
             for note in event.notes:
                 if not any(note is n for n in new):
                     self._untie(note, "stop"), self._untie(note, "start")
+                    self._unslur(note)
         # 夹在中间的强弱和踏板记号留在原来的时间：现在它们排到了后面，要往回移
         now, region_end = covered[0].start, covered[-1].end
         removed = {id(n) for e in covered for n in e.notes}
@@ -561,7 +565,7 @@ class Document:
             if notes and notes[0].find("rest") is None:
                 chord = notes if not i else [self._copy(n) for n in notes]
                 for n in chord if i else ():
-                    drop(n, "lyric")
+                    self._continue(n)
                     self._tie(n, "stop")
                     self._tie(n, "start", i + 1 < len(pieces))
                 if not i and len(pieces) > 1:
@@ -591,7 +595,16 @@ class Document:
     def _copy(note):
         new = copy.deepcopy(note)
         new.attrib.pop("id", None)
+        for slur in new.findall("notations/slur"):       # 只复制到一头，不要
+            Document._remove_notation(new, slur)
         return new
+
+    @staticmethod
+    def _continue(note):
+        """延音线后面接着的音：不重复写歌词和断音、重音这些。"""
+        drop(note, "lyric")
+        for item in note.findall("notations/articulations/*"):
+            Document._remove_notation(note, item)
 
     @staticmethod
     def _tie(note, kind, on=True):
@@ -685,6 +698,11 @@ class Document:
 
     def _quiet(self, note):
         """三连音里的音：原地变成休止符，长短不动。"""
+        self._unslur(note)
+        notations = note.find("notations")
+        for item in list(notations) if notations is not None else ():
+            if item.tag != "tuplet":
+                notations.remove(item)
         drop(note, "pitch", "tie", "accidental", "stem", "beam", "lyric")
         put(note, "rest")
 
@@ -794,6 +812,149 @@ class Document:
             drop(other, "lyric")
         self._write_accidentals(*self.place[name])
         return [name]
+
+    # ---------- 连音线 ----------
+    def _slurs(self, p, voice):
+        """一个声部里所有的连音线：[((开头的音, slur), (结尾的音, slur))]。"""
+        found, opened = [], {}
+        for m, measure in enumerate(self.parts[p].findall("measure")):
+            for event in self.events(measure, voice):
+                items = [(note, slur) for note in event.notes for slur in note.findall("notations/slur")]
+                for note, slur in sorted(items, key=lambda x: x[1].get("type") != "stop"):
+                    number = slur.get("number", "1")
+                    if slur.get("type") == "start":
+                        opened[number] = note, slur
+                    elif slur.get("type") == "stop" and number in opened:
+                        found.append((opened.pop(number), (note, slur)))
+        return found
+
+    @staticmethod
+    def _remove_notation(note, item):
+        for notations in note.findall("notations"):
+            for group in (notations, *notations.findall("articulations")):
+                if any(x is item for x in group):
+                    group.remove(item)
+            for group in notations.findall("articulations"):
+                if not len(group):
+                    notations.remove(group)
+            if not len(notations):
+                note.remove(notations)
+
+    def _unslur(self, note):
+        """音没有了，它身上的连音线两头都去掉。"""
+        if note.find("notations/slur") is not None and note.get("id") in self.place:
+            for ends in self._slurs(self.place[note.get("id")][0], voice_of(note)):
+                if any(x is note for x, _ in ends):
+                    for x, slur in ends:
+                        self._remove_notation(x, slur)
+
+    def slur(self, names):
+        """从选中的第一个音到最后一个音画连音线；同一处已经有了就去掉。"""
+        chosen = [self.event(n) for n in names]
+        chosen = [(m, e.start, voice, e.notes[0]) for p, m, voice, e in chosen if not e.rest]
+        first, last = min(chosen, key=lambda x: x[:2], default=None), max(chosen, key=lambda x: x[:2], default=None)
+        if not chosen or first[3] is last[3]:
+            raise EditError(Text("请先选中一段音：点第一个音，按住 Shift 点最后一个音"))
+        p, voice = self.place[names[0]][0], first[2]
+        slurs = self._slurs(p, voice)
+        same = [ends for ends in slurs if ends[0][0] is first[3] and ends[1][0] is last[3]]
+        for ends in same:
+            for note, slur in ends:
+                self._remove_notation(note, slur)
+        if not same:
+            used = {x.get("number", "1") for x in self.parts[p].iter("slur")}
+            number = next((str(n) for n in range(1, 17) if str(n) not in used), "16")
+            for note, kind in ((first[3], "start"), (last[3], "stop")):
+                notations = note.find("notations")
+                notations = notations if notations is not None else put(note, "notations")
+                ET.SubElement(notations, "slur", type=kind, number=number)
+        return names
+
+    # ---------- 断音、重音、换气 ----------
+    def articulate(self, names, kind):
+        """给选中的音加上 staccato、accent 或 breath-mark；都已经有了就去掉。和弦写在第一个音上。"""
+        heads = {id(e.notes[0]): e.notes[0] for e in (self.event(n)[3] for n in names) if not e.rest}.values()
+        if not heads:
+            raise EditError(Text("请先点选一个音符"))
+        on = not all(n.find(f"notations/articulations/{kind}") is not None for n in heads)
+        for note in heads:
+            for item in note.findall(f"notations/articulations/{kind}"):
+                self._remove_notation(note, item)
+            if on:
+                notations = note.find("notations")
+                notations = notations if notations is not None else put(note, "notations")
+                group = notations.find("articulations")
+                ET.SubElement(group if group is not None else ET.SubElement(notations, "articulations"), kind)
+        return names
+
+    # ---------- 三连音 ----------
+    def triplet(self, name):
+        """把选中的音或休止符分成三连音，原来的音留在第一个；选中的已经是三连音，就合回一个音。"""
+        p, m, voice, event = self.event(name)
+        if event.tuplet:
+            return self._join_triplet(p, m, voice, event)
+        beats = Fraction(event.length, self.divisions(p, m))
+        value = next((v for v, size in VALUES.items() if size == beats), None)
+        names = list(VALUES)
+        if value is None or names.index(value) + 1 >= len(names):
+            raise EditError(Text("只能把全音符、二分音符、四分音符这样没有附点的音分成三连音"))
+        size = self._cells(p, m, beats / 3)
+        p, m, voice, event = self.event(name)
+        measure, staff, made = self.measure(p, m), staff_of(event.notes[0]), list(event.notes)
+        for note in event.notes:
+            self._untie(note, "start")
+        if event.rest:
+            self._make_rest(event.notes[0], voice, staff)
+        place = max(i for i, x in enumerate(measure) if any(x is n for n in event.notes)) + 1
+        for k in range(2):
+            rest = ET.Element("note")
+            self._make_rest(rest, voice, staff)
+            measure.insert(place + k, rest)
+            made.append(rest)
+        for note in made:
+            drop(note, "duration", "type", "dot", "beam", "stem")
+            put(note, "duration", str(size)), put(note, "type", names[names.index(value) + 1])
+            change = put(note, "time-modification")
+            for tag, count in (("actual-notes", "3"), ("normal-notes", "2")):
+                ET.SubElement(change, tag).text = count
+        for note, kind in ((made[0], "start"), (made[-1], "stop")):
+            notations = note.find("notations")
+            ET.SubElement(notations if notations is not None else put(note, "notations"), "tuplet", type=kind, bracket="yes")
+        self._index()
+        self._beam(p, m, voice)
+        return [name]
+
+    def _join_triplet(self, p, m, voice, event):
+        group, found = [], None
+        for e in self.events(self.measure(p, m), voice):
+            kinds = {x.get("type") for n in e.notes for x in n.findall("notations/tuplet")}
+            if "start" in kinds:
+                group = []
+            group.append(e)
+            if "stop" in kinds and any(x.start == event.start for x in group):
+                found = group
+                break
+        total = Fraction(sum(e.length for e in found or ()), self.divisions(p, m))
+        value = next((v for v, size in VALUES.items() if size == total), None)
+        if value is None or not all(e.tuplet for e in found):
+            raise EditError(Text("这组连音太复杂，暂时不能合起来"))
+        first, measure = found[0], self.measure(p, m)
+        for e in found:
+            for note in e.notes:
+                self._untie(note, "start")
+                if e is not first:
+                    self._untie(note, "stop")
+                    self._unslur(note)
+                    measure.remove(note)
+        for note in first.notes:
+            for item in note.findall("notations/tuplet"):
+                self._remove_notation(note, item)
+            drop(note, "duration", "type", "dot", "beam", "stem", "time-modification")
+            put(note, "duration", str(sum(e.length for e in found))), put(note, "type", value)
+        self._index()
+        self._beam(p, m, voice)
+        self._write_accidentals(p, m)
+        return [first.notes[0].get("id")]
 
     # ---------- 复制粘贴 ----------
     def copy(self, names):

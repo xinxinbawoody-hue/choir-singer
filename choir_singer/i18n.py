@@ -314,14 +314,11 @@ ENGLISH = {
     "力度": "Velocity",
     "力度、渐强渐弱和踏板": "Dynamics, hairpins and pedal",
     "力度要填 1 到 127 的数字": "Velocity must be a number from 1 to 127",
-    "力度记号、渐强渐弱和踏板线…": "Dynamics, hairpins and pedal lines…",
     "加上了延长线。这个字要唱到后面没有歌词的音，才看得见线":
         "Extender added. It only shows when the word is held over later notes without lyrics",
     "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。":
         "For a single note: select it, type 1 to 127 into Velocity in the toolbar and press Enter. Clear the box to undo that.",
     "和窗口一样宽": "Fit to window width",
-    "在选中的音那里加 p、f、渐强渐弱、踏板线或歌词延长线":
-        "Add p, f, hairpins, pedal lines or a lyric extender at the selected notes",
     "字后面的延长线：在字的末尾加上下划线 _ 就有，删掉 _ 就没有；也可以直接点那条线，按 Delete。":
         "Extender line after a word: type _ at the end of the word to add it, remove the _ to take it away. Or click the line and press Delete.",
     "强弱，写在选中的第一个音那里": "Dynamics, at the first selected note",
@@ -346,4 +343,58 @@ ENGLISH = {
         "How hard the selected notes are played or sung: 1 to 127. Leave empty to follow p and f in the score",
     "选中音，点“记号”，再选 p、f、渐强渐弱或者踏板线。要画在一段音下面，先点第一个音，按住 Shift 点最后一个音。":
         "Select a note, click Marks, then choose p, f, a hairpin or a pedal line. To cover several notes, click the first one and Shift-click the last one.",
+    "一直管到下一个写着速度的地方。":
+        "It lasts until the next written tempo.",
+    "三连音（分成三个，或合回一个）":
+        "Triplet (split in three, or join again)",
+    "上次软件关掉时，“{name}”有改动没保存。\n要找回来吗？（备份时间 {when}）\n\n选“否”会删掉这份备份。":
+        "“{name}” had unsaved changes when the app last closed.\nRestore them? (Backed up {when})\n\nChoosing No deletes this backup.",
+    "从第 {number} 小节起是每分钟 {bpm} 拍了，不对的话按 Ctrl+Z 撤回":
+        "The tempo is {bpm} from bar {number}. Press Ctrl+Z to undo",
+    "分好了。后面两格是休止符，用方向键 → 选中，再按音名键写音":
+        "Split. The other two are rests: select them with → and type a note name",
+    "力度记号、踏板线、断音、重音、换气…":
+        "Dynamics, pedal, staccato, accent, breath…",
+    "去掉这里的速度":
+        "Remove this tempo",
+    "只能把全音符、二分音符、四分音符这样没有附点的音分成三连音":
+        "Only notes without a dot (whole, half, quarter…) can become a triplet",
+    "唱法和连音，加在选中的音上；已经有了就去掉":
+        "Articulation and slurs for the selected notes; choose again to remove",
+    "小节、拍号、调号和速度":
+        "Bars, time, key and tempo",
+    "小节开始，每分钟":
+        ", play",
+    "拍（四分音符算一拍）":
+        "quarter notes per minute",
+    "换气  ，":
+        "Breath  ,",
+    "换速度":
+        "Change tempo",
+    "换速度…":
+        "Change tempo…",
+    "断音  ·":
+        "Staccato  ·",
+    "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。":
+        "Unsaved changes are backed up automatically. If the app closes unexpectedly, it offers to restore them next time.",
+    "没有写速度，按每分钟 90 拍唱":
+        "No tempo written; sung at 90 per minute",
+    "第 {number} 小节的速度记号去掉了":
+        "Removed the tempo at bar {number}",
+    "第 {number} 小节起：每分钟 {bpm} 拍":
+        "From bar {number}: {bpm} per minute",
+    "给选中的音加 p、f、渐强渐弱、踏板线、连音线、断音、三连音……":
+        "Add p, f, hairpins, pedal lines, slurs, staccato, triplets… to the selected notes",
+    "请先选中一段音：点第一个音，按住 Shift 点最后一个音":
+        "Select several notes first: click the first one, then Shift-click the last one",
+    "这组连音太复杂，暂时不能合起来":
+        "This tuplet is too complex to join",
+    "连音线":
+        "Slur",
+    "连音线、断音、重音、换气和三连音都在“记号”里。再点一次就去掉。":
+        "Slurs, staccato, accents, breaths and triplets are under Marks. Choose again to remove.",
+    "速度要在 20 到 400 之间":
+        "The tempo must be between 20 and 400",
+    "重音  ＞":
+        "Accent  >",
 }

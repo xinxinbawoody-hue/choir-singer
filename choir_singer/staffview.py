@@ -18,7 +18,7 @@ from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength,
                     strength, stretch)
 from .popup import Popup, close as close_popup
-from .signdialog import ask_sign
+from .signdialog import ask_sign, ask_tempo
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, shade
 
 LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
@@ -82,7 +82,7 @@ class StaffView:
         self.write_button = self.app._button(tools, t("写音"), self.toggle_writing, width=60)
         self._explain(self.write_button, t("先选长短，再在五线谱上点，点哪里就写在哪里"), "N").pack(side="left", padx=(8, 0))
         self.mark_button = self.app._button(tools, t("记号"), self.open_marks, width=60)
-        self._explain(self.mark_button, t("在选中的音那里加 p、f、渐强渐弱、踏板线或歌词延长线"), "").pack(side="left", padx=(8, 0))
+        self._explain(self.mark_button, t("给选中的音加 p、f、渐强渐弱、踏板线、连音线、断音、三连音……"), "").pack(side="left", padx=(8, 0))
         self.app._label(tools, t("力度"), 12, color=SOFT).pack(side="left", padx=(14, 6))
         self.force = ctk.CTkEntry(tools, width=58, height=32, corner_radius=8, border_width=1, border_color=EDGE, fg_color=CARD,
                                   text_color=INK, justify="center", font=self.app._font(12))
@@ -132,7 +132,7 @@ class StaffView:
             "<Prior>": lambda: self._scroll("scroll", -self.canvas.winfo_height() + 60, "units"),
             "<Next>": lambda: self._scroll("scroll", self.canvas.winfo_height() - 60, "units"),
             "<Control-Home>": lambda: self._scroll("moveto", 0), "<Control-End>": lambda: self._scroll("moveto", 1),
-            "<Delete>": self.delete, "<BackSpace>": self.delete, "<period>": self.toggle_dot, "<Key-t>": self.tie,
+            "<Delete>": self.delete, "<BackSpace>": self.delete, "<period>": self.toggle_dot, "<Key-t>": self.tie, "<Key-s>": self.slur,
             "<Control-l>": self.write_words, "<Control-c>": self.copy, "<Control-x>": self.cut, "<Control-v>": self.paste,
             "<Escape>": self._escape, "<Key-n>": self.toggle_writing, "<Key-N>": self.toggle_writing,
         }.items():
@@ -589,7 +589,21 @@ class StaffView:
         line = lambda text: add(lambda d: add_line(d, names(), text))
         box.rows([t("线，画在选中的一段音下面"), (t("渐强  ＜"), "", line("crescendo")), (t("渐弱  ＞"), "", line("diminuendo")),
                   (t("踏板线"), "", line("pedal")), None, (t("歌词延长线（加上或去掉）"), "_", self.toggle_extend)])
+        box.rows([None, t("唱法和连音，加在选中的音上；已经有了就去掉"), (t("连音线"), "S", self.slur),
+                  (t("断音  ·"), "", lambda: self.articulate("staccato")), (t("重音  ＞"), "", lambda: self.articulate("accent")),
+                  (t("换气  ，"), "", lambda: self.articulate("breath-mark")), (t("三连音（分成三个，或合回一个）"), "", self.triplet)])
         box.show(button.winfo_rootx(), button.winfo_rooty() + button.winfo_height() + 4)
+
+    def slur(self):
+        self._edit(list(self.selected), lambda d, names=list(self.selected): d.slur(names), sound=False)
+
+    def articulate(self, kind):
+        self._edit(list(self.selected), lambda d, names=list(self.selected): d.articulate(names, kind))
+
+    def triplet(self):
+        name = self._one()
+        if self._edit([name], lambda d: d.triplet(name), sound=False):
+            self.app.tell(t("分好了。后面两格是休止符，用方向键 → 选中，再按音名键写音"))
 
     def toggle_extend(self):
         """给选中的音唱的那个字加上或去掉延长线。"""
@@ -845,11 +859,12 @@ class StaffView:
         self._edit([self._one()], lambda d: d.delete_measure(self._one()), sound=False)
 
     def change_sign(self, tag):
-        """换调号（key）或拍号（time）：弹出窗口选换成什么、从第几小节到第几小节。"""
+        """换调号（key）、拍号（time）或速度（tempo）：弹出窗口选换成什么、从第几小节到第几小节。"""
         self.close_entry()
         document = self.app.document
         chosen = [document.place[n] for n in self.selected if self._visible(n)]       # 选中的音早就翻过去了，就从看见的地方开始
-        found = ask_sign(self.app, document, tag, chosen, self._first_bar())
+        found = (ask_tempo(self.app, document, chosen, self._first_bar()) if tag == "tempo" else
+                 ask_sign(self.app, document, tag, chosen, self._first_bar()))
         if found:
             words, name, action = found
             self.typing = False

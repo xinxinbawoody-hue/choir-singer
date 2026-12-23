@@ -1,9 +1,10 @@
-"""换调号和拍号的窗口：换成什么、从第几小节开始、到哪里为止。"""
+"""换调号、拍号和速度的窗口：换成什么、从第几小节开始、到哪里为止。"""
 import re
 
 import customtkinter as ctk
 
 from .i18n import t
+from .marks import set_tempo, tempo_at, tempos
 from .signatures import KEY_NAMES, METERS, set_key, set_time, signs
 from .theme import ACCENT, CARD, EDGE, INK, PAGE, PRESSED, SOFT
 
@@ -155,5 +156,89 @@ def ask_sign(app, document, tag, chosen, first):
     box.bind("<Escape>", lambda e: box.destroy())
     box.wait_visibility()
     box.grab_set()
+    app.wait_window(box)
+    return answer[0] if answer else None
+
+
+def ask_tempo(app, document, chosen, first):
+    """换速度的窗口。返回的东西和 ask_sign 一样。"""
+    measures = document.parts[0].findall("measure")
+    number = lambda m: measures[m].get("number", str(m + 1))
+    index = {}
+    for m in range(len(measures)):
+        index.setdefault(number(m), m)
+    start, now = min((m for _, m in chosen), default=first), tempos(document)
+
+    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box.title(t("换速度"))
+    box.transient(app)
+    box.resizable(False, False)
+    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
+    page, answer = ctk.CTkFrame(box, fg_color="transparent"), []
+    page.pack(padx=26, pady=22)
+    app._label(page, t("谱子里现在是："), 12, color=SOFT).pack(anchor="w")
+    listed = [t("第 {number} 小节起：每分钟 {bpm} 拍", number=number(m), bpm=f"{bpm:g}") for (m, _), bpm in now.items()]
+    app._label(page, "\n".join(listed[:8] + ["……"] * (len(listed) > 8)) or t("没有写速度，按每分钟 90 拍唱"), justify="left").pack(
+        anchor="w", pady=(0, 14))
+
+    def entry(parent, value, width):
+        field = ctk.CTkEntry(parent, width=width, height=34, corner_radius=8, border_width=1, font=app._font(), fg_color=CARD,
+                             border_color=EDGE, text_color=INK, justify="center")
+        field.insert(0, value)
+        field.bind("<KeyRelease>", lambda e: show())
+        field.pack(side="left")
+        return field
+
+    row = ctk.CTkFrame(page, fg_color="transparent")
+    row.pack(fill="x", pady=(0, 10))
+    app._label(row, t("从第")).pack(side="left", padx=(0, 6))
+    begin = entry(row, number(start), 64)
+    app._label(row, t("小节开始，每分钟")).pack(side="left", padx=6)
+    speed = entry(row, f"{tempo_at(document, (start, 0)):g}", 70)
+    app._label(row, t("拍（四分音符算一拍）")).pack(side="left", padx=6)
+    app._label(page, t("一直管到下一个写着速度的地方。"), 12, color=SOFT).pack(anchor="w")
+    problem = app._label(page, size=12, color=SOFT)
+    problem.pack(anchor="w")
+
+    def wanted():
+        try:
+            value = float(speed.get())
+        except ValueError:
+            return None
+        return value if 20 <= value <= 400 else None
+
+    def show():
+        m = index.get(begin.get().strip())
+        problem.configure(text=t("没有这个小节，请看一下小节号") if m is None else t("速度要在 20 到 400 之间") if wanted() is None else "")
+        go.configure(state="normal" if m is not None and wanted() is not None else "disabled")
+        clear.configure(state="normal" if m and (m, 0) in now else "disabled")          # 最开头的速度只能换，不能去掉
+        return m if wanted() is not None else None
+
+    def finish(bpm):
+        m = index.get(begin.get().strip())
+        name = next(n for n, place in document.place.items() if place == (0, m))
+        words = (t("从第 {number} 小节起是每分钟 {bpm} 拍了，不对的话按 Ctrl+Z 撤回", number=number(m), bpm=f"{bpm:g}") if bpm else
+                 t("第 {number} 小节的速度记号去掉了", number=number(m)))
+        answer.append((words, name, lambda d: set_tempo(d, (m, 0), bpm) or [name]))
+        box.destroy()
+
+    def enter():
+        if show() is not None:
+            finish(wanted())
+
+    buttons = ctk.CTkFrame(page, fg_color="transparent")
+    buttons.pack(fill="x", pady=(12, 0))
+    go = app._button(buttons, t("换"), enter, main=True, width=120)
+    go.pack(side="right")
+    app._button(buttons, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
+    clear = app._button(buttons, t("去掉这里的速度"), lambda: finish(None), width=130)
+    clear.pack(side="left")
+    show()
+    box.bind("<Return>", lambda e: enter())
+    box.bind("<Escape>", lambda e: box.destroy())
+    box.wait_visibility()
+    box.grab_set()
+    speed.focus_set()
+    speed.select_range(0, "end")
     app.wait_window(box)
     return answer[0] if answer else None

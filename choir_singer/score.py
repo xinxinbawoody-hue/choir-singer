@@ -32,6 +32,8 @@ class Note:
     joined: bool = False       # 英文：和前一个音节属于同一个单词
     breath: bool = False       # 音符后面有换气记号
     accent: bool = False
+    staccato: bool = field(default=False, compare=False)          # 人声里的断音；结束时间已经算进去了
+    stressed: bool = field(default=False, compare=False)          # 人声里的重音：只影响音量，不用重新唱
     ref: str | None = field(default=None, compare=False)           # 在 MusicXML 里的编号
     strength: float | None = None              # 钢琴：谱子里给这个音单独写的按键力度（1 到 127）
     push: float | None = field(default=None, compare=False)        # 人声：单独写的力度。只影响音量，不用重新唱
@@ -56,13 +58,15 @@ class Line:
     @cached_property
     def pushes(self):
         """人声里单独写了力度的音让音量变多少：[(秒, 倍数)]，没有就是空的。"""
-        if all(n.push is None for n in self.notes):
+        if all(n.push is None and not n.stressed for n in self.notes):
             return []
         points, times = [(0.0, 1.0)], [n.start for n in self.notes]
         for n, after in zip(self.notes, times[1:] + [self.end + 9]):
             level = 1.0
             if n.push is not None:           # 力度每差 4，响或轻 1 分贝
                 level = 10 ** (min(max((n.push - _expected(self, n)) / 4, -18), 9) / 20)
+            if n.stressed:
+                level *= 1.35
             until = max(min(after, n.end + .4) - .03, n.start + .04)
             points += [(max(n.start - .02, points[-1][0]), points[-1][1]), (n.start + .02, level), (until, level)]
         return points + [(points[-1][0] + .1, 1.0)]
@@ -243,6 +247,9 @@ def read_tree(root):
         if line.piano and not line.pedal:    # 没写踏板：先不踩，用户打开时按和声换踏板
             line.pedal, line.pedalled = _guess_pedal(line.notes, [at for at, _ in bars]), False
         if not line.piano:
+            for n, after in zip(line.notes, line.notes[1:] + [None]):
+                if n.staccato and (after is None or after.lyric or after.start > n.end + 1e-6):      # 一字多音的中间不断开
+                    n.end = n.start + (n.end - n.start) * .55
             line.notes = [piece for n in line.notes for piece in _split_hanzi(n)]
         for n in line.notes:
             n.start, n.end = to_sec(n.start), to_sec(n.end)
@@ -315,6 +322,7 @@ def _guess_pedal(notes, bars):
 
 def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, pedal, tempos, times):
     now = longest = last_start = begin
+    signs = set()
     for el in measure:
         if el.tag == "backup":
             now -= float(el.findtext("duration")) / divisions
@@ -338,7 +346,9 @@ def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, pedal, 
             if el.find("chord") is not None:
                 start = last_start
             else:
-                start, last_start, now = now, now, now + length
+                start, last_start, now, signs = now, now, now + length, set()
+            # 和弦的断音、重音只写在第一个音上，对整个和弦都算
+            signs |= {x.tag for x in el.findall("notations/articulations/*")}
             if el.get("id"):
                 times.setdefault(el.get("id"), []).append(start)
             pitch = el.find("pitch")
@@ -350,9 +360,9 @@ def _read_measure(measure, divisions, begin, verse, voices, dyn, wedges, pedal, 
                     midi=(12 * (int(pitch.findtext("octave")) + 1) + STEP[pitch.findtext("step")]
                           + round(float(pitch.findtext("alter") or 0))),
                     tie=any(t.get("type") == "stop" for t in el.findall("tie")),
-                    breath=el.find("notations/articulations/breath-mark") is not None,
-                    staccato=el.find("notations/articulations/staccato") is not None,
-                    accent=el.find("notations/articulations/accent") is not None,
+                    breath="breath-mark" in signs,
+                    staccato="staccato" in signs,
+                    accent="accent" in signs,
                     # MusicXML 里写的是百分比，100 等于力度 90
                     strength=float(el.get("dynamics")) * .9 if el.get("dynamics") else None))
         longest = max(longest, now)
@@ -373,7 +383,7 @@ def _pick_line(chords, i):
                 last.end = min(last.end, start)
             # 打谱时常有多余的连字符，比如 more. 后面的 We're 标成了“词尾”：前一个词已经写完就不连
             notes.append(Note(start, n["end"], n["midi"], sung["lyric"], sung["joined"] and unfinished, n["breath"], ref=n["id"],
-                              push=n["strength"]))
+                              push=n["strength"], stressed=n["accent"], staccato=n["staccato"]))
             if sung["lyric"]:
                 unfinished = sung["unfinished"]
     return notes

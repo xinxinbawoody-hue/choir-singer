@@ -101,12 +101,17 @@ def recent(count=4):
 
 # ---------- 工程文件 ----------
 def save_project(path, score, rows, **choices):
-    """把谱子（MusicXML 文字）和所有设置存成一个文件。它其实是一个 zip。"""
+    """把谱子（MusicXML 文字）和所有设置存成一个文件。"""
+    write_project(path, score, pack(rows, **choices))
+
+
+def write_project(path, score, given):
+    """工程文件其实是一个 zip。"""
     half = path.with_name(path.name + ".part")           # 写完再改名，存到一半出错也不会弄坏上次存好的
     try:
         with zipfile.ZipFile(half, "w", zipfile.ZIP_DEFLATED) as file:
             file.writestr("score.musicxml", score)
-            file.writestr("settings.json", json.dumps(dict(version=1, **pack(rows, **choices)), ensure_ascii=False))
+            file.writestr("settings.json", json.dumps(dict(version=1, **given), ensure_ascii=False))
         half.replace(path)
     finally:
         half.unlink(missing_ok=True)

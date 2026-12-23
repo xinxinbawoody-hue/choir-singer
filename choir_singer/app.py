@@ -20,7 +20,7 @@ import customtkinter as ctk
 from PIL import Image
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import draft, exporting, i18n, menus, piano, popup, session, settings, voices
+from . import backup, draft, exporting, i18n, menus, piano, popup, session, settings, voices
 from .cache import Cache
 from .document import Document, EditError, midi_of
 from .engraving import Engraver, hurry
@@ -43,6 +43,7 @@ SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显�
 QUALITY = {"清晰（像一个人）": (1, 10, 1), "标准": (2, 10, 1), "厚实（像大合唱）": (3, 10, 1), "精细（慢一倍以上）": (2, 20, 2)}
 LATIN = {"英文": "english", "汉语拼音": "pinyin"}
 VIEWS = {"staff": "五线谱", "tracks": "音轨"}
+BACKUP = 15                                  # 隔多少秒看一次要不要备份
 PROJECT = ".choir"                           # 工程文件：谱子和所有设置
 SCORES = (PROJECT, ".musicxml", ".mxl", ".xml", ".mscz", ".mscx")
 
@@ -79,6 +80,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.export_choice = None            # 上次导出到哪里、叫什么名字
         self.stamp, self.changed, self.lost = None, False, []        # 谱子文件的修改时间、是不是在别处改过了
         self.quality_choice, self.latin_choice = 1, 0
+        self.backup, self.backed = backup.Backup(), None     # 自动备份，和上次备份时的样子
         self._build()
         self.drop_target_register(DND_FILES)
         self.dnd_bind("<<DropEnter>>", lambda e: self._highlight(True) or e.action)
@@ -101,6 +103,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.after(200, self.engraver.warm_up)
         self.after(33, self._follow)
         self.after(1500, self._watch)
+        self.after(BACKUP * 1000, self._keep_backup)
 
     # ---------- 小部件 ----------
     @staticmethod
@@ -456,7 +459,40 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if path:
             self.load_score(path)
 
-    def load_score(self, path):
+    # ---------- 自动备份 ----------
+    def _keep_backup(self):
+        self._back_up()
+        self.after(BACKUP * 1000, self._keep_backup)
+
+    def _back_up(self, then=None):
+        """改过还没保存，就在后台备份一份；存好以后做 then。"""
+        if not self.score or self.working or not self._changed():
+            return
+        given = session.pack(self.rows, quality=self.quality_choice, latin=self.latin_choice)
+        look = self.document.version, json.dumps(given)
+        if look != self.backed:
+            self.backed, keep, path, score = look, self.backup, self.path, self.document.xml
+            threading.Thread(target=lambda: keep.write(path, score.text(), given) and then and then(), daemon=True).start()
+
+    def _drop_backup(self):
+        self.backup.drop()
+        self.backup, self.backed = backup.Backup(), None
+
+    def offer_backup(self):
+        """上次没保存就关掉了：问要不要找回来。"""
+        found = backup.lost()
+        if not found or self.score or self.working:
+            return
+        file, original, at = found[0]
+        when = time.strftime("%m-%d %H:%M", time.localtime(at))
+        if messagebox.askyesno(t("合唱谱演唱"), t("上次软件关掉时，“{name}”有改动没保存。\n要找回来吗？（备份时间 {when}）\n\n选“否”会删掉这份备份。",
+                                               name=original.name, when=when)):
+            self.load_score(original, file)
+        else:
+            backup.remove(file)
+
+    def load_score(self, path, lost=None):
+        """打开谱子。lost 是它的备份文件：内容从备份里读。"""
         path = Path(path)
         if self.score:
             self._settle()
@@ -470,16 +506,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
         def work():
             saved = None
-            if path.suffix.lower() == PROJECT:
+            if lost or path.suffix.lower() == PROJECT:
                 try:
-                    text, saved = session.open_project(path)
+                    text, saved = session.open_project(lost or path)
                     root = ET.fromstring(text)
                 except (ValueError, ET.ParseError) as e:
                     raise ScoreError(Text("这个工程文件打不开，可能已经损坏。")) from e
             else:
                 root = load_tree(path)
             document = Document(root)
-            return "score", (path, document, read_tree(document.root), stamp, saved)
+            return "score", (path, document, read_tree(document.root), stamp, saved, lost)
         self._work(work)
 
     def _watch(self):
@@ -499,8 +535,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.reload_button.pack(side="right", padx=(0, 8), after=self.open_button)
             self.status.configure(text=t("谱子文件改过了。点“重新读谱”，设置会保留，只重唱改过的句子"))
 
-    def _open(self, path, document, score, stamp, saved=None):
+    def _open(self, path, document, score, stamp, saved=None, lost=None):
         """换上读好的谱子，放回上次的设置。重新读同一份谱子时，没变的句子不用重唱。"""
+        self._drop_backup()
         again = self.score and path == self.path
         old, place, zoom = (self.rows, self.timeline.position, self.timeline.zoom) if again else ([], 0, 1)
         self._stop_live()
@@ -520,6 +557,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 row.base = before[name].base
                 row.fit()
         self.history, self.saved_state = History(self._state()), self._settings()
+        if lost:                             # 找回来的还没保存过；新的备份存好了才删旧的
+            document.saved = None
+            self._back_up(lambda: backup.remove(lost))
         self.page.destroy()
         self._build()
         self._show_mix()
@@ -748,6 +788,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             messagebox.showerror(t("合唱谱演唱"), str(e))
             return False
         self.document.saved, self.saved_state = self.document.version, self._settings()
+        self._drop_backup()
         self.path, self.stamp, self.changed = path, modified(path), False
         self.reload_button.pack_forget()
         self._show_title()
@@ -785,9 +826,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.stamp = modified(path)
         self.tell(t("谱子已存成“{name}”，可以用 MuseScore 打开", name=path.name))
 
+    def _changed(self):
+        """有没有要保存的改动。只动了音量这类设置不算：每份谱子的设置本来就会自动记住。"""
+        return bool(self.document) and (self.document.unsaved or
+                                        self.path.suffix.lower() == PROJECT and self._settings() != self.saved_state)
+
     def _may_leave(self):
-        """改过还没保存时问一下。返回可不可以继续。只动了音量这类设置不用问：每份谱子的设置本来就会自动记住。"""
-        if not self.document or not self.document.unsaved and not (self.path.suffix.lower() == PROJECT and self._settings() != self.saved_state):
+        """改过还没保存时问一下。返回可不可以继续。"""
+        if not self._changed():
             return True
         answer = messagebox.askyesnocancel(t("合唱谱演唱"), t("改过的内容还没有保存。要先存成工程文件吗？"))
         return self.save_project() if answer else answer is False
@@ -796,6 +842,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.score:
             self.staff.close_entry()
         if self._may_leave():
+            self.backup.drop()
             self.destroy()
 
     def start(self):
@@ -1409,5 +1456,7 @@ def main():
     app = App()
     if len(sys.argv) > 1:                    # 把谱子拖到程序图标上也能打开
         app.load_score(sys.argv[1])
+    else:
+        app.after(400, app.offer_backup)
     app.mainloop()
     os._exit(0)                              # 该存的都存好了；后台可能还在唱，不等它

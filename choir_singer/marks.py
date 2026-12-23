@@ -22,7 +22,7 @@ class Mark:
     end: tuple | None = None                 # 强弱记号没有结尾
 
 
-def _directions(document, p):
+def _timed(document, p):
     """一个声部里所有的记号，按时间排好；同一个时间上，线的结尾在前。[(第几小节, 第几拍, direction)]。"""
     unit, found = 1, []
     for m, measure in enumerate(document.parts[p].findall("measure")):
@@ -35,13 +35,13 @@ def _directions(document, p):
             elif el.tag == "direction":
                 ends = any(x.get("type") in ("stop", "discontinue") for x in el.findall("direction-type/*"))
                 found.append((m, Fraction(now + int(float(el.findtext("offset") or 0)), unit), not ends, el))
-    return [(m, beat, el) for m, beat, _, el in sorted(found, key=lambda x: x[:3])]
+    return sorted(found, key=lambda x: x[:3])
 
 
 def _scan(document, p):
     """[(Mark, [它的 direction])]"""
     found, opened = [], {}
-    for m, beat, direction in _directions(document, p):
+    for m, beat, _, direction in _timed(document, p):
         staff, at = direction.findtext("staff") or "1", (m, beat)
         for item in direction.findall("direction-type/*"):
             if item.tag == "dynamics" and len(item):
@@ -106,6 +106,7 @@ def _put(document, p, staff, at, item, placement):
     while place < len(measure) and measure[place].tag == "direction" and order(measure[place]) <= order(direction):
         place += 1
     measure.insert(place, direction)
+    return direction
 
 
 def _beside(document, p):
@@ -196,6 +197,34 @@ def stretch(document, mark, start, end):
         raise EditError(Text("这条线太短了"))
     _remove(document, mark.part, _find(document, mark))
     _write_line(document, mark.part, mark.staff, mark.kind, mark.text, start, end)
+    return []
+
+
+# ---------- 速度 ----------
+def tempos(document):
+    """谱子里写着的速度：{(第几小节, 第几拍): 每分钟多少个四分音符}。"""
+    found = {}
+    for p in range(len(document.parts)):
+        for m, beat, _, direction in _timed(document, p):
+            for sound in direction.findall("sound[@tempo]"):
+                found.setdefault((m, beat), float(sound.get("tempo")))
+    return dict(sorted(found.items()))
+
+
+def tempo_at(document, at):
+    return next((bpm for when, bpm in reversed(tempos(document).items()) if when <= at), 90.0)
+
+
+def set_tempo(document, at, bpm):
+    """从某个时间起换成新的速度；bpm 是 None 就去掉那里的速度记号。"""
+    for p in range(len(document.parts)):
+        _remove(document, p, [x for m, beat, _, x in _timed(document, p) if (m, beat) == at and x.find("sound[@tempo]") is not None])
+    if bpm is not None:
+        item = ET.Element("metronome")
+        ET.SubElement(item, "beat-unit").text = "quarter"
+        ET.SubElement(item, "per-minute").text = f"{bpm:g}"
+        new = _put(document, 0, "1", at, item, "above")
+        new.append(ET.Element("sound", tempo=f"{bpm:g}"))
     return []
 
 

@@ -13,11 +13,11 @@ from unittest import mock
 import numpy as np
 import soundfile as sf
 
-from choir_singer import draft, session, settings
+from choir_singer import backup, draft, session, settings
 from choir_singer.app import Base, Row
 from choir_singer.document import Document, EditError
 from choir_singer.engraving import Engraver, _part_pedals
-from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, set_dynamic, set_strength, strength, stretch
+from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, set_dynamic, set_strength, set_tempo, strength, stretch, tempos
 from choir_singer.mixer import SR, Mixer, Track
 from choir_singer.player import Player
 from choir_singer.render import Countdown, _double, _pitch
@@ -121,6 +121,64 @@ class DocumentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             d.write(Path(folder) / "a.musicxml")
             self.assertEqual(read_tree(load_tree(Path(folder) / "a.musicxml")).lines, read_tree(d.root).lines)
+
+
+class PhrasingTest(unittest.TestCase):
+    def names(self, d):
+        return [n.get("id") for n in d.root.iter("note")]
+
+    def slurs(self, d):
+        return [(n.get("id"), x.get("type")) for n in d.root.iter("note") for x in n.findall("notations/slur")]
+
+    def test_slur_is_added_removed_and_goes_with_its_note(self):
+        d = document(FOUR, FOUR)
+        a = self.names(d)
+        d.change(d.slur, a[1:6])
+        self.assertEqual(self.slurs(d), [(a[1], "start"), (a[5], "stop")])
+        d.change(d.slur, a[1:6])
+        self.assertEqual(self.slurs(d), [])
+        d.change(d.slur, a[:3])
+        d.change(d.delete, [a[2]])
+        self.assertEqual(self.slurs(d), [])
+        with self.assertRaises(EditError):
+            d.change(d.slur, a[:1])
+
+    def test_long_note_does_not_double_the_slur(self):
+        d = document(FOUR, EMPTY)
+        a = self.names(d)
+        d.change(d.slur, a[2:4])
+        d.change(d.set_length, a[3], "whole")
+        self.assertEqual([kind for _, kind in self.slurs(d)], ["start", "stop"])
+
+    def test_staccato_sings_shorter_and_accent_louder(self):
+        d = document(FOUR)
+        a = self.names(d)
+        d.change(d.articulate, a[:1], "staccato")
+        d.change(d.articulate, a[1:2], "accent")
+        self.assertEqual(tune(d)[:2], [(0, .55, 60, "la"), (1, 2, 62, "le")])
+        self.assertTrue(read_tree(d.root).lines[0].pushes)
+        d.change(d.articulate, a[:1], "staccato")
+        d.change(d.articulate, a[1:2], "accent")
+        self.assertEqual(tune(d)[0], (0, 1, 60, "la"))
+        self.assertIsNone(d.root.find(".//notations"))
+
+    def test_triplet_and_back(self):
+        d = document(FOUR)
+        a, before = self.names(d), tune(d)
+        d.change(d.triplet, a[1])
+        d.change(d.write_note, d.around(a[1], 1), "E", "eighth")
+        self.assertEqual([x[:3] for x in tune(d)[1:4]], [(1, 1.333, 62), (1.333, 1.667, 64), (2, 3, 64)])
+        self.assertEqual([x.get("type") for x in d.root.iter("tuplet")], ["start", "stop"])
+        d.change(d.triplet, a[1])
+        self.assertEqual(tune(d), before)
+        self.assertIsNone(d.root.find(".//time-modification"))
+
+    def test_tempo(self):
+        d = document(FOUR, FOUR)
+        d.change(set_tempo, d, (1, 0), 45)
+        self.assertEqual((tempos(d), read_tree(d.root).end), ({(1, 0): 45}, 8.0))
+        d.change(set_tempo, d, (1, 0), None)
+        self.assertEqual(tempos(d), {})
 
 
 class SignatureTest(unittest.TestCase):
@@ -350,6 +408,18 @@ class SessionTest(unittest.TestCase):
             changed.line.written = [(0.0, .4)]   # 谱子的强弱改过，旧曲线不能用了
             self.assertEqual(session.restore(path, [changed])[1], ["S"])
 
+    def test_backup_is_found_only_after_the_app_is_gone(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(settings, "app_folder", lambda: Path(folder)):
+            keep = backup.Backup()
+            self.assertTrue(keep.write("歌.musicxml", "<a>啊</a>", dict(parts={})))
+            self.assertEqual(backup.lost(), [])          # 软件还开着
+            keep.held.close()                            # 软件意外关掉时，系统会放开锁
+            (file, original, _), = backup.lost()
+            self.assertEqual((original, session.open_project(file)[0].decode()), (Path("歌.musicxml"), "<a>啊</a>"))
+            keep.held = None
+            keep.drop()
+            self.assertEqual((backup.lost(), list((Path(folder) / "backup").iterdir())), ([], []))
+            self.assertFalse(keep.write("歌.musicxml", "<a/>", dict(parts={})))
 
     def test_project_keeps_the_score_and_the_settings(self):
         row = Row(Line("S", [Note(0, 1, 60, "la")], written=[(0.0, .85)]), "#000000")
