@@ -201,6 +201,8 @@ class Timeline:
 
     def paint(self, row):
         """画一个声部的音符。合成好的部分是实色，没有合成的是浅色，静音的是灰色。"""
+        if self.drawn == (0, 0):             # 还没显示过，等显示时一起画
+            return
         r, s, notes, full = self.rows.index(row), self.s, row.line.notes, shade(row.color)
         pale = blend(full, shade(CARD), .62)
         if row.silent:
@@ -226,6 +228,8 @@ class Timeline:
     def _draw_curve(self, r):
         tag, row, s = f"curve{r}", self.rows[r], self.s
         self.body.delete(tag)
+        if self.drawn == (0, 0):
+            return
         color = shade(EDGE) if row.silent else shade(row.color)
         points = [(self._x(min(at, self.score.end)), self._y(r, level)) for at, level in row.line.loudness]
         points.append((self._x(self.score.end), points[-1][1]))

@@ -7,14 +7,17 @@ import threading
 import tkinter as tk
 import traceback
 import webbrowser
+from dataclasses import dataclass
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import exporting, i18n, piano, session, settings, voices
+from . import draft, exporting, i18n, piano, session, settings, voices
 from .cache import Cache
+from .document import Document, EditError, midi_of
+from .engraving import Engraver
 from .headers import Headers
 from .history import History
 from .i18n import t
@@ -22,7 +25,9 @@ from .lyrics import has_latin
 from .mixer import Mixer
 from .player import Player, PlayerError
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
-from .score import ScoreError, balanced_people, read_score, seats
+from .score import ScoreError, balanced_people, load_tree, read_tree, seats
+from .singer import Bank
+from .staffview import StaffView
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, shade)
 from .timeline import RULER, Timeline
@@ -31,6 +36,7 @@ SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显�
 # 每条线叠几层声音、声音细节计算几步、其中几层是真的分别唱的（最费时间）
 QUALITY = {"清晰（像一个人）": (1, 10, 1), "标准": (2, 10, 1), "厚实（像大合唱）": (3, 10, 1), "精细（慢一倍以上）": (2, 20, 2)}
 LATIN = {"英文": "english", "汉语拼音": "pinyin"}
+VIEWS = {"staff": "五线谱", "tracks": "音轨"}
 SCORES = (".musicxml", ".mxl", ".xml", ".mscz", ".mscx")
 class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def __init__(self):
@@ -46,6 +52,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.stop = threading.Event()
         self.working = False
         self.path, self.score, self.rows, self.result = None, None, [], None
+        self.document = None                 # 可以修改的谱子；score 是从它读出来的
+        self.engraver, self.staff_zoom = Engraver(), 1.0
+        self.view = settings.get("view") if settings.get("view") in VIEWS else "staff"
+        self.live = self.live_wait = None    # 后台重唱：停止它的开关、排着队的下一次
+        self.banks, self.bank_lock = {}, threading.Lock()
         self.unknown = []
         self.mixer = Mixer()
         self.player = Player(self.mixer)
@@ -60,6 +71,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.dnd_bind("<<DropLeave>>", lambda e: self._highlight(False) or e.action)
         self.dnd_bind("<<Drop>>", self._dropped)
         self.bind("<space>", self._space)
+        self.bind("<Control-s>", lambda e: self.save_score())
+        self.protocol("WM_DELETE_WINDOW", self._leave)
         self.bind("<Button-1>", lambda e: self.score and self.headers.finish_typing(), add="+")
         for keys, step in (("<Control-z>", -1), ("<Control-y>", 1), ("<Control-Shift-Z>", 1), ("<Control-Shift-z>", 1)):
             self.bind(keys, lambda e, step=step: self._undo(step))
@@ -109,6 +122,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.language.set(i18n.LANGUAGES[i18n.current])
         self.language.pack(side="right")
         if self.score:
+            self.switch = ctk.CTkSegmentedButton(
+                header, values=[t(v) for v in VIEWS.values()], font=self._font(13), height=32, corner_radius=8, fg_color=QUIET,
+                command=self._switch_view,
+                unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED, selected_color=PICKED, selected_hover_color=PICKED,
+                text_color=INK)
+            self.switch.pack(side="left", padx=(24, 0))
+        if self.score:
             self._build_score()
         else:
             self._build_welcome()
@@ -138,11 +158,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _build_score(self):
         self.drop = ctk.CTkFrame(self.page, fg_color=CARD, border_color=EDGE, border_width=1, corner_radius=14)
         self.drop.grid(row=1, sticky="nsew")
-        self.drop.columnconfigure(1, weight=1)
-        self.drop.rowconfigure(3, weight=1)
+        self.drop.columnconfigure(0, weight=1)
+        self.drop.rowconfigure(2, weight=1)
 
         top = ctk.CTkFrame(self.drop, fg_color="transparent")
-        top.grid(columnspan=3, sticky="ew", padx=20, pady=(16, 6))
+        top.grid(row=0, sticky="ew", padx=20, pady=(16, 6))
         self.open_button = self._button(top, t("换一份谱子"), self.choose_score, width=120)
         self.open_button.pack(side="right")
         self.reload_button = self._button(top, t("重新读谱"), lambda: self.load_score(self.path), width=100)
@@ -152,21 +172,36 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.redo_button.pack(side="right", padx=(0, 20))
         self.undo_button = self._button(top, t("撤回"), lambda: self._undo(-1), width=60)
         self.undo_button.pack(side="right", padx=(0, 8))
-        self._label(top, self.path.name, 16, True).pack(anchor="w")
-        self._label(top, t("{count} 个声部，{time}", count=len(self.score.lines), time=clock(self.score.end)),
-                    color=SOFT, height=20).pack(anchor="w")
+        self.title_label = self._label(top, "", 16, True)
+        self.title_label.pack(anchor="w")
+        self.summary = self._label(top, "", color=SOFT, height=20)
+        self.summary.pack(anchor="w")
+        self._show_title()
         self.notice = self._label(self.drop, size=12, color=SOFT, justify="left", height=0, wraplength=980)
         self._show_notice()
 
-        ruler = ctk.CTkFrame(self.drop, fg_color="transparent", height=RULER)
+        self.tracks = None
+        self._build_tracks()
+        self.staff = StaffView(self.drop, self)
+        self._show_view(self.view)
+        self._build_controls()
+
+    def _build_tracks(self):
+        """“音轨”界面：每个声部的声音、音量和力度。"""
+        if self.tracks:
+            self.tracks.destroy()
+        self.tracks = ctk.CTkFrame(self.drop, fg_color="transparent")
+        self.tracks.columnconfigure(1, weight=1)
+        self.tracks.rowconfigure(3, weight=1)
+        ruler = ctk.CTkFrame(self.tracks, fg_color="transparent", height=RULER)
         ruler.grid(row=2, column=1, sticky="ew")
-        self.headers = Headers(self.drop, self.rows, self._choose_voice, self._mix_changed, self._reset, self._remember,
+        self.headers = Headers(self.tracks, self.rows, self._choose_voice, self._mix_changed, self._reset, self._remember,
                                self._pedal)
         self.headers.canvas.grid(row=3, column=0, sticky="ns", padx=(12, 0))
-        self.timeline = Timeline(ruler, self.drop, self.score, self.rows, self._seek, self._edited)
+        self.timeline = Timeline(ruler, self.tracks, self.score, self.rows, self._seek, self._edited)
         self.timeline.ruler.pack(fill="x")
         self.timeline.body.grid(row=3, column=1, sticky="nsew")
-        down = ctk.CTkScrollbar(self.drop, width=14, command=self._scroll_rows, button_color=EDGE, button_hover_color=SOFT)
+        down = ctk.CTkScrollbar(self.tracks, width=14, command=self._scroll_rows, button_color=EDGE, button_hover_color=SOFT)
         down.grid(row=3, column=2, sticky="ns", padx=(6, 6))
         self.timeline.body.configure(yscrollcommand=down.set)
         for canvas in (self.headers.canvas, self.timeline.body):
@@ -174,11 +209,39 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             canvas.bind("<MouseWheel>", lambda e: self._scroll_rows("scroll", round(-e.delta * .6), "units"))
             for button, step in ((4, -70), (5, 70)):      # Linux 的滚轮
                 canvas.bind(f"<Button-{button}>", lambda e, step=step: self._scroll_rows("scroll", step, "units"))
-        across = ctk.CTkScrollbar(self.drop, orientation="horizontal", height=12, command=self.timeline.look,
+        across = ctk.CTkScrollbar(self.tracks, orientation="horizontal", height=12, command=self.timeline.look,
                                   button_color=EDGE, button_hover_color=SOFT)
-        across.grid(row=4, column=1, sticky="ew", pady=(2, 8))
+        across.grid(row=4, column=1, sticky="ew", pady=(2, 0))
         self.timeline.body.configure(xscrollcommand=across.set)
 
+    def _switch_view(self, name):
+        self._show_view(next(k for k, v in VIEWS.items() if t(v) == name))
+        self.tell(self._hint())
+
+    def _show_view(self, view):
+        self.view = view
+        settings.put("view", view)
+        self.switch.set(t(VIEWS[view]))
+        shown, hidden = (self.staff.frame, self.tracks) if view == "staff" else (self.tracks, self.staff.frame)
+        if view == "staff":
+            self.headers.finish_typing()
+        else:
+            self.staff.close_entry()
+        hidden.grid_forget()
+        shown.grid(row=2, sticky="nsew", padx=3, pady=(0, 12))
+        if view == "staff":
+            self.staff.focus()
+            self.staff.move_to(self.timeline.position)
+
+    def _hint(self):
+        return (t("点音符就能改，双击写歌词；空格播放") if self.view == "staff" else
+                t("点时间轴可以跳转；拖动力度曲线可以调强弱，右键删除一个点"))
+
+    def _show_title(self):
+        self.title_label.configure(text=self.path.name + (" *" if self.document.unsaved else ""))
+        self.summary.configure(text=t("{count} 个声部，{time}", count=len(self.score.lines), time=clock(self.score.end)))
+
+    def _build_controls(self):
         options = ctk.CTkFrame(self.page, fg_color="transparent")
         options.grid(row=2, sticky="ew", pady=(14, 0))
         self._label(options, t("效果"), color=SOFT).pack(side="left", padx=(0, 8))
@@ -205,7 +268,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         middle = ctk.CTkFrame(bottom, fg_color="transparent")
         middle.pack(side="left", fill="x", expand=True, padx=14)
         self.status = self._label(middle, anchor="w", height=20, size=12, color=SOFT,
-                                  text=t("点时间轴可以跳转；拖动力度曲线可以调强弱，右键删除一个点"))
+                                  text=self._hint())
         self.status.pack(fill="x")
         self.bar = ctk.CTkProgressBar(middle, height=6, progress_color=ACCENT, fg_color=QUIET)
         self.bar.set(0)
@@ -230,13 +293,20 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.timeline.refresh(row)
 
     def _zoom(self, factor):
-        if self.score:
+        if self.score and self.view == "staff":
+            self.staff.set_zoom(1.15 if factor > 1 else 1 / 1.15)
+        elif self.score:
             self.timeline.set_zoom(self.timeline.zoom * factor)
 
     # ---------- 撤回 ----------
+    def _state(self):
+        """可以撤回的一切：谱子是第几版，每个声部的设置。"""
+        return self.document.version, dict(zip(session.names(self.rows), (row.state for row in self.rows)))
+
     def _remember(self):
         """改完一步就记下来。"""
-        self.history.add([row.state for row in self.rows])
+        self.history.add(self._state())
+        self.document.forget({version for version, _ in self.history.states})
         self._show_history()
         self._keep_settings()
 
@@ -252,18 +322,24 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             button.configure(state="normal" if can and not self.working else "disabled")
 
     def _undo(self, step):
-        if not self.score or self.working or self.timeline.held or self.headers.held:
+        if not self.score or self.working or self.timeline.held or self.headers.held or self.staff.drag:
             return
-        states = self.history.move(step)
-        if states is None:
+        self.staff.close_entry()
+        found = self.history.move(step)
+        if found is None:
             return
-        for row, state in zip(self.rows, states):
-            before = row.state
-            if state == before:
+        version, states = found
+        if version != self.document.version:
+            self.document.go_to(version)
+            self._take_score(read_tree(self.document.root))
+        for name, row in zip(session.names(self.rows), self.rows):
+            before, state = row.state, states.get(name)
+            if state is None or state == before:
                 continue
             row.state = state
             if state[0] != before[0]:        # 换回原来的声音
                 row.swap_track()
+                self._sketch()
                 self._refresh_mixer()
             if state[1:3] != before[1:3]:    # 恢复原来的力度或踏板
                 self._replay(row)
@@ -279,13 +355,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             texts.append(t("这些歌词不认识，读音是猜的：{words}", words=", ".join(self.unknown[:20])))
         self.notice.configure(text="\n".join(texts))
         if texts:
-            self.notice.grid(row=1, columnspan=3, sticky="w", padx=20)
+            self.notice.grid(row=1, sticky="w", padx=20)
+        else:
+            self.notice.grid_forget()
 
     def _switch_language(self, name):
         """换语言：重新画一遍界面，保留已经打开的谱子和做过的选择。"""
         chosen = {v: k for k, v in i18n.LANGUAGES.items()}[name]
         if chosen == i18n.current:
             return
+        if self.score:
+            self.staff.close_entry()
         i18n.use(chosen)
         i18n.save()
         self.page.destroy()
@@ -316,11 +396,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def load_score(self, path):
         path = Path(path)
+        if not self._may_leave():
+            return
         self.status.configure(text=t("正在读谱……"))
         self._busy(True)
         self.player.pause()
         stamp = modified(path)               # 先记时间再读：读的时候又改了，也能发现
-        self._work(lambda: ("score", (path, read_score(path), stamp)))
+
+        def work():
+            document = Document(load_tree(path))
+            return "score", (path, document, read_tree(document.root), stamp)
+        self._work(work)
 
     def _watch(self):
         """谱子在 MuseScore 里改过并保存了，就给出“重新读谱”。"""
@@ -336,35 +422,217 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.reload_button.pack(side="right", padx=(0, 8), after=self.open_button)
             self.status.configure(text=t("谱子文件改过了。点“重新读谱”，设置会保留，只重唱改过的句子"))
 
-    def _open(self, path, score, stamp):
-        """换上读好的谱子，放回上次的设置。重新读同一份谱子时，没变的声部不用重唱。"""
+    def _open(self, path, document, score, stamp):
+        """换上读好的谱子，放回上次的设置。重新读同一份谱子时，没变的句子不用重唱。"""
         again = self.score and path == self.path
         old, place, zoom = (self.rows, self.timeline.position, self.timeline.zoom) if again else ([], 0, 1)
-        old_end = self.score.end if again else 0
-        old_seats = dict(zip([row.line.name for row in old], zip(positions([r.line for r in old]), seats([r.line for r in old]))))
-        self.path, self.score, self.stamp, self.changed = path, score, stamp, False
+        self._stop_live()
+        self.path, self.document, self.stamp, self.changed = path, document, stamp, False
         self.working, self.unknown = False, []
         if not again:
             self.result = self.export_choice = None
-        singers = [line for line in score.lines if not line.piano]
-        self.rows = [Row(line, PIANO if line.piano else PARTS[singers.index(line) % len(PARTS)]) for line in score.lines]
-        for row, people in zip(self.rows, balanced_people(score.lines)):
-            row.people = people
+            self.banks.clear()
+        self._use_rows(score, {})
         choices, self.lost = session.restore(path, self.rows)
         for name, table in (("quality", QUALITY), ("latin", LATIN)):
             if isinstance(choices.get(name), int) and 0 <= choices[name] < len(table):
                 setattr(self, name + "_choice", choices[name])
-        for row, place_now in zip(self.rows, zip(positions(score.lines), seats(score.lines))):
-            before = next((r for r in old if r.line.name == row.line.name), None)
-            if before and score.end == old_end and place_now == old_seats[row.line.name]:
-                row.take_track(before)
-        self.history = History([row.state for row in self.rows])
+        before = dict(zip(session.names(old), old))
+        for name, row in zip(session.names(self.rows), self.rows):
+            if name in before:
+                row.base = before[name].base
+                row.fit()
+        self.history = History(self._state())
         self.page.destroy()
         self._build()
         self._show_mix()
         self.timeline.set_zoom(zoom)
         self._seek(min(place, score.end))
         self._keep_settings()
+        self._sketch()
+        self._sing_soon()
+
+    def _use_rows(self, score, old):
+        """给新读出来的谱子安排每一行；old 里名字一样的行接着用，设置都还在。"""
+        singers = [line for line in score.lines if not line.piano]
+        rows = []
+        for line, people, pan, seat in zip(score.lines, balanced_people(score.lines), positions(score.lines), seats(score.lines)):
+            row = Row(line, PIANO if line.piano else PARTS[singers.index(line) % len(PARTS)])
+            row.people = people
+            rows.append(row)
+            row.pan, row.seat = pan, seat
+        for i, name in enumerate(session.names(rows)):
+            if name in old:
+                old[name].take_line(rows[i].line)
+                old[name].color, old[name].pan, old[name].seat = rows[i].color, rows[i].pan, rows[i].seat
+                rows[i] = old[name]
+        self.score, self.rows = score, rows
+
+    # ---------- 改谱子 ----------
+    def edit(self, action):
+        """在五线谱上改了一步。返回改完以后选中的音；改不了就说明原因，返回 None。"""
+        if self.working:
+            self.tell(t("正在忙，等一下或者先点“停止”再改"))
+            return None
+        before = self.document.version
+        try:
+            chosen = self.document.change(action, self.document)
+            score = read_tree(self.document.root)
+        except (EditError, ScoreError) as e:
+            self.document.go_to(before)
+            self.tell(t(str(e)))
+            return None
+        self._take_score(score, next((name for name in chosen if name in self.document.notes), None))
+        self._remember()
+        return chosen
+
+    def _take_score(self, score, name=None):
+        """谱子改过了：换上新的旋律，声音先用改之前的，改过的地方换成简单音色。"""
+        shape, place, zoom = [row.line.name for row in self.rows], self.timeline.position, self.timeline.zoom
+        self._use_rows(score, dict(zip(session.names(self.rows), self.rows)))
+        if shape == [row.line.name for row in self.rows]:
+            self.timeline.score = score
+            if self.view == "tracks":
+                self.timeline.redraw()
+        else:                                # 多了或少了一行
+            self._build_tracks()
+            self.timeline.set_zoom(zoom)
+            self._show_view(self.view)
+        for row in self.rows:
+            row.fit()
+            self.headers.refresh(row)
+        self._refresh_mixer()
+        self.timeline.move_to(min(place, score.end))
+        self.staff.changed(name)
+        self._show_title()
+        self._show_time()
+        self._sketch()
+        self._sing_soon()
+
+    def tell(self, words):
+        """在下面的状态栏说一句话。"""
+        if not self.working:
+            self.status.configure(text=words)
+
+    def sound(self, names):
+        """点选或改了音，马上响一下。"""
+        midis = [midi_of(self.document.notes[n]) for n in names if self.document.notes[n].find("pitch") is not None]
+        if midis:
+            try:
+                self.player.ping(sum(draft.tone(m, .32) for m in sorted(set(midis))[:6]) * .5)
+            except PlayerError:
+                pass                         # 没有声音设备也可以改谱子
+
+    # ---------- 边改边听 ----------
+    def _sketch(self):
+        """还没有声音的行，先在后台做一份简单音色，这样不用等演唱就能听。"""
+        rows = [(row, row.line, row.voice, row.pan) for row in self.rows if row.voice and not row.track and not row.base]
+        if not rows:
+            return
+        seconds = self.score.end + 2
+
+        def work():
+            for row, line, voice, pan in rows:
+                self.messages.put(("sketch", (row, Base(line, voice, draft.track(line, seconds, pan), None))))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _recipe(self, row):
+        """这一行该用什么声音和效果。只重新合成和这个对不上的。"""
+        singers, steps, real = list(QUALITY.values())[self.quality_choice]
+        return (row.voice,) if row.line.piano else (row.voice, singers, steps, real, list(LATIN.values())[self.latin_choice])
+
+    def _bank(self, voice):
+        """声库读一次要好几秒，边改边听时留着用。"""
+        with self.bank_lock:
+            if voice not in self.banks:
+                self.banks[voice] = Bank(voice)
+            return self.banks[voice]
+
+    def _stop_live(self):
+        if self.live:
+            self.live.set()
+        if self.live_wait:
+            self.after_cancel(self.live_wait)
+            self.live_wait = None
+
+    def _sing_soon(self):
+        """停手一秒多以后，在后台重唱改过的句子。"""
+        self._stop_live()
+        self.live_wait = self.after(1300, self._sing_live)
+
+    def _sing_live(self):
+        self.live_wait = None
+        rows = [row for row in self.rows if row.base and row.base.recipe and row.base.recipe == self._recipe(row) and not row.recipe]
+        if self.working or not rows:
+            return
+        if self.live and self.live.running:  # 上一次还没停下来
+            self.live_wait = self.after(300, self._sing_live)
+            return
+        stop = self.live = threading.Event()
+        stop.running = True
+        jobs = [Job(row.line, sound_file(row.voice) if row.line.piano else row.voice, row.pan, row.seat) for row in rows]
+        lines, recipes = [row.line for row in rows], [self._recipe(row) for row in rows]
+        singers, steps, real = list(QUALITY.values())[self.quality_choice]
+        latin, seconds = list(LATIN.values())[self.latin_choice], self.score.end
+        self.tell(t("正在后台重唱改过的句子，可以继续改、继续听"))
+
+        def work():
+            finished = lambda part, track: self.messages.put(
+                ("live", (rows[part], Base(lines[part], recipes[part][0], track, recipes[part]))))
+            try:
+                render(jobs, seconds, singers, steps, real, latin, cancelled=stop.is_set, load_bank=self._bank,
+                       finished=finished, cache=Cache(voices.app_folder() / "cache"))
+                self.messages.put(("live done", None))
+            except Cancelled:
+                pass
+            except Exception as e:           # 不打断用户；点“开始演唱”时会看到详细的原因
+                self.messages.put(("live done", t("改过的句子没有唱好：{reason}", reason=t(str(e)))))
+            finally:
+                stop.running = False
+        threading.Thread(target=work, daemon=True).start()
+
+    # ---------- 保存谱子 ----------
+    def save_score(self):
+        """把改过的谱子存成新文件。原来的谱子不动。返回有没有存好。"""
+        if not self.score or self.working:
+            return False
+        self.staff.close_entry()
+        ending = "_" + t("改")
+        stem = self.path.stem if self.path.stem.endswith(ending) else self.path.stem + ending
+        path = filedialog.asksaveasfilename(title=t("另存谱子"), initialdir=str(self.path.parent), initialfile=stem + ".musicxml",
+                                            defaultextension=".musicxml", filetypes=[("MusicXML", "*.musicxml")])
+        if not path:
+            return False
+        path = Path(path)
+        if path.suffix.lower() not in (".musicxml", ".xml"):
+            path = path.with_name(path.name + ".musicxml")
+        if path == self.path and not path.stem.endswith(ending):
+            messagebox.showinfo(t("合唱谱演唱"), t("为了保护原来的谱子，请换一个文件名。"))
+            return False
+        try:
+            self.document.write(path)
+        except OSError as e:
+            messagebox.showerror(t("合唱谱演唱"), str(e))
+            return False
+        self.path, self.stamp, self.changed = path, modified(path), False
+        self.reload_button.pack_forget()
+        self._show_title()
+        self._keep_settings()
+        self.tell(t("谱子已存成“{name}”，可以用 MuseScore 打开", name=path.name))
+        return True
+
+    def _may_leave(self):
+        """谱子改过还没保存时问一下。返回可不可以继续。"""
+        if not self.document or not self.document.unsaved:
+            return True
+        answer = messagebox.askyesnocancel(t("合唱谱演唱"), t("谱子改过了，还没有保存。要先保存吗？"))
+        return self.save_score() if answer else answer is False
+
+    def _leave(self):
+        if self.score:
+            self.staff.close_entry()
+        if self._may_leave():
+            self.destroy()
 
     def start(self):
         if self.working:
@@ -376,9 +644,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         singers, steps, real = list(QUALITY.values())[self.quality_choice]
         latin = list(LATIN.values())[self.latin_choice]
-        # 只重新合成改过声音或效果的声部
-        recipe = lambda row: (row.voice,) if row.line.piano else (row.voice, singers, steps, real, latin)
-        rows = [row for row in self.rows if row.voice and row.recipe != recipe(row)]
+        # 只重新合成改过谱子、声音或效果的声部
+        rows = [row for row in self.rows if row.voice and row.recipe != self._recipe(row)]
+        recipes = [self._recipe(row) for row in rows]
         if not rows:
             self.status.configure(text=t("所有声部都已经是最新的"))
             return
@@ -387,14 +655,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         self.player.pause()
         self.stop.clear()
+        self.staff.close_entry()
+        self._stop_live()
         for row in rows:
             row.drop_track()
             self.timeline.paint(row)
         self._refresh_mixer()
         self._working_look()
-        pans = dict(zip(map(id, self.score.lines), positions(self.score.lines)))
         progress = lambda fraction, text: self.messages.put(("progress", (fraction, text)))
-        seat = dict(zip(map(id, self.score.lines), seats(self.score.lines)))
         singing = lambda part, fraction: self.messages.put(("singing", (rows[part], fraction)))
         seconds = self.score.end
 
@@ -405,11 +673,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                                self.stop.is_set)
             countdown = Countdown()
             singing_progress = lambda fraction, text: progress(fraction, text + countdown.left(fraction))
-            jobs = [Job(row.line, sound_file(row.voice) if row.line.piano else row.voice, pans[id(row.line)],
-                        seat[id(row.line)]) for row in rows]
-            finished = lambda part, track: self.messages.put(("part", (rows[part], track, recipe(rows[part]))))
+            jobs = [Job(row.line, sound_file(row.voice) if row.line.piano else row.voice, row.pan, row.seat) for row in rows]
+            finished = lambda part, track: self.messages.put(("part", (rows[part], track, recipes[part])))
             return "sung", ([], render(jobs, seconds, singers, steps, real, latin, singing_progress, singing, self.stop.is_set,
-                                       finished=finished, cache=Cache(voices.app_folder() / "cache"))[1])
+                                       finished=finished, cache=Cache(voices.app_folder() / "cache"), load_bank=self._bank)[1])
         self._work(work)
 
     def _working_look(self):
@@ -430,6 +697,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if voice != row.voice:
             row.voice = voice
             row.swap_track()
+            self._sketch()
             self._refresh_mixer()
             self._remember()
         self.headers.refresh(row)
@@ -439,23 +707,25 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _refresh_mixer(self):
         self.mixer.tracks = [row.track for row in self.rows if row.track]
         state = "normal" if self.mixer.tracks and not self.working else "disabled"
-        for w in (self.play_button, self.save_button):
-            w.configure(state=state)
+        self.play_button.configure(state=state)
+        self.save_button.configure(state=state if any(row.recipe for row in self.rows) else "disabled")
 
     def _toggle(self):
-        self.timeline.following = True
+        self.timeline.following = self.staff.following = True
         try:
             self.player.toggle()
         except PlayerError as e:
             messagebox.showerror(t("合唱谱演唱"), str(e))
 
     def _space(self, event):
-        if self.score and self.mixer.tracks and not self.working:
+        if self.score and self.mixer.tracks and not self.working and not isinstance(self.focus_get(), tk.Entry):
             self._toggle()
 
-    def _seek(self, seconds):
+    def _seek(self, seconds, show=True):
         self.timeline.following = True
+        self.staff.following = True
         self.timeline.move_to(seconds)
+        self.staff.move_to(seconds, follow=show)
         self.player.seek(seconds)
         self._show_time()
 
@@ -471,7 +741,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.status.configure(text=t("声音设备断开了。请再按一次播放"))
         playing = self.player.playing
         if self.score and (playing or self.was_playing):
-            self.timeline.move_to(min(self.player.seconds, self.score.end), follow=playing)
+            for view in (self.timeline, self.staff):
+                view.move_to(min(self.player.seconds, self.score.end), follow=playing)
             self._show_time()
             if playing != self.was_playing:
                 self.play_button.configure(text="❚❚" if playing else "▶")
@@ -486,7 +757,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _replay(self, row):
         """人声的力度马上生效；钢琴要按新的力度重新弹一遍，很快。"""
         self.headers.refresh(row)
-        if not (row.line.piano and row.track) or self.working:
+        if row.line.piano and row.track and not row.recipe:
+            self._sing_soon()                # 谱子也改过，等一下一起重弹
+        if not (row.line.piano and row.recipe) or self.working:
             return
         track, voice, length, recipe = row.track, row.voice, len(row.track.sound), row.recipe
         self.status.configure(text=t("正在更新钢琴……"))
@@ -510,8 +783,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _save(self):
         if self.working or not self.mixer.tracks:
             return
+        if any(row.voice and row.base and row.base.recipe and not row.recipe for row in self.rows):
+            self.status.configure(text=t("改过的句子还没重唱完，请稍等，或者点“开始演唱”"))
+            return
         folder, name = self.export_choice or (self.path.parent, f"{self.path.stem}_{t('演唱')}")
-        files = exporting.ask(self, [row for row in self.rows if row.track], folder, name)
+        files = exporting.ask(self, [row for row in self.rows if row.recipe], folder, name)
         if not files:
             return
         # 下次打开窗口时，还是这次的文件夹
@@ -603,14 +879,30 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.timeline.paint(data[0])
             elif kind == "score":
                 self._open(*data)
+            elif kind in ("sketch", "live"):
+                self._take_base(*data)
+            elif kind == "live done":
+                if not (self.live and self.live.is_set()):
+                    self.tell(data or t("改过的句子唱好了"))
             else:
                 self._finished(kind, data)
-        self.after(80, self._poll)
+        if self.score:
+            self.staff.poll()
+        self.after(80 if self.view != "staff" else 30, self._poll)
+
+    def _take_base(self, row, base):
+        """收下后台做好的声音。这期间又改了谱子也没关系，不一样的地方换成简单音色。"""
+        if row not in self.rows or base.voice != row.voice or row.recipe or not base.recipe and row.base:
+            return
+        row.base = base
+        row.fit()
+        self.timeline.paint(row)
+        self._refresh_mixer()
 
     def _keep(self, row, track, recipe):
         """收下一个做好的声部。之后就算中途停止或出错，也不用重做它。"""
-        row.track, row.recipe, row.fraction = track, recipe, 1
-        row.apply()
+        row.base = Base(row.line, row.voice, track, recipe)
+        row.fit()
         self.timeline.paint(row)
 
     def _finished(self, kind, data):
@@ -638,15 +930,26 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.status.configure(text=t("没有完成"))
             messagebox.showerror(t("合唱谱演唱"), data)
         for row in self.rows:
-            if not row.track and row.fraction:
-                row.fraction = 0
+            if not row.track:                # 没唱完就停了：换回之前的声音
+                row.fit()
                 self.timeline.paint(row)
         self._busy(False)
 
     def destroy(self):
         self.stop.set()
+        self._stop_live()
+        self.engraver.close()
         self.player.close()
         super().destroy()
+
+
+@dataclass
+class Base:
+    """最近一次做好的一整条声音，和它对应的旋律。改谱子以后在它上面修补。recipe 是 None 表示只是简单音色。"""
+    line: object
+    voice: str
+    track: object
+    recipe: tuple | None
 
 
 class Row:
@@ -656,7 +959,8 @@ class Row:
         self.line, self.color, self.original = line, color, list(line.loudness)
         self.volume, self.muted, self.solo, self.hushed, self.locked = 1.0, False, False, False, False
         self.people = 4                      # 只影响音量，不用重新唱
-        self.track = self.recipe = None      # recipe 记录这条音轨是用什么声音和效果合成的
+        self.base, self.pan, self.seat = None, 0.0, 0
+        self.track = self.recipe = None      # recipe 记录这条音轨是用什么声音和效果合成的；修补过的是 None
         self.spare = None                    # 换声音之前的音轨，换回来时直接用
         self.fraction = 0
         self.voice = default_voice(line)     # 空字符串表示不唱
@@ -716,27 +1020,40 @@ class Row:
     def drop_track(self):
         self.track, self.recipe, self.fraction = None, None, 0
 
-    def take_track(self, before):
-        """重新读谱以后，如果这一行没有变，就接着用原来的音轨。"""
-        a, b = self.line, before.line
-        same = self.voice == before.voice and a.notes == b.notes
-        if a.piano:                          # 钢琴的力度和踏板都弹在声音里
-            same = same and (a.loudness, a.pedal, a.pedalled) == (b.loudness, b.pedal, b.pedalled)
-        if same and before.track:
-            self.track, self.recipe, self.fraction = before.track, before.recipe, 1
-            self.track.line = a
-            self.apply()
+    def take_line(self, line):
+        """谱子改过了，换上新的旋律。用户调过的力度还能用就留着。"""
+        if self.edited and session.same_curve(self.line.written, line.written):
+            line.loudness = self.line.loudness
+        if line.pedal:
+            line.pedalled = self.line.pedalled if self.line.pedal else line.pedalled
+        self.line, self.original = line, list(line.written)
+
+    def fit(self):
+        """按现在的旋律准备音轨：没改过就直接用做好的，改过的地方先换成简单音色。"""
+        base = self.base
+        if not base or base.voice != self.voice or not self.voice:
+            self.drop_track()
+            return
+        a, b = base.line, self.line
+        changed = draft.compare(a.notes, b.notes)
+        self.fraction = 1 if base.recipe else 0
+        if changed is None:
+            self.track, self.recipe = base.track, base.recipe
+            self.track.line = b
+            # 钢琴的力度和踏板都弹在声音里，变了就要重弹
+            if b.piano and base.recipe and (a.loudness, a.pedal, a.pedalled) != (b.loudness, b.pedal, b.pedalled):
+                self.recipe = None
+        else:
+            self.track, self.recipe = draft.patch(base.track, b, changed, self.pan), None
+        self.apply()
 
     def swap_track(self):
-        """声音换了：现在的音轨收起来。上次收起来的正好是新选的声音，就直接拿来用。"""
-        old, spare = (self.track, self.recipe), self.spare
-        self.drop_track()
-        if spare and spare[1][0] == self.voice:
-            self.track, self.recipe = spare
-            self.fraction = 1
-            self.apply()
+        """声音换了：做好的声音收起来。上次收起来的正好是新选的声音，就直接拿来用。"""
+        old, spare = self.base, self.spare
+        self.base = spare if spare and spare.voice == self.voice else None
         # 钢琴的力度弹在声音里，收起来以后可能会过时，所以不留
-        self.spare = old if old[0] and not self.line.piano else None
+        self.spare = old if old and old.recipe and not self.line.piano else None
+        self.fit()
 
 
 class Staff(tk.Canvas):
@@ -795,8 +1112,10 @@ def open_path(path):
 
 
 def sing_without_window(path, out):
-    """不开窗口直接唱完一份谱子，自动检查打包好的软件时使用。"""
-    score = read_score(path)
+    """不开窗口直接唱完一份谱子，再排出第一页五线谱。自动检查打包好的软件时使用。"""
+    document, engraver = Document(load_tree(path)), Engraver()
+    score = read_tree(document.root)
+    engraver.ask(document.xml, (1100, 38, "#000000", "#FFFFFF"))
     for k in {default_voice(line) for line in score.lines}:
         if not voices.is_installed(k):
             voices.install(k)
@@ -807,6 +1126,10 @@ def sing_without_window(path, out):
     for track, people in zip(mixer.tracks, balanced_people(score.lines)):
         track.people = people
     mixer.save(out)
+    page = next((result[3] for result in engraver.results() if result[0] == "page"), None)
+    if page:
+        (Path(out) / "score.png").write_bytes(page.image)
+    engraver.close()
 
 
 def main():

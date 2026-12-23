@@ -29,6 +29,7 @@ class Player:
         self.ready, self.mixed = deque(), 0  # 提前混好的声音，和混到了哪里
         self.jumps = 0                       # 跳转过几次，用来丢掉跳转之前混的声音
         self.lock, self.closed = threading.Lock(), threading.Event()
+        self.pings = np.zeros((0, 2), np.float32)            # 点选音符时响一下的声音
         self.asked = self.paused = None      # 声卡上次来要声音、上次按暂停的时间
 
     @property
@@ -53,12 +54,23 @@ class Player:
         return self.playing and self.asked is not None and time.monotonic() - self.asked > 1.5
 
     def play(self):
+        if self.position >= self.mixer.length:
+            self._jump(0)
+        self._open()
+        self.playing = True
+
+    def ping(self, wave):
+        """不用播放整首，单独响一下。"""
+        self._open()
+        self.paused = time.monotonic()
+        with self.lock:
+            self.pings = np.repeat(wave[:, None], 2, 1).astype(np.float32)
+
+    def _open(self):
         # 停了一会儿再播放时重新打开声卡，这样会用现在接着的耳机或音箱
         if self.stream and self.asked is not None and (
                 self.paused and time.monotonic() - self.paused > 3 or time.monotonic() - self.asked > 1.5):
             self._let_go()
-        if self.position >= self.mixer.length:
-            self._jump(0)
         if self.stream is None:
             try:
                 import pyaudio
@@ -71,7 +83,6 @@ class Player:
             if self.feeder is None:
                 self.feeder = threading.Thread(target=self._feed, daemon=True)
                 self.feeder.start()
-        self.playing = True
 
     def pause(self):
         self.playing, self.paused = False, time.monotonic()
@@ -93,7 +104,11 @@ class Player:
     def _fill(self, data, count, info, status):
         """声卡要声音时调用。暂停时给静音，设备一直开着，所以再按播放没有延迟。"""
         self.asked = time.monotonic()
-        return self.next_block(count).tobytes(), 0   # 0 就是 pyaudio.paContinue
+        out = self.next_block(count)
+        with self.lock:
+            now, self.pings = self.pings[:count], self.pings[count:]
+        out[:len(now)] += now
+        return out.tobytes(), 0   # 0 就是 pyaudio.paContinue
 
     def next_block(self, count):
         with self.lock:

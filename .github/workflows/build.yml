@@ -26,7 +26,7 @@ jobs:
         run: >
           pyinstaller main.py --noconfirm --windowed --name ChoirSinger
           --add-data "choir_singer/data;choir_singer/data"
-          --icon choir_singer/data/icon.ico --collect-data pypinyin --collect-all customtkinter --collect-all tkinterdnd2 --collect-all onnxruntime --collect-all soundfile --collect-all tinysoundfont --collect-all pyaudio
+          --icon choir_singer/data/icon.ico --collect-data pypinyin --collect-all customtkinter --collect-all tkinterdnd2 --collect-all onnxruntime --collect-all soundfile --collect-all tinysoundfont --collect-all pyaudio --collect-all verovio --collect-all resvg_py
       - name: 用打包好的软件真的唱一遍
         shell: pwsh
         run: |
@@ -34,6 +34,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "退出代码 $($p.ExitCode)" }
           if (-not (Get-ChildItem -Recurse dist/ChoirSinger -Filter "_portaudio*.pyd")) { throw "缺少播放声音的组件" }
           if ((Get-ChildItem check/*.wav).Count -ne 6) { throw "输出文件数量不对" }
+          if (-not (Test-Path check/score.png)) { throw "五线谱没有排出来" }
       - name: 打开窗口并截图
         shell: pwsh
         run: |

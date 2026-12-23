@@ -19,16 +19,16 @@ def _file(path):
     return _folder() / (hashlib.sha1(name.encode()).hexdigest() + ".json")
 
 
-def _names(rows):
+def names(rows):
     """每一行的名字；重名的加上序号，读的时候才对得上。"""
-    names = [row.line.name for row in rows]
-    return [f"{name}#{names[:i].count(name)}" for i, name in enumerate(names)]
+    words = [row.line.name for row in rows]
+    return [f"{name}#{words[:i].count(name)}" for i, name in enumerate(words)]
 
 
 def save(path, rows, **choices):
     parts = {name: dict(voice=row.voice, volume=row.volume, people=row.people, muted=row.muted, solo=row.solo,
                         pedalled=row.line.pedalled, written=row.line.written, loudness=row.line.loudness if row.edited else None)
-             for name, row in zip(_names(rows), rows)}
+             for name, row in zip(names(rows), rows)}
     try:
         _folder().mkdir(parents=True, exist_ok=True)
         half = _file(path).with_suffix(".part")          # 写完再改名，中途关机也不会留下坏文件
@@ -50,7 +50,7 @@ def _read(file):
 def restore(path, rows):
     """把上次的设置放回各行。返回 (其他选择, 力度没法恢复的声部)：谱子的强弱记号改过，旧的力度曲线就对不上了。"""
     data, lost = _read(_file(path)), []
-    for name, row in zip(_names(rows), rows):
+    for name, row in zip(names(rows), rows):
         saved = data.get("parts", {}).get(name)
         if not saved:
             continue
@@ -63,7 +63,7 @@ def restore(path, rows):
             if row.line.pedal:
                 row.line.pedalled = bool(saved["pedalled"])
             if saved["loudness"]:
-                if _same_curve(saved["written"], row.line.written):
+                if same_curve(saved["written"], row.line.written):
                     row.line.loudness = [(float(at), float(level)) for at, level in saved["loudness"]]
                 else:
                     lost.append(row.line.name)
@@ -72,7 +72,7 @@ def restore(path, rows):
     return data, lost
 
 
-def _same_curve(a, b):
+def same_curve(a, b):
     return len(a) == len(b) and all(abs(x - y) < .01 for p, q in zip(a, b) for x, y in zip(p, q))
 
 

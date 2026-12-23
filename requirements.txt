@@ -7,3 +7,5 @@ customtkinter
 tkinterdnd2
 tinysoundfont
 pyaudio
+verovio
+resvg_py

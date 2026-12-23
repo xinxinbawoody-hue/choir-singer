@@ -83,6 +83,11 @@ def midi_of(note):
 
 class Document:
     def __init__(self, root):
+        for item in root.iter():             # 去掉排版用的空白，存每一版都快一些
+            if len(item) and not (item.text or "").strip():
+                item.text = None
+            if not (item.tail or "").strip():
+                item.tail = None
         self.root = root
         self.version = 0                     # 每改一次就换一个新号码
         self.saved = 0                       # 上次保存时的号码
@@ -188,7 +193,7 @@ class Document:
 
     # ---------- 撤回和保存 ----------
     def _keep(self):
-        self.kept[self.version] = zlib.compress(ET.tostring(self.root), 1)
+        self.kept[self.version] = zlib.compress(ET.tostring(self.root, encoding="unicode").encode(), 1)
 
     def go_to(self, version):
         if version != self.version:
@@ -200,11 +205,18 @@ class Document:
         self.kept = {v: x for v, x in self.kept.items() if v in versions or v == self.version}
 
     @property
+    def xml(self):
+        """现在的谱子，压缩过的。"""
+        return self.kept[self.version]
+
+    @property
     def unsaved(self):
         return self.version != self.saved
 
     def write(self, path):
-        text = ET.tostring(self.root, encoding="unicode")
+        root = copy.deepcopy(self.root)
+        ET.indent(root)
+        text = ET.tostring(root, encoding="unicode")
         path.write_text('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 '
                         'Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n' + text, "utf-8")
         self.saved = self.version
@@ -218,18 +230,36 @@ class Document:
             self._index()
             raise
         self._index()
+        self._mend(chosen)
         self.version = next(self.numbers)
         self._keep()
         return chosen
 
+    def _mend(self, names):
+        """改过的地方附近，延音线只剩一头的就去掉。"""
+        for p, m in {(p, m + d) for p, m in (self.place[n] for n in names if n in self.place) for d in (-1, 0, 1)}:
+            measure = self.measure(p, m) if m >= 0 else None
+            for note in measure.findall("note") if measure is not None else ():
+                for kind, step, other in (("start", 1, "stop"), ("stop", -1, "start")):
+                    if note.find("grace") is None and any(x.get("type") == kind for x in note.findall("tie")):
+                        beside = self.around(note.get("id"), step)
+                        if not beside or not any(
+                                n.find("pitch") is not None and midi_of(n) == midi_of(note)
+                                and any(x.get("type") == other for x in n.findall("tie")) for n in self.event(beside)[3].notes):
+                            self._tie(note, kind, False)
+
     # ---------- 音高 ----------
-    def move(self, names, semitones=0, octaves=0):
-        """整体升降几个半音或八度。连着的延音线上的音一起动。"""
+    def move(self, names, semitones=0, octaves=0, steps=0):
+        """整体升降几个半音、几个八度，或者在五线谱上移几格（steps，用调里的音）。连着的延音线上的音一起动。"""
         for note, p, m in self._tied(names):
             key, (step, alter, octave) = self.key(p, m), pitch_of(note)
             if semitones:
                 target = midi_of(note) + semitones
                 step, alter, octave = self._spell(target, key, semitones > 0)
+            if steps:
+                place = STEPS.index(step) + 7 * octave + steps
+                step, octave = STEPS[place % 7], place // 7
+                alter = key.get(step, 0)
             self._set_pitch(note, step, alter, octave + octaves)
         self._respell(names)
         return names
@@ -564,7 +594,7 @@ class Document:
         p, m, voice, event = self.event(name)
         if event.tuplet:
             note = event.notes[0]
-            drop(note, "rest")
+            drop(note, "rest", "pitch")
         else:
             note, length = ET.Element("note"), length
             put(note, "voice", voice), put(note, "staff", staff_of(event.notes[0]))
