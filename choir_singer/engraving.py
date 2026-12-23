@@ -513,7 +513,10 @@ def _work(asked, paint, done, oldest):
     import verovio
     hurry(process=True)                      # 后台在唱的时候会占满处理器，排版要抢在前面
     verovio.enableLog(verovio.LOG_OFF)
-    tools, waiting, registered = verovio.toolkit(), {}, {}
+    # 软件放在有中文名字的文件夹里时，Verovio 在 Windows 上找不到自己的字体，所以先走进那个文件夹，用不带中文的相对位置
+    os.chdir(Path(verovio.__file__).parent / "data")
+    tools, waiting, registered = verovio.toolkit(False), {}, {}
+    tools.setResourcePath(".")
     layouts = {}                             # 第几次排的 -> ([Page], {(页, 行): (Sheet, 里面第几行, 往下移多少)}, {(页, 行): 各小节的文字})
 
     def collect(wait=False):

@@ -1083,6 +1083,7 @@ class StaffView:
                 if number == self.whole:
                     self._put_pages(number, *result)
             elif kind == "failed":
+                self.app.speed.note(f"engraving failed: {result[0]}")
                 self.heights.pop(number, None)
                 if not self.pages:
                     self._message(t("五线谱没有排出来。可以先用“音轨”界面，播放和演唱不受影响"))
@@ -1117,6 +1118,8 @@ class StaffView:
             for r, bars in enumerate(page.bars):
                 if kept.get(tuple(bars)):    # 清楚的图片画好以前，先用原来的
                     self.tiles[i, r] = [tile.old() for tile in kept[tuple(bars)]]
+        if not self.pages:
+            self.app.speed.note(f"score drawn, {len(pages)} pages")
         self.pages, self.crowd, self.picked = pages, {}, None
         c.delete("fresh", "cover")
         c.delete("message")

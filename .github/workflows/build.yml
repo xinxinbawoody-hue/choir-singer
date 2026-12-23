@@ -57,6 +57,10 @@ jobs:
           $image = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $image.Save("$PWD/check/window.png")
+          Start-Sleep 15                     # 软件每 15 秒写一次 speed.txt
+          $log = Get-Content "$env:LOCALAPPDATA/ChoirSinger/speed.txt" -Raw
+          "::notice::$($log -replace '\s+', ' ')"
+          if ($log -match 'failed' -or $log -notmatch 'score drawn') { throw "五线谱没有画出来" }
           if ($p.HasExited -or $p.MainWindowTitle -notin '合唱谱演唱', 'Choir Singer') { throw "窗口没有正常打开：$($p.MainWindowTitle)" }
           Stop-Process -Name pythonw
       - name: 用 Microsoft Defender 检查
