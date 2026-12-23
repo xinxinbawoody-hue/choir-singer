@@ -22,7 +22,7 @@ from choir_singer.mixer import Mixer, Track
 from choir_singer.player import Player
 from choir_singer.render import Cancelled, Job, default_voice, positions, render
 from choir_singer.score import Line, Note, balanced_people, seats
-from choir_singer.singer import LAYOUTS, SR, fit_durations, split_phrases
+from choir_singer.singer import LAYOUTS, SR, fit_durations, split_long, split_phrases
 from choir_singer.timeline import clip, drag, grab
 from choir_singer.voices import VOICES, parse_dictionary
 
@@ -98,6 +98,11 @@ class SingerTest(unittest.TestCase):
     def test_durations_fill_every_group(self):
         d = fit_durations(np.array([5., 4, 10, 3, 6]), [2, 2, 1], [40, 30, 20])
         self.assertEqual([d[:2].sum(), d[2:4].sum(), d[4]], [40, 30, 20])
+
+    def test_a_very_long_vowel_is_sung_in_pieces(self):
+        parts, pieces = split_long([43, 689, 26])
+        self.assertEqual((parts.tolist(), pieces[0], pieces[-1], pieces.sum()), ([1, 2, 1], 43, 26, 43 + 689 + 26))
+        self.assertEqual(split_long([43, 300, 26])[1].tolist(), [43, 300, 26])
 
     def test_both_dictionary_styles(self):
         table, types = parse_dictionary('- {symbol: a, type: vowel}\n- symbol: zh/b\n  type: stop\n'

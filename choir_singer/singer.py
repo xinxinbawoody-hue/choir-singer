@@ -44,6 +44,7 @@ LAYOUTS = {
         embeds={"dur": "dsdur/embeds/{}.emb", "pitch": "dspitch/embeds/{}.emb", "var": "dsvariance/embeds/{}.emb",
                 "acoustic": "embeds/{}.emb"}),
 }
+LONG = 480                                   # 一个音素最多连着唱多少帧，大约 5.5 秒
 
 
 class Bank:
@@ -144,7 +145,9 @@ class Bank:
 
         check()
         hz = lambda p: 440 * 2 ** ((p - 69) / 12)
-        mel = self._run("acoustic", tokens=tokens("acoustic"), languages=lang, durations=durations,
+        parts, pieces = split_long(durations)
+        again = lambda values: np.repeat(np.asarray(values), parts)
+        mel = self._run("acoustic", tokens=again(tokens("acoustic")), languages=again(lang), durations=pieces,
                         f0=hz(pitch), **extra, spk_embed=spk("acoustic", total),
                         gender=np.full(total, gender), velocity=np.ones(total), depth=self.depth, steps=max(steps, self.min_steps))[0]
         check()
@@ -163,6 +166,12 @@ def fit_durations(predicted, sizes, rooms):
         edges = np.round(np.cumsum(np.r_[0, d]) / d.sum() * room).astype(int)
         result += list(np.diff(edges))
     return np.array(result)
+
+
+def split_long(durations):
+    """一个音素拖得比录音里的都长时，声音会慢慢消失，所以拆成几个一样的接着唱。返回 (每个拆成几段, 每段的帧数)。"""
+    parts = np.maximum(np.ceil(np.asarray(durations) / LONG), 1).astype(int)
+    return parts, np.concatenate([np.diff(np.round(np.linspace(0, d, k + 1))) for d, k in zip(durations, parts)]).astype(int)
 
 
 def split_phrases(notes, sounds, shortest_rest=0.12, breath=0.25):
