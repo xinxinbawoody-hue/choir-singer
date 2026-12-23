@@ -4,6 +4,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 import traceback
 import webbrowser
@@ -56,7 +57,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.engraver, self.staff_zoom = Engraver(), 1.0
         self.view = settings.get("view") if settings.get("view") in VIEWS else "staff"
         self.live = self.live_wait = None    # 后台重唱：停止它的开关、排着队的下一次
-        self.banks, self.bank_lock = {}, threading.Lock()
+        self.banks, self.bank_lock, self.bank_used = {}, threading.Lock(), 0
         self.unknown = []
         self.mixer = Mixer()
         self.player = Player(self.mixer)
@@ -415,6 +416,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             if now and now != self.stamp:
                 self.changed = True
                 self._show_reload()
+        # 几分钟没用声库就放开，它们很占内存
+        if self.banks and not self.working and not (self.live and self.live.running) and time.monotonic() - self.bank_used > 600:
+            self.banks.clear()
         self.after(1500, self._watch)
 
     def _show_reload(self):
@@ -544,6 +548,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _bank(self, voice):
         """声库读一次要好几秒，边改边听时留着用。"""
         with self.bank_lock:
+            self.bank_used = time.monotonic()
             if voice not in self.banks:
                 self.banks[voice] = Bank(voice)
             return self.banks[voice]
