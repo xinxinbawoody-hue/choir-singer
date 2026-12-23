@@ -1,15 +1,17 @@
 """混音台：把各声部按力度曲线、音量、静音和独奏混在一起。播放和导出用的是同一套计算，所以听到的就是导出的。"""
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import fftconvolve
+from scipy.signal import butter, fftconvolve, lfilter, sosfilt
 
 from .i18n import t
 
 SR = 44100
-REVERB_SECONDS, REVERB_WET = 1.8, .22
+REVERB_SECONDS = 1.8
+PEOPLE = 4                                   # 一条线有这么多人时，音量不增不减
 
 
 class Track:
@@ -17,19 +19,23 @@ class Track:
 
     def __init__(self, line, sound, pan=0.0, balance=None):
         self.line = line
-        self.volume, self.muted, self.solo = 1.0, False, False
-        self.balance = balance or _balance(sound, .06 if line.piano else .1)
+        self.volume, self.people, self.muted, self.solo = 1.0, PEOPLE, False, False
+        if line.piano:
+            sound = _make_room(sound)
+        self.balance = balance or _balance(sound, .08 if line.piano else .1)
         if sound.ndim == 1:                  # 人声是单声道：按站位分到左右
             angle = (pan + 1) * np.pi / 4
             sound = sound[:, None] * np.array([np.cos(angle), np.sin(angle)], np.float32)
-        sound = _reverb(sound * self.balance)
+        sound = _reverb(sound * self.balance, line.piano)
         # 存成 16 位整数，长曲子能省一半内存
         self.scale = max(float(np.abs(sound).max()), 1e-9) / 32767
         self.sound = np.round(sound / self.scale).astype(np.int16)
 
     def block(self, start, count):
         part = self.sound[start:start + count]
-        gain = np.full(len(part), self.scale * self.volume, np.float32)
+        # 人声各唱各的，不会整齐地叠在一起：人数翻倍，音量大约只增加 3 分贝
+        crowd = 1 if self.line.piano else (self.people / PEOPLE) ** .5
+        gain = np.full(len(part), self.scale * self.volume * crowd, np.float32)
         if not self.line.piano:              # 钢琴的强弱已经弹在声音里了
             times, levels = zip(*self.line.loudness)
             gain *= np.interp((start + np.arange(len(part))) / SR, times, levels).astype(np.float32)
@@ -37,19 +43,44 @@ class Track:
 
 
 def _balance(sound, target):
-    """不同音源天生响度不同，先拉到差不多，再由音量滑块调整。"""
-    loud = np.abs(sound) > .02 * max(np.abs(sound).max(), 1e-9)
-    return target / max(float(np.sqrt(np.mean(sound[loud] ** 2))) if loud.any() else 1, 1e-6)
+    """不同音源天生响度不同，先拉到差不多，再由音量滑块调整。只看真正有声音的地方，每 0.1 秒量一次。"""
+    size = SR // 10
+    power = (sound.reshape(len(sound), -1) ** 2).sum(1)
+    power = np.add.reduceat(power, np.arange(0, len(power), size)) / size
+    loud = power[power > power.max() * .003]
+    return target / max(float(np.sqrt(loud.mean())) if len(loud) else 1, 1e-6)
 
 
-def _reverb(sound):
-    """加一点厅堂混响。"""
+def _make_room(sound):
+    """钢琴和人声最挤的是 350 赫兹上下，两边叠在一起就发闷、发糊。
+
+    把钢琴这一段让给人声，再把 3500 赫兹上下的琴槌声提亮一点，不用开很大声也听得清。
+    """
+    sound = sosfilt(butter(2, 45, "high", fs=SR, output="sos"), sound, axis=0)
+    for center, gain, width in ((350, -4, .7), (3500, 4, 1)):
+        a, w = 10 ** (gain / 40), 2 * np.pi * center / SR
+        side = np.sin(w) / (2 * width)
+        sound = lfilter([1 + side * a, -2 * np.cos(w), 1 - side * a], [1 + side / a, -2 * np.cos(w), 1 - side / a], sound, axis=0)
+    return sound.astype(np.float32)
+
+
+@lru_cache
+def _hall(piano):
+    """厅堂的回声。钢琴的音又密又短，回声里的低音和高音都要少，不然会糊成一片沙沙声。"""
     count = int(REVERB_SECONDS * SR)
     room = np.random.default_rng(1).normal(size=(count, 2)) * np.exp(-6.9 * np.arange(count) / count)[:, None]
+    if piano:
+        room = sosfilt(butter(2, (250, 3500), "band", fs=SR, output="sos"), room, axis=0)
+    else:
+        room = np.stack([np.convolve(room[:, c], np.ones(6) / 6, "same") for c in (0, 1)], 1)
+    return (room / np.sqrt((room ** 2).sum(0))).astype(np.float32)
+
+
+def _reverb(sound, piano):
+    """加一点厅堂混响。"""
     out = sound.astype(np.float32).copy()
     for c in (0, 1):
-        r = np.convolve(room[:, c], np.ones(6) / 6, "same").astype(np.float32)
-        out[:, c] += REVERB_WET * fftconvolve(sound[:, c], r / np.sqrt((r ** 2).sum()))[:len(out)]
+        out[:, c] += (.14 if piano else .22) * fftconvolve(sound[:, c], _hall(piano)[:, c])[:len(out)]
     return out
 
 
@@ -82,18 +113,27 @@ class Mixer:
         peak = max((float(np.abs(self._sum(self.tracks, at, SR)).max()) for at in range(0, self.length, SR)), default=0)
         self.master = .89 / peak if peak else 1.0
 
-    def save(self, out):
+    def save(self, folder):
         """写出总混音和每个声部单独的文件，返回总混音的位置。"""
-        out = Path(out)
-        out.mkdir(parents=True, exist_ok=True)
+        target = Path(folder) / (t("合唱") + ".wav")
+        self.export({target: None, **{Path(folder) / f"{k}_{safe_name(track.line.name)}.wav": track
+                                      for k, track in enumerate(self.audible(), 1)}})
+        return target
+
+    def export(self, files, progress=lambda fraction: None):
+        """files 是 {文件位置: 音轨}，None 表示总混音。每个文件都一样长，拖进别的软件里能对齐。"""
         self.measure()
         length = self.length
-        for k, track in enumerate(self.audible(), 1):
-            name = re.sub(r'[\\/:*?"<>|\s]+', "_", track.line.name)
-            _write(out / f"{k}_{name}.wav", lambda at: track.block(at, SR) * self.master, length)
-        target = out / (t("合唱") + ".wav")
-        _write(target, lambda at: self.block(at, SR), length)
-        return target
+        for k, (path, track) in enumerate(files.items()):
+            progress(k / len(files))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _write(path, (lambda at: self.block(at, SR)) if track is None else
+                   (lambda at, track=track: track.block(at, SR) * self.master), length)
+
+
+def safe_name(name):
+    """去掉文件名里不能用的字符。"""
+    return re.sub(r'[\\/:*?"<>|\s]+', "_", name).strip("._")
 
 
 def _write(path, block, length):

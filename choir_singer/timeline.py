@@ -37,17 +37,32 @@ def drag(points, i, at, level):
     return points
 
 
+def clip(points, left, right):
+    """折线在 left 到 right 之间的那一段，两头切断的地方补上点。"""
+    def level(x):
+        i = min(max(bisect_right([p[0] for p in points], x), 1), len(points) - 1)
+        (x0, y0), (x1, y1) = points[i - 1], points[i]
+        return y0 + (y1 - y0) * (x - x0) / (x1 - x0) if x1 > x0 else y1
+    inside = [p for p in points if left <= p[0] <= right]
+    if points[0][0] < left:
+        inside.insert(0, (left, level(left)))
+    if points[-1][0] > right:
+        inside.append((right, level(right)))
+    return inside
+
+
 class Timeline:
     """画在两块画布上：ruler 固定在上面显示小节号，body 是各个声部。"""
 
     def __init__(self, ruler_parent, body_parent, score, rows, on_seek, on_edit):
         self.score, self.rows, self.on_seek, self.on_edit = score, rows, on_seek, on_edit
         self.zoom, self.position, self.held = 1.0, 0.0, None
+        self.drawn, self.shown_width, self.waiting = (0, 0), 0, None      # 画好了哪一段、上次的宽度、排着队的重画
         self.s = ctk.ScalingTracker.get_widget_scaling(body_parent)
         look = dict(highlightthickness=0, borderwidth=0, width=200)
         self.ruler = tk.Canvas(ruler_parent, height=int(RULER * self.s), cursor="hand2", **look)
         self.body = tk.Canvas(body_parent, height=10, **look)
-        self.body.bind("<Configure>", lambda e: self.redraw())
+        self.body.bind("<Configure>", self._resized)
         self.body.bind("<Button-1>", self._press)
         self.body.bind("<B1-Motion>", self._move)
         self.body.bind("<ButtonRelease-1>", self._release)
@@ -86,12 +101,21 @@ class Timeline:
     def scroll(self, *args):
         self.ruler.xview(*args)
         self.body.xview(*args)
+        left, right = self._view()
+        if left < self.drawn[0] or right > self.drawn[1]:
+            self._draw()
 
     def set_zoom(self, zoom):
+        zoom = min(max(zoom, 1.0), max(1.0, self.score.end / 4))
+        if zoom == self.zoom:
+            return
         middle = self._time(self.body.canvasx(self.body.winfo_width() / 2))
-        self.zoom = min(max(zoom, 1.0), max(1.0, self.score.end / 4))
-        self.redraw()
-        self.scroll("moveto", max(0, (self._x(middle) - self.body.winfo_width() / 2) / self.width))
+        self.zoom = zoom
+        self._resize()
+        start = max(0, (self._x(middle) - self.body.winfo_width() / 2) / self.width)
+        for canvas in (self.ruler, self.body):
+            canvas.xview("moveto", start)
+        self._draw_soon()
 
     def move_to(self, seconds, follow=False):
         """移动播放线；follow 时画面跟着走。"""
@@ -100,18 +124,48 @@ class Timeline:
         self.body.coords("playhead", x, 0, x, ROW * self.s * len(self.rows))
         self.ruler.coords("playhead", x - 5 * self.s, RULER * self.s - 9 * self.s, x + 5 * self.s,
                           RULER * self.s - 9 * self.s, x, RULER * self.s)
-        left, right = self.body.canvasx(0), self.body.canvasx(self.body.winfo_width())
+        left, right = self._view()
         if follow and not left <= x <= right - 20 * self.s:
             self.scroll("moveto", max(0, x - 40 * self.s) / self.width)
 
+    def _view(self):
+        """现在看得见的是哪一段，单位是像素。"""
+        return self.body.canvasx(0), self.body.canvasx(self.body.winfo_width())
+
+    def _resized(self, event):
+        """拉窗口大小时，这里每秒会被叫很多次：只有宽度变了才要重画，连着来的几次合成一次。"""
+        if event.width != self.shown_width:
+            self.shown_width = event.width
+            self._draw_soon()
+
+    def _draw_soon(self):
+        if not self.waiting:
+            self.waiting = self.body.after(15, self.redraw)
+
     # ---------- 画图 ----------
-    def redraw(self):
+    def _resize(self):
         for canvas, height in ((self.ruler, RULER), (self.body, ROW * len(self.rows))):
-            canvas.delete("all")
             canvas.configure(background=shade(CARD), scrollregion=(0, 0, self.width, height * self.s))
+
+    def redraw(self):
+        if self.waiting:
+            self.body.after_cancel(self.waiting)
+            self.waiting = None
+        self._resize()
+        self._draw()
+
+    def _draw(self):
+        """只画看得见的这一段和左右各半屏。整首歌有几千个音符，全部画出来会卡住。"""
+        self.ruler.delete("all")
+        self.body.delete("all")
+        left, right = self._view()
+        spare = (right - left) / 2
+        self.drawn = max(0, left - spare), min(self.width, right + spare)
+        # 已经到头的一边不用再往外画
+        self.drawn = (self.drawn[0] or float("-inf"), float("inf") if self.drawn[1] >= self.width - 1 else self.drawn[1])
         self._draw_bars()
         for r, row in enumerate(self.rows):
-            self._draw_notes(r, row)
+            self.paint(row)
             self._draw_curve(r)
         self.body.create_line(0, 0, 0, 0, fill=shade(ACCENT), width=2 * self.s, tags="playhead")
         self.ruler.create_polygon(0, 0, 0, 0, 0, 0, fill=shade(ACCENT), tags="playhead")
@@ -124,6 +178,8 @@ class Timeline:
             if x - last < 30 * self.s:       # 太挤时跳过一些小节号
                 continue
             last = x
+            if not self.drawn[0] <= x <= self.drawn[1]:
+                continue
             self.ruler.create_text(x + 3 * self.s, 9 * self.s, text=number, anchor="w", fill=shade(SOFT), font=(FONT, 8))
             self.ruler.create_line(x, 4 * self.s, x, RULER * self.s, fill=line)
             self.body.create_line(x, 0, x, ROW * self.s * len(self.rows), fill=line)
@@ -131,25 +187,29 @@ class Timeline:
             y = r * ROW * self.s
             self.body.create_line(0, y, self.width, y, fill=shade(EDGE))
 
-    def _draw_notes(self, r, row):
-        notes, s = row.line.notes, self.s
-        low, high = min(n.midi for n in notes), max(n.midi for n in notes)
-        step = 44 / max(high - low, 8)
-        for n in notes:
-            x0, x1 = self._x(n.start), self._x(n.end) - 1.5 * s
-            y = (r * ROW + 9 + (high - n.midi) * step) * s
-            self.body.create_rectangle(x0, y, max(x1, x0 + 2), y + max(4, min(step, 6)) * s, width=0, tags=f"notes{r}")
-        self.paint(row)
-
     def paint(self, row):
-        """合成好的部分是实色，没有合成的是浅色，静音的是灰色。"""
-        r, full = self.rows.index(row), shade(row.color)
+        """画一个声部的音符。合成好的部分是实色，没有合成的是浅色，静音的是灰色。"""
+        r, s, notes, full = self.rows.index(row), self.s, row.line.notes, shade(row.color)
         pale = blend(full, shade(CARD), .62)
         if row.silent:
             full = pale = shade(EDGE)
         until = row.fraction * row.line.end + 1e-6
-        for item, n in zip(self.body.find_withtag(f"notes{r}"), row.line.notes):
-            self.body.itemconfigure(item, fill=full if row.fraction and n.end <= until else pale)
+        low, high = min(n.midi for n in notes), max(n.midi for n in notes)
+        step = 44 / max(high - low, 8)
+        thick = max(4, min(step, 6)) * s
+        begin, end = self.drawn
+        commands = []
+        for n in notes:
+            x0, x1 = self._x(n.start), self._x(n.end) - 1.5 * s
+            if x1 >= begin and x0 <= end:
+                y = (r * ROW + 9 + (high - n.midi) * step) * s
+                color = full if row.fraction and n.end <= until else pale
+                commands.append(f"{self.body} create rectangle {x0:.1f} {y:.1f} {max(x1, x0 + 2):.1f} {y + thick:.1f}"
+                                f" -width 0 -fill {color} -tags notes{r}")
+        self.body.delete(f"notes{r}")
+        # 合成一条命令交给界面库，比一个一个画快得多，播放声音的线程也不用等
+        self.body.tk.eval("\n".join(commands))
+        self.body.tag_raise("playhead")
 
     def _draw_curve(self, r):
         tag, row, s = f"curve{r}", self.rows[r], self.s
@@ -157,13 +217,16 @@ class Timeline:
         color = shade(EDGE) if row.silent else shade(row.color)
         points = [(self._x(min(at, self.score.end)), self._y(r, level)) for at, level in row.line.loudness]
         points.append((self._x(self.score.end), points[-1][1]))
+        points = clip(points, *self.drawn)
         base = self._y(r, 0)
         self.body.create_polygon(points[0][0], base, *(c for p in points for c in p), points[-1][0], base,
                                  fill=blend(color, shade(CARD), .86), tags=tag)
         self.body.create_line(*(c for p in points for c in p), fill=color, width=1.5 * s, tags=tag)
-        for x, y in points[:-1]:
-            self.body.create_oval(x - 3 * s, y - 3 * s, x + 3 * s, y + 3 * s, fill=shade(CARD), outline=color,
-                                  width=1.5 * s, tags=tag)
+        for at, level in row.line.loudness:
+            x, y = self._x(min(at, self.score.end)), self._y(r, level)
+            if self.drawn[0] <= x <= self.drawn[1]:
+                self.body.create_oval(x - 3 * s, y - 3 * s, x + 3 * s, y + 3 * s, fill=shade(CARD), outline=color,
+                                      width=1.5 * s, tags=tag)
         self.body.tag_raise("playhead")
 
     # ---------- 鼠标 ----------

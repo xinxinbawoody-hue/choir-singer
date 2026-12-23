@@ -1,4 +1,5 @@
-"""左边一栏：每个声部的名字、声音、音量、静音和独奏。整栏画在一块画布上，所以滚动时不会留下重影。"""
+"""左边一栏：每个声部的名字、声音、音量、人数、静音和独奏。整栏画在一块画布上，所以滚动时不会留下重影。"""
+import math
 import tkinter as tk
 from tkinter.font import Font
 
@@ -12,20 +13,23 @@ from .timeline import ROW
 WIDTH = 286
 MENU = (10, 44, 168, 78)                     # 一行里各个控件的位置：左、上、右、下（按 100% 缩放）
 MUTE, SOLO = (216, 10, 242, 34), (246, 10, 272, 34)
-SLIDER = (180, 53, 270, 69)
+SLIDER = (180, 42, 272, 58)
+FEWER, MORE = (180, 63, 202, 85), (250, 63, 272, 85)
 RESET = (10, 80, 168, 98)
 LOUDEST = 2.0
+CROWD = 16                                   # 一条线最多几个人
 
 
 class Headers:
-    def __init__(self, parent, rows, on_voice, on_mix, on_reset):
-        self.rows, self.on_voice, self.on_mix, self.on_reset = rows, on_voice, on_mix, on_reset
+    def __init__(self, parent, rows, on_voice, on_mix, on_reset, on_volume):
+        self.rows, self.on_voice, self.on_mix, self.on_reset, self.on_volume = rows, on_voice, on_mix, on_reset, on_volume
         self.s = ctk.ScalingTracker.get_widget_scaling(parent)
         self.held = self.over = self.menu = None
         self.canvas = tk.Canvas(parent, width=round(WIDTH * self.s), height=10, highlightthickness=0, borderwidth=0)
         self.canvas.bind("<Button-1>", self._press)
         self.canvas.bind("<B1-Motion>", self._drag)
-        self.canvas.bind("<ButtonRelease-1>", lambda e: setattr(self, "held", None))
+        self.canvas.bind("<ButtonRelease-1>", self._release)
+        self.canvas.bind("<Double-Button-1>", self._double)
         self.canvas.bind("<Motion>", self._hover)
         self.canvas.bind("<Leave>", lambda e: self._point_at(None))
         ctk.AppearanceModeTracker.add(lambda mode: self.canvas.winfo_exists() and self.redraw(), self.canvas)
@@ -67,12 +71,19 @@ class Headers:
         self.canvas.create_line((x - 5) * s, (y - 2) * s, x * s, (y + 3) * s, (x + 5) * s, (y - 2) * s, fill=ink, width=2 * s,
                                 capstyle="round", joinstyle="round", tags=tag)
 
-        left, right, middle = SLIDER[0] + 4, SLIDER[2] - 4, (top + 61) * s
+        left, right, middle = SLIDER[0] + 4, SLIDER[2] - 4, (top + 50) * s
         knob = left + (right - left) * row.volume / LOUDEST
         for a, b, color, thick in ((left, right, QUIET, 4), (left, knob, row.color, 4)):
             self.canvas.create_line(a * s, middle, b * s, middle, fill=shade(color), width=thick * s, tags=tag)
         self.canvas.create_line(knob * s, middle - 5 * s, knob * s, middle + 5 * s, fill=shade(row.color), width=8 * s,
                                 capstyle="round", tags=tag)
+        across = (SLIDER[0] + SLIDER[2]) / 2
+        if not row.line.piano:
+            for box, sign in ((FEWER, "－"), (MORE, "＋")):
+                self._box(box, top, self._shade_of(r, box), 6, tag)
+                text((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, sign, INK, 11, anchor="center")
+            text(across, 74, t("{count} 人", count=row.people), INK, 11, anchor="center")
+        text(across, 72 if row.line.piano else 96, decibels(row.volume), SOFT, 11, anchor="center")
         if row.edited:
             text(12, 89, t("恢复谱面力度"), INK if self.over == (r, RESET) else SOFT, 11)
 
@@ -94,7 +105,7 @@ class Headers:
         r = int(y // ROW)
         if not 0 <= r < len(self.rows):
             return None
-        for box in (MUTE, SOLO, MENU, SLIDER) + ((RESET,) if self.rows[r].edited else ()):
+        for box in (MUTE, SOLO, MENU, SLIDER) + (() if self.rows[r].line.piano else (FEWER, MORE)) + ((RESET,) if self.rows[r].edited else ()):
             if box[0] <= x <= box[2] and box[1] <= y - r * ROW <= box[3]:
                 return r, box
         return None
@@ -123,6 +134,10 @@ class Headers:
         elif box == SLIDER:
             self.held = row
             return self._drag(event)
+        elif box in (FEWER, MORE):
+            row.set_people(min(max(row.people + (1 if box == MORE else -1), 1), CROWD))
+            self.refresh(row)
+            return self.on_volume()
         elif row.locked:
             return
         elif box == RESET:
@@ -137,6 +152,22 @@ class Headers:
             self.held.set_volume(min(max(part, 0), 1) * LOUDEST)
             self.refresh(self.held)
 
+    def _release(self, event):
+        if self.held:
+            self.held = None
+            self.on_volume()
+
+    def _double(self, event):
+        """双击滑块回到 0 分贝；点得快的时候，其他按钮的第二下也会变成双击。"""
+        target = self._find(event)
+        if target and target[1] == SLIDER:
+            self.held = None
+            self.rows[target[0]].set_volume(1.0)
+            self.refresh(self.rows[target[0]])
+            self.on_volume()
+        else:
+            self._press(event)
+
     def _open_menu(self, r, row):
         if self.menu:
             self.menu.destroy()
@@ -145,6 +176,11 @@ class Headers:
                                  hover_color=QUIET, command=lambda text: self.on_voice(row, texts.index(text)))
         self.menu.open(self.canvas.winfo_rootx() + round(MENU[0] * self.s),
                        self.canvas.winfo_rooty() + round((r * ROW + MENU[3] + 2) * self.s - self.canvas.canvasy(0)))
+
+
+def decibels(volume):
+    """音量滑块的位置换算成分贝，0 是原来的音量。"""
+    return f"{20 * math.log10(volume):+.1f} dB".replace("+0.0", "0").replace("-", "−") if volume > .01 else "−∞ dB"
 
 
 def fit(text, measure, room):

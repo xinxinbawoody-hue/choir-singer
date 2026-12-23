@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from bisect import bisect_right
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 from .i18n import Text
@@ -41,6 +42,7 @@ class Line:
     loudness: list = field(default_factory=lambda: [(0.0, .85)])  # (秒, 音量)
     piano: bool = False
     pedal: list = field(default_factory=list)                     # 踩下踏板的时间段 (开始, 结束)
+    part: object = None                                           # 同一个声部拆成几条线时，它们的这个值相同
 
     @property
     def end(self):
@@ -58,9 +60,19 @@ class Score:
     warnings: list
     bars: list                 # [(开始的秒数, 小节号)]
 
-    @property
+    @cached_property                         # 界面每画一个音符都要用到，不能每次都从头数一遍
     def end(self):
         return max(line.end for line in self.lines)
+
+
+def seats(lines):
+    """每条线在自己的声部里排第几。没有标明声部的线，各自算一个声部。"""
+    return [sum(other.part == line.part for other in lines[:i]) if line.part else 0 for i, line in enumerate(lines)]
+
+
+def balanced_people(lines, people=4):
+    """每个声部人数一样：拆成两条线的声部，每条线分一半人，这样没有拆开的声部不会显得轻。"""
+    return [max(1, round(people / max(1, sum(other.part == line.part for other in lines if line.part)))) for line in lines]
 
 
 def read_score(path):
@@ -196,7 +208,7 @@ def _read_xml(root):
                 if len(voices) > 1 or size > 1:
                     label += f" {staff}-{voice}" + (f"-{i + 1}" if size > 1 else "")
                 lines.append(Line(label, _pick_line(chords, i),
-                                  _loudness(dyn.get(staff, []), wedges.get(staff, []))))
+                                  _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff)))
     if not lines:
         raise ScoreError(Text("谱子里没有可以唱的声部。"))
 

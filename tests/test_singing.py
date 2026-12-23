@@ -2,6 +2,8 @@
 import copy
 import struct
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,12 +15,15 @@ import soundfile as sf
 from choir_singer.lyrics import to_sounds
 from choir_singer import piano
 from choir_singer.cache import Cache
+from choir_singer.exporting import file_names
+from choir_singer.headers import decibels
+from choir_singer.history import History
 from choir_singer.mixer import Mixer, Track
 from choir_singer.player import Player
 from choir_singer.render import Cancelled, Job, default_voice, positions, render
-from choir_singer.score import Line, Note
+from choir_singer.score import Line, Note, balanced_people, seats
 from choir_singer.singer import LAYOUTS, SR, fit_durations, split_phrases
-from choir_singer.timeline import drag, grab
+from choir_singer.timeline import clip, drag, grab
 from choir_singer.voices import VOICES, parse_dictionary
 
 VOWELS = "a aa ang ong iao ay er ax ae uw iy ih ow eh".split()
@@ -159,6 +164,14 @@ class RenderTest(unittest.TestCase):
         self.assertTrue(heard[SR:2 * SR].any() and heard[4 * SR:5 * SR].any())
         np.testing.assert_array_equal(tracks[0].sound, tracks[1].sound)
 
+    def test_split_part_singing_the_same_line_is_not_one_loud_person(self):
+        t = np.arange(4 * SR) / SR
+        wave = np.sin(2 * np.pi * np.cumsum(300 + 8 * np.sin(2 * np.pi * 5 * t)) / SR).astype(np.float32)
+        load = lambda voice: SimpleNamespace(**vars(BANK), sing=lambda ns, sounds, **kw: (ns[0].start, wave[:3 * SR]))
+        lines = [Line("S1", [Note(0, 3, 60, "长")], part="S"), Line("S2", [Note(0, 3, 60, "长")], part="S")]
+        a, b = render([Job(line, "qixuan", seat=seat) for line, seat in zip(lines, seats(lines))], 3, singers=1, load_bank=load)[0]
+        self.assertFalse(np.array_equal(a.sound, b.sound))
+
     def test_piano_goes_first_and_finished_parts_survive_an_error(self):
         kept = []
         jobs = [Job(Line("S", notes("长")), "qixuan"), Job(Line("P", notes("长"), piano=True), "没有.sf2")]
@@ -241,6 +254,40 @@ class PlayingTest(unittest.TestCase):
         player.next_block(1000)
         self.assertEqual((player.playing, player.seconds), (False, 1))
 
+    def test_twice_as_many_people_are_three_decibels_louder(self):
+        voice, piano_track = self.mixer.tracks
+        for track, factor in ((voice, 2 ** .5), (piano_track, 1)):
+            before = np.abs(track.block(0, 100)).max()
+            track.people *= 2
+            self.assertAlmostEqual(np.abs(track.block(0, 100)).max(), before * factor, 4)
+
+    def test_sound_is_mixed_ahead_and_a_jump_drops_it(self):
+        player = Player(self.mixer)
+        player.stream = player.feeder = SimpleNamespace(close=lambda: None)
+        player.play()
+        self.assertEqual((np.abs(player.next_block(1024)).max(), player.position), (0, 0))      # 还没混好：静音，不往前走
+        feeder = threading.Thread(target=player._feed, daemon=True)
+        feeder.start()
+        until = time.time() + 5
+        while not player.ready and time.time() < until:
+            time.sleep(.01)
+        np.testing.assert_array_equal(player.next_block(1024), self.mixer.block(0, 1024))
+        player.seek(.5)
+        while not player.ready and time.time() < until:
+            time.sleep(.01)
+        np.testing.assert_array_equal(player.next_block(1024), self.mixer.block(SR // 2, 1024))
+        player.close()
+        feeder.join(2)
+        self.assertFalse(feeder.is_alive())
+
+    def test_export_only_what_was_chosen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder) / "新文件夹"
+            names = file_names("歌", [(None, None), ("S/A", self.mixer.tracks[0]), ("S A", self.mixer.tracks[1])])
+            self.assertEqual(list(names), ["歌.wav", "歌_S_A.wav", "歌_S_A_2.wav"])
+            self.mixer.export({folder / n: track for n, track in names.items() if n != "歌_S_A.wav"})
+            self.assertEqual(sorted(p.name for p in folder.iterdir()), ["歌.wav", "歌_S_A_2.wav"])
+
     def test_all_muted_export_is_silent(self):
         for track in self.mixer.tracks:
             track.sound[:] = 0
@@ -274,7 +321,35 @@ class PianoTest(unittest.TestCase):
             piano.play(Line("P", notes("长"), piano=True), f.name, SR)
 
 
+class PeopleTest(unittest.TestCase):
+    def test_a_part_that_is_not_split_gets_as_many_people(self):
+        lines = [Line(name, notes("长"), part=part) for name, part in (("S1", "S"), ("S2", "S"), ("A", "A"))]
+        self.assertEqual((balanced_people(lines), seats(lines)), ([2, 2, 4], [0, 1, 0]))
+        lines = [Line("S", notes("长")), Line("A", notes("长"))]
+        self.assertEqual((balanced_people(lines), seats(lines)), ([4, 4], [0, 0]))
+
+    def test_decibels(self):
+        self.assertEqual([decibels(v) for v in (1, 2, .5, 0)], ["0 dB", "+6.0 dB", "−6.0 dB", "−∞ dB"])
+
+
+class HistoryTest(unittest.TestCase):
+    def test_undo_redo(self):
+        history = History("a")
+        for state in "bbc":                  # 没有变化的那一步不算
+            history.add(state)
+        self.assertEqual([history.move(-1), history.move(-1), history.move(-1), history.move(1)], ["b", "a", None, "b"])
+        history.add("d")
+        self.assertFalse(history.can_redo)
+        self.assertEqual((history.move(-1), history.move(1)), ("b", "d"))
+
+
 class CurveTest(unittest.TestCase):
+    def test_only_the_visible_part_is_drawn(self):
+        points = [(0, 0), (10, 10), (20, 0)]
+        self.assertEqual(clip(points, 5, 15), [(5, 5), (10, 10), (15, 5)])
+        self.assertEqual(clip(points, 12, 14), [(12, 8), (14, 6)])
+        self.assertEqual(clip(points, float("-inf"), float("inf")), points)
+
     def test_click_adds_a_point_and_drag_stays_between_neighbours(self):
         points, i = grab([(0, .5), (4, 1)], 2, .7, lambda p: False)
         self.assertEqual((points, i), ([(0, .5), (2, .7), (4, 1)], 1))

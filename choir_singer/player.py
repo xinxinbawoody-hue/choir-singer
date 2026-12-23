@@ -1,8 +1,18 @@
-"""播放混音，随时可以暂停和跳转。"""
+"""播放混音，随时可以暂停和跳转。
+
+声卡每隔二十几毫秒就要一小段声音，晚一点就会发出电音一样的杂音。
+所以由一个单独的线程提前混好一小段存着，声卡来要的时候直接拿走，界面再忙也来得及。
+"""
+import threading
+from collections import deque
+
 import numpy as np
 
 from .i18n import Text
 from .mixer import SR
+
+BLOCK = 1024                                 # 声卡一次要多少个采样
+AHEAD = 10                                   # 提前混好几段，约 0.23 秒
 
 
 class PlayerError(Exception):
@@ -12,47 +22,82 @@ class PlayerError(Exception):
 class Player:
     def __init__(self, mixer):
         self.mixer = mixer
-        self.position = 0                    # 单位是采样
+        self.position = 0                    # 已经放到哪里，单位是采样
         self.playing = False
-        self.audio = self.stream = None
+        self.audio = self.stream = self.feeder = None
+        self.ready, self.mixed = deque(), 0  # 提前混好的声音，和混到了哪里
+        self.jumps = 0                       # 跳转过几次，用来丢掉跳转之前混的声音
+        self.lock, self.closed = threading.Lock(), threading.Event()
 
     @property
     def seconds(self):
         return self.position / SR
 
     def seek(self, seconds):
-        self.position = max(0, min(int(seconds * SR), self.mixer.length))
+        self._jump(max(0, min(int(seconds * SR), self.mixer.length)))
+
+    def _jump(self, position):
+        with self.lock:
+            self.position = self.mixed = position
+            self.jumps += 1
+            self.ready.clear()
 
     def toggle(self):
         self.pause() if self.playing else self.play()
 
     def play(self):
         if self.position >= self.mixer.length:
-            self.position = 0
+            self._jump(0)
         if self.stream is None:
             try:
                 import pyaudio
                 self.audio = self.audio or pyaudio.PyAudio()
                 self.stream = self.audio.open(rate=SR, channels=2, format=pyaudio.paFloat32, output=True,
-                                              frames_per_buffer=1024, stream_callback=self._fill)
+                                              frames_per_buffer=BLOCK, stream_callback=self._fill)
             except Exception as e:
                 raise PlayerError(Text("找不到音频设备，没法播放。导出的文件不受影响。")) from e
+            self.feeder = threading.Thread(target=self._feed, daemon=True)
+            self.feeder.start()
         self.playing = True
 
     def pause(self):
         self.playing = False
+        self._jump(self.position)            # 暂停时可能会改音量，重新混
+
+    def _feed(self):
+        """一直保持有几段混好的声音。"""
+        while not self.closed.is_set():
+            if not self.playing or len(self.ready) >= AHEAD or self.mixed >= self.mixer.length:
+                self.closed.wait(.005)
+                continue
+            jumps, at = self.jumps, self.mixed
+            sound = self._mix(at, BLOCK)
+            with self.lock:
+                if jumps == self.jumps:
+                    self.ready.append(sound)
+                    self.mixed = at + BLOCK
 
     def _fill(self, data, count, info, status):
-        """声卡每次要下一小段声音时调用。暂停时给静音，设备一直开着，所以再按播放没有延迟。"""
+        """声卡要声音时调用。暂停时给静音，设备一直开着，所以再按播放没有延迟。"""
         return self.next_block(count).tobytes(), 0   # 0 就是 pyaudio.paContinue
 
     def next_block(self, count):
-        if not self.playing:
-            return np.zeros((count, 2), np.float32)
-        out = self.mixer.block(self.position, count)
-        self.position += count
-        if self.position >= self.mixer.length:
-            self.position, self.playing = self.mixer.length, False
+        with self.lock:
+            if not self.playing:
+                return np.zeros((count, 2), np.float32)
+            if self.feeder is None:
+                out = self._mix(self.position, count)
+            elif self.ready:
+                out = self.ready.popleft()
+            else:                            # 还没混好：先给静音，等一等
+                return np.zeros((count, 2), np.float32)
+            self.position += count
+            if self.position >= self.mixer.length:
+                self.position, self.playing = self.mixer.length, False
+            return out
+
+    def _mix(self, at, count):
+        out = self.mixer.block(at, count)
         peak = float(np.abs(out).max())
         if peak > .98:                       # 播放时把音量或力度调大了：总音量跟着降，不破音
             self.mixer.master *= .98 / peak
@@ -60,6 +105,7 @@ class Player:
         return out
 
     def close(self):
+        self.closed.set()
         if self.stream:
             self.stream.close()
         if self.audio:

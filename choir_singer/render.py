@@ -21,6 +21,7 @@ class Job:
     line: object
     voice: str           # 声库 id；钢琴则是 SF2 文件的位置
     pan: float = 0.0     # 站位：-1 最左，1 最右
+    seat: int = 0        # 同一个声部拆成几条线时，这是第几条
 
 
 class Cancelled(Exception):
@@ -104,8 +105,10 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
                 for person in range(singers):
                     ahead, wave = wait(work[key, person % real], t("正在唱：{part}", part=job.line.name))
                     at = notes[0].start + ahead
-                    if person >= real:
-                        wave = _double(wave, person, at)
+                    # 两条线唱同一句时是同一段声音，不变化一下就会叠成很响的一个人
+                    who = job.seat * singers + person
+                    if who >= real:
+                        wave = _double(wave, who, at)
                     elif person:
                         at += np.random.default_rng(person).normal(0, .012)
                     _add(dry, wave, int(at * SR))
@@ -143,7 +146,7 @@ def _double(wave, person, seed):
     """从一个人的声音变出另一个人：起音晚一点，快慢和音高再有些细小的漂移。比重新唱一遍快得多。"""
     random = np.random.default_rng([person, int(max(seed, 0) * 1000)])
     knots = int(len(wave) / SR / .5) + 2
-    late = .02 + .012 * (person - 1) + random.normal(0, .004, knots)
+    late = .02 + .012 * ((person - 1) % 3) + random.normal(0, .004, knots)
     times = np.arange(len(wave) + int(.1 * SR)) / SR
     return np.interp(times - np.interp(times, np.arange(knots) * .5, late), np.arange(len(wave)) / SR, wave,
                      left=0, right=0).astype(np.float32)
