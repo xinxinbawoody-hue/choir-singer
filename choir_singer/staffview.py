@@ -90,6 +90,7 @@ class StaffView:
         self.force.bind("<Return>", lambda e: (self.canvas.focus_set(), "break")[1])
         self.force.bind("<Escape>", lambda e: (self._show_force(), self.canvas.focus_set(), "break")[2])
         self.force.bind("<FocusOut>", lambda e: self._take_force(), add="+")
+        self._show_force()
         self.force.bind("<Up>", lambda e: self._nudge_force(5))
         self.force.bind("<Down>", lambda e: self._nudge_force(-5))
         self.about = ctk.CTkLabel(tools, text="", font=self.app._font(12), text_color=SOFT, anchor="w")
