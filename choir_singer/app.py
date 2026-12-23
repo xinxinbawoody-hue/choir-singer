@@ -286,8 +286,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 voices.install(k, lambda f: progress(f, t("正在下载 {name}：{percent}", name=name, percent=f"{f:.0%}")),
                                self.stop.is_set)
             jobs = [Job(row.line, sound_file(row.voice) if row.line.piano else row.voice, pans[id(row.line)]) for row in rows]
-            tracks, unknown = render(jobs, seconds, singers, steps, latin, progress, singing, self.stop.is_set)
-            return "sung", (list(zip(rows, tracks, map(recipe, rows))), unknown)
+            finished = lambda part, track: self.messages.put(("part", (rows[part], track, recipe(rows[part]))))
+            return "sung", ([], render(jobs, seconds, singers, steps, latin, progress, singing, self.stop.is_set,
+                                       finished=finished)[1])
         self._work(work)
 
     def _working_look(self):
@@ -445,6 +446,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             if kind == "progress":
                 self.bar.set(data[0])
                 self.status.configure(text=data[1])
+            elif kind == "part":
+                self._keep(*data)
             elif kind == "singing":
                 data[0].fraction = data[1]
                 self.timeline.paint(data[0])
@@ -462,15 +465,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self._finished(kind, data)
         self.after(80, self._poll)
 
+    def _keep(self, row, track, recipe):
+        """收下一个做好的声部。之后就算中途停止或出错，也不用重做它。"""
+        row.track, row.recipe, row.fraction = track, recipe, 1
+        row.apply()
+        self.timeline.paint(row)
+
     def _finished(self, kind, data):
         if self.score:
             self.bar.pack_forget()
         if kind == "sung":
             tracks, unknown = data
             for row, track, recipe in tracks:
-                row.track, row.recipe, row.fraction = track, recipe, 1
-                row.apply()
-                self.timeline.paint(row)
+                self._keep(row, track, recipe)
             if unknown is not None:          # 刚唱完：自动存一份；只是改了钢琴力度就不存
                 self.unknown = unknown
                 self._show_notice()

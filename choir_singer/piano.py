@@ -1,4 +1,8 @@
 """用 SF2 音源弹钢琴伴奏。SF2 是通用的采样音源格式，可以换成任何一架钢琴。"""
+import ctypes
+import sys
+from pathlib import Path
+
 import numpy as np
 import tinysoundfont
 
@@ -27,11 +31,20 @@ def velocity(level, accent=False):
     return int(np.clip(round(30 + (level - .3) * 95 + 12 * accent), 1, 127))
 
 
+def _openable(path):
+    """音源组件在 Windows 上打不开带中文的路径：换成系统提供的英文短路径；没有短路径就先读进内存。"""
+    if sys.platform != "win32" or path.isascii():
+        return path
+    short = ctypes.create_unicode_buffer(1000)
+    ctypes.windll.kernel32.GetShortPathNameW(path, short, 1000)
+    return short.value if short.value and short.value.isascii() else Path(path).read_bytes()
+
+
 def play(line, soundfont, length, cancelled=lambda: False):
     """返回立体声波形，长度是 length 个采样。"""
     synth = tinysoundfont.Synth(gain=0, samplerate=SR)
     try:
-        sound = synth.sfload(str(soundfont))
+        sound = synth.sfload(_openable(str(soundfont)))
         # 大多数钢琴音源放在 0 号位置；不是的话用找到的第一个
         bank, preset = next(((b, p) for b in (0, 1, 8, 128) for p in range(128) if synth.sfpreset_name(sound, b, p)), (0, 0))
         synth.program_select(0, sound, bank, preset)
