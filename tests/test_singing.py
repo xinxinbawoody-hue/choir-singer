@@ -1,9 +1,11 @@
 """不需要下载声库的测试：歌词、乐句、混音。"""
 import copy
+import struct
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 import soundfile as sf
@@ -98,6 +100,21 @@ class SingerTest(unittest.TestCase):
         self.assertEqual(types, {"a": "vowel", "zh/b": "stop"})
 
 
+def tiny_soundfont():
+    """只有一个采样（正弦波）的最小 SF2 音源。"""
+    chunk = lambda name, data: name + struct.pack("<I", len(data)) + data + b"\0" * (len(data) % 2)
+    name = lambda text: text.encode().ljust(20, b"\0")
+    wave = (np.sin(np.arange(SR) * 2 * np.pi * 262 / SR) * 20000).astype("<i2").tobytes() + bytes(92)
+    pdta = [(b"phdr", name("Piano") + struct.pack("<HHHIII", 0, 0, 0, 0, 0, 0) + name("EOP") + struct.pack("<HHHIII", 0, 0, 1, 0, 0, 0)),
+            (b"pbag", struct.pack("<4H", 0, 0, 1, 0)), (b"pmod", bytes(10)), (b"pgen", struct.pack("<4H", 41, 0, 0, 0)),
+            (b"inst", name("Piano") + struct.pack("<H", 0) + name("EOI") + struct.pack("<H", 1)),
+            (b"ibag", struct.pack("<4H", 0, 0, 1, 0)), (b"imod", bytes(10)), (b"igen", struct.pack("<4H", 53, 0, 0, 0)),
+            (b"shdr", name("Sine") + struct.pack("<5IBbHH", 0, SR, 0, SR, SR, 60, 0, 0, 1) + name("EOS") + bytes(26))]
+    parts = [chunk(b"LIST", b"INFO" + chunk(b"ifil", struct.pack("<HH", 2, 1))), chunk(b"LIST", b"sdta" + chunk(b"smpl", wave)),
+             chunk(b"LIST", b"pdta" + b"".join(chunk(*p) for p in pdta))]
+    return chunk(b"RIFF", b"sfbk" + b"".join(parts))
+
+
 class RenderTest(unittest.TestCase):
     def fake(self, voice):
         def sing(ns, sounds, **kw):
@@ -133,6 +150,20 @@ class RenderTest(unittest.TestCase):
         heard = np.abs(tracks[1].sound[:, 0].astype(int))
         self.assertTrue(heard[SR:2 * SR].any() and heard[4 * SR:5 * SR].any())
         np.testing.assert_array_equal(tracks[0].sound, tracks[1].sound)
+
+    def test_piano_goes_first_and_finished_parts_survive_an_error(self):
+        kept = []
+        jobs = [Job(Line("S", notes("长")), "qixuan"), Job(Line("P", notes("长"), piano=True), "没有.sf2")]
+        with self.assertRaises(piano.PianoError):
+            render(jobs, 1, load_bank=self.fake, finished=lambda i, track: kept.append(i))
+        self.assertEqual(kept, [])
+
+        def broken(voice):
+            return SimpleNamespace(**{**vars(self.fake(voice)), **({"sing": None} if voice == "tiger" else {})})
+        jobs[1] = Job(Line("B", notes("长")), "tiger")
+        with self.assertRaises(TypeError):
+            render(jobs, 1, load_bank=broken, finished=lambda i, track: kept.append(i))
+        self.assertEqual(kept, [0])
 
     def test_cancel(self):
         with self.assertRaises(Cancelled):
@@ -198,6 +229,17 @@ class PianoTest(unittest.TestCase):
         soft, loud = piano.velocity(.4, False), piano.velocity(1.2, False)
         self.assertLess(soft, loud)
         self.assertLessEqual(piano.velocity(1.35, True), 127)
+
+    def test_sound_source_in_a_chinese_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "钢琴谱" / "D274 音源.sf2"
+            path.parent.mkdir()
+            path.write_bytes(tiny_soundfont())
+            line = Line("P", notes("长"), piano=True)
+            self.assertGreater(np.abs(piano.play(line, path, SR)).max(), .01)
+            with mock.patch.object(piano.ctypes, "windll", create=True) as windll, mock.patch.object(piano.sys, "platform", "win32"):
+                windll.kernel32.GetShortPathNameW.return_value = 0        # 关闭了短路径的电脑
+                self.assertGreater(np.abs(piano.play(line, path, SR)).max(), .01)
 
     def test_broken_sound_source(self):
         with tempfile.NamedTemporaryFile(suffix=".sf2") as f, self.assertRaises(piano.PianoError):

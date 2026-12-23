@@ -39,10 +39,12 @@ def positions(lines):
 
 
 def render(jobs, seconds, singers=2, steps=20, latin="english", progress=lambda fraction, text: None,
-           singing=lambda part, fraction: None, cancelled=lambda: False, load_bank=Bank):
+           singing=lambda part, fraction: None, cancelled=lambda: False, load_bank=Bank,
+           finished=lambda part, track: None):
     """返回 (音轨列表, 不认识的词)。
 
-    progress 收到总进度（0 到 1）和说明文字；singing 收到第几个声部、这个声部唱完了多少。
+    progress 收到总进度（0 到 1）和说明文字；singing 收到第几个声部、这个声部唱完了多少；
+    finished 收到做好的音轨，后面的声部就算出错，它也已经保住了。
     """
     progress(0, t("正在准备声音……"))
     length = int((seconds + 3) * SR)
@@ -60,12 +62,15 @@ def render(jobs, seconds, singers=2, steps=20, latin="english", progress=lambda 
     keys = [[_same(job, *p) for p in plan] for job, plan in zip(jobs, plans)]
     left = Counter(k for ks in keys for k in ks)
     total = max(sum(k[-1] for k in left) * singers, 1e-9)
-    done, tracks, sung = 0, [], {}
-    for index, (job, plan) in enumerate(zip(jobs, plans)):
+    done, tracks, sung = 0, [None] * len(jobs), {}
+    # 钢琴很快，放在最前面：音源有问题马上就能发现
+    for index in sorted(range(len(jobs)), key=lambda i: not jobs[i].line.piano):
+        job, plan = jobs[index], plans[index]
         if job.line.piano:
             progress(done / total, t("正在弹：{part}", part=job.line.name))
-            tracks.append(Track(job.line, piano.play(job.line, job.voice, length, cancelled)))
+            tracks[index] = Track(job.line, piano.play(job.line, job.voice, length, cancelled))
             singing(index, 1)
+            finished(index, tracks[index])
             continue
         dry = np.zeros(length, np.float32)
         # 女声声库唱男低音：先高八度唱再降下来，并把音色调厚
@@ -90,7 +95,8 @@ def render(jobs, seconds, singers=2, steps=20, latin="english", progress=lambda 
                         for k in range(singers):
                             sung.pop((key, k), None)
                 singing(index, (person + notes[-1].end / job.line.end) / singers)
-        tracks.append(Track(job.line, dry, job.pan))
+        tracks[index] = Track(job.line, dry, job.pan)
+        finished(index, tracks[index])
     progress(1, t("正在混音……"))
     return tracks, unknown
 
