@@ -418,4 +418,10 @@ ENGLISH = {
         "A grace note can only change pitch or be deleted; for anything else, use the main note after it",
     "这个倚音后面没有主音":
         "This grace note has no main note after it",
+    "音量控制":
+        "Mixer",
+    "打开或收起右边的音量、静音、独奏、人数和声音":
+        "Show or hide volume, mute, solo, number of singers and voices on the right",
+    "点“音量控制”（或按 F10），右边会出现每个声部的音量、静音 M、独奏 S、人数和声音。再点一次收起来。":
+        "Click Mixer (or press F10) to see the volume, mute M, solo S, number of singers and voice of each part on the right. Click again to hide it.",
 }

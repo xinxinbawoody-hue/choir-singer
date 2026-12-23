@@ -467,6 +467,19 @@ class SessionTest(unittest.TestCase):
 
 
 class SmallThingsTest(unittest.TestCase):
+    def test_slow_sound_card_does_not_hold_up_the_window(self):
+        player = Player(SimpleNamespace(length=SR, master=1, block=lambda at, count: np.zeros((count, 2), np.float32)))
+        with mock.patch.object(player, "_open", lambda: time.sleep(.5)):
+            began = time.monotonic()
+            player.ping(np.ones(9, np.float32))
+            player.toggle()
+            self.assertLess(time.monotonic() - began, .2)
+            self.assertTrue(player.starting)
+            player.toggle()                          # 还没打开就又按了一下：不放了
+            time.sleep(1.2)
+            self.assertFalse(player.playing or player.starting)
+            self.assertEqual(len(player.pings), 0)   # 太晚了，不响了
+
     def test_countdown(self):
         now = SimpleNamespace(at=0.0)
         c = Countdown(clock=lambda: now.at)
@@ -488,7 +501,7 @@ class SmallThingsTest(unittest.TestCase):
     def test_loop_goes_back_to_the_beginning(self):
         player = Player(SimpleNamespace(length=SR, master=1, block=lambda at, count: np.full((count, 2), at / SR, np.float32)))
         player.set_loop(.1, .15)
-        with mock.patch.object(player, "_open"):
+        with mock.patch.object(player, "_open"), mock.patch.object(player, "_do", lambda job: job()):
             player.play()
         self.assertEqual(player.position, int(.1 * SR))
         feeder = threading.Thread(target=player._feed, daemon=True)
@@ -515,7 +528,7 @@ class SmallThingsTest(unittest.TestCase):
 
     def test_ping_sounds_while_paused(self):
         player = Player(Mixer())
-        with mock.patch.object(player, "_open"):
+        with mock.patch.object(player, "_open"), mock.patch.object(player, "_do", lambda job: job()):
             player.ping(np.ones(1500, np.float32))
         first, second = (np.frombuffer(player._fill(None, 1024, None, 0)[0], np.float32) for _ in range(2))
         self.assertEqual((first.sum(), second.sum()), (2048, 952))

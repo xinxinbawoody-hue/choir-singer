@@ -30,7 +30,7 @@ from .history import History
 from .i18n import Text, t
 from .lyrics import has_latin
 from .mixer import Mixer
-from .player import Player, PlayerError
+from .player import Player
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
 from .score import ScoreError, balanced_people, load_tree, read_tree, seats
 from .singer import Bank
@@ -70,6 +70,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.keep_wait = self.settle_wait = None         # 排着队的：保存设置、读出改过的旋律
         self.looping = self.staff_busy = False
         self.view = settings.get("view") if settings.get("view") in VIEWS else "staff"
+        self.side_open = settings.get("side") is not False
         self.live = self.live_wait = None    # 后台重唱：停止它的开关、排着队的下一次
         self.banks, self.bank_lock, self.bank_used = {}, threading.Lock(), 0
         self.unknown = []
@@ -93,6 +94,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for keys, action in (("s", self.save_project), ("o", self.choose_score), ("e", self.export_audio)):
             self.bind(f"<Control-{keys}>", lambda e, action=action: self.working or action())
         self.bind("<F1>", lambda e: self.show_help())
+        self.bind("<F10>", lambda e: (self.toggle_side(), "break")[1])
         self.bind("<Home>", lambda e: isinstance(self.focus_get(), tk.Entry) or self.play_from_start())
         self.protocol("WM_DELETE_WINDOW", self.leave)
         self.bind("<Button-1>", lambda e: self.score and self.headers.finish_typing(), add="+")
@@ -102,6 +104,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.bind(f"<{keys}>", lambda e, factor=factor: self.zoom(factor))
         self.after(80, self._poll)
         self.after(200, self.engraver.warm_up)
+        self.after(300, self.player.warm_up)
         self.after(33, self._follow)
         self.after(1500, self._watch)
         self.after(BACKUP * 1000, self._keep_backup)
@@ -189,7 +192,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.drop.rowconfigure(2, weight=1)
 
         top = ctk.CTkFrame(self.drop, fg_color="transparent")
-        top.grid(row=0, sticky="ew", padx=20, pady=(16, 6))
+        top.grid(row=0, columnspan=2, sticky="ew", padx=20, pady=(16, 6))
         self.open_button = self._button(top, t("换一份谱子"), self.choose_score, width=120)
         self.open_button.pack(side="right")
         self.reload_button = self._button(top, t("重新读谱"), lambda: self.load_score(self.path), width=100)
@@ -207,6 +210,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.notice = self._label(self.drop, size=12, color=SOFT, justify="left", height=0, wraplength=980)
         self._show_notice()
 
+        self.side = ctk.CTkFrame(self.drop, fg_color="transparent")         # 五线谱右边的音量控制
+        self.side.rowconfigure(0, weight=1)
+        self.side_bar = ctk.CTkScrollbar(self.side, width=14, command=self._scroll_rows, button_color=EDGE, button_hover_color=SOFT)
+        self.side_bar.grid(row=0, column=1, sticky="ns", padx=(4, 6))
         self.tracks = None
         self._build_tracks()
         self.staff = StaffView(self.drop, self)
@@ -216,15 +223,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _build_tracks(self):
         """“音轨”界面：每个声部的声音、音量和力度。"""
         if self.tracks:
+            self.headers.canvas.destroy()
             self.tracks.destroy()
         self.tracks = ctk.CTkFrame(self.drop, fg_color="transparent")
         self.tracks.columnconfigure(1, weight=1)
         self.tracks.rowconfigure(3, weight=1)
         ruler = ctk.CTkFrame(self.tracks, fg_color="transparent", height=RULER)
         ruler.grid(row=2, column=1, sticky="ew")
-        self.headers = Headers(self.tracks, self.rows, self._choose_voice, self._mix_changed, self._reset, self._remember,
+        self.headers = Headers(self.drop, self.rows, self._choose_voice, self._mix_changed, self._reset, self._remember,
                                self._pedal)
-        self.headers.canvas.grid(row=3, column=0, sticky="ns", padx=(12, 0))
+        self.headers.canvas.configure(yscrollcommand=self.side_bar.set)
         self.timeline = Timeline(ruler, self.tracks, self.score, self.rows, self._seek, self._edited)
         self.timeline.ruler.pack(fill="x")
         self.timeline.body.grid(row=3, column=1, sticky="nsew")
@@ -255,12 +263,39 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         else:
             self.staff.close_entry()
         hidden.grid_forget()
-        shown.grid(row=2, sticky="nsew", padx=3, pady=(0, 12))
+        shown.grid(row=2, column=0, columnspan=1 if view == "staff" else 2, sticky="nsew", padx=3, pady=(0, 12))
+        self._place_headers()
         if view == "staff":
             self.staff.focus()
             self.staff.move_to(self.timeline.position)
         if hasattr(self, "status") and self.status.winfo_exists():
             self.tell(self._hint())
+
+    def _place_headers(self):
+        """每个声部的声音和音量：在“音轨”界面里是左边一栏，在“五线谱”界面里放在右边，可以收起来。"""
+        canvas, beside = self.headers.canvas, self.view == "staff" and self.side_open
+        canvas.grid_forget()
+        if beside:
+            self.side.grid(row=2, column=1, sticky="ns", pady=(0, 12))
+            canvas.grid(in_=self.side, row=0, column=0, sticky="ns")
+        else:
+            self.side.grid_forget()
+            if self.view == "tracks":
+                canvas.grid(in_=self.tracks, row=3, column=0, sticky="ns", padx=(12, 0))
+        tk.Misc.lift(canvas)
+        self.staff.show_side(self.side_open)
+
+    def toggle_side(self):
+        """打开或收起五线谱右边的音量控制。"""
+        if not self.score:
+            return
+        self.headers.finish_typing()
+        self.side_open = not self.side_open or self.view != "staff"
+        settings.put("side", self.side_open)
+        if self.view == "staff":
+            self._place_headers()
+        else:
+            self.show_view("staff")
 
     def _hint(self):
         return (t("点音符改音，点歌词改歌词；要写新的音，点“写音”") if self.view == "staff" else
@@ -421,7 +456,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             texts.append(t("这些歌词不认识，读音是猜的：{words}", words=", ".join(self.unknown[:20])))
         self.notice.configure(text="\n".join(texts))
         if texts:
-            self.notice.grid(row=1, sticky="w", padx=20)
+            self.notice.grid(row=1, columnspan=2, sticky="w", padx=20)
         else:
             self.notice.grid_forget()
 
@@ -697,10 +732,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """点选或改了音，马上响一下。"""
         midis = [midi_of(self.document.notes[n]) for n in names if self.document.notes[n].find("pitch") is not None]
         if midis:
-            try:
-                self.player.ping(sum(draft.tone(m, .32) for m in sorted(set(midis))[:6]) * .5)
-            except PlayerError:
-                pass                         # 没有声音设备也可以改谱子
+            self.player.ping(sum(draft.tone(m, .32) for m in sorted(set(midis))[:6]) * .5)
 
     # ---------- 边改边听 ----------
     def _sketch(self):
@@ -944,10 +976,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.timeline.following = self.staff.following = True
         if self.looping:
             self._set_loop()
-        try:
-            self.player.toggle()
-        except PlayerError as e:
-            messagebox.showerror(t("合唱谱演唱"), str(e))
+        self.player.toggle()
 
     def _space(self, event):
         if self.score and self.mixer.tracks and not self.working and not isinstance(self.focus_get(), tk.Entry):
@@ -963,7 +992,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.looping:                     # 从头播放就是要听整首
             self.toggle_loop()
         self._seek(0)
-        if not self.player.playing:
+        if not (self.player.playing or self.player.starting):
             self.toggle()
 
     def skip_bar(self, step):
@@ -1020,6 +1049,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _follow(self):
         """每秒约 30 次，让播放线跟着声音走。"""
+        if self.player.trouble:
+            trouble, self.player.trouble = self.player.trouble, None
+            messagebox.showerror(t("合唱谱演唱"), str(trouble))
         if self.player.stalled:
             self.player.pause()
             self.status.configure(text=t("声音设备断开了。请再按一次播放"))
@@ -1122,7 +1154,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.messages.put(job())
             except (Cancelled, InterruptedError):
                 self.messages.put(("stopped", None))
-            except (ScoreError, PlayerError, piano.PianoError, voices.DownloadError) as e:
+            except (ScoreError, piano.PianoError, voices.DownloadError) as e:
                 self.messages.put(("error", t(str(e))))
             except OSError as e:
                 self.messages.put(("error", str(e)))

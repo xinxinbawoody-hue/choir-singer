@@ -29,6 +29,7 @@ HELP = (
         "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
         "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。",
         "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”。")),
+    ("音量", ("点“音量控制”（或按 F10），右边会出现每个声部的音量、静音 M、独奏 S、人数和声音。再点一次收起来。",)),
     ("播放", ("空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。",)),
 )
 
@@ -64,6 +65,7 @@ def _contents(app):
             (t("视图"), [
                 (tick(app.view == "staff", t("五线谱")), "", lambda: app.show_view("staff")),
                 (tick(app.view == "tracks", t("音轨")), "", lambda: app.show_view("tracks")), None,
+                (tick(app.view == "staff" and app.side_open, t("音量控制")), "F10", app.toggle_side), None,
                 (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
                 (t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None, t("歌词间距"),
                 *((tick(i == app.space_choice, t(name)), "", lambda i=i: app.choose_space(i)) for i, name in enumerate(SPACES))]),

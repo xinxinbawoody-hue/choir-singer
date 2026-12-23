@@ -3,6 +3,9 @@
 声卡每隔二十几毫秒就要一小段声音，晚一点就会发出电音一样的杂音。
 所以由一个单独的线程提前混好一小段存着，声卡来要的时候直接拿走，界面再忙也来得及。
 """
+import ctypes
+import queue
+import sys
 import threading
 import time
 from collections import deque
@@ -20,6 +23,22 @@ class PlayerError(Exception):
     """没法播放，消息可以直接给用户看。"""
 
 
+def _device():
+    """现在默认用哪个设备出声。插拔耳机后会变。别的系统不管，返回 None。"""
+    if sys.platform != "win32":
+        return None
+
+    class Caps(ctypes.Structure):            # WAVEOUTCAPSW
+        _fields_ = [("maker", ctypes.c_ushort), ("product", ctypes.c_ushort), ("version", ctypes.c_uint), ("name", ctypes.c_wchar * 32),
+                    ("formats", ctypes.c_uint), ("channels", ctypes.c_ushort), ("reserved", ctypes.c_ushort), ("support", ctypes.c_uint)]
+    winmm, number, flags, caps = ctypes.WinDLL("winmm"), ctypes.c_uint(0), ctypes.c_uint(0), Caps()
+    every = ctypes.c_void_p(-1)              # WAVE_MAPPER；0x2015 是 DRVM_MAPPER_PREFERRED_GET
+    if winmm.waveOutMessage(every, 0x2015, ctypes.byref(number), ctypes.byref(flags)):
+        return winmm.waveOutGetNumDevs()
+    winmm.waveOutGetDevCapsW(ctypes.c_size_t(number.value), ctypes.byref(caps), ctypes.sizeof(caps))
+    return winmm.waveOutGetNumDevs(), caps.name
+
+
 class Player:
     def __init__(self, mixer):
         self.mixer = mixer
@@ -31,7 +50,9 @@ class Player:
         self.lock, self.closed = threading.Lock(), threading.Event()
         self.pings = np.zeros((0, 2), np.float32)            # 点选音符时响一下的声音
         self.loop = None                     # 循环的 (开始, 结束)，单位是采样
-        self.asked = self.paused = None      # 声卡上次来要声音、上次按暂停的时间
+        self.asked = self.device = None      # 声卡上次来要声音的时间、打开的是哪个设备
+        self.starting, self.trouble = False, None            # 正在打开声卡准备播放；没打开成的原因，由界面来说
+        self.jobs, self.worker = queue.SimpleQueue(), None
 
     @property
     def seconds(self):
@@ -47,7 +68,7 @@ class Player:
             self.ready.clear()
 
     def toggle(self):
-        self.pause() if self.playing else self.play()
+        self.pause() if self.playing or self.starting else self.play()
 
     @property
     def stalled(self):
@@ -64,20 +85,52 @@ class Player:
             self._jump(self.loop[0])
         if self.position >= self.mixer.length:
             self._jump(0)
-        self._open()
-        self.playing = True
+        self.starting = True
+        self._do(self._start)
+
+    def _start(self):
+        try:
+            self._open()
+            self.playing = self.starting     # 打开声卡的时候又按了暂停，就不放了
+        except PlayerError as e:
+            self.trouble = e
+        self.starting = False
 
     def ping(self, wave):
-        """不用播放整首，单独响一下。"""
-        self._open()
-        self.paused = time.monotonic()
+        """不用播放整首，单独响一下。没有声音设备也可以改谱子，所以不报错。"""
         with self.lock:
             self.pings = np.repeat(wave[:, None], 2, 1).astype(np.float32)
+        self._do(self._ping)
+
+    def _ping(self):
+        began = time.monotonic()
+        try:
+            self._open()
+        except PlayerError:
+            pass
+        if time.monotonic() - began > .3:    # 声卡打开得太慢，这时再响就和动作对不上了
+            with self.lock:
+                self.pings = self.pings[:0]
+
+    def warm_up(self):
+        """先把声卡打开，第一次点音符就能马上响。"""
+        self._do(self._ping)
+
+    def _do(self, job):
+        """和声卡打交道有时要一两秒，都放在同一个后台线程里按顺序做，界面不用等。"""
+        if self.worker is None:
+            self.worker = threading.Thread(target=self._work, daemon=True)
+            self.worker.start()
+        self.jobs.put(job)
+
+    def _work(self):
+        while True:
+            self.jobs.get()()
 
     def _open(self):
-        # 停了一会儿再播放时重新打开声卡，这样会用现在接着的耳机或音箱
-        if self.stream and self.asked is not None and (
-                self.paused and time.monotonic() - self.paused > 3 or time.monotonic() - self.asked > 1.5):
+        """打开声卡。换了耳机或音箱、或者声卡没反应了，就重新打开。"""
+        device = _device()
+        if self.stream and self.asked is not None and (device != self.device or time.monotonic() - self.asked > 1.5):
             self._let_go()
         if self.stream is None:
             try:
@@ -86,14 +139,15 @@ class Player:
                 self.stream = self.audio.open(rate=SR, channels=2, format=pyaudio.paFloat32, output=True,
                                               frames_per_buffer=BLOCK, stream_callback=self._fill)
             except Exception as e:
+                self._let_go()
                 raise PlayerError(Text("找不到音频设备，没法播放。导出的文件不受影响。")) from e
-            self.asked = time.monotonic()
+            self.asked, self.device = time.monotonic(), device
             if self.feeder is None:
                 self.feeder = threading.Thread(target=self._feed, daemon=True)
                 self.feeder.start()
 
     def pause(self):
-        self.playing, self.paused = False, time.monotonic()
+        self.playing = self.starting = False
         self._jump(self.position)            # 暂停时可能会改音量，重新混
 
     def _feed(self):
@@ -146,7 +200,9 @@ class Player:
 
     def close(self):
         self.closed.set()
-        self._let_go()
+        done = threading.Event()
+        self._do(lambda: (self._let_go(), done.set()))
+        done.wait(.5)
 
     def _let_go(self):
         """放开声卡。设备已经不在了的话会报错，不用管。"""
