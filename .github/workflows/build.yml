@@ -35,6 +35,21 @@ jobs:
           if (-not (Get-ChildItem -Recurse dist/ChoirSinger -Filter "_portaudio*.pyd")) { throw "缺少播放声音的组件" }
           if ((Get-ChildItem check/*.wav).Count -ne 6) { throw "输出文件数量不对" }
           if (-not (Test-Path check/score.png)) { throw "五线谱没有排出来" }
+      - name: 单独放音量控制，再截图
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/ChoirSinger" | Out-Null
+          Set-Content "$env:LOCALAPPDATA/ChoirSinger/settings.json" '{"side_out": true}'
+          $p = Start-Process dist/ChoirSinger/ChoirSinger.exe -ArgumentList 'examples/evening-wind.musicxml' -PassThru
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $image.Save("$PWD/check/mixer.png")
+          if ($p.HasExited) { throw "软件自己关了" }
+          Stop-Process $p
+          Remove-Item "$env:LOCALAPPDATA/ChoirSinger/settings.json"
       - name: 打开窗口并截图
         shell: pwsh
         run: |
