@@ -7,6 +7,8 @@ from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, QUIET, SOFT, shade
 
 
 class Popup(tk.Frame):
+    room = 0                                 # 小标题最宽多少，再长就换行；0 是不换
+
     def __init__(self, app, owner=None):
         """owner 是点了哪里弹出来的；点它自己不算点了别处。"""
         close(app)
@@ -69,8 +71,8 @@ class Popup(tk.Frame):
         """一格一个选项，像 pp p mp mf。items 是 (文字, 做什么)。plain 是普通的字，不是谱上的斜体。"""
         px = lambda n: round(n * self.s)
         if title:
-            tk.Label(self, text=title, font=self.font(11), background=shade(CARD), foreground=shade(SOFT), anchor="w").pack(
-                fill="x", padx=px(12), pady=(px(8), 0))
+            tk.Label(self, text=title, font=self.font(11), background=shade(CARD), foreground=shade(SOFT), anchor="w", justify="left",
+                     wraplength=self.room and px(self.room)).pack(fill="x", padx=px(12), pady=(px(8), 0))
         box = tk.Frame(self, background=shade(CARD))
         box.pack(padx=px(8), pady=px(6))
         for i, (words, action) in enumerate(items):
@@ -78,7 +80,8 @@ class Popup(tk.Frame):
             look = dict(background=shade(ACCENT if on else QUIET), foreground=shade(ON_ACCENT if on else INK))
             cell = tk.Label(box, text=words, width=0 if plain else 4, cursor="hand2",
                             font=self.font(13) if plain else ("Times New Roman", -px(18), "bold italic"), **look)
-            cell.grid(row=i // columns, column=i % columns, padx=px(3), pady=px(3), ipady=px(4 if plain else 2), ipadx=px(8 if plain else 0),
+            end = plain and i == len(items) - 1 and i % columns == 0 and columns > 1        # 最后剩一个就占满一行
+            cell.grid(row=i // columns, column=i % columns, columnspan=columns if end else 1, padx=px(3), pady=px(3), ipady=px(4 if plain else 2), ipadx=px(8 if plain else 0),
                       sticky="ew")
             if not on:
                 cell.bind("<Enter>", lambda e, cell=cell: cell.configure(background=shade(EDGE)))
@@ -95,6 +98,51 @@ class Popup(tk.Frame):
                 return True
             widget = getattr(widget, "master", None)
         return False
+
+
+class Panel(Popup):
+    """一直开着的小面板：不挡事，抓住顶上那一条可以拖到别处，点别处不会收起来。"""
+
+    room = 270
+    spot = None                              # 上次拖到了哪里，下次还在那里打开
+
+    def __init__(self, app, title):
+        tk.Frame.__init__(self, app, background=shade(CARD), highlightthickness=1, highlightbackground=shade(EDGE), highlightcolor=shade(EDGE))
+        self.app, self.owner, self.on_close = app, None, lambda: None
+        self.s = ctk.ScalingTracker.get_widget_scaling(app)
+        px = lambda n: round(n * self.s)
+        bar = tk.Frame(self, background=shade(QUIET), cursor="fleur")
+        bar.pack(fill="x")
+        name = tk.Label(bar, text="⠿  " + title, font=self.font(12), background=shade(QUIET), foreground=shade(INK), anchor="w")
+        name.pack(side="left", fill="x", expand=True, padx=px(8), ipady=px(5))
+        cross = tk.Label(bar, text="✕", font=self.font(12), background=shade(QUIET), foreground=shade(SOFT), cursor="hand2")
+        cross.pack(side="right", ipadx=px(9), ipady=px(5))
+        cross.bind("<ButtonRelease-1>", lambda e: self.shut())
+        for part in (bar, name):
+            part.bind("<Button-1>", self._hold)
+            part.bind("<B1-Motion>", self._drag)
+
+    def _hold(self, event):
+        self.held = event.x_root - self.winfo_x(), event.y_root - self.winfo_y()
+
+    def _drag(self, event):
+        Panel.spot = event.x_root - self.held[0], event.y_root - self.held[1]
+        self.settle()
+
+    def settle(self, spot=None):
+        """放到拖到过的地方，没拖过就放在 spot（右上角的位置）。窗口变小了也不会跑到外面去。"""
+        self.update_idletasks()
+        wide, high = self.winfo_reqwidth(), self.winfo_reqheight()
+        x, y = Panel.spot or (spot[0] - wide, spot[1])
+        self.place(x=max(min(x, self.app.winfo_width() - wide - 4), 4), y=max(min(y, self.app.winfo_height() - high - 4), 4))
+        tk.Misc.tkraise(self)
+
+    def choose(self, action):
+        action()
+
+    def shut(self):
+        self.on_close()
+        self.destroy()
 
 
 def close(app, event=None):

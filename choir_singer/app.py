@@ -1,4 +1,5 @@
 """窗口界面。耗时的工作（下载、合成）放在后台线程，界面通过队列收消息，所以不会卡住。"""
+import copy
 import gc
 import json
 import os
@@ -287,6 +288,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.headers.finish_typing()
         else:
             self.staff.close_entry()
+            self.staff.close_marks()
         hidden.grid_forget()
         shown.grid(row=2, column=0, columnspan=1 if view == "staff" else 2, sticky="nsew", padx=3, pady=(0, 12))
         self._place_headers()
@@ -655,7 +657,30 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 old[name].take_line(rows[i].line)
                 old[name].color, old[name].pan, old[name].seat = rows[i].color, rows[i].pan, rows[i].seat
                 rows[i] = old[name]
+        self._split_rows(rows, old)
         self.score, self.rows = score, rows
+
+    def _split_rows(self, rows, old):
+        """一个声部多了或少了一条线（比如写了和弦）：新的行沿用原来的声音和设置，唱过的不用从头再唱。"""
+        known, came = {row.line.key for row in old.values() if row in rows}, {}
+        for i, row in enumerate(rows):
+            if row not in old.values() and row.line.part:
+                came.setdefault(row.line.part, []).append(i)
+        for part, places in came.items():
+            gone = [row for row in old.values() if row.line.part == part and row.line.key not in known]
+            if not gone:
+                continue
+            people = sum(row.people for row in gone)
+            for n, i in enumerate(places):
+                fresh, first = rows[i], gone[min(n, len(gone) - 1)]
+                if n < len(gone):            # 原来的行接着用
+                    rows[i] = first
+                    first.take_line(fresh.line)
+                    first.color, first.pan, first.seat = fresh.color, fresh.pan, fresh.seat
+                else:
+                    fresh.follow(first)
+            for i in places:
+                rows[i].people = max(1, round(people / len(places)))
 
     # ---------- 改谱子 ----------
     def edit(self, action, quick=True):
@@ -1420,6 +1445,12 @@ class Row:
         if line.pedal:
             line.pedalled = self.line.pedalled if self.line.pedal else line.pedalled
         self.line, self.original = line, list(line.written)
+
+    def follow(self, other):
+        """从 other 分出来的一条线：声音和设置都一样，已经做好的声音也先拿来用。"""
+        self.voice, self.volume, self.muted, self.solo, self.locked = other.voice, other.volume, other.muted, other.solo, other.locked
+        if other.base:
+            self.base = Base(other.base.line, other.base.voice, copy.copy(other.base.track), other.base.recipe)
 
     def fit(self, later=None):
         """按现在的旋律准备音轨：没改过就直接用做好的，改过的地方先换成简单音色。

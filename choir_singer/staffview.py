@@ -18,7 +18,7 @@ from .engraving import GAP, SCALE, SHEET
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength,
                     strength, stretch)
-from .popup import Popup, close as close_popup
+from .popup import Panel, Popup, close as close_popup
 from .signdialog import ask_sign, ask_tempo
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, shade
 
@@ -45,6 +45,8 @@ class StaffView:
         self.on_canvas, self.crowd, self.found_marks = None, {}, (None, {})
         self.selected, self.anchor, self.typing = [], None, False
         self.writing = False                 # 正在用鼠标写音
+        self.panel = None                    # 开着的“记号”面板
+        self.covers = []                     # 盖住旧符头的小图片，画布不会替我们留着
         self.heights = {}                    # 第几次排版 -> 那时选中的音有多高
         self.restarts = 0                    # 排版的进程意外退出、重新启动过几次
         self.beats = {}                      # 小节里每个时间的位置，见 _beats
@@ -55,6 +57,7 @@ class StaffView:
         self.path, self.starts = [], []      # 播放光标走的路：[(秒, 页, 行, x)]
 
         self.frame = ctk.CTkFrame(parent, fg_color="transparent")
+        self.frame.bind("<Destroy>", lambda e: self.close_marks(), add="+")
         self.frame.columnconfigure(0, weight=1)
         self.frame.rowconfigure(1, weight=1)
         self._build_tools()
@@ -147,7 +150,8 @@ class StaffView:
             c.bind(f"<Key-{key}>", lambda e, value=value: (self.set_length(value), "break")[1])
         for letter in LETTERS:
             c.bind(f"<Key-{letter.lower()}>", lambda e, letter=letter: (self.write(letter), "break")[1])
-            c.bind(f"<Key-{letter}>", lambda e, letter=letter: (self.write(letter), "break")[1])
+            c.bind(f"<Key-{letter}>", lambda e, letter=letter: (self.write(letter), "break")[1])      # 开着大写锁定
+            c.bind(f"<Shift-Key-{letter}>", lambda e, letter=letter: (self.add_above(letter), "break")[1])
 
     def _spot_at(self, event):
         """鼠标下面的音：编号，没有就是 None。同时返回点在哪一页、哪一行。"""
@@ -167,7 +171,7 @@ class StaffView:
             return
         if self.writing:
             self.toggle_writing()
-        else:
+        elif not self.close_marks():
             self.select([])
 
     # ---------- 用鼠标写音 ----------
@@ -177,7 +181,7 @@ class StaffView:
         self.canvas.configure(cursor="")
         self.write_button.configure(fg_color=ACCENT if self.writing else QUIET, hover_color=PRESSED if self.writing else QUIET_PRESSED,
                                     text_color=ON_ACCENT if self.writing else INK)
-        self.app.tell(t("在五线谱上点一下就写一个音。上面可以换长短，按 Esc 或再点“写音”结束") if self.writing else self.app._hint())
+        self.app.tell(t("在五线谱上点一下就写一个音，点在原有的音上面或下面就加成和弦。上面换的长短只管下一个音，按 Esc 结束") if self.writing else self.app._hint())
 
     def _staff_at(self, i, row, y):
         """画面里这个高度最近的五线谱：(第几个声部, 声部里第几条, 上边, 下边)。"""
@@ -516,16 +520,19 @@ class StaffView:
                 self.pages[i].spots[name] = x, y - (height - before[name]) * self.gap / 2, row
 
     def _cover(self, page, x, y, row):
-        """图上原来的符头先盖掉，补上盖住的五线谱。不然新图画好以前，同一个音看起来有两个。"""
-        staff, g, c = self._staff_of(page, row, y), self.gap, self.canvas
-        if not staff:
-            return
-        c.create_rectangle(x - .12 * g, page.top + y - .56 * g, x + 1.3 * g, page.top + y + .56 * g, fill=shade(CARD), width=0, tags="cover")
-        for k in range(5):
-            line = staff[0] + k * (staff[1] - staff[0]) / 4
-            if abs(line - y) < .6 * g:
-                c.create_line(x - .15 * g, page.top + line, x + 1.35 * g, page.top + line, fill=blend(shade(INK), shade(CARD), .35),
-                              width=max(self.drawn * .5, 1), tags="cover")
+        """图上原来的符头先盖掉，不然新图画好以前，同一个音看起来有两个。
+
+        盖上去的是旁边一条干净的五线谱，从图上直接取，所以线的粗细、颜色、位置都一样。"""
+        g, c = self.gap, self.canvas
+        left, wide, up, high = round(x - .12 * g), round(1.42 * g), round(y - .56 * g), round(1.12 * g)
+        top = page.strip(row)[0]
+        for tile in reversed(self.tiles.get((self.pages.index(page), row), ())):     # 后来的盖在上面
+            at_x, at_y = tile.place(self.drawn, top)
+            picture = tile.clean(left - at_x, up - at_y, wide, high, round(1.2 * g), self.drawn)
+            if picture:
+                self.covers = self.covers[-40:] + [ImageTk.PhotoImage(picture, master=c)]
+                c.create_image(left, page.top + up, image=self.covers[-1], anchor="nw", tags="cover")
+                return
 
     def set_length(self, value):
         self.value = value
@@ -536,9 +543,11 @@ class StaffView:
         self._apply_length()
 
     def _apply_length(self):
-        """选中的是音符就改它；选中休止符只是定下接着要写的长短。"""
+        """选中的是音符就改它；正在写音，或者选中的是休止符，只是定下接着要写的长短。"""
         value, dots, name = self.value, self.dots, self._one()
-        if name and self.app.document.notes[name].find("pitch") is not None and not self.typing:
+        self._describe_length()              # 按钮先亮，谱子随后就到
+        self.canvas.update_idletasks()
+        if name and self.app.document.notes[name].find("pitch") is not None and not self.typing and not self.writing:
             self._edit([name], lambda d: d.set_length(name, value, dots), sound=False)
         self.value, self.dots = value, dots
         self._describe_length()
@@ -563,6 +572,10 @@ class StaffView:
         else:
             names = list(self.selected)
             self._edit(names, lambda d: d.name_pitch(names, letter))
+
+    def add_above(self, letter):
+        name = self._one()
+        self._edit([name], lambda d: d.add_above(name, letter))
 
     def tie(self):
         self.typing = False
@@ -598,24 +611,35 @@ class StaffView:
 
     # ---------- 强弱、渐强渐弱、踏板和延长线 ----------
     def open_marks(self):
-        """“记号”面板：给选中的音加记号。"""
-        if close_popup(self.app):
+        """“记号”面板：给选中的音加记号。它一直开着，可以一边选音一边加；再点一下按钮就收起来。"""
+        if self.close_marks():
             return
-        box, button = Popup(self.app, self.mark_button), self.mark_button
+        close_popup(self.app)
+        box = self.panel = Panel(self.app, t("记号"))
         add = lambda action: lambda: self._edit(list(self.selected), action, sound=False)
         names = lambda: list(self.selected)
         box.grid_of([(x, add(lambda d, x=x: set_dynamic(d, names(), x))) for x in DYNAMICS + MORE_DYNAMICS], 6, t("强弱，写在选中的第一个音那里"))
         line = lambda text: add(lambda d: add_line(d, names(), text))
-        box.rows([t("线，画在选中的一段音下面"), (t("渐强  ＜"), "", line("crescendo")), (t("渐弱  ＞"), "", line("diminuendo")),
-                  (t("踏板线"), "", line("pedal")), None, (t("歌词延长线（加上或去掉）"), "_", self.toggle_extend)])
+        box.grid_of([(t("渐强  ＜"), line("crescendo")), (t("渐弱  ＞"), line("diminuendo")), (t("踏板线"), line("pedal")),
+                     (t("歌词延长线（加上或去掉）"), self.toggle_extend)], 3, t("线，画在选中的一段音下面"), plain=True)
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
-                     (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark"))], 5,
+                     (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark"))], 3,
                     t("唱法和连音，加在选中的音上；已经有了就去掉"), plain=True)
         box.grid_of([(t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
                      (t("上波音"), sign("inverted-mordent")), (t("下波音"), sign("mordent")), (t("回音"), sign("turn"))], 3,
                     t("装饰音。倚音加在选中的音前面，点它可以改音高，按 Delete 删掉"), plain=True)
-        box.show(button.winfo_rootx(), button.winfo_rooty() + button.winfo_height() + 4)
+        # 一开始放在窗口最右边：音量控制开着时，挡住的是它，不是五线谱
+        box.settle((self.app.winfo_width() - round(22 * self.s),
+                    self.canvas.winfo_rooty() - self.app.winfo_rooty() + 8))
+
+    def close_marks(self):
+        """收起“记号”面板。返回刚才是不是开着。"""
+        box, self.panel = self.panel, None
+        if box is None or not box.winfo_exists():
+            return False
+        box.shut()
+        return True
 
     def slur(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.slur(names), sound=False)
@@ -1441,6 +1465,25 @@ class Tile:
                 picture = picture.resize((max(wide, 1), max(round(picture.height * by), 1)), Image.Resampling.BILINEAR, reducing_gap=1.5)
             self.ready = scale, ImageTk.PhotoImage(picture, master=canvas)
         return self.ready[1]
+
+    def clean(self, x, y, wide, high, room, scale):
+        """在符头左右 room 以内找一列最干净的（只有五线谱），拉成符头那么大。不在这张图上就是 None。"""
+        if self.picture is None:
+            return None
+        by = abs(self.scale) / scale
+        if not 0 <= x * by < self.picture.width or not 0 <= y * by < self.picture.height:
+            return None
+        columns = [*range(x - room, x), *range(x + wide, x + wide + room)]
+        cut = lambda left, width: self.picture.crop([round(v * by) for v in (left, y, left + width, y + high)])
+        near = cut(x - room, wide + 2 * room).convert("L").resize((wide + 2 * room, high), Image.Resampling.BILINEAR)
+        ink = near.resize((near.width, 1), Image.Resampling.BOX).tobytes()
+        paper = near.histogram()
+        dark = sum(paper[:128]) > sum(paper[128:])           # 深色界面：纸是黑的
+        inside = [k for k in columns if 0 <= k * by < self.picture.width - by]
+        best = (min if dark else max)(inside, key=lambda k: ink[k - x + room], default=None)
+        if best is None:
+            return None
+        return cut(best, 1).resize((1, high), Image.Resampling.BILINEAR).resize((wide, high))
 
     def rest(self):
         """翻过去了，先不占内存。"""

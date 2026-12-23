@@ -104,6 +104,7 @@ def midi_of(note):
 @dataclass(frozen=True)
 class Snapshot:
     """谱子某一刻的样子，按小节存成文字。没改过的小节各版共用同一份文字，所以存得快，也占不了多少内存。"""
+    ROW = 16                                 # 一行谱最多大概有几个小节
     head: str                                # 声部前面的全部内容
     parts: tuple                             # 每个声部的 (编号, 各小节的文字)
 
@@ -118,8 +119,11 @@ class Snapshot:
         return parser.close()
 
     def lines(self, first, last):
-        """只留排第 first 到 last 小节用得到的内容：这几小节、前后各一小节，还有前面写过的谱号调号。"""
-        keep = lambda i, bar: bar if first - 1 <= i <= last or i < first and re.search("<(attributes|wedge|pedal)", bar) else "<measure />"
+        """只留排第 first 到 last 小节用得到的内容：这几小节、前后各一小节，还有前面写过的谱号调号。
+
+        最后一行多宽要看上一行（见 engraving 的 system），所以多留 ROW 小节。"""
+        near = first - (self.ROW if last + 1 >= max(len(bars) for _, bars in self.parts) else 1)
+        keep = lambda i, bar: bar if near <= i <= last or i < first and re.search("<(attributes|wedge|pedal)", bar) else "<measure />"
         return Snapshot(self.head, tuple((name, tuple(keep(i, bar) for i, bar in enumerate(bars[:last + 2]))) for name, bars in self.parts))
 
     def differs(self, other):
@@ -929,7 +933,7 @@ class Document:
         return min(voices, key=lambda v: (len(v), v), default=None)
 
     def write_at(self, p, m, staff, start, place, value, dots=0):
-        """在小节里第 start 拍写一个音，place 是音名和八度（C0 是 0）。那里本来有音，就改成这个高低和长短，歌词留着。"""
+        """在小节里第 start 拍写一个音，place 是音名和八度（C0 是 0）。那里本来有别的音，就加成和弦，长短跟着原来的；点的就是原来那个音，就改它的长短。"""
         voice = self.voice_on(p, m, staff)
         if voice is None:
             raise EditError(Text("这里写不下"))
@@ -942,11 +946,11 @@ class Document:
         if here is None:
             raise EditError(Text("这里写不下"))
         if here.start == at and not here.rest:
-            note = min(here.notes, key=lambda n: abs(STEPS.index(pitch_of(n)[0]) + 7 * pitch_of(n)[2] - place))
-            for kind in ("stop", "start"):
-                self._untie(note, kind)
-            self._set_pitch(note, letter, alter, octave)
-            if not here.tuplet and here.length != length:
+            same = lambda n: STEPS.index(pitch_of(n)[0]) + 7 * pitch_of(n)[2] == place
+            note = next(filter(same, here.notes), None)
+            if note is None:
+                note = self._add_to_chord(here, letter, alter, octave)
+            elif not here.tuplet and here.length != length:
                 self._write(p, m, voice, at, length, here.notes)
         elif here.tuplet:
             note = here.notes[0]
@@ -958,6 +962,31 @@ class Document:
             put(note, "voice", voice), put(note, "staff", staff), put(note, "pitch")
             self._set_pitch(note, letter, alter, octave)
             self._write(p, m, voice, at, length, [note])
+        self._index()
+        self._write_accidentals(p, m)
+        return [note.get("id")]
+
+    def _add_to_chord(self, event, letter, alter, octave):
+        """给这个音加上同时响的另一个音，返回新的音。"""
+        first, note = event.notes[0], ET.Element("note")
+        ET.SubElement(note, "chord")
+        ET.SubElement(note, "pitch")
+        for tag in ("duration", "voice", "type", "dot", "time-modification", "staff"):
+            note.extend(copy.deepcopy(item) for item in first.findall(tag))
+        self._set_pitch(note, letter, alter, octave)
+        measure = self.measure(*self.place[first.get("id")])
+        measure.insert(list(measure).index(event.notes[-1]) + 1, note)
+        return note
+
+    def add_above(self, name, letter):
+        """在选中的音上面加一个和它同时响的音。"""
+        p, m, _, event = self.event(name)
+        if event.rest:
+            raise EditError(Text("请先点选一个音符"))
+        top = max(event.notes, key=midi_of)
+        step, _, octave = pitch_of(top)
+        octave += STEPS.index(letter) <= STEPS.index(step)
+        note = self._add_to_chord(event, letter, self.key(p, m).get(letter, 0), octave)
         self._index()
         self._write_accidentals(p, m)
         return [note.get("id")]

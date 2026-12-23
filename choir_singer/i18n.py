@@ -218,7 +218,8 @@ ENGLISH = {
     "写音": "Write",
     "先选长短，再在五线谱上点，点哪里就写在哪里": "Choose a length, then click on the staff to write notes there",
     "怎么写谱": "How to edit",
-    "在五线谱上点一下就写一个音。上面可以换长短，按 Esc 或再点“写音”结束": "Click on the staff to write a note. Pick the length above. Press Esc or click “Write” again to finish",
+    "在五线谱上点一下就写一个音，点在原有的音上面或下面就加成和弦。上面换的长短只管下一个音，按 Esc 结束":
+        "Click on the staff to write a note; click above or below an existing note to make a chord. The length you pick is for the next note. Esc: finish",
     "请点在五线谱上": "Please click on a staff",
     "休止符：按 A 到 G 写音，或者点“写音”用鼠标写": "rest: press A to G to write a note, or click “Write” to use the mouse",
     "点音符改音，点歌词改歌词": "Click a note to change it, click lyrics to edit them",
@@ -244,6 +245,8 @@ ENGLISH = {
     "小节、拍号和调号": "Bars, time and key signatures",
     "播放": "Play",
     "先在工具栏选长短，点“写音”（或者按 N），再到五线谱上点。点哪里就写在哪里，空小节也可以。写完按 Esc。": "Choose a length in the toolbar, click “Write” (or press N), then click on the staff. Notes go where you click, also in empty bars. Press Esc when done.",
+    "同一拍要写两个音（和弦）：“写音”开着的时候，在原有的音上面或下面再点一下；或者选中那个音，按 Shift 加音名键，例如 Shift+E。":
+        "Two notes on one beat (a chord): with “Write” on, click above or below the existing note, or select the note and press Shift with a letter, e.g. Shift+E.",
     "也可以点一下休止符，再按 C D E F G A B 键，会一个接一个往后写。": "Or click a rest and press the keys C D E F G A B to write one note after another.",
     "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符。": "Click a note and press the up and down arrows (with Ctrl: an octave), or drag it. Delete turns it into a rest.",
     "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。": "To change the length, click the note, then a note value in the toolbar, or press 3 to 7.",

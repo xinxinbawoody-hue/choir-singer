@@ -152,21 +152,23 @@ def _part_pedals(svg):
     return re.sub(r'(<g [^>]*class="pedal.*?</g>)', lambda g: shape.sub(cut, g[0]), svg, flags=re.S)
 
 
-def excerpt(root, first, last):
+def excerpt(root, first, last, before=None):
     """只留下第 first 到 last 小节，单独排成一行，和整份谱子里的那一行一模一样。改完一个音，先只排这一行，快得多。
 
-    前面多留一小节、排在上一行，这样从上一行连过来的延音线也在；后面垫一个空小节，这一行才会正好排满。
+    前面多留一小节、排在上一行，这样从上一行连过来的延音线也在；后面也多留一小节、排在下一行，这一行的宽窄才和原来一样。
+    给了 before 就把从 before 开始的上一行也完整留下。
     """
-    begin = max(first - 1, 0)
+    breaks = [first] if before is None else [before, first]
+    begin = max(breaks[0] - 1, 0)
     for part in root.findall("part"):
         measures, given = part.findall("measure"), {}
-        before, after = _open_lines(measures[:begin]), _open_lines(measures[:last + 1])
+        lines = _open_lines(measures[:begin])
         for measure in measures[:begin]:
             for attributes in measure.findall("attributes"):
                 for item in attributes:
                     given[item.tag, item.get("number")] = item
         for i, measure in enumerate(measures):
-            if not begin <= i <= last:
+            if not begin <= i <= last + 1:
                 part.remove(measure)
         if given and begin < len(measures):
             own = {(x.tag, x.get("number")) for a in measures[begin].findall("attributes") for x in a}
@@ -179,19 +181,16 @@ def excerpt(root, first, last):
                             item.set("print-object", "no")
                         attributes.append(item)
             measures[begin].insert(0, attributes)
-        for line in before if begin < len(measures) else ():        # 从更前面连过来的渐强线和踏板线
+        for line in lines if begin < len(measures) else ():        # 从更前面连过来的渐强线和踏板线
             measures[begin].insert(1, line)
-        if begin < first < len(measures):
-            measures[first].insert(0, ET.Element("print", {"new-system": "yes"}))
+        for at in breaks:
+            if begin < at < len(measures):
+                measures[at].insert(0, ET.Element("print", {"new-system": "yes"}))
         if last + 1 < len(measures):         # 最后一行本来就不用排满
-            blank = ET.SubElement(part, "measure", number="")
-            ET.SubElement(blank, "print", {"new-system": "yes"})
-            rest = ET.SubElement(blank, "note")
-            ET.SubElement(rest, "rest", measure="yes")
-            ET.SubElement(rest, "duration").text = "1"
-            for line in after:               # 还没画完的线，也要画到这一行的最后
+            measures[last + 1].insert(0, ET.Element("print", {"new-system": "yes"}))
+            for line in _open_lines(measures[:last + 2]):    # 还没画完的线，在后面那一小节里结束
                 line.find("direction-type/*").set("type", "stop")
-                blank.append(line)
+                measures[last + 1].append(line)
     return root
 
 
@@ -446,7 +445,9 @@ class Sheet:
         end = svg.rindex("</g>", 0, svg.index("</svg>", starts[-1] if starts else 0))
         head = svg[:starts[0]] if starts else svg[:end]
         # 里层的 svg 默认只露出自己范围里的东西，为此要多做一层和图片一样大的遮罩，图越大越慢，占了画图的一大半时间
-        size = f'overflow="visible" width="{self.page.width}" height="{self.page.height}" '
+        # 高度不取整，不然里面的东西会居中，整行差出零点几个像素，单独重排的一行看起来就会抖一下
+        *_, across, down = map(float, re.search(r'viewBox="([^"]+)"', head)[1].split())
+        size = f'overflow="visible" width="{self.page.width}" height="{self.page.width * down / across}" '
         self.head = re.sub(r"(<svg\b[^>]*?)(viewBox=)", lambda m: m[1] + size + m[2], head[head.index(">") + 1:], count=1)
         self.name = re.search(r'<svg\b[^>]*? id="([^"]+)"', svg)[1]      # 样式表里用到
         self.rows = [svg[a:b] for a, b in zip(starts, starts[1:] + [end])]
@@ -567,9 +568,14 @@ def _work(asked, paint, done, oldest):
             return
         began, (pages, sheets, texts) = time.time(), layouts[layout]
         root = tidy(xml.tree())
-        load(excerpt(root, first, last), look, breaks="encoded", adjustPageHeight=True, pageMarginTop=400)
+        (i, r), before, own = place, None, 1 if first else 0         # 前面垫了一行
+        breaks = "line"                      # 排出来和整份谱子一样宽
+        if last + 1 >= max(len(bars) for _, bars in xml.parts):      # 最后一行多宽，要看前面完整的一行；一共才两行时只能用 encoded
+            above = first - len((pages[i].systems[r - 1] if r else pages[i - 1].systems[-1]).measures) if i or r else 0
+            before, own, breaks = (above, 2, "line") if 0 < above > first - xml.ROW else (None, own, "encoded")
+        load(excerpt(root, first, last, before), look, breaks=breaks, pageHeight=12000, adjustPageHeight=True, pageMarginTop=400)
         sheet = Sheet(tools.renderToSVG(1), look)
-        new, (i, r), own = sheet.page, place, 1 if first else 0          # 前面垫了一小节
+        new = sheet.page
         new.systems, new.marks = [new.systems[own]], [(m[0], 0, *m[2:]) for m in new.marks if m[1] == own]
         new.spots = {name: (x, y, 0) for name, (x, y, row) in new.spots.items() if row == own}
         new.words = {name: spot for name, spot in new.words.items() if name in new.spots}

@@ -15,7 +15,7 @@ import soundfile as sf
 
 from choir_singer import backup, draft, session, settings
 from choir_singer.app import Base, Row
-from choir_singer.document import Document, EditError
+from choir_singer.document import Document, EditError, midi_of
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
 from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, set_dynamic, set_strength, set_tempo, strength, stretch, tempos
@@ -288,10 +288,30 @@ class DraftTest(unittest.TestCase):
         d = document(EMPTY, FOUR)
         chosen = d.change(d.write_at, 0, 0, "1", 2, 4 * 7 + 1, "quarter")           # 第三拍写 D4
         self.assertEqual(tune(d)[0][:3], (2, 3, 62))
-        self.assertEqual(d.change(d.write_at, 0, 0, "1", 2, 4 * 7 + 2, "quarter"), chosen)     # 点在原来的音上就是改它
-        self.assertEqual(tune(d)[0][:3], (2, 3, 64))
+        self.assertEqual(d.change(d.write_at, 0, 0, "1", 2, 4 * 7 + 1, "eighth"), chosen)      # 点在原来的音上就是改它的长短
+        self.assertEqual(tune(d)[0][:3], (2, 2.5, 62))
         d.change(d.write_at, 0, 1, "1", 0, 4 * 7 + 4, "quarter")
         self.assertEqual(tune(d)[1], (4, 5, 67, "la"))
+
+    def test_writing_at_the_same_place_makes_a_chord(self):
+        d = document(FOUR)
+        events = lambda: d.events(d.measure(0, 0), "1")
+        first = events()[0].notes[0].get("id")
+        new, = d.change(d.write_at, 0, 0, "1", 0, 4 * 7 + 2, "half")          # C4 上面加 E4，长短跟着 C4
+        self.assertEqual([n.get("id") for n in events()[0].notes], [first, new])
+        above, = d.change(d.add_above, first, "C")
+        self.assertEqual([midi_of(n) for n in events()[0].notes], [60, 64, 72])
+        self.assertEqual([len(e.notes) for e in events()], [3, 1, 1, 1])
+        lines = read_tree(d.root).lines
+        self.assertEqual([line.notes[0].midi for line in lines], [72, 64, 60])
+        self.assertEqual({line.notes[0].lyric for line in lines}, {"la"})
+        d.change(d.delete, [first]), d.change(d.delete, [above])
+        self.assertEqual([midi_of(n) for n in events()[0].notes], [64])
+        self.assertEqual((tune(d)[0][3], len(read_tree(d.root).lines)), ("la", 1))
+        with self.assertRaises(EditError):
+            second = events()[1].notes[0].get("id")
+            d.change(d.delete, [second])
+            d.add_above(second, "C")
 
     def test_undo_restores_only_what_changed(self):
         d = document(FOUR, FOUR, FOUR)
@@ -344,6 +364,11 @@ class EngravingTest(unittest.TestCase):
         row = [n for n, spot in pages[0].spots.items() if spot[2] == 1]
         bars = [d.place[n][1] for n in row]
         name = next(n for n in row if d.notes[n].find("pitch") is not None)
+        for r in range(2):                   # 什么都没改就单独重排，每个音都要在原处，不然改音时整行会抖一下
+            here = [n for n, spot in pages[0].spots.items() if spot[2] == r]
+            at = [d.place[n][1] for n in here]
+            alone = engraver.wait_for(engraver.ask_system(d.xml, look, first, (0, r), min(at), max(at), 1.5))[4]
+            self.assertLess(max(abs(alone.spots[n][0] - pages[0].spots[n][0]) for n in here), 4 if r else .5)
         d.change(d.set_length, name, "eighth")
         asked = engraver.ask_system(d.xml, look, first, (0, 1), min(bars), max(bars), 1.5)
         kind, _, layout, place, page, entire, pictures = engraver.wait_for(asked)
