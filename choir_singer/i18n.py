@@ -199,6 +199,20 @@ ENGLISH = {
     "五线谱没有排出来。可以先用“音轨”界面，播放和演唱不受影响":
         "The score could not be drawn. Please use “Tracks” for now; playing and singing still work",
     "点音符就能改，双击写歌词；空格播放": "Click a note to edit it, double-click to write lyrics; Space plays",
+    "拍号": "Time",
+    "从选中的小节开始换拍号，小节线会重新划，唱出来的音不变":
+        "Change the time signature from the selected bar on. Barlines are redrawn; the music sounds the same",
+    "调号": "Key",
+    "从选中的小节开始换调号，音高不变，升降号会重新标":
+        "Change the key signature from the selected bar on. Pitches stay; accidentals are rewritten",
+    "{major} 大调 / {minor} 小调": "{major} major / {minor} minor",
+    "（{count} 个升号）": " ({count} sharps)",
+    "（{count} 个降号）": " ({count} flats)",
+    "从第 {number} 小节开始改成了 {what}，到下一个同类记号为止":
+        "Changed to {what} from bar {number}, up to the next signature of the same kind",
+    "这一段有反复记号，暂时不能换拍号": "This section has repeat signs, so its time signature cannot be changed yet",
+    "有三连音会跨过新的小节线，暂时不能换成这个拍号":
+        "A tuplet would cross a new barline, so this time signature is not possible yet",
     "歌词间距": "Lyric spacing",
     "紧凑": "Tight",
     "适中": "Normal",

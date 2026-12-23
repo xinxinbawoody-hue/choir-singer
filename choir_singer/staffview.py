@@ -9,6 +9,7 @@ import resvg_py
 
 from .document import FLAGS, EditError, pitch_of
 from .i18n import t
+from .signatures import KEY_NAMES, METERS, fifths_at, set_key, set_time
 from .theme import ACCENT, CARD, EDGE, FONT, INK, QUIET, QUIET_PRESSED, SOFT, shade
 
 SCALE = 38                                   # 100% 时 Verovio 的大小
@@ -66,6 +67,12 @@ class StaffView:
                 (t("加小节"), lambda: self._edit([self._one()], lambda d: d.add_measure(self._one()), sound=False), t("在选中的小节后面加一个空小节"), ""),
                 (t("删小节"), lambda: self._edit([self._one()], lambda d: d.delete_measure(self._one()), sound=False), t("删掉选中的小节，所有声部一起删"), "")):
             self._explain(self.app._button(tools, text, command, width=60), about, key).pack(side="left", padx=(8, 0))
+        for text, command, about in (
+                (t("拍号"), self.choose_time, t("从选中的小节开始换拍号，小节线会重新划，唱出来的音不变")),
+                (t("调号"), self.choose_key, t("从选中的小节开始换调号，音高不变，升降号会重新标"))):
+            button = self.app._button(tools, text, None, width=60)
+            button.configure(command=lambda command=command, button=button: command(button))
+            self._explain(button, about, "").pack(side="left", padx=(8, 0))
         save = self.app._button(tools, t("另存谱子"), self.app.save_score, width=90)
         self._explain(save, t("把改好的谱子存成新文件，原来的谱子不会变"), "Ctrl+S").pack(side="right")
         self.about = ctk.CTkLabel(tools, text="", font=self.app._font(12), text_color=SOFT, anchor="w")
@@ -352,6 +359,44 @@ class StaffView:
         if self.clip and self.selected:
             name = self.selected[0]
             self._edit([name], lambda d: d.paste(name, self.clip), sound=False)
+
+    # ---------- 拍号和调号 ----------
+    def _pop_up(self, button, choices, now, choose):
+        """在按钮下面弹出菜单，现在用的那一项打着勾。choices 是 [(值, 文字)]。"""
+        menu = tk.Menu(self.canvas, tearoff=0, font=(FONT, 10), background=shade(CARD), foreground=shade(INK),
+                       activebackground=shade(ACCENT), activeforeground=shade(CARD), selectcolor=shade(INK), borderwidth=1)
+        self.picked = tk.StringVar(self.canvas, str(now))    # 要留着，不然勾会消失
+        for value, words in choices:
+            menu.add_radiobutton(label=words, value=str(value), variable=self.picked, command=lambda value=value: choose(value))
+        menu.tk_popup(button.winfo_rootx(), button.winfo_rooty() + button.winfo_height() + 4)
+        return menu
+
+    def _from_here(self):
+        """从哪里开始换：选中的音；什么都没选就是整份谱子。"""
+        self.close_entry()
+        return self._one() or next(iter(self.app.document.notes))
+
+    def choose_time(self, button):
+        name = self._from_here()
+        now = self.app.document.meter(*self.app.document.place[name])
+        return self._pop_up(button, [(m, f"{m[0]}/{m[1]}") for m in METERS], now, lambda meter: self._sign(
+            name, lambda d: set_time(d, name, *meter), f"{meter[0]}/{meter[1]}"))
+
+    def choose_key(self, button):
+        name = self._from_here()
+        words = {k: t("{major} 大调 / {minor} 小调", major=major, minor=minor) for k, (major, minor) in KEY_NAMES.items()}
+        for k in words:
+            words[k] += t("（{count} 个升号）", count=k) if k > 0 else t("（{count} 个降号）", count=-k) if k < 0 else ""
+        return self._pop_up(button, [(k, words[k]) for k in sorted(words)], fifths_at(self.app.document, *self.app.document.place[name]),
+                            lambda k: self._sign(name, lambda d: set_key(d, name, k), t("{major} 大调 / {minor} 小调", major=KEY_NAMES[k][0], minor=KEY_NAMES[k][1])))
+
+    def _sign(self, name, action, words):
+        self.typing, self.bar_count = False, 0               # 后面的谱子都会变，整份重排
+        document = self.app.document
+        p, m = document.place[name]
+        number = document.measure(p, m).get("number", str(m + 1))
+        if self._edit([name], action, sound=False):
+            self.app.tell(t("从第 {number} 小节开始改成了 {what}，到下一个同类记号为止", number=number, what=words))
 
     # ---------- 歌词 ----------
     def write_words(self):

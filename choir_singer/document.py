@@ -24,6 +24,9 @@ ORDER = ["grace", "cue", "chord", "pitch", "unpitched", "rest", "duration", "tie
          "lyric", "play", "listen"]
 
 
+ATTRIBUTES = ["divisions", "key", "time", "staves", "part-symbol", "instruments", "clef", "staff-details", "transpose"]
+
+
 class EditError(Exception):
     """这一步改不了，消息可以直接给用户看。"""
 
@@ -66,9 +69,25 @@ def put(note, tag, text=None, **attributes):
     return item
 
 
+def attribute_place(item):
+    """调号、拍号这些写在小节开头时的先后顺序。"""
+    return ATTRIBUTES.index(item.tag) if item.tag in ATTRIBUTES else len(ATTRIBUTES)
+
+
 def drop(note, *tags):
     for item in [x for x in note if x.tag in tags]:
         note.remove(item)
+
+
+def delay(mark, cells):
+    """让强弱、踏板这类记号比它写着的位置晚（负数是早）几格。"""
+    offset = mark.find("offset")
+    if offset is None:
+        if not cells:
+            return
+        offset = ET.Element("offset")
+        mark.insert(max((i for i, x in enumerate(mark) if x.tag == "direction-type"), default=len(mark) - 1) + 1, offset)
+    offset.text = str(int(float(offset.text or 0)) + cells)
 
 
 def pitch_of(note):
@@ -437,11 +456,7 @@ class Document:
             if x.tag == "note" and x.find("chord") is None and x.find("grace") is None:
                 now += int(x.findtext("duration") or 0)
             elif x.tag == "direction" and now != region_end:
-                offset = x.find("offset")
-                if offset is None:
-                    offset = ET.Element("offset")
-                    x.insert(max(i for i, y in enumerate(x) if y.tag == "direction-type") + 1, offset)
-                offset.text = str(int(float(offset.text or 0)) + now - region_end)
+                delay(x, now - region_end)
         for x in children[first:last + 1]:
             if id(x) in removed:
                 measure.remove(x)
@@ -786,11 +801,10 @@ class Document:
             first = ET.Element("attributes")
             new.insert(0, first)
         have = {(x.tag, x.get("number")) for x in first}
-        order = ["divisions", "key", "time", "staves", "part-symbol", "instruments", "clef", "staff-details", "transpose"]
         items = list(first) + [x for x in given if (x.tag, x.get("number")) not in have]
         for x in list(first):
             first.remove(x)
-        first.extend(sorted(items, key=lambda x: order.index(x.tag) if x.tag in order else 99))
+        first.extend(sorted(items, key=attribute_place))
         at = list(new).index(first) + 1
         for d in old.findall("direction"):
             if d.find("sound[@tempo]") is not None and new.find("direction/sound[@tempo]") is None:

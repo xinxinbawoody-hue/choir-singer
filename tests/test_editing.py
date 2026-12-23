@@ -18,6 +18,7 @@ from choir_singer.mixer import SR, Mixer, Track
 from choir_singer.player import Player
 from choir_singer.render import Countdown
 from choir_singer.score import Line, Note, load_tree, read_tree
+from choir_singer.signatures import METERS, fifths_at, set_key, set_time
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
 
@@ -116,6 +117,39 @@ class DocumentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             d.write(Path(folder) / "a.musicxml")
             self.assertEqual(read_tree(load_tree(Path(folder) / "a.musicxml")).lines, read_tree(d.root).lines)
+
+
+class SignatureTest(unittest.TestCase):
+    def music(self, d):
+        return [(line.name, sorted((round(n.start, 3), round(n.end, 3), n.midi, n.lyric or "") for n in line.notes),
+                 [(round(at, 3), level) for at, level in line.loudness]) for line in read_tree(d.root).lines]
+
+    def test_new_time_signature_keeps_the_music(self):
+        for beats, kind in METERS:
+            for bar in (0, 3):
+                d = Document(load_tree(EXAMPLE))
+                before, name = self.music(d), d.measure(0, bar).find("note").get("id")
+                d.change(lambda: set_time(d, name, beats, kind))
+                self.assertEqual(self.music(d), before, (beats, kind, bar))
+                for m in range(bar, len(d.parts[0].findall("measure"))):
+                    self.assertEqual(sum(e.length for e in d.events(d.measure(0, m), "1")), d.divisions(0, m) * 4 * beats / kind)
+
+    def test_long_notes_are_split_and_joined_again(self):
+        d = document(note("C4", 4, "whole", "la"), FOUR)
+        name = d.root.find("part/measure/note").get("id")
+        d.change(lambda: set_time(d, name, 3, 4))
+        self.assertEqual([(n.findtext("type"), len(n.findall("dot")), len(n.findall("tie"))) for n in d.root.iter("note")][:2],
+                         [("half", 1, 1), ("quarter", 0, 1)])
+        d.change(lambda: set_time(d, name, 4, 4))
+        self.assertEqual([n.findtext("type") for n in d.measure(0, 0).findall("note")], ["whole"])
+
+    def test_new_key_signature_keeps_the_pitches(self):
+        d = document(FOUR, FOUR)
+        before, name = self.music(d), d.measure(0, 1).find("note").get("id")
+        d.change(lambda: set_key(d, name, 2))
+        self.assertEqual(self.music(d), before)
+        self.assertEqual([n.findtext("accidental") for n in d.root.iter("note")], [None] * 4 + ["natural", None, None, "natural"])
+        self.assertEqual((fifths_at(d, 0, 0), fifths_at(d, 0, 1)), (0, 2))
 
 
 class DraftTest(unittest.TestCase):
