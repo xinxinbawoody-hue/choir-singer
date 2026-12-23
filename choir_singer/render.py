@@ -68,12 +68,12 @@ def positions(lines):
 
 def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress=lambda fraction, text: None,
            singing=lambda part, fraction: None, cancelled=lambda: False, load_bank=Bank,
-           finished=lambda part, track: None, cache=Cache(None)):
+           finished=lambda part, track: None, cache=Cache(None), most=4):
     """返回 (音轨列表, 不认识的词)。
 
     每个声部听起来有 singers 个人，其中 real 个是真的分别唱的，其余由他们的声音变化出来。
     progress 收到总进度（0 到 1）和说明文字；singing 收到第几个声部、这个声部唱完了多少；
-    finished 收到做好的音轨，后面的声部就算出错，它也已经保住了。
+    most 是最多同时唱几句。finished 收到做好的音轨，后面的声部就算出错，它也已经保住了。
     """
     progress(0, t("正在准备声音……"))
     length = int((seconds + 3) * SR)
@@ -91,7 +91,7 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
     keys = [[_same(job, *p) for p in plan] for job, plan in zip(jobs, plans)]
     left = Counter(k for ks in keys for k in ks)
     # 每一句是一件独立的活，按顺序排队，几句同时唱
-    pool = ThreadPoolExecutor(_together(os.cpu_count() or 2, _free_memory()))
+    pool = ThreadPoolExecutor(min(_together(os.cpu_count() or 2, _free_memory()), most))
     work = {}
     for index, (job, plan) in enumerate(zip(jobs, plans)):
         for person in range(real):

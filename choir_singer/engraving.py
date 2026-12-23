@@ -308,7 +308,7 @@ class Engraver:
         self.oldest = context.Value("q", 0)  # 比这更早要的图片不用画了
         self.process = context.Process(target=_work, args=(self.asked, self.paint, self.done, self.oldest), daemon=True)
         self.painters = [context.Process(target=_paint, args=(self.paint, self.done, self.oldest), daemon=True)
-                         for _ in range(3 if (os.cpu_count() or 1) >= 6 else 2)]
+                         for _ in range(min(max(os.cpu_count() or 1, 2), 5))]
         for process in (self.process, *self.painters):
             process.start()
 

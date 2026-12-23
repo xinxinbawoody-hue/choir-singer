@@ -803,7 +803,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 ("live", (rows[part], Base(lines[part], recipes[part][0], track, recipes[part]))))
             try:
                 render(jobs, seconds, singers, steps, real, latin, cancelled=stop.is_set, load_bank=self._bank,
-                       finished=finished, cache=Cache(voices.app_folder() / "cache"))
+                       finished=finished, cache=Cache(voices.app_folder() / "cache"), most=2)      # 边改边唱，给界面留点力气
                 self.messages.put(("live done", None))
             except Cancelled:
                 pass
