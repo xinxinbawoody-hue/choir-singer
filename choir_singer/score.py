@@ -34,6 +34,7 @@ class Note:
     accent: bool = False
     ref: str | None = field(default=None, compare=False)           # 在 MusicXML 里的编号
     strength: float | None = None              # 钢琴：谱子里给这个音单独写的按键力度（1 到 127）
+    push: float | None = field(default=None, compare=False)        # 人声：单独写的力度。只影响音量，不用重新唱
 
 
 @dataclass
@@ -51,6 +52,20 @@ class Line:
     @property
     def end(self):
         return max(n.end for n in self.notes)
+
+    @cached_property
+    def pushes(self):
+        """人声里单独写了力度的音让音量变多少：[(秒, 倍数)]，没有就是空的。"""
+        if all(n.push is None for n in self.notes):
+            return []
+        points, times = [(0.0, 1.0)], [n.start for n in self.notes]
+        for n, after in zip(self.notes, times[1:] + [self.end + 9]):
+            level = 1.0
+            if n.push is not None:           # 力度每差 4，响或轻 1 分贝
+                level = 10 ** (min(max((n.push - _expected(self, n)) / 4, -18), 9) / 20)
+            until = max(min(after, n.end + .4) - .03, n.start + .04)
+            points += [(max(n.start - .02, points[-1][0]), points[-1][1]), (n.start + .02, level), (until, level)]
+        return points + [(points[-1][0] + .1, 1.0)]
 
     @property
     def middle(self):
@@ -238,6 +253,24 @@ def read_tree(root):
                  {name: [to_sec(t) for t in starts] for name, starts in times.items()})
 
 
+def _expected(line, note):
+    """按谱子上的强弱记号，这个音本来的力度。"""
+    return velocity(level_at(line.written or line.loudness, note.start), note.accent)
+
+
+def level_at(points, at):
+    i = bisect_right(points, at, key=lambda p: p[0])
+    if not 0 < i < len(points):
+        return points[min(max(i - 1, 0), len(points) - 1)][1]
+    (a, u), (b, v) = points[i - 1:i + 1]
+    return u + (v - u) * (at - a) / max(b - a, 1e-9)
+
+
+def velocity(level, accent=False):
+    """音量曲线上的值（p 是 0.55，f 是 1.0）换算成按键力度 1 到 127。"""
+    return min(max(round(30 + (level - .3) * 95 + 12 * accent), 1), 127)
+
+
 def _read_piano(name, voices, dyn, wedges, pedal, end):
     """两行谱合成一条线。强弱记号常常只写在两行中间，所以两只手共用。"""
     notes = []
@@ -339,7 +372,8 @@ def _pick_line(chords, i):
             if last:
                 last.end = min(last.end, start)
             # 打谱时常有多余的连字符，比如 more. 后面的 We're 标成了“词尾”：前一个词已经写完就不连
-            notes.append(Note(start, n["end"], n["midi"], sung["lyric"], sung["joined"] and unfinished, n["breath"], ref=n["id"]))
+            notes.append(Note(start, n["end"], n["midi"], sung["lyric"], sung["joined"] and unfinished, n["breath"], ref=n["id"],
+                              push=n["strength"]))
             if sung["lyric"]:
                 unfinished = sung["unfinished"]
     return notes
@@ -352,7 +386,7 @@ def _split_hanzi(note):
         return [note]
     step = (note.end - note.start) / len(chars)
     return [Note(note.start + k * step, note.start + (k + 1) * step, note.midi, c, False,
-                 note.breath and k == len(chars) - 1, ref=note.ref) for k, c in enumerate(chars)]
+                 note.breath and k == len(chars) - 1, ref=note.ref, push=note.push) for k, c in enumerate(chars)]
 
 
 def _loudness(marks, wedges):

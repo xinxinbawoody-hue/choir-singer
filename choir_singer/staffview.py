@@ -1,28 +1,33 @@
 """五线谱界面：看谱、选音、改音高和长短、写歌词。画面由 engraving 排好，这里负责显示和操作。"""
+import sys
 import tkinter as tk
 from bisect import bisect_right
 from fractions import Fraction
 from functools import lru_cache
 from io import BytesIO
 from math import cos, pi, sin
+from tkinter import font as tkfont
 
 import customtkinter as ctk
 import resvg_py
-from PIL import Image
+from PIL import Image, ImageTk
 
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of
-from .i18n import t
+from .engraving import GAP, SCALE, SHEET
+from .i18n import Text, t
+from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength,
+                    strength, stretch)
+from .popup import Popup, close as close_popup
 from .signdialog import ask_sign
-from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, shade
+from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, shade
 
-SCALE = 38                                   # 100% 时 Verovio 的大小
+LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
+MARGIN = 18                                  # 纸和纸之间、纸和窗口边之间留多少空
 SPACES = {"紧凑": 1.2, "适中": 2.2, "宽": 3.5, "很宽": 5.0}      # 歌词间距：名字 -> Verovio 的 lyricWordSpace
-GAP = .18                                    # 五线谱两条线的距离，是大小的几倍
 LENGTHS = ["whole", "half", "quarter", "eighth", "16th", "32nd"]
 NAMES = {"whole": "全音符", "half": "二分音符", "quarter": "四分音符", "eighth": "八分音符", "16th": "十六分音符", "32nd": "三十二分音符"}
 KEYS = {"7": "whole", "6": "half", "5": "quarter", "4": "eighth", "3": "16th", "2": "32nd"}        # 和 MuseScore 一样
 LETTERS = "ABCDEFG"
-REDRAW = 2000                                # 停手多久以后重排整份（毫秒）；改过的那几行马上就排
 SIGNS = {-2: "𝄫", -1: "♭", 0: "", 1: "♯", 2: "×"}
 
 
@@ -31,18 +36,21 @@ class StaffView:
 
     def __init__(self, parent, app):
         self.app, self.s = app, ctk.ScalingTracker.get_widget_scaling(parent)
-        self.engraver, self.zoom = app.engraver, app.staff_zoom
-        self.pages, self.images, self.patches = [], {}, {}
-        self.whole = self.latest = 0         # 最近一次排整份、最近一次排任何东西的号码
+        self.engraver, self.zoom = app.engraver, app.staff_zoom      # zoom 是 None 就跟着窗口的宽度走
+        self.scale = self.drawn = self.s     # 现在该放大多少；画面上已经放大了多少
+        self.pages, self.tiles = [], {}      # 每一页的位置；(页, 行) -> [Tile]，后面的盖在前面的上面
+        self.asked, self.zooming = {}, None  # 正在等的图片：(页, 行) -> 大小；等着一起做的缩放
+        self.layout = self.whole = self.latest = 0       # 画面上是第几次排的；最近一次排整份、排一行的号码
+        self.on_canvas, self.crowd, self.found_marks = None, {}, (None, {})
         self.selected, self.anchor, self.typing = [], None, False
         self.writing = False                 # 正在用鼠标写音
         self.heights = {}                    # 第几次排版 -> 那时选中的音有多高
+        self.restarts = 0                    # 排版的进程意外退出、重新启动过几次
         self.beats = {}                      # 小节里每个时间的位置，见 _beats
         self.value, self.dots, self.clip = "quarter", 0, []
         self.waiting = self.entry = self.drag = None
+        self.picked = self.pull = None       # 选中的记号：(记号, 第几页, 画面上的位置)；正在拖它的哪一头
         self.shown_width, self.following = 0, True
-        self.bar_count, self.tops = 0, []
-        self.keep = None                     # 重排以后要留在原处的音：(编号, 在画面里的高度)
         self.path, self.starts = [], []      # 播放光标走的路：[(秒, 页, 行, x)]
 
         self.frame = ctk.CTkFrame(parent, fg_color="transparent")
@@ -50,11 +58,14 @@ class StaffView:
         self.frame.rowconfigure(1, weight=1)
         self._build_tools()
         self.canvas = tk.Canvas(self.frame, highlightthickness=0, borderwidth=0, width=200, height=10, yscrollincrement=1,
-                                background=shade(CARD), takefocus=1)
+                                xscrollincrement=1, background=shade(PAGE), takefocus=1)
         self.canvas.grid(row=1, column=0, sticky="nsew", padx=(12, 0))
         bar = ctk.CTkScrollbar(self.frame, width=14, command=self._scroll, button_color=EDGE, button_hover_color=SOFT)
         bar.grid(row=1, column=1, sticky="ns", padx=6)
-        self.canvas.configure(yscrollcommand=bar.set)
+        across = ctk.CTkScrollbar(self.frame, orientation="horizontal", height=12, command=self._scroll_across, button_color=EDGE,
+                                  button_hover_color=SOFT)
+        self.across = across
+        self.canvas.configure(yscrollcommand=bar.set, xscrollcommand=across.set)
         self._bind()
         ctk.AppearanceModeTracker.add(lambda mode: self.canvas.winfo_exists() and self._recolor(), self.canvas)
 
@@ -70,7 +81,17 @@ class StaffView:
         self.keys["tie"] = self._note_key(tools, "tie", self.tie, t("延音线：和后面同样高的音连成一个长音"), "T")
         self.write_button = self.app._button(tools, t("写音"), self.toggle_writing, width=60)
         self._explain(self.write_button, t("先选长短，再在五线谱上点，点哪里就写在哪里"), "N").pack(side="left", padx=(8, 0))
-        self._explain(self.app._button(tools, t("怎么写谱"), self.app.show_help, width=80), t("写音、改音和写歌词的方法"), "F1").pack(side="right")
+        self.mark_button = self.app._button(tools, t("记号"), self.open_marks, width=60)
+        self._explain(self.mark_button, t("在选中的音那里加 p、f、渐强渐弱、踏板线或歌词延长线"), "").pack(side="left", padx=(8, 0))
+        self.app._label(tools, t("力度"), 12, color=SOFT).pack(side="left", padx=(14, 6))
+        self.force = ctk.CTkEntry(tools, width=58, height=32, corner_radius=8, border_width=1, border_color=EDGE, fg_color=CARD,
+                                  text_color=INK, justify="center", font=self.app._font(12))
+        self._explain(self.force, t("选中的音弹多重、唱多响：1 到 127，空着就跟着谱上的 p、f 走"), "").pack(side="left")
+        self.force.bind("<Return>", lambda e: (self.canvas.focus_set(), "break")[1])
+        self.force.bind("<Escape>", lambda e: (self._show_force(), self.canvas.focus_set(), "break")[2])
+        self.force.bind("<FocusOut>", lambda e: self._take_force(), add="+")
+        self.force.bind("<Up>", lambda e: self._nudge_force(5))
+        self.force.bind("<Down>", lambda e: self._nudge_force(-5))
         self.about = ctk.CTkLabel(tools, text="", font=self.app._font(12), text_color=SOFT, anchor="w")
         self.about.pack(side="left", padx=(14, 8), fill="x", expand=True)
 
@@ -97,9 +118,11 @@ class StaffView:
         c.bind("<Motion>", self._hover)
         c.bind("<Leave>", lambda e: c.delete("ghost"))
         c.bind("<MouseWheel>", lambda e: self._scroll("scroll", round(-e.delta * .8), "units"))
-        c.bind("<Control-MouseWheel>", lambda e: self.set_zoom(1.15 if e.delta > 0 else 1 / 1.15))
+        c.bind("<Shift-MouseWheel>", lambda e: self._scroll_across("scroll", round(-e.delta * .8), "units"))
+        c.bind("<Control-MouseWheel>", lambda e: self.set_zoom(1.15 ** (e.delta / 120), (e.x, e.y)))
         for button, step in ((4, -90), (5, 90)):
             c.bind(f"<Button-{button}>", lambda e, step=step: self._scroll("scroll", step, "units"))
+            c.bind(f"<Control-Button-{button}>", lambda e, step=step: self.set_zoom(1.15 if step < 0 else 1 / 1.15, (e.x, e.y)))
         for keys, action in {
             "<Up>": lambda: self.move(semitones=1), "<Down>": lambda: self.move(semitones=-1),
             "<Control-Up>": lambda: self.move(octaves=1), "<Control-Down>": lambda: self.move(octaves=-1),
@@ -133,6 +156,8 @@ class StaffView:
 
     def _escape(self):
         """先退出写音，再按一次取消选择。"""
+        if close_popup(self.app):
+            return
         if self.writing:
             self.toggle_writing()
         else:
@@ -208,7 +233,7 @@ class StaffView:
         if voice is None:
             return None
         points, x = self._beats(i, row, m, left, right), x - .6 * self.gap
-        at_x = lambda at: next((a[1] + (b[1] - a[1]) * float((at - a[0]) / (b[0] - a[0])) for a, b in zip(points, points[1:]) if at < b[0]), points[-1][1])
+        at_x = lambda at: _x_of(points, at)
         # 可以写的位置：每一拍（写短音时是每半拍、四分之一拍），还有原来有音的地方
         unit, step = document.divisions(p, m), min(VALUES[self.value], Fraction(1))
         events = document.events(measure, voice)
@@ -228,7 +253,8 @@ class StaffView:
         c = self.canvas
         c.delete("ghost")
         if not self.writing:
-            c.configure(cursor="xterm" if self._word_at(event) else "")
+            picked = self._end_at(event)
+            c.configure(cursor="sb_h_double_arrow" if picked else "hand2" if self._mark_at(event) else "xterm" if self._word_at(event) else "")
             return
         target = None if self.app.working else self._target(event)
         if target:
@@ -271,10 +297,21 @@ class StaffView:
 
     def _press(self, event, extend=False):
         self.close_entry()
+        self._take_force()                   # 填了力度没按回车，就点了别处
         self.canvas.focus_set()
         if self.writing:
             self._write_here(event)
             return
+        end = self._end_at(event)
+        if end:                              # 拖线的一头
+            self.pull = end, None
+            return
+        name, *_ = self._spot_at(event)
+        found = None if name else self._mark_at(event)
+        if found:
+            self._pick(*found)
+            return
+        self._unpick()
         word = self._word_at(event)
         if word:                             # 点歌词就改歌词
             self.select([word])
@@ -315,6 +352,9 @@ class StaffView:
 
     def _drag_note(self, event):
         """上下拖动音符。松开鼠标才真的改。"""
+        if self.pull:
+            self._pull_to(event)
+            return
         if not self.drag or self.app.working:
             return
         steps = round((self.drag[0] - event.y) / (self.gap / 2))
@@ -323,6 +363,9 @@ class StaffView:
             self._mark(steps)
 
     def _release(self, event):
+        if self.pull:
+            self._let_go()
+            return
         steps, self.drag = self.drag[1] if self.drag else 0, None
         if steps:
             self.move(steps=steps)
@@ -340,6 +383,8 @@ class StaffView:
 
     def select(self, names, anchor=None, show=False):
         notes = self.app.document.notes
+        if names:
+            self._unpick()
         self.selected = [n for n in names if n in notes]
         self.anchor = anchor or (self.selected[0] if self.selected else None)
         name = self._one()
@@ -390,6 +435,7 @@ class StaffView:
         self.about.configure(text=words)
         for value, key in self.keys.items():
             key.press({"dot": self.dots, "tie": tied}.get(value, value == self.value) if name else False)
+        self._show_force()
 
     def _mark(self, steps=0):
         """给选中的音涂上颜色。steps 是正在拖动时移了几格。"""
@@ -414,7 +460,9 @@ class StaffView:
             staff = self._staff_of(page, row, page.spots[name][1])
             if staff:                        # 拖到五线谱外面时补上短线
                 self._short_lines(x, y - steps * g / 2, staff[0] + page.top, staff[1] + page.top, color, "mark")
+        self._mark_picked()
         c.tag_raise("mark")
+        c.tag_raise("fresh")
         c.tag_raise("playhead")
         c.tag_raise("entry")
 
@@ -503,6 +551,9 @@ class StaffView:
 
     def delete(self):
         self.typing = False
+        if self.picked:
+            self.delete_picked()
+            return
         names = list(self.selected)
         self._edit(names, lambda d: d.delete(names), sound=False)
 
@@ -525,12 +576,272 @@ class StaffView:
             name = self.selected[0]
             self._edit([name], lambda d: d.paste(name, self.clip), sound=False)
 
+    # ---------- 强弱、渐强渐弱、踏板和延长线 ----------
+    def open_marks(self):
+        """“记号”面板：给选中的音加记号。"""
+        if close_popup(self.app):
+            return
+        box, button = Popup(self.app, self.mark_button), self.mark_button
+        add = lambda action: lambda: self._edit(list(self.selected), action, sound=False)
+        names = lambda: list(self.selected)
+        box.grid_of([(x, add(lambda d, x=x: set_dynamic(d, names(), x))) for x in DYNAMICS + MORE_DYNAMICS], 6, t("强弱，写在选中的第一个音那里"))
+        line = lambda text: add(lambda d: add_line(d, names(), text))
+        box.rows([t("线，画在选中的一段音下面"), (t("渐强  ＜"), "", line("crescendo")), (t("渐弱  ＞"), "", line("diminuendo")),
+                  (t("踏板线"), "", line("pedal")), None, (t("歌词延长线（加上或去掉）"), "_", self.toggle_extend)])
+        box.show(button.winfo_rootx(), button.winfo_rooty() + button.winfo_height() + 4)
+
+    def toggle_extend(self):
+        """给选中的音唱的那个字加上或去掉延长线。"""
+        name = self._one()
+        if not name:
+            self.app.tell(t("请先点选一个音符"))
+            return
+        document = self.app.document
+        try:
+            name = document.sung_at(document.event(name)[3].notes[0].get("id"))
+            if not name:
+                raise EditError(Text("这个音没有歌词"))
+        except EditError as e:
+            self.app.tell(t(str(e)))
+            return
+        on = not document.extended(name)
+        if self._edit([name], lambda d: d.extend(name, on), sound=False) and on:
+            self.app.tell(t("加上了延长线。这个字要唱到后面没有歌词的音，才看得见线"))
+
+    def _mark_at(self, event):
+        """鼠标下面的记号：(记号, 第几页, 画的时候的位置)。"""
+        x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
+        i = self._page_at(y)
+        if i is None:
+            return None
+        page, g = self.pages[i], self.gap
+        y -= page.top
+        near = [(max(m[3] - x, x - m[5], 0) + 2 * max(m[4] - y, y - m[6], 0), k) for k, m in enumerate(page.marks)
+                if m[3] - .5 * g <= x <= m[5] + .5 * g and m[4] - .7 * g <= y <= m[6] + .7 * g]
+        if not near:
+            return None
+        drawn = page.marks[min(near)[1]]
+        mark = self._sung_line(i, drawn) if drawn[0] == "extend" else self._written(i, drawn)
+        return (mark, i, drawn) if mark else None
+
+    def _sung_line(self, i, drawn):
+        """画出来的延长线属于哪个字。"""
+        _, row, name, *_ = drawn
+        document, page = self.app.document, self.pages[i]
+        if name not in document.notes:       # 从上一行连过来的：看这一行这条谱的第一个音
+            staff = self._staff_above(i, row, drawn[4])
+            here = [n for n, s in page.spots.items() if s[2] == row and document.place.get(n, (None,))[0] == staff[0]
+                    and staff_of(document.notes[n]) == staff[1]] if staff else []
+            name = min(here, key=lambda n: page.spots[n][0], default=None)
+        try:
+            name = document.sung_at(document.event(name)[3].notes[0].get("id")) if name else None
+        except EditError:
+            return None
+        return Mark("extend", name, document.place[name][0], "", document.place[name]) if name else None
+
+    def _staff_above(self, i, row, y):
+        """y 上面最近的五线谱。"""
+        document, staves = self.app.document, self.pages[i].systems[row].staves
+        table = [(p, str(k + 1)) for p in range(len(document.parts)) for k in range(document.staves(p))]
+        found = [(*x, *s) for x, s in zip(table, staves) if s[1] < y]
+        return found[-1] if found and len(table) == len(staves) else None
+
+    def _written(self, i, drawn):
+        """画出来的记号是谱子里的哪一个：同一种里，离得最近的那个。"""
+        kind, row, _, x0, y0, x1, y1 = drawn
+        page, document = self.pages[i], self.app.document
+        staves, bars = page.systems[row].staves, page.bars[row]
+        table = [(p, str(k + 1)) for p in range(len(document.parts)) for k in range(document.staves(p))]
+        if not bars or len(table) != len(staves):
+            return None
+        best = []
+        for p in range(len(document.parts)):
+            for mark in self._marks(p):
+                until = mark.end or mark.start
+                if mark.kind != kind or (p, mark.staff) not in table or mark.start[0] > bars[-1] or until[0] < bars[0]:
+                    continue
+                top, bottom = staves[table.index((p, mark.staff))]
+                away = max(top - y1, y0 - bottom, 0)
+                start = self._x_at(i, row, mark.start)
+                far = abs(x0 - start) + (abs(x1 - self._x_at(i, row, mark.end)) if mark.end else 0)
+                best.append((far + 2 * away, mark))
+        cost, mark = min(best, key=lambda x: x[0], default=(0, None))
+        return mark if cost < 30 * self.gap else None
+
+    def _marks(self, p):
+        """一个声部里所有的记号。找一遍要一会儿，谱子没变就用上次的。"""
+        document = self.app.document
+        if self.found_marks[0] != document.version:
+            self.found_marks = document.version, {}
+        if p not in self.found_marks[1]:
+            self.found_marks[1][p] = marks(document, p)
+        return self.found_marks[1][p]
+
+    def _x_at(self, i, row, at):
+        """某个时间在这一行的哪里；不在这一行就是这一行的头或尾。"""
+        page, (m, beat) = self.pages[i], at
+        bars, places = page.bars[row], page.systems[row].measures
+        if m < bars[0] or not places:
+            return page.systems[row].left
+        if m > bars[-1] or m not in bars or bars.index(m) >= len(places):
+            return page.systems[row].right
+        return _x_of(self._beats(i, row, m, *places[bars.index(m)]), beat)
+
+    def _pick(self, mark, i, drawn):
+        """选中一个记号。"""
+        self.typing = False
+        self.select([])
+        self.picked = mark, i, drawn
+        if mark.kind == "extend":
+            self.app.tell(t("选中了歌词延长线，按 Delete 去掉"))
+        elif mark.kind == "dynamics":
+            self.app.tell(t("选中了力度记号：在面板里换，或者按 Delete 去掉"))
+            self._open_choice(mark, i, drawn)
+        else:
+            self.app.tell(t("拖两头的圆点改长短，按 Delete 去掉"))
+        self._mark()
+
+    def _open_choice(self, mark, i, drawn):
+        """力度记号旁边的面板：换成别的，或者删掉。"""
+        c, page = self.canvas, self.pages[i]
+        box = Popup(self.app, c)
+        box.grid_of([(x, lambda x=x: self._edit([True], lambda d: change_dynamic(d, mark, x), sound=False))
+                     for x in DYNAMICS + MORE_DYNAMICS], 6, picked=mark.text)
+        box.rows([(t("删掉这个记号"), "Delete", self.delete_picked)])
+        box.show(c.winfo_rootx() + round(drawn[3] - c.canvasx(0)), c.winfo_rooty() + round(page.top + drawn[6] - c.canvasy(0) + 1.2 * self.gap))
+
+    def _unpick(self):
+        if self.picked:
+            self.picked = self.pull = None
+            close_popup(self.app)
+            self._mark()
+
+    def _find_picked(self):
+        """重排以后，选中的线画到了哪里。"""
+        if not self.picked:
+            return
+        mark, i, old = self.picked
+        self.picked = None
+        if mark.kind in ("pedal", "wedge") and i < len(self.pages):
+            for drawn in self.pages[i].marks:
+                if drawn[:2] == old[:2] and self._written(i, drawn) == mark:
+                    self.picked = mark, i, drawn
+                    break
+
+    def _mark_picked(self):
+        """标出选中的记号；线的两头画上可以拖的圆点。"""
+        if not self.picked:
+            return
+        c, g, color = self.canvas, self.gap, shade(ACCENT)
+        mark, i, (_, row, _, x0, y0, x1, y1) = self.picked
+        top = self.pages[i].top
+        if mark.kind in ("dynamics", "extend"):
+            c.create_rectangle(x0 - .4 * g, top + y0 - .4 * g, x1 + .4 * g, top + y1 + .4 * g, outline=color, width=1.5 * self.s, tags="mark")
+            return
+        y = top + (y1 if mark.kind == "pedal" else (y0 + y1) / 2)
+        c.create_line(x0, y, x1, y, fill=color, width=2 * self.s, tags="mark")
+        for x in (x0, x1):
+            c.create_oval(x - .5 * g, y - .5 * g, x + .5 * g, y + .5 * g, fill=color, outline=shade(CARD), width=self.s, tags="mark")
+
+    def _end_at(self, event):
+        """鼠标指着选中的线的哪一头：start、end 或 None。"""
+        if not self.picked or self.picked[0].kind not in ("pedal", "wedge"):
+            return None
+        mark, i, (_, row, _, x0, y0, x1, y1) = self.picked
+        x, y, g = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y) - self.pages[i].top, self.gap
+        if abs(y - (y1 if mark.kind == "pedal" else (y0 + y1) / 2)) > 1.2 * g:
+            return None
+        near = [(abs(x - at), end) for at, end in ((x0, "start"), (x1, "end")) if abs(x - at) < 1.1 * g]
+        return min(near)[1] if near else None
+
+    def _pull_to(self, event):
+        """拖线的一头：停在离鼠标最近的音或拍子上。"""
+        end, mark, document = self.pull[0], self.picked[0], self.app.document
+        x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
+        i = self._page_at(y)
+        i = self.picked[1] if i is None else i
+        page = self.pages[i]
+        row = min(range(len(page.systems)), key=lambda r: max(page.systems[r].top - (y - page.top), y - page.top - page.systems[r].bottom - 6 * self.gap, 0))
+        low, high = limits(document, mark)
+        low, high = (low, mark.end) if end == "start" else (mark.start, high)
+        places = []
+        for m, place in zip(page.bars[row], page.systems[row].measures):
+            points = self._beats(i, row, m, *place)
+            last = points[-1][0]
+            for beat in {at for at, _ in points} | {Fraction(k) for k in range(int(last) + 1)}:
+                at = m, beat
+                if (end == "end" or beat < last) and low <= at <= high and at != (mark.start if end == "end" else mark.end):
+                    places.append((abs(_x_of(points, beat) - x), at))
+        if not places:
+            return
+        at = min(places)[1]
+        self.pull = end, at
+        # 先画出松手以后的样子
+        c, g, color, top = self.canvas, self.gap, shade(ACCENT), page.top
+        c.delete("pull")
+        x = self._x_at(i, row, at)
+        _, was, (_, old, _, x0, y0, x1, y1) = self.picked
+        if (was, old) == (i, row):
+            level = top + (y1 if mark.kind == "pedal" else (y0 + y1) / 2)
+            c.create_line(x1 if end == "start" else x0, level, x, level, fill=color, width=3 * self.s, tags="pull")
+            c.create_oval(x - .6 * g, level - .6 * g, x + .6 * g, level + .6 * g, fill=color, outline="", tags="pull")
+        c.create_line(x, top + page.systems[row].top, x, top + page.systems[row].bottom + 4 * g, fill=color, dash=(4, 3), tags="pull")
+
+    def _let_go(self):
+        (end, at), self.pull = self.pull, None
+        self.canvas.delete("pull")
+        mark = self.picked[0]
+        if at is None or at == getattr(mark, end):
+            return
+        start, until = (at, mark.end) if end == "start" else (mark.start, at)
+        if self._edit([True], lambda d: stretch(d, mark, start, until), sound=False) is not None:
+            new = next((m for m in marks(self.app.document, mark.part) if m.kind == mark.kind and m.staff == mark.staff
+                        and m.start == start and m.end == until), None)
+            self.picked = (new, *self.picked[1:]) if new and self.picked else None
+
+    def delete_picked(self):
+        mark = self.picked[0]
+        self._unpick()
+        if mark.kind == "extend":
+            self._edit([mark.text], lambda d: (d.extend(mark.text, False), [])[1], sound=False)
+        else:
+            self._edit([True], lambda d: delete_mark(d, mark), sound=False)
+
+    # ---------- 单独一个音的力度 ----------
+    def _show_force(self):
+        """工具栏里显示选中的音单独写的力度。"""
+        value = strength(self.app.document, self.selected) if self.selected else None
+        text = str(value) if value else t("自动")
+        if self.force.get() != text:
+            self.force.delete(0, "end")
+            self.force.insert(0, text)
+
+    def _take_force(self):
+        names, text = list(self.selected), self.force.get().strip()
+        now = strength(self.app.document, names)
+        if not names or text == (str(now) if now else t("自动")):
+            self._show_force()
+            return
+        if text and text != t("自动") and not text.isdigit():
+            self._show_force()
+            self.app.tell(t("力度要填 1 到 127 的数字"))
+            return
+        value = min(max(int(text), 1), 127) if text.isdigit() else None
+        self._edit(names, lambda d: set_strength(d, names, value), sound=False)
+        self._show_force()
+
+    def _nudge_force(self, step):
+        text = self.force.get().strip()
+        self.force.delete(0, "end")
+        self.force.insert(0, str(min(max((int(text) if text.isdigit() else 80) + step, 1), 127)))
+        return "break"
+
     # ---------- 小节、拍号和调号 ----------
     def add_measure(self):
-        self._edit([self._one()], lambda d: d.add_measure(self._one()), sound=False, quick=False)
+        self._edit([self._one()], lambda d: d.add_measure(self._one()), sound=False)
 
     def delete_measure(self):
-        self._edit([self._one()], lambda d: d.delete_measure(self._one()), sound=False, quick=False)
+        self._edit([self._one()], lambda d: d.delete_measure(self._one()), sound=False)
 
     def change_sign(self, tag):
         """换调号（key）或拍号（time）：弹出窗口选换成什么、从第几小节到第几小节。"""
@@ -548,12 +859,12 @@ class StaffView:
     def _first_bar(self):
         """画面里最上面那一行从第几小节开始。"""
         top = self.canvas.canvasy(0)
-        return next((page.bars[r][0] for page in self.pages if page for r, system in enumerate(page.systems)
+        return next((page.bars[r][0] for page in self.pages for r, system in enumerate(page.systems)
                      if page.top + system.top >= top - self.gap and page.bars[r]), 0)
 
     # ---------- 歌词 ----------
     def write_words(self):
-        """在选中的音下面打开一个小输入框。"""
+        """直接在谱子上写选中的音的歌词。"""
         self.close_entry()
         document, name = self.app.document, self._one()
         if not name or document.notes[name].find("pitch") is None:
@@ -570,29 +881,50 @@ class StaffView:
             return
         self.typing = False
         self.select([name], show=True)
-        page = self.pages[i]
-        x, y, row = page.spots[name]
-        staff = self._staff_of(page, row, y)
-        beside = [wy for other, (_, wy) in page.words.items() if other in page.spots and page.spots[other][2] == row
-                  and staff and staff[1] < wy < staff[1] + 9 * self.gap]
-        y = page.words.get(name, (0, None))[1] or (min(beside) if beside else (staff[1] if staff else y) + 4 * self.gap)
-        entry = tk.Entry(self.canvas, width=max(6, len(words) + 3), font=(FONT, max(9, round(10 * self.zoom))), relief="solid",
-                         borderwidth=1, justify="center", background=shade(CARD), foreground=shade(INK),
-                         insertbackground=shade(INK), highlightthickness=1, highlightcolor=shade(ACCENT),
-                         highlightbackground=shade(ACCENT))
-        entry.insert(0, words)
+        x, y, size = self._word_place(i, name)
+        words += "_" * document.extended(name)
+        face, paper = ("Times New Roman" if sys.platform == "win32" else "Liberation Serif", -size), blend(shade(ACCENT), shade(CARD), .86)
+        measure = tkfont.Font(self.canvas, face).measure
+        typed = tk.StringVar(self.canvas, words)
+        entry = tk.Entry(self.canvas, textvariable=typed, font=face, relief="flat", borderwidth=0, highlightthickness=0, background=paper,
+                         foreground=shade(INK), insertbackground=shade(ACCENT), insertwidth=max(round(1.5 * self.s), 2),
+                         selectbackground=shade(ACCENT), selectforeground=shade(ON_ACCENT))
         entry.select_range(0, "end")
-        self.canvas.create_window(x + .6 * self.gap, page.top + y - .5 * self.gap, window=entry, tags="entry")
+        entry.icursor("end")
+        old = measure(words)
+        box = self.canvas.create_window(x - 2, y, window=entry, anchor="w", tags="entry")
+        line = self.canvas.create_line(0, 0, 0, 0, fill=shade(ACCENT), width=2 * self.s, tags="entry")
+
+        def fit(*_):
+            """框跟着字变宽，下面一条细线。"""
+            wide = max(measure(typed.get()), old, size) + round(.35 * size)
+            self.canvas.itemconfigure(box, width=wide)
+            self.canvas.coords(line, x - 2, y + .62 * size, x - 2 + wide, y + .62 * size)
+        typed.trace_add("write", fit)
+        entry.typed = typed
+        fit()
         entry.focus_set()
         self.entry = entry, name, words, joined
         go = lambda step, joined=False: (self._next_word(step, joined), "break")[1]
         entry.bind("<Return>", lambda e: go(1))
         entry.bind("<Tab>", lambda e: go(1))
+        entry.bind("<Shift-Tab>", lambda e: go(-1, None))
         entry.bind("<space>", lambda e: go(1))
         entry.bind("<minus>", lambda e: go(1, True))
         entry.bind("<Escape>", lambda e: (self.close_entry(save=False), "break")[1])
         entry.bind("<FocusOut>", lambda e: self.close_entry())
-        self.app.tell(t("空格或回车到下一个音，减号表示同一个单词的下一个音节，Esc 取消"))
+        self.app.tell(t("空格到下一个音，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，Esc 取消"))
+
+    def _word_place(self, i, name):
+        """一个音的歌词写在哪里：(左边, 中间的高度, 字的大小)，单位是画布上的像素。"""
+        page = self.pages[i]
+        x, y, row = page.spots[name]
+        staff = self._staff_of(page, row, y)
+        beside = [wy for other, (_, wy) in page.words.items() if other in page.spots and page.spots[other][2] == row
+                  and staff and staff[1] < wy < staff[1] + 9 * self.gap]
+        x, y = page.words.get(name) or (x, min(beside) if beside else (staff[1] if staff else y) + 4 * self.gap)
+        size = max(round(LYRIC * self.drawn), 8)
+        return x, page.top + y - .335 * size, size
 
     def close_entry(self, save=True, joined=None):
         """收起输入框，歌词有变化就写进谱子。"""
@@ -604,8 +936,21 @@ class StaffView:
         entry.destroy()
         self.canvas.focus_set()
         joined = was_joined if joined is None else joined
-        if save and name in self.app.document.notes and (text, joined and bool(text)) != (words, was_joined):
-            self._edit([name], lambda d: d.set_lyric(name, text, joined), sound=False)
+        extend, text = text.endswith("_"), text.rstrip("_")
+        if save and name in self.app.document.notes and (text + "_" * extend, joined and bool(text)) != (words, was_joined):
+            if self._edit([name], lambda d: d.set_lyric(name, text, joined, extend), sound=False):
+                self._write_over(name, words, text)
+
+    def _write_over(self, name, old, new):
+        """谱子重画要一小会儿，新的歌词先直接写上去。"""
+        i = self._page_of(name)
+        if i is None:
+            return
+        c, (x, y, size) = self.canvas, self._word_place(i, name)
+        face = "Times New Roman" if sys.platform == "win32" else "Liberation Serif", -size
+        wide = tkfont.Font(c, face).measure(old)
+        c.create_rectangle(x - 1, y - .6 * size, x + wide + 1, y + .6 * size, fill=shade(CARD), width=0, tags="fresh")
+        c.create_text(x, y, text=new, anchor="w", font=face, fill=shade(INK), tags="fresh")
 
     def _next_word(self, step, joined):
         name = self.entry[1]
@@ -622,215 +967,292 @@ class StaffView:
     @property
     def gap(self):
         """两条线之间的距离，单位是像素。"""
-        return SCALE * self.zoom * self.s * GAP
+        return SCALE * self.drawn * GAP
 
     @property
     def look(self):
-        return max(self.canvas.winfo_width(), 300), round(SCALE * self.zoom * self.s), shade(INK), shade(CARD), list(SPACES.values())[self.app.space_choice]
+        return list(SPACES.values())[self.app.space_choice], shade(INK), shade(CARD)
 
     def _resized(self, event):
         if event.width != self.shown_width:
             first, self.shown_width = not self.shown_width, event.width
-            self.engrave_soon(1 if first else 350)
+            if first:
+                self._fit()
+                self.drawn = self.scale
+                self.engrave_soon(1)
+        self._fit()
 
-    def engrave_soon(self, wait=900):
+    def _fit(self):
+        """没有自己调过大小时，一页纸正好和窗口一样宽。"""
+        if self.zoom is None and self.shown_width > 50:
+            width = SHEET[0] * SCALE / 100
+            self._zoom_to(min((self.shown_width - 2 * MARGIN * self.s) / width, 1.3 * self.s))
+        elif self.zoom is not None:
+            self._zoom_to(self.zoom * self.s)
+
+    def engrave_soon(self, wait=1):
         if self.waiting:
             self.canvas.after_cancel(self.waiting)
         self.waiting = self.canvas.after(wait, self.engrave)
 
     def engrave(self):
-        """重新排整份谱子，先排正在看的那一页。"""
-        self.waiting, self.bar_count = None, len(self.app.document.parts[0].findall("measure"))
-        if self.canvas.winfo_width() < 50:   # 还没显示出来
-            return
-        look_at = self._one()
-        if look_at is None or not self._visible(look_at):
-            middle = self.canvas.canvasy(self.canvas.winfo_height() / 2)       # 画面中间的那个音，排完还在原处
-            i, notes = self._page_at(middle), self.app.document.notes
-            look_at = min((n for n in self.pages[i].spots if n in notes), default=None,
-                          key=lambda n: abs(self.pages[i].top + self.pages[i].spots[n][1] - middle)) if i is not None else None
-        if look_at not in self.app.document.notes:
-            look_at = None
-        i = self._page_of(look_at) if look_at else None
-        if i is not None:
-            y = self.pages[i].top + self.pages[i].spots[look_at][1] - self.canvas.canvasy(0)
-            self.keep = look_at, min(max(y, 0), self.canvas.winfo_height())
-        self.whole = self.latest = self.engraver.ask(self.app.document.xml, self.look, look_at)
+        """重新排整份谱子。排好以前，画面上还是原来的样子。"""
+        self.waiting = None
+        self.whole = self.engraver.ask(self.app.document.xml, self.look)
         if not self.pages:
             self._message(t("正在排五线谱……"))
 
     def changed(self, bars):
-        """谱子改了：马上重排第 bars 小节所在的那几行，过一会儿再排整份。小节数也变了时，bars 是 None。"""
+        """谱子改了：重排第 bars 小节所在的那几行，别的地方不动。小节数也变了时，bars 是 None，要排整份。"""
         document = self.app.document
         if bars == set():
             return
-        places = [((i, r), here) for i, page in enumerate(self.pages) if page
-                  for r, here in enumerate(page.bars) if bars and here and bars & set(here)]
+        if bars and any("<wedge" in part[m] or "<pedal" in part[m] for _, part in document.xml.parts for m in bars if m < len(part)):
+            bars = set(range(min(bars), max(bars) + 1))      # 线拉长了，中间经过的几行也要画
+        places = [((i, r), here) for i, page in enumerate(self.pages) for r, here in enumerate(page.bars) if bars and here and bars & set(here)]
         shown = {m for _, here in places for m in here}
-        if places and len(places) <= 4 and bars <= shown and all(self.pages[i].look == self.look for (i, _), _ in places):
-            for place, here in reversed(places):         # 最后要的最先排
-                self.latest = self.engraver.ask_system(document.xml, self.look, place, min(here), max(here))
-                self.heights[self.latest] = self._heights()
-            self.heights = {k: v for k, v in self.heights.items() if k > self.latest - 40}
-            self.engrave_soon(REDRAW)
-            return
-        self.latest = 10 ** 9                # 旧的结果都不要了
-        self.engrave_soon(1)
+        quick = places and len(places) <= 4 and bars <= shown
+        for place, here in reversed(places) if quick else ():        # 最后要的最先排
+            self.latest = self.engraver.ask_system(document.xml, self.look, self.layout, place, min(here), max(here), self.scale)
+            self.heights[self.latest] = self._heights()
+        self.heights = {k: v for k, v in self.heights.items() if k > self.latest - 40}
+        if not quick or self.whole > self.layout:            # 正在排的整份已经旧了，也要重排
+            self.engrave_soon()
+
+    @property
+    def busy(self):
+        """是不是在等排好的结果。"""
+        return bool(self.asked or self.whole > self.layout or self.heights)
 
     def poll(self):
         """收下排好的结果。"""
         if self.engraver.broken:
             self.engraver.close()
+            self.asked, self.heights = {}, {}
+            if self.restarts < 2:            # 再试一次
+                self.restarts += 1
+                self.engrave_soon()
+                return
             self._message(t("五线谱没有排出来。可以先用“音轨”界面，播放和演唱不受影响"))
         for kind, number, *result in self.engraver.results():
-            if kind == "system":
-                if number > self.whole:
-                    self._put_system(*result, self.heights.get(number, {}))
+            if kind == "whole":
+                if number == self.whole:
+                    self._put_pages(number, *result)
             elif kind == "failed":
-                if number == self.whole and not self.pages:
+                self.heights.pop(number, None)
+                if not self.pages:
                     self._message(t("五线谱没有排出来。可以先用“音轨”界面，播放和演唱不受影响"))
-            elif number == self.whole == self.latest:
-                if kind == "size":
-                    self.pages = self.pages[:result[0]] + [None] * (result[0] - len(self.pages))
+                elif number > self.layout and number != self.whole:
+                    self.engrave_soon()
+            elif result[0] == self.layout:
+                if kind == "system":
+                    self._put_system(*result[1:], self.heights.get(number, {}))
                 else:
-                    self._put_page(*result)
+                    self._put_tile(*result[1:])
+            self.heights = {k: v for k, v in self.heights.items() if k > number or kind != "system"}
 
     def _message(self, words):
         self.canvas.delete("message")
-        self.canvas.create_text(self.canvas.winfo_width() / 2, 120 * self.s, text=words, fill=shade(SOFT), font=(FONT, 12), tags="message")
+        self.canvas.create_text(self.canvas.canvasx(self.canvas.winfo_width() / 2), 120 * self.s, text=words, fill=shade(SOFT),
+                                font=(FONT, 12), tags="message")
 
-    def _put_page(self, i, page):
+    def _put_pages(self, number, pages):
+        """整份谱子排好了：一次全部换上，正在看的地方留在原处。"""
         c, place = self.canvas, self.app.document.place
-        top, inside = self._view_anchor()
-        page.look = self.look
-        page.bars = [sorted({place[n][1] for n, spot in page.spots.items() if spot[2] == r and n in place}) for r in range(len(page.systems))]
-        self.pages[i] = page
-        self.images.pop(i, None)
-        for key in [k for k in self.patches if k[0] == i]:
-            del self.patches[key]
-        # 还没排好的页先按差不多的高度留出位置
-        known = [p.height for p in self.pages if p]
-        at = 0
-        self.tops = []
-        for p in self.pages:
-            self.tops.append(at)
-            if p:
-                p.top = at
-            at += p.height if p else round(sum(known) / len(known))
-        c.configure(scrollregion=(0, 0, self.look[0], at))
+        held = self._held()
+        kept = {tuple(bars): self.tiles.get((i, r)) for i, page in enumerate(self.pages) for r, bars in enumerate(page.bars)}
+        self.layout, self.tiles, self.asked, self.beats = number, {}, {}, {}
+        for i, page in enumerate(pages):
+            page.resize(self.drawn)
+            rows = [set() for _ in page.systems]
+            for name, spot in page.spots.items():
+                if name in place:
+                    rows[spot[2]].add(place[name][1])
+            page.bars = [sorted(row) for row in rows]
+            for r, bars in enumerate(page.bars):
+                if kept.get(tuple(bars)):    # 清楚的图片画好以前，先用原来的
+                    self.tiles[i, r] = [tile.old() for tile in kept[tuple(bars)]]
+        self.pages, self.crowd, self.picked = pages, {}, None
+        c.delete("fresh")
         c.delete("message")
-        i = self._page_of(self.keep[0]) if self.keep else None
-        if i is not None:
-            c.yview_moveto(max(0, self.pages[i].top + self.pages[i].spots[self.keep[0]][1] - self.keep[1]) / max(at, 1))
-        elif top is not None and top < len(self.tops):
-            c.yview_moveto(max(0, self.tops[top] + inside) / max(at, 1))
+        self._stack()
+        if held and (i := self._page_of(held[0])) is not None:
+            page = self.pages[i]
+            self._look_at(y=page.top + page.spots[held[0]][1] - held[1])
         self._trace()
         self._show(fresh=True)
 
-    def _put_system(self, place, new, heights):
-        """把改过的那一行盖在原来的位置上。"""
-        i, r = place
-        if i >= len(self.pages) or not self.pages[i] or r >= len(self.pages[i].systems):
-            return
-        page = self.pages[i]
-        old, down = page.systems[r], page.systems[r].top - new.systems[0].top
-        page.spots = {n: s for n, s in page.spots.items() if s[2] != r} | {n: (x, y + down, r) for n, (x, y, _) in new.spots.items()}
-        page.words |= {n: (x, y + down) for n, (x, y) in new.words.items()}
-        page.hollow = page.hollow - set(new.spots) | new.hollow
-        old.staves = [(a + down, b + down) for a, b in new.systems[0].staves]
-        old.bottom, old.measures = new.systems[0].bottom + down, new.systems[0].measures
+    def _held(self):
+        """重排以后要留在原处的音：(编号, 它在画面里的高度)。先看选中的，再看画面中间的。"""
+        c, notes = self.canvas, self.app.document.notes
+        name = self._one()
+        if name is None or name not in notes or not self._visible(name):
+            middle = c.canvasy(c.winfo_height() / 2)
+            i = self._page_at(middle)
+            name = min((n for n in self.pages[i].spots if n in notes), default=None,
+                       key=lambda n: abs(self.pages[i].top + self.pages[i].spots[n][1] - middle)) if i is not None else None
+        i = self._page_of(name) if name else None
+        return (name, self.pages[i].top + self.pages[i].spots[name][1] - c.canvasy(0)) if i is not None else None
+
+    def _stack(self):
+        """把一页一页的纸从上往下摆好。"""
+        c, margin = self.canvas, MARGIN * self.s
+        at = margin
+        for page in self.pages:
+            page.top = at
+            at += page.height + margin
+        sheet = self.pages[0].width if self.pages else 0
+        wide = max(c.winfo_width(), sheet + 2 * margin)      # 窗口比纸宽，纸就放在中间
+        c.configure(scrollregion=((sheet - wide) / 2, 0, (sheet + wide) / 2, max(at, c.winfo_height())))
+        if wide > c.winfo_width() + 1:
+            self.across.grid(row=2, column=0, sticky="ew", padx=(12, 0))
+        else:
+            self.across.grid_forget()
+        self.on_canvas = None
+
+    def _look_at(self, x=None, y=None):
+        """让画布上的这个位置到画面的左上角。"""
+        left, top, right, bottom = map(float, self.canvas.cget("scrollregion").split())
+        if x is not None:
+            self.canvas.xview_moveto(max(0, x - left) / max(right - left, 1))
+        if y is not None:
+            self.canvas.yview_moveto(max(0, y - top) / max(bottom - top, 1))
+
+    def _put_system(self, place, new, entire, pictures, heights):
+        """换上改过的那一行。"""
+        (i, r), page = place, self.pages[place[0]]
+        page.replace(r, new.resize(page.scale))
         self._lift({n: h for n, h in heights.items() if n in new.spots})     # 排版这期间又改了
-        gap = 28 * self.look[1] / 36
-        top = page.systems[r].top - gap if r else 0
-        bottom = page.systems[r + 1].top - gap if r + 1 < len(page.systems) else page.height
-        self.patches[place] = new.image, self._picture(new.image), top, bottom, down
+        self.beats = {}
+        self._find_picked()
+        if entire:
+            self.tiles[place] = []
+        self.tiles.setdefault(place, []).extend(Tile(*picture) for picture in pictures)
+        scale = pictures[0][-1]
+        if self.asked.pop(place, None) or len(self.tiles[place]) > 12 or scale != self.scale:
+            self.asked[place] = self.scale
+            self.engraver.ask_tile(self.layout, place, self.scale)
+        self.canvas.delete("fresh")
         self._trace()
         self._show(fresh=True)
+        # 这一行长高了压到下一行，或者音多了很多挤不下：再重排整份
+        notes = sum(spot[2] == r for spot in page.spots.values())
+        if notes > 1.6 * self.crowd.setdefault(place, notes) or page.systems[r].bottom > page.strip(r)[1]:
+            self.engrave_soon(1500)
 
-    def _show(self, fresh=False):
-        """只把看得见的几页放上画布，省内存。"""
+    def _put_tile(self, place, pictures):
+        """一行的图片画好了。"""
+        scale = pictures[0][-1]
+        if scale == self.asked.get(place):
+            del self.asked[place]
+        if scale == self.scale or place not in self.tiles:
+            self.tiles[place] = [Tile(*picture) for picture in pictures]
+            self._show(fresh=True)
+
+    def _show(self, fresh=False, beyond=1):
+        """只把看得见的几行（和上下 beyond 屏以内的）放上画布，省内存。没有清楚的图片就去要。"""
         c = self.canvas
-        above, below = c.canvasy(0) - 200, c.canvasy(c.winfo_height()) + 200
+        if self.zooming or not self.pages:
+            return
+        height = c.winfo_height()
+        above, below = c.canvasy(0), c.canvasy(height)
+        near, wanted = [], []
         for i, page in enumerate(self.pages):
-            if not page:
+            if page.top > below + beyond * height or page.top + page.height < above - beyond * height:
                 continue
-            near = page.top < below and page.top + page.height > above
-            if not near:
-                self.images.pop(i, None)
-                c.delete(f"page{i}")
-                continue
-            if i in self.images and not fresh:
-                continue
-            if i not in self.images:
-                self.images[i] = self._picture(page.image, page.stretch)
-            c.delete(f"page{i}")
-            c.create_image(0, page.top, image=self.images[i], anchor="nw", tags=f"page{i}")
-            for (p, _), (_, image, top, bottom, down) in self.patches.items():
-                if p == i:
-                    c.create_rectangle(0, page.top + top, page.width, page.top + bottom, width=0, fill=shade(CARD), tags=f"page{i}")
-                    c.create_image(0, page.top + down, image=image, anchor="nw", tags=f"page{i}")
-        for i in [i for i in self.images if i >= len(self.pages)]:
-            del self.images[i]
-            c.delete(f"page{i}")
-        self._mark(self.drag[1] if self.drag else 0)
+            for r in range(len(page.systems)):
+                top, bottom = page.strip(r)
+                away = max(page.top + top - below, above - page.top - bottom, 0)
+                if away <= beyond * height:
+                    near.append((i, r))
+                    if not self.tiles.get((i, r)) or any(tile.scale != self.scale for tile in self.tiles[i, r]):
+                        wanted.append((away, abs(page.top + (top + bottom) / 2 - (above + below) / 2), (i, r)))
+        wanted = [place for *_, place in sorted(wanted)]
+        if any(place not in wanted for place in self.asked):         # 已经翻过去了，不用画了
+            self.engraver.forget_tiles()
+            self.asked = {}
+        for place in wanted:
+            if self.asked.get(place) != self.scale:
+                self.asked[place] = self.scale
+                self.engraver.ask_tile(self.layout, place, self.scale)
+        if fresh or self.on_canvas != near:
+            self.on_canvas = near
+            c.delete("sheet")
+            for i in sorted({i for i, _ in near}):
+                page = self.pages[i]
+                c.create_rectangle(0, page.top, page.width, page.top + page.height, fill=shade(CARD), outline=shade(EDGE), tags="sheet")
+                for r in [r for j, r in near if j == i]:
+                    top = page.strip(r)[0]
+                    for tile in self.tiles.get((i, r), ()):
+                        x, y = tile.place(self.drawn, top)
+                        c.create_image(x, page.top + y, image=tile.image(c, self.drawn), anchor="nw", tags="sheet")
+            for place, tiles in self.tiles.items():
+                if place not in near:
+                    for tile in tiles:
+                        tile.rest()
+            c.tag_lower("sheet")
+            self._mark(self.drag[1] if self.drag else 0)
         self.move_to(self.app.timeline.position)
 
     def _recolor(self):
-        self.canvas.configure(background=shade(CARD))
+        self.canvas.configure(background=shade(PAGE))
         for key in self.keys.values():
             key.redraw()
-        self.engrave_soon(1)
+        self.engrave_soon()
 
-    def set_zoom(self, factor):
-        zoom = min(max(self.zoom * factor, .5), 2.5)
-        if zoom == self.zoom:
-            return
-        factor, self.zoom = zoom / self.zoom, zoom
-        self.app.staff_zoom = zoom
+    def set_zoom(self, factor, at=None):
+        """放大或缩小。at 是画面里不动的那一点，没有就是中间。"""
         self.close_entry()
-        c, middle = self.canvas, self.canvas.winfo_height() / 2
-        # 重新排版要一两秒，先把现在的图片拉大或缩小，画面中间的地方不动
-        center, at = (c.canvasy(0) + middle) * factor, 0
-        for i, page in enumerate(self.pages):
-            if page:
-                page.resize(factor)
-                page.top = at
-                at += page.height
-        self.patches = {place: (data, self._picture(data, self.pages[place[0]].stretch), top * factor, bottom * factor, down * factor)
-                        for place, (data, _, top, bottom, down) in self.patches.items() if self.pages[place[0]]}
-        self.images.clear()
-        if at:
-            self.keep, self.beats = None, {}
-            c.configure(scrollregion=(0, 0, self.look[0], at))
-            c.yview_moveto(max(0, center - middle) / at)
-            self._trace()
-            self._show(fresh=True)
-        self.engrave_soon(250)
-        self.app.tell(t("大小 {percent}", percent=f"{zoom:.0%}"))
+        self.zoom = self.app.staff_zoom = min(max(self.scale / self.s * factor, .3), 3)
+        self._zoom_to(self.zoom * self.s, at)
+        self.app.tell(t("大小 {percent}", percent=f"{self.zoom:.0%}"))
 
-    def _picture(self, data, stretch=1):
-        """画布上用的图片。"""
-        if stretch == 1:
-            return tk.PhotoImage(master=self.canvas, data=data)
-        picture, ready = Image.open(BytesIO(data)).convert("RGB"), BytesIO()
-        picture.resize((max(round(picture.width * stretch), 1), max(round(picture.height * stretch), 1)), Image.Resampling.BILINEAR).save(ready, "PPM")
-        return tk.PhotoImage(master=self.canvas, data=ready.getvalue(), format="ppm")
+    def fit_width(self):
+        """恢复成一页纸和窗口一样宽。"""
+        self.close_entry()
+        self.zoom = self.app.staff_zoom = None
+        self._fit()
+
+    def _zoom_to(self, scale, at=None):
+        self.scale = scale
+        if self.zooming:                     # 滚轮转得很快时，几步合成一步
+            self.canvas.after_cancel(self.zooming)
+        self.zooming = self.canvas.after(1, lambda: self._rescale(at or (self.canvas.winfo_width() / 2, self.canvas.winfo_height() / 2)))
+
+    def _rescale(self, at):
+        """缩放只是把同一张纸拿近或拿远：先把现有的图片拉大或缩小，清楚的随后就到。"""
+        self.zooming, c = None, self.canvas
+        factor, self.drawn = self.scale / self.drawn, self.scale
+        if not self.pages:
+            return
+        i = self._page_at(c.canvasy(at[1]))
+        i = i if i is not None else min(range(len(self.pages)), key=lambda i: abs(self.pages[i].top - c.canvasy(at[1])))
+        x, y = c.canvasx(at[0]) * factor, (c.canvasy(at[1]) - self.pages[i].top) * factor
+        if factor != 1:
+            for page in self.pages:
+                page.resize(self.scale)
+            self.path = [(when, p, r, px * factor) for when, p, r, px in self.path]
+            self.beats = {}
+            if self.picked:
+                mark, page, drawn = self.picked
+                self.picked = mark, page, (*drawn[:3], *(v * factor for v in drawn[3:]))
+            c.delete("fresh")
+        self._stack()
+        self._look_at(x - at[0], self.pages[i].top + y - at[1])
+        self._show(fresh=True, beyond=0)     # 看不见的先不管，这样跟手
 
     # ---------- 位置 ----------
     def _page_at(self, y):
-        return next((i for i, p in enumerate(self.pages) if p and p.top <= y < p.top + p.height), None)
+        return next((i for i, p in enumerate(self.pages) if p.top <= y < p.top + p.height), None)
 
     def _page_of(self, name):
-        return next((i for i, p in enumerate(self.pages) if p and name in p.spots), None)
+        return next((i for i, p in enumerate(self.pages) if name in p.spots), None)
 
-    def _view_anchor(self):
-        """现在画面最上面是第几页的哪里。"""
-        y = self.canvas.canvasy(0)
-        i = self._page_at(y)
-        return (i, y - self.pages[i].top) if i is not None else (None, 0)
+    def _scroll_across(self, *args):
+        self.canvas.xview(*args)
+        self.following = False
 
     def _scroll(self, *args):
-        self.keep = None
         self.canvas.yview(*args)
         self._show()
         self.following = False               # 自己翻的时候不要拉回去；播放到看得见的地方再接着跟
@@ -844,14 +1266,22 @@ class StaffView:
 
     def _reveal(self, name):
         i = self._page_of(name)
-        if i is not None and not self._visible(name):
-            self._go_to_system(i, self.pages[i].spots[name][2])
+        if i is None:
+            return
+        x, _, row = self.pages[i].spots[name]
+        if not self._visible(name):
+            self._go_to_system(i, row)
+        self._look_across(x)
+
+    def _look_across(self, x):
+        """纸比窗口宽的时候，左右翻到看得见 x 的地方。"""
+        c, wide = self.canvas, self.canvas.winfo_width()
+        if not c.canvasx(.04 * wide) <= x <= c.canvasx(.92 * wide):
+            self._look_at(x=x - .15 * wide)
 
     def _go_to_system(self, i, r):
         page = self.pages[i]
-        self.keep = None
-        total = float(self.canvas.cget("scrollregion").split()[3])
-        self.canvas.yview_moveto(max(0, page.top + page.systems[r].top - 5 * self.gap) / total)
+        self._look_at(y=page.top + page.systems[r].top - 5 * self.gap)
         self._show()
 
     # ---------- 播放光标 ----------
@@ -864,7 +1294,7 @@ class StaffView:
         """每个时刻光标应该在哪里。"""
         times, first = self.app.score.times, {}
         for i, page in enumerate(self.pages):
-            for name, (x, _, r) in page.spots.items() if page else ():
+            for name, (x, _, r) in page.spots.items():
                 for at in times.get(name, ()):
                     key = round(at, 3), i, r
                     first[key] = min(x, first.get(key, x))
@@ -915,9 +1345,16 @@ class StaffView:
             self.following = True
         elif self.following and not (box[1] >= c.canvasy(0) and box[1] < c.canvasy(4 * g)):
             self._go_to_system(i, r)
+        if self.following:
+            self._look_across(x)
 
     def focus(self):
         self.canvas.focus_set()
+
+
+def _x_of(points, at):
+    """points 是 [(第几拍, x)]，算出第 at 拍在哪里。"""
+    return next((a[1] + (b[1] - a[1]) * float((at - a[0]) / (b[0] - a[0])) for a, b in zip(points, points[1:]) if at < b[0]), points[-1][1])
 
 
 def _ellipse(x, y, a, b, tilt=-.35):
@@ -927,6 +1364,39 @@ def _ellipse(x, y, a, b, tilt=-.35):
         u, v = a * cos(k * pi / 10), b * sin(k * pi / 10)
         points += [x + u * cos(tilt) - v * sin(tilt), y + u * sin(tilt) + v * cos(tilt)]
     return points
+
+
+class Tile:
+    """一行谱（或者它的一段）的图片。"""
+
+    def __init__(self, data, x, y, scale):
+        self.data, self.x, self.y, self.scale = data, x, y, scale
+        self.picture = self.ready = None
+        self.moved = None                    # 换了一版排版，先借来用
+
+    def old(self):
+        self.moved, self.scale = True, self.scale if self.moved else -self.scale
+        return self
+
+    def place(self, scale, top):
+        """放大到 scale 时在这一页的哪里。top 是这一行现在的上边，借来的图片用它。"""
+        by = scale / abs(self.scale)
+        return round(self.x * by), round(top if self.moved else self.y * by)
+
+    def image(self, canvas, scale):
+        """画布上用的图片。大小不对就先拉一拉。"""
+        if self.ready is None or self.ready[0] != scale:
+            self.picture = picture = self.picture or Image.open(BytesIO(self.data)).convert("RGB")
+            by = scale / abs(self.scale)
+            if by != 1:                      # 按两边的位置算宽度，几段之间才不会露出缝
+                wide = round((self.x + picture.width) * by) - round(self.x * by)
+                picture = picture.resize((max(wide, 1), max(round(picture.height * by), 1)), Image.Resampling.BILINEAR, reducing_gap=1.5)
+            self.ready = scale, ImageTk.PhotoImage(picture, master=canvas)
+        return self.ready[1]
+
+    def rest(self):
+        """翻过去了，先不占内存。"""
+        self.picture = self.ready = None
 
 
 class NoteKey(tk.Label):

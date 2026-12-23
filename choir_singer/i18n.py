@@ -179,8 +179,6 @@ ENGLISH = {
     "附点": "Dot",
     "延音线：和后面同样高的音连成一个长音": "Tie: join with the next note of the same pitch",
     "歌词": "Lyrics",
-    "空格或回车到下一个音，减号表示同一个单词的下一个音节，Esc 取消":
-        "Space or Enter: next note. Hyphen: next syllable of the same word. Esc: cancel",
     "删除": "Delete",
     "加小节": "Add bar",
     "删掉选中的小节，所有声部一起删": "Delete the selected bar in every part",
@@ -209,7 +207,6 @@ ENGLISH = {
     "写音": "Write",
     "先选长短，再在五线谱上点，点哪里就写在哪里": "Choose a length, then click on the staff to write notes there",
     "怎么写谱": "How to edit",
-    "写音、改音和写歌词的方法": "How to write notes, change them and enter lyrics",
     "在五线谱上点一下就写一个音。上面可以换长短，按 Esc 或再点“写音”结束": "Click on the staff to write a note. Pick the length above. Press Esc or click “Write” again to finish",
     "请点在五线谱上": "Please click on a staff",
     "休止符：按 A 到 G 写音，或者点“写音”用鼠标写": "rest: press A to G to write a note, or click “Write” to use the mouse",
@@ -312,4 +309,41 @@ ENGLISH = {
     "为了保护原来的谱子，请换一个文件名。": "Please choose another file name, so that the original score is kept.",
     "谱子已存成“{name}”，可以用 MuseScore 打开": "Saved as “{name}”. MuseScore can open it",
     "改过的内容还没有保存。要先存成工程文件吗？": "The score has unsaved changes. Save them first?",
+    "删掉这个记号": "Delete this mark",
+    "删除选中的音或记号": "Delete selected notes or mark",
+    "力度": "Velocity",
+    "力度、渐强渐弱和踏板": "Dynamics, hairpins and pedal",
+    "力度要填 1 到 127 的数字": "Velocity must be a number from 1 to 127",
+    "力度记号、渐强渐弱和踏板线…": "Dynamics, hairpins and pedal lines…",
+    "加上了延长线。这个字要唱到后面没有歌词的音，才看得见线":
+        "Extender added. It only shows when the word is held over later notes without lyrics",
+    "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。":
+        "For a single note: select it, type 1 to 127 into Velocity in the toolbar and press Enter. Clear the box to undo that.",
+    "和窗口一样宽": "Fit to window width",
+    "在选中的音那里加 p、f、渐强渐弱、踏板线或歌词延长线":
+        "Add p, f, hairpins, pedal lines or a lyric extender at the selected notes",
+    "字后面的延长线：在字的末尾加上下划线 _ 就有，删掉 _ 就没有；也可以直接点那条线，按 Delete。":
+        "Extender line after a word: type _ at the end of the word to add it, remove the _ to take it away. Or click the line and press Delete.",
+    "强弱，写在选中的第一个音那里": "Dynamics, at the first selected note",
+    "拖两头的圆点改长短，按 Delete 去掉": "Drag the dots at both ends to change the length, press Delete to remove",
+    "歌词延长线（加上或去掉）": "Lyric extender (add or remove)",
+    "渐弱  ＞": "Diminuendo  ＞",
+    "渐强  ＜": "Crescendo  ＜",
+    "点谱上的 p、f 可以换成别的。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。":
+        "Click a p or f in the score to change it. Click a hairpin or pedal line and drag the dots at its ends to change the length. Delete removes it.",
+    "空格到下一个音，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，Esc 取消":
+        "Space: next note. Hyphen: next syllable of the same word. _ at the end: extender line. Esc: cancel",
+    "线，画在选中的一段音下面": "Lines, over the selected notes",
+    "自动": "Auto",
+    "记号": "Marks",
+    "踏板线": "Pedal line",
+    "这个记号已经不在了": "This mark is no longer there",
+    "这个音没有歌词": "This note has no lyric",
+    "这条线太短了": "This line would be too short",
+    "选中了力度记号：在面板里换，或者按 Delete 去掉": "Dynamic selected: pick another one, or press Delete to remove it",
+    "选中了歌词延长线，按 Delete 去掉": "Extender selected, press Delete to remove it",
+    "选中的音弹多重、唱多响：1 到 127，空着就跟着谱上的 p、f 走":
+        "How hard the selected notes are played or sung: 1 to 127. Leave empty to follow p and f in the score",
+    "选中音，点“记号”，再选 p、f、渐强渐弱或者踏板线。要画在一段音下面，先点第一个音，按住 Shift 点最后一个音。":
+        "Select a note, click Marks, then choose p, f, a hairpin or a pedal line. To cover several notes, click the first one and Shift-click the last one.",
 }

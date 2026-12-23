@@ -1,0 +1,217 @@
+"""强弱记号（p、f）、渐强渐弱、踏板线，还有每个音单独的力度：找出来、加上、修改、删掉。"""
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, replace
+from fractions import Fraction
+
+from .document import EditError, staff_of
+from .i18n import Text
+
+DYNAMICS = ["pp", "p", "mp", "mf", "f", "ff"]
+MORE_DYNAMICS = ["ppp", "fff", "fp", "sf", "sfz"]
+LINES = ("crescendo", "diminuendo", "pedal")
+
+
+@dataclass(frozen=True)
+class Mark:
+    """谱子上的一个记号。时间是 (第几小节, 第几拍)，都从 0 数起。"""
+    kind: str                                # dynamics、wedge 或 pedal
+    text: str                                # mf 之类；线是 crescendo、diminuendo 或 pedal
+    part: int
+    staff: str
+    start: tuple
+    end: tuple | None = None                 # 强弱记号没有结尾
+
+
+def _directions(document, p):
+    """一个声部里所有的记号，按时间排好；同一个时间上，线的结尾在前。[(第几小节, 第几拍, direction)]。"""
+    unit, found = 1, []
+    for m, measure in enumerate(document.parts[p].findall("measure")):
+        unit, now = int(measure.findtext("attributes/divisions") or unit), 0
+        for el in measure:
+            if el.tag == "backup":
+                now -= int(el.findtext("duration"))
+            elif el.tag == "forward" or el.tag == "note" and el.find("chord") is None and el.find("grace") is None:
+                now += int(el.findtext("duration") or 0)
+            elif el.tag == "direction":
+                ends = any(x.get("type") in ("stop", "discontinue") for x in el.findall("direction-type/*"))
+                found.append((m, Fraction(now + int(float(el.findtext("offset") or 0)), unit), not ends, el))
+    return [(m, beat, el) for m, beat, _, el in sorted(found, key=lambda x: x[:3])]
+
+
+def _scan(document, p):
+    """[(Mark, [它的 direction])]"""
+    found, opened = [], {}
+    for m, beat, direction in _directions(document, p):
+        staff, at = direction.findtext("staff") or "1", (m, beat)
+        for item in direction.findall("direction-type/*"):
+            if item.tag == "dynamics" and len(item):
+                text = "".join(x.text or "" if x.tag == "other-dynamics" else x.tag for x in item)
+                found.append((Mark("dynamics", text, p, staff, at), [direction]))
+            elif item.tag in ("wedge", "pedal"):
+                key, kind = (item.tag, staff, item.get("number", "1")), item.get("type")
+                if kind in ("stop", "discontinue"):
+                    begun = opened.pop(key, None) or next((opened.pop(k) for k in list(opened) if k[0] == item.tag), None)
+                    if begun and at > begun[0].start:
+                        found.append((replace(begun[0], end=at), [begun[1], direction]))
+                elif kind != "continue":
+                    opened[key] = Mark(item.tag, kind if item.tag == "wedge" else "pedal", p, staff, at), direction
+    return found
+
+
+def marks(document, p):
+    return [mark for mark, _ in _scan(document, p)]
+
+
+def _find(document, mark):
+    found = next((directions for other, directions in _scan(document, mark.part) if other == mark), None)
+    if found is None:
+        raise EditError(Text("这个记号已经不在了"))
+    return found
+
+
+def _remove(document, p, directions):
+    for direction in directions:
+        for measure in document.parts[p].findall("measure"):
+            if direction in list(measure):
+                measure.remove(direction)
+
+
+def _put(document, p, staff, at, item, placement):
+    """在某个时间写一个记号。同一个时间上，线的结尾排在别的记号前面。"""
+    m, beat = at
+    cells = document._cells(p, m, beat)
+    measure, now, places = document.measure(p, m), 0, []
+    for i, el in enumerate(measure):
+        if el.tag == "note" and el.find("chord") is None and el.find("grace") is None:
+            if now <= cells:                 # 小节里各条谱是一段一段写的，记号要写在自己那条谱的那一段里
+                places.append((staff_of(el) == staff, now, -i))
+            now += int(el.findtext("duration") or 0)
+            if now <= cells:
+                chord = next((k for k in range(i + 1, len(measure)) if measure[k].find("chord") is None), len(measure))
+                places.append((staff_of(el) == staff, now, -chord))
+        elif el.tag in ("backup", "forward"):
+            now += int(el.findtext("duration")) * (-1 if el.tag == "backup" else 1)
+    _, last, place = max(places, default=(True, 0, -len(measure)))
+    direction = ET.Element("direction", {"placement": placement} if placement else {})
+    ET.SubElement(direction, "direction-type").append(item)
+    if cells != last:                        # 没有音正好在这里开始：从前面的音往后挪
+        ET.SubElement(direction, "offset").text = str(cells - last)
+    ET.SubElement(direction, "staff").text = staff
+
+    def order(x):
+        return int(float(x.findtext("offset") or 0)), not any(y.get("type") in ("stop", "discontinue") for y in x.findall("direction-type/*"))
+    place = -place                           # 同一处的几个记号按时间先后排，排版和 MuseScore 都是按写的先后来配对的
+    while place and measure[place - 1].tag == "direction":
+        place -= 1
+    while place < len(measure) and measure[place].tag == "direction" and order(measure[place]) <= order(direction):
+        place += 1
+    measure.insert(place, direction)
+
+
+def _beside(document, p):
+    """记号写在谱的上面还是下面：有歌词的声部写在上面，不和歌词打架。"""
+    return "above" if document.parts[p].find("measure/note/lyric") is not None else "below"
+
+
+def _write_line(document, p, staff, kind, text, start, end):
+    if kind == "pedal":
+        begin, stop = ET.Element("pedal", type="start", line="yes", sign="no"), ET.Element("pedal", type="stop", line="yes", sign="no")
+    else:
+        begin, stop = ET.Element("wedge", type=text), ET.Element("wedge", type="stop")
+    where = "below" if kind == "pedal" else _beside(document, p)
+    _put(document, p, staff, end, stop, where)
+    _put(document, p, staff, start, begin, where)
+
+
+def _write_dynamic(document, p, staff, at, text):
+    item = ET.Element("dynamics")
+    ET.SubElement(item, text)
+    _put(document, p, staff, at, item, _beside(document, p))
+
+
+def _span(document, names):
+    """选中的音从哪里开始、到哪里结束：(声部, 第几条谱, 开始, 结束)。"""
+    names = [n for n in names if n in document.notes]
+    if not names:
+        raise EditError(Text("请先点选一个音符或休止符"))
+    first = document.event(names[0])
+    found = [document.event(n) for n in names]
+    found = [(m, e, document.divisions(p, m)) for p, m, _, e in found if p == first[0]]
+    return (first[0], staff_of(document.notes[names[0]]), min((m, Fraction(e.start, unit)) for m, e, unit in found),
+            max((m, Fraction(e.end, unit)) for m, e, unit in found))
+
+
+# ---------- 强弱记号 ----------
+def set_dynamic(document, names, text):
+    """在选中的第一个音那里写强弱记号；那里已经有了就换掉。"""
+    p, staff, at, _ = _span(document, names)
+    for mark, directions in _scan(document, p):
+        if mark.kind == "dynamics" and (mark.staff, mark.start) == (staff, at):
+            _remove(document, p, directions)
+    _write_dynamic(document, p, staff, at, text)
+    return names
+
+
+def change_dynamic(document, mark, text):
+    _remove(document, mark.part, _find(document, mark))
+    _write_dynamic(document, mark.part, mark.staff, mark.start, text)
+    return []
+
+
+def delete_mark(document, mark):
+    _remove(document, mark.part, _find(document, mark))
+    return []
+
+
+# ---------- 渐强渐弱和踏板线 ----------
+def add_line(document, names, text):
+    """在选中的一段音下面画一条线。压到原来的线就让它们缩短，不会叠在一起。"""
+    p, staff, start, end = _span(document, names)
+    kind = "pedal" if text == "pedal" else "wedge"
+    if kind == "pedal":                      # 踏板写在钢琴最下面那条谱
+        staff = str(document.staves(p))
+    for mark, directions in _scan(document, p):
+        if mark.kind != kind or mark.staff != staff or mark.end <= start or mark.start >= end:
+            continue
+        _remove(document, p, directions)
+        for a, b in ((mark.start, start), (end, mark.end)):
+            if a < b:
+                _write_line(document, p, staff, kind, mark.text, a, b)
+    _write_line(document, p, staff, kind, text, start, end)
+    return names
+
+
+def limits(document, mark):
+    """这条线最多能拉到哪里：前一条的结尾，和后一条的开头。"""
+    others = [m for m in marks(document, mark.part) if m.kind == mark.kind and m.staff == mark.staff and m != mark]
+    return (max((m.end for m in others if m.end <= mark.start), default=(0, Fraction(0))),
+            min((m.start for m in others if m.start >= mark.end), default=(10 ** 6, Fraction(0))))
+
+
+def stretch(document, mark, start, end):
+    """把一条线的两头挪到新的位置。"""
+    low, high = limits(document, mark)
+    start, end = max(start, low), min(end, high)
+    if start >= end:
+        raise EditError(Text("这条线太短了"))
+    _remove(document, mark.part, _find(document, mark))
+    _write_line(document, mark.part, mark.staff, mark.kind, mark.text, start, end)
+    return []
+
+
+# ---------- 每个音的力度 ----------
+def strength(document, names):
+    """选中的音单独写的力度（1 到 127）；没写或者不一样就是 None。"""
+    found = {document.notes[n].get("dynamics") for n in names if n in document.notes and document.notes[n].find("pitch") is not None}
+    only = found.pop() if len(found) == 1 else None
+    return round(float(only) * .9) if only else None
+
+
+def set_strength(document, names, value):
+    """value 是 None 就恢复成跟着强弱记号走。MusicXML 里写的是百分比，100 等于力度 90。"""
+    notes = {note.get("id"): note for note, *_ in document._tied(names)}
+    for note in notes.values():
+        note.attrib.pop("dynamics", None)
+        if value is not None:
+            note.set("dynamics", f"{min(max(value, 1), 127) / .9:.2f}")
+    return names

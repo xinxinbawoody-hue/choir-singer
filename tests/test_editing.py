@@ -4,6 +4,8 @@ import threading
 import time
 import unittest
 import xml.etree.ElementTree as ET
+from dataclasses import replace
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -14,7 +16,8 @@ import soundfile as sf
 from choir_singer import draft, session, settings
 from choir_singer.app import Base, Row
 from choir_singer.document import Document, EditError
-from choir_singer.engraving import Engraver
+from choir_singer.engraving import Engraver, _part_pedals
+from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, set_dynamic, set_strength, strength, stretch
 from choir_singer.mixer import SR, Mixer, Track
 from choir_singer.player import Player
 from choir_singer.render import Countdown, _double, _pitch
@@ -234,28 +237,100 @@ class DraftTest(unittest.TestCase):
         d = document(pedal("resume") + note("C4", 2, "half") + pedal("resume") + note("C4", 2, "half") + pedal("stop"), pedal("start") + EMPTY)
         d.root.find(".//score-part").append(ET.fromstring("<midi-instrument><midi-program>1</midi-program></midi-instrument>"))
         saved = ET.fromstring(d.text().split("\n", 2)[2])
-        self.assertEqual([x.get("type") for x in saved.iter("pedal")], ["resume", "stop", "resume", "stop", "start", "stop"])
+        self.assertEqual([x.get("type") for x in saved.iter("pedal")], ["start", "stop", "start", "stop", "start", "stop"])
         self.assertEqual(read_tree(saved).lines[0].pedal, read_tree(d.root).lines[0].pedal)
 
 
 class EngravingTest(unittest.TestCase):
     def test_every_note_has_a_place(self):
-        d, engraver, got = Document(load_tree(EXAMPLE)), Engraver(), []
-        look = 1000, 38, "#000000", "#FFFFFF", 2
-        engraver.ask(d.xml, look)
-        end = time.monotonic() + 60
-        while time.monotonic() < end and not (got and len(got) == got[0][2] + 1):
-            got += engraver.results()
-            time.sleep(.02)
-        pages = {r[2]: r[3] for r in got[1:]}
-        self.assertEqual(set().union(*(p.spots for p in pages.values())), set(d.notes))
-        self.assertTrue(pages[0].image.startswith(b"\x89PNG"))
-        engraver.ask_system(d.xml, look, (0, 0), 0, 3)
-        while time.monotonic() < end and got[-1][0] != "system":
-            got += engraver.results()
-            time.sleep(.02)
-        self.assertEqual((got[-1][0], len(got[-1][3].systems)), ("system", 1))
-        engraver.close()
+        d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (2, "#000000", "#FFFFFF")
+        self.addCleanup(engraver.close)
+        first = engraver.ask(d.xml, look)
+        kind, _, pages = engraver.wait_for(first)
+        self.assertEqual(kind, "whole")
+        self.assertEqual(set().union(*(p.spots for p in pages)), set(d.notes))
+        self.assertEqual({(p.width, p.height) for p in pages}, {(1239, 1752)})        # 每一页都一样大
+        _, _, _, _, pictures = engraver.wait_for(engraver.ask_tile(first, (0, 0), 1.5))
+        self.assertTrue(all(data.startswith(b"\x89PNG") for data, *_ in pictures))
+        # 改一个音，只重排它那一行，位置不动
+        row = [n for n, spot in pages[0].spots.items() if spot[2] == 1]
+        bars = [d.place[n][1] for n in row]
+        name = next(n for n in row if d.notes[n].find("pitch") is not None)
+        d.change(d.set_length, name, "eighth")
+        asked = engraver.ask_system(d.xml, look, first, (0, 1), min(bars), max(bars), 1.5)
+        kind, _, layout, place, page, entire, pictures = engraver.wait_for(asked)
+        self.assertEqual((kind, layout, place, len(page.systems)), ("system", first, (0, 1), 1))
+        self.assertEqual(set(page.spots), set(row))
+        self.assertAlmostEqual(page.spots[name][0], pages[0].spots[name][0], delta=2)
+        # 只改了强弱以外的一小节，别的小节没动，就只画那一小节
+        d.change(set_strength, d, [name], 90)
+        again = engraver.wait_for(engraver.ask_system(d.xml, look, first, (0, 1), min(bars), max(bars), 1.5))
+        self.assertFalse(again[5])
+        self.assertLess(len(again[6]), len(pictures) + 1)
+
+    def test_pedal_lines_do_not_touch(self):
+        line = lambda *x: 'class="pedal"><polyline points="{},10 {},20 {},20 {},10 " /></g>'.format(x[0], x[0], x[1], x[1])
+        made = _part_pedals("<g " + line(100, 900) + "<g " + line(900, 1500))
+        self.assertIn("764,10", made)
+        self.assertIn("1500,10", made)
+
+
+class MarksTest(unittest.TestCase):
+    def setUp(self):
+        self.d = Document(load_tree(EXAMPLE))
+        self.names = [n for n, place in self.d.place.items() if place == (0, 1) and self.d.notes[n].find("pitch") is not None]
+
+    def kinds(self, kind):
+        return [m for m in marks(self.d, 0) if m.kind == kind]
+
+    def test_dynamics_can_be_written_changed_and_removed(self):
+        d, before = self.d, self.kinds("dynamics")
+        d.change(set_dynamic, d, self.names, "p")
+        new = next(m for m in self.kinds("dynamics") if m.start[0] == 1)
+        soft = read_tree(d.root).lines[0].loudness
+        d.change(change_dynamic, d, new, "ff")
+        self.assertEqual(next(m for m in self.kinds("dynamics") if m.start == new.start).text, "ff")
+        self.assertNotEqual(read_tree(d.root).lines[0].loudness, soft)
+        d.change(delete_mark, d, replace(new, text="ff"))
+        self.assertEqual([m for m in self.kinds("dynamics")], [m for m in before if m.start != new.start])
+
+    def test_lines_never_overlap_and_can_be_stretched(self):
+        d = self.d
+        for text in ("pedal", "crescendo"):
+            kind = "pedal" if text == "pedal" else "wedge"
+            d.change(add_line, d, self.names, text)
+            line = self.kinds(kind)[0]
+            self.assertEqual((line.start[0], line.text), (1, text))
+            d.change(stretch, d, line, line.start, (2, Fraction(1)))
+            self.assertEqual(self.kinds(kind)[0].end, (2, Fraction(1)))
+            d.change(add_line, d, self.names[-1:], text)             # 压在上面再画一条
+            lines = self.kinds(kind)
+            self.assertTrue(all(a.end <= b.start for a, b in zip(lines, lines[1:])))
+            self.assertGreater(len(lines), 1)
+        again = Document(ET.fromstring(d.text().split("\n", 2)[2]))
+        self.assertEqual(marks(again, 0), marks(d, 0))
+
+    def test_strength_of_one_note(self):
+        d, name = self.d, self.names[0]
+        d.change(set_strength, d, [name], 120)
+        self.assertEqual(strength(d, [name]), 120)
+        line = read_tree(d.root).lines[0]
+        note = next(n for n in line.notes if n.ref == name)
+        gain = lambda at: float(np.interp(at, *zip(*line.pushes)))
+        self.assertGreater(gain((note.start + note.end) / 2), 1.5)
+        self.assertEqual(gain(line.end + 1), 1)
+        self.assertIsNone(draft.compare(line.notes, read_tree(load_tree(EXAMPLE)).lines[0].notes))      # 只变音量，不用重唱
+        d.change(set_strength, d, [name], None)
+        self.assertEqual(read_tree(d.root).lines[0].pushes, [])
+
+    def test_extender_after_a_word(self):
+        d, name = self.d, self.names[0]
+        d.change(d.set_lyric, name, "风", False, True)
+        self.assertTrue(d.extended(name))
+        d.change(d.set_lyric, name, "雨")                             # 只改字，线还在
+        self.assertTrue(d.extended(name))
+        d.change(d.extend, name, False)
+        self.assertEqual((d.lyric(name)[0], d.extended(name)), ("雨", False))
 
 
 class SessionTest(unittest.TestCase):

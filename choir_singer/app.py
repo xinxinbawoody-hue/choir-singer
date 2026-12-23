@@ -12,13 +12,15 @@ import webbrowser
 import xml.etree.ElementTree as ET
 from bisect import bisect_right
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
+from PIL import Image
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import draft, exporting, i18n, menus, piano, session, settings, voices
+from . import draft, exporting, i18n, menus, piano, popup, session, settings, voices
 from .cache import Cache
 from .document import Document, EditError, midi_of
 from .engraving import Engraver, hurry
@@ -57,18 +59,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.iconbitmap(str(icon))
         self.messages = queue.Queue()
         self.stop = threading.Event()
-        self.working = False
+        self.working, self.popup = False, None
         self.path, self.score, self.rows, self.result = None, None, [], None
         self.document = None                 # 可以修改的谱子；score 是从它读出来的
-        self.engraver, self.staff_zoom = Engraver(), 1.0
+        self.engraver, self.staff_zoom = Engraver(), None
         saved = settings.get("lyric_space")
         self.space_choice = saved if saved in range(len(SPACES)) else 1
         self.keep_wait = self.settle_wait = None         # 排着队的：保存设置、读出改过的旋律
-        self.looping = False
+        self.looping = self.staff_busy = False
         self.view = settings.get("view") if settings.get("view") in VIEWS else "staff"
         self.live = self.live_wait = None    # 后台重唱：停止它的开关、排着队的下一次
         self.banks, self.bank_lock, self.bank_used = {}, threading.Lock(), 0
         self.unknown = []
+        self.sketches, self.patches = Errands(), Errands()
         self.mixer = Mixer()
         self.player = Player(self.mixer)
         self.was_playing = False
@@ -82,6 +85,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.dnd_bind("<<DropLeave>>", lambda e: self._highlight(False) or e.action)
         self.dnd_bind("<<Drop>>", self._dropped)
         self.bind("<space>", self._space)
+        self.bind("<Button-1>", lambda e: popup.close(self, e), add="+")
+        self.bind("<Escape>", lambda e: popup.close(self))
         for keys, action in (("s", self.save_project), ("o", self.choose_score), ("e", self.export_audio)):
             self.bind(f"<Control-{keys}>", lambda e, action=action: self.working or action())
         self.bind("<F1>", lambda e: self.show_help())
@@ -93,6 +98,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for keys, factor in (("plus", 1.5), ("equal", 1.5), ("KP_Add", 1.5), ("minus", 1 / 1.5), ("KP_Subtract", 1 / 1.5)):
             self.bind(f"<{keys}>", lambda e, factor=factor: self.zoom(factor))
         self.after(80, self._poll)
+        self.after(200, self.engraver.warm_up)
         self.after(33, self._follow)
         self.after(1500, self._watch)
 
@@ -123,12 +129,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _build(self):
         self.title(t("合唱谱演唱"))
         self.page = ctk.CTkFrame(self, fg_color="transparent")
-        self.page.pack(fill="both", expand=True, padx=28, pady=(20, 22))
+        self.page.pack(fill="both", expand=True, padx=20, pady=(10, 16))
         self.page.columnconfigure(0, weight=1)
         self.page.rowconfigure(1, weight=1)
         header = ctk.CTkFrame(self.page, fg_color="transparent")
-        header.grid(sticky="ew", pady=(0, 16))
-        self._label(header, t("合唱谱演唱"), 22, True).pack(side="left")
+        header.grid(sticky="ew", pady=(0, 10))
+        menus.build(self, header).pack(side="left")
         self.language = ctk.CTkSegmentedButton(
             header, values=list(i18n.LANGUAGES.values()), command=self._switch_language, font=self._font(12), height=30,
             corner_radius=8, fg_color=QUIET, unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED,
@@ -141,13 +147,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 command=self._switch_view,
                 unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED, selected_color=PICKED, selected_hover_color=PICKED,
                 text_color=INK)
-            self.switch.pack(side="left", padx=(24, 0))
+            self.switch.pack(side="right", padx=(0, 16))
         if self.score:
             self._build_score()
         else:
             self._build_welcome()
-        self.menu_bar = menus.build(self)
-        tk.Tk.configure(self, menu=self.menu_bar)
 
     def show_help(self):
         menus.show_help(self)
@@ -359,7 +363,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def choose_space(self, i):
         self.space_choice = i
         settings.put("lyric_space", i)
-        self.staff.engrave_soon(1)
+        self.staff.engrave_soon()
         self.staff.focus()
 
     def _choose_effect(self, name, i):
@@ -545,7 +549,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def edit(self, action, quick=True):
         """在五线谱上改了一步。返回改完以后选中的音；改不了就说明原因，返回 None。
 
-        quick：小节没有增减，强弱记号也没动，只是改了音或歌词。这时谱子先画出来，停手一下再重新读旋律，连着改才跟得上。
+        quick：不是换调号、拍号这样的大改动。这时谱子先画出来，停手一下再重新读旋律，连着改才跟得上。
         """
         if self.working:
             self.tell(t("正在忙，等一下或者先点“停止”再改"))
@@ -555,12 +559,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         before = self.document.version
         try:
             chosen = self.document.change(action, self.document)
-            score = None if quick else read_tree(self.document.root)
-        except (EditError, ScoreError) as e:
+        except EditError as e:
             self.document.go_to(before)
             self.tell(t(str(e)))
             return None
-        self.staff.changed(self._bars_since(before))
+        changed = self._bars_since(before)
+        self.staff.changed(changed)          # 排版在别的进程里，和下面的读谱同时进行
+        try:
+            score = None if quick else read_tree(self.document.root)
+        except ScoreError as e:
+            self.document.go_to(before)
+            self.staff.changed(changed)
+            self.tell(t(str(e)))
+            return None
         if quick:
             self._settle_soon()
         else:
@@ -576,7 +587,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._stop_live()
         if self.settle_wait:
             self.after_cancel(self.settle_wait)
-        self.settle_wait = self.after(250, self._settle)
+        self.settle_wait = self.after(500, self._settle_quietly)
+
+    def _settle_quietly(self):
+        """谱子还没画出来就再等等：读旋律时画面不会动。"""
+        if self.staff.heights:
+            self.settle_wait = self.after(60, self._settle_quietly)
+        else:
+            self._settle()
 
     def _settle(self):
         """改过以后还没读出来的旋律，现在读。"""
@@ -585,13 +603,18 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.settle_wait = None
             try:
                 self._take_score(read_tree(self.document.root))
+                self.history.states[self.history.at] = self._state()         # 强弱记号改了，手动调过的力度曲线可能用不上了
             except ScoreError as e:          # 比如把最后一个音也删了：先唱原来的，写上新的音就好了
                 self.tell(t(str(e)))
 
     def _take_score(self, score):
         """谱子改过了：换上新的旋律，声音先用改之前的，改过的地方换成简单音色。"""
         shape, place, zoom = [row.line.name for row in self.rows], self.timeline.position, self.timeline.zoom
+        drawn = [row for row in self.rows if row.edited]
         self._use_rows(score, dict(zip(session.names(self.rows), self.rows)))
+        lost = [row.line.name for row in drawn if row in self.rows and not row.edited]
+        if lost:
+            self.tell(t("谱子的强弱记号改过了，这些声部用回谱子上的力度：{names}", names=", ".join(lost)))
         if shape == [row.line.name for row in self.rows]:
             self.timeline.score = score
             if self.view == "tracks":
@@ -601,7 +624,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.timeline.set_zoom(zoom)
             self.show_view(self.view)
         for row in self.rows:
-            row.fit()
+            row.fit(self._patch_soon)
             self.headers.refresh(row)
         self._refresh_mixer()
         self.timeline.move_to(min(place, score.end))
@@ -628,15 +651,24 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     # ---------- 边改边听 ----------
     def _sketch(self):
         """还没有声音的行，先在后台做一份简单音色，这样不用等演唱就能听。"""
-        rows = [(row, row.line, row.voice, row.pan) for row in self.rows if row.voice and not row.track and not row.base]
-        if not rows:
-            return
         seconds = self.score.end + 2
+        for row in self.rows:
+            if not row.voice or row.track or row.base or row.sketching == row.voice:
+                continue                     # 正在做的不用重来：做好以后，这期间改过的地方会补上
+            row.sketching = row.voice
+            self.sketches.do(row, lambda row=row, line=row.line, voice=row.voice, pan=row.pan: self.messages.put(
+                ("sketch", (row, Base(line, voice, draft.track(line, seconds, pan), None)))))
 
-        def work():
-            for row, line, voice, pan in rows:
-                self.messages.put(("sketch", (row, Base(line, voice, draft.track(line, seconds, pan), None))))
-        threading.Thread(target=work, daemon=True).start()
+    def _patch_soon(self, row, *given):
+        """在后台把改过的地方换成简单音色，界面不用等。连着改时只做最后一次。"""
+        stamp = row.stamp
+        self.patches.do(row, lambda: self.messages.put(("patched", (row, stamp, draft.patch(*given)))))
+
+    def _take_patch(self, row, stamp, track):
+        if row in self.rows and stamp == row.stamp:
+            row.track = track
+            row.apply()
+            self._refresh_mixer()
 
     def _recipe(self, row):
         """这一行该用什么声音和效果。只重新合成和这个对不上的。"""
@@ -1072,6 +1104,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self._open(*data)
             elif kind in ("sketch", "live"):
                 self._take_base(*data)
+            elif kind == "patched":
+                self._take_patch(*data)
             elif kind == "live done":
                 if not (self.live and self.live.is_set()):
                     self.tell(data or t("改过的句子唱好了"))
@@ -1079,14 +1113,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self._finished(kind, data)
         if self.score:
             self.staff.poll()
-        self.after(80 if self.view != "staff" else 30, self._poll)
+            self.staff_busy = self.staff.busy
+        self.after(80 if self.view != "staff" else 8 if self.staff_busy else 30, self._poll)
 
     def _take_base(self, row, base):
         """收下后台做好的声音。这期间又改了谱子也没关系，不一样的地方换成简单音色。"""
+        if not base.recipe and row.sketching == base.voice:
+            row.sketching = None
         if row not in self.rows or base.voice != row.voice or row.recipe or not base.recipe and row.base:
             return
         row.base = base
-        row.fit()
+        row.fit(self._patch_soon)
         self.timeline.paint(row)
         self._refresh_mixer()
 
@@ -1135,6 +1172,34 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         super().destroy()
 
 
+class Errands:
+    """后台一件一件做的事。同一样东西又要做一次时，还没开始的那一次就不做了。"""
+
+    def __init__(self):
+        self.jobs, self.lock, self.running = {}, threading.Lock(), False
+
+    def do(self, key, action):
+        with self.lock:
+            self.jobs.pop(key, None)
+            self.jobs[key] = action
+            if self.running:
+                return
+            self.running = True
+        threading.Thread(target=self._work, daemon=True).start()
+
+    def _work(self):
+        while True:
+            with self.lock:
+                if not self.jobs:
+                    self.running = False
+                    return
+                action = self.jobs.pop(next(iter(self.jobs)))
+            try:
+                action()
+            except Exception:
+                traceback.print_exc()
+
+
 @dataclass
 class Base:
     """最近一次做好的一整条声音，和它对应的旋律。改谱子以后在它上面修补。recipe 是 None 表示只是简单音色。"""
@@ -1154,7 +1219,8 @@ class Row:
         self.base, self.pan, self.seat = None, 0.0, 0
         self.track = self.recipe = None      # recipe 记录这条音轨是用什么声音和效果合成的；修补过的是 None
         self.spare = None                    # 换声音之前的音轨，换回来时直接用
-        self.fraction = 0
+        self.fraction = self.stamp = 0       # stamp：第几次准备音轨，后台做好的旧结果靠它认出来
+        self.sketching = None                # 后台正在用哪个声音做简单音色
         self.voice = default_voice(line)     # 空字符串表示不唱
         saved = settings.get("piano")
         if line.piano and saved and Path(saved).exists():
@@ -1201,12 +1267,13 @@ class Row:
     @property
     def state(self):
         """可以撤回的设置。"""
-        return self.voice, tuple(self.line.loudness), self.line.pedalled, self.volume, self.people, self.muted, self.solo
+        # 力度曲线没动过就记成 None：跟着谱子上的强弱记号走
+        return self.voice, tuple(self.line.loudness) if self.edited else None, self.line.pedalled, self.volume, self.people, self.muted, self.solo
 
     @state.setter
     def state(self, state):
         self.voice, loudness, self.line.pedalled, self.volume, self.people, self.muted, self.solo = state
-        self.line.loudness = list(loudness)
+        self.line.loudness = list(self.original if loudness is None else loudness)
         self.apply()
 
     def drop_track(self):
@@ -1220,9 +1287,12 @@ class Row:
             line.pedalled = self.line.pedalled if self.line.pedal else line.pedalled
         self.line, self.original = line, list(line.written)
 
-    def fit(self):
-        """按现在的旋律准备音轨：没改过就直接用做好的，改过的地方先换成简单音色。"""
+    def fit(self, later=None):
+        """按现在的旋律准备音轨：没改过就直接用做好的，改过的地方先换成简单音色。
+
+        给了 later 就让它在后台换，做好以前先放原来的。"""
         base = self.base
+        self.stamp += 1
         if not base or base.voice != self.voice or not self.voice:
             self.drop_track()
             return
@@ -1235,6 +1305,9 @@ class Row:
             # 钢琴的力度和踏板都弹在声音里，变了就要重弹
             if b.piano and base.recipe and (a.loudness, a.pedal, a.pedalled) != (b.loudness, b.pedal, b.pedalled):
                 self.recipe = None
+        elif later:
+            self.track, self.recipe = self.track or base.track, None
+            later(self, base.track, b, changed, self.pan)
         else:
             self.track, self.recipe = draft.patch(base.track, b, changed, self.pan), None
         self.apply()
@@ -1307,7 +1380,7 @@ def sing_without_window(path, out):
     """不开窗口直接唱完一份谱子，再排出第一页五线谱。自动检查打包好的软件时使用。"""
     document, engraver = Document(load_tree(path)), Engraver()
     score = read_tree(document.root)
-    engraver.ask(document.xml, (1100, 38, "#000000", "#FFFFFF", SPACES["适中"]))
+    asked = engraver.ask(document.xml, (SPACES["适中"], "#000000", "#FFFFFF"))
     for k in {default_voice(line) for line in score.lines}:
         if not voices.is_installed(k):
             voices.install(k)
@@ -1318,9 +1391,12 @@ def sing_without_window(path, out):
     for track, people in zip(mixer.tracks, balanced_people(score.lines)):
         track.people = people
     mixer.save(out)
-    page = next((result[3] for result in engraver.results() if result[0] == "page"), None)
-    if page:
-        (Path(out) / "score.png").write_bytes(page.image)
+    pages = engraver.wait_for(asked)[2]
+    sheet = Image.new("RGB", (pages[0].width, pages[0].height), "white")
+    for r in range(len(pages[0].systems)):
+        for data, x, y, _ in engraver.wait_for(engraver.ask_tile(asked, (0, r), 1.0))[4]:
+            sheet.paste(Image.open(BytesIO(data)), (x, y))
+    sheet.save(Path(out) / "score.png")
     engraver.close()
 
 

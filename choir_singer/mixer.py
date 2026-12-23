@@ -45,7 +45,10 @@ class Track:
         gain = np.full(len(part), self.scale * self.volume * crowd, np.float32)
         if not self.line.piano:              # 钢琴的强弱已经弹在声音里了
             times, levels = zip(*self.line.loudness)
-            gain *= np.interp((start + np.arange(len(part))) / SR, times, levels).astype(np.float32)
+            now = (start + np.arange(len(part))) / SR
+            gain *= np.interp(now, times, levels).astype(np.float32)
+            if self.line.pushes:
+                gain *= np.interp(now, *zip(*self.line.pushes)).astype(np.float32)
         return part * gain[:, None]
 
 

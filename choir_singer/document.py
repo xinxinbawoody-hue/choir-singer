@@ -4,6 +4,7 @@
 """
 import copy
 import itertools
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -109,8 +110,8 @@ class Snapshot:
         return ET.fromstring(self.head + "".join(f'<part id="{name}">{"".join(bars)}</part>' for name, bars in self.parts) + "</score-partwise>")
 
     def lines(self, first, last):
-        """只留排第 first 到 last 小节用得到的内容：这几小节、后面一小节，还有前面写过的谱号调号。"""
-        keep = lambda i, bar: bar if first <= i <= last or i < first and "<attributes" in bar else "<measure />"
+        """只留排第 first 到 last 小节用得到的内容：这几小节、前后各一小节，还有前面写过的谱号调号。"""
+        keep = lambda i, bar: bar if first - 1 <= i <= last or i < first and re.search("<(attributes|wedge|pedal)", bar) else "<measure />"
         return Snapshot(self.head, tuple((name, tuple(keep(i, bar) for i, bar in enumerate(bars[:last + 2]))) for name, bars in self.parts))
 
     def differs(self, other):
@@ -132,11 +133,13 @@ def _close_pedals(part):
             if pedal is None:
                 continue
             staff, kind = direction.findtext("staff") or "1", pedal.get("type")
-            if kind in ("start", "resume", "sostenuto") and staff in down:
+            if kind in ("start", "resume", "sostenuto", "change") and staff in down:
                 measure.insert(list(measure).index(direction), _lift_pedal(direction, down[staff]))
             if kind in ("stop", "discontinue"):
                 down.pop(staff, None)
             elif kind != "continue":
+                if kind in ("resume", "change"):             # 都写成最普通的踩下，后面好改
+                    pedal.set("type", "start")
                 down[staff] = pedal
     for staff, pedal in down.items():        # 踩到谱子结尾
         end = ET.SubElement(measure, "direction")
@@ -159,6 +162,8 @@ class Document:
                 item.text = None
             if not (item.tail or "").strip():
                 item.tail = None
+        for part in root.findall("part"):
+            _close_pedals(part)
         self.root = root
         self.version = 0                     # 每改一次就换一个新号码
         self.saved = 0                       # 上次保存时的号码
@@ -311,8 +316,6 @@ class Document:
     def text(self):
         """完整的 MusicXML 文字，MuseScore 能打开。"""
         root = copy.deepcopy(self.root)
-        for part in root.findall("part"):
-            _close_pedals(part)
         ET.indent(root)
         text = ET.tostring(root, encoding="unicode")
         return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 '
@@ -847,7 +850,30 @@ class Document:
     def _first_lyric(note):
         return min(note.findall("lyric"), key=lambda x: x.get("number") or "1", default=None)
 
-    def set_lyric(self, name, text, joined=False):
+    def extended(self, name):
+        """歌词后面有没有延长线。"""
+        found = self._first_lyric(self.event(name)[3].notes[0])
+        return found is not None and found.find("extend") is not None
+
+    def sung_at(self, name):
+        """这个音唱的是哪个音上的歌词：自己的，或者前面最近的。"""
+        while name and not self.lyric(name)[0]:
+            name = self.around(name, -1)
+        return name
+
+    def extend(self, name, on):
+        """加上或去掉歌词后面的延长线。"""
+        found = self._first_lyric(self.event(name)[3].notes[0])
+        if found is None:
+            raise EditError(Text("这个音没有歌词"))
+        for item in found.findall("extend"):
+            found.remove(item)
+        if on:
+            ET.SubElement(found, "extend")
+        return [name]
+
+    def set_lyric(self, name, text, joined=False, extend=None):
+        """extend 是要不要延长线；不说就和原来一样。"""
         note = self.event(name)[3].notes[0]
         if note.find("pitch") is None:
             raise EditError(Text("休止符上不能写歌词"))
@@ -856,6 +882,7 @@ class Document:
             if found is not None:
                 note.remove(found)
             return [name]
+        extend = self.extended(name) if extend is None else extend
         before, inside = name, False
         while before := self.around(before, -1):     # 前一个有歌词的音是不是还没唱完一个词
             last = self._first_lyric(self.event(before)[3].notes[0])
@@ -871,6 +898,8 @@ class Document:
             item = ET.Element(tag)
             item.text = words
             found.insert(i, item)
+        if extend:
+            found.insert(2, ET.Element("extend"))
         return [name]
 
     # ---------- 小节 ----------

@@ -4,8 +4,9 @@ import tkinter as tk
 import customtkinter as ctk
 
 from .i18n import t
+from .popup import Popup, close
 from .staffview import SPACES
-from .theme import CARD, PAGE, SOFT
+from .theme import CARD, FONT, INK, PAGE, QUIET, QUIET_PRESSED, SOFT, shade
 
 HELP = (
     ("写音", (
@@ -16,7 +17,12 @@ HELP = (
         "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。")),
     ("改歌词", (
         "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。",
-        "写完按空格到下一个音。一个单词分几个音唱，中间按减号，例如 fu-ture。")),
+        "写完按空格到下一个音。一个单词分几个音唱，中间按减号，例如 fu-ture。",
+        "字后面的延长线：在字的末尾加上下划线 _ 就有，删掉 _ 就没有；也可以直接点那条线，按 Delete。")),
+    ("力度、渐强渐弱和踏板", (
+        "选中音，点“记号”，再选 p、f、渐强渐弱或者踏板线。要画在一段音下面，先点第一个音，按住 Shift 点最后一个音。",
+        "点谱上的 p、f 可以换成别的。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。",
+        "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。")),
     ("小节、拍号和调号", ("都在最上面的“音符”菜单里。拍号和调号可以选从第几小节换到第几小节。",)),
     ("保存", (
         "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
@@ -25,66 +31,91 @@ HELP = (
 )
 
 
-def build(app):
-    """按现在的界面和语言做菜单。"""
-    bar = tk.Menu(app, tearoff=0)
-
-    def menu(title, items, usable=lambda: True):
-        """items 是 (文字, 快捷键, 做什么)，None 是分隔线；usable 决定这些功能现在能不能用。"""
-        made = tk.Menu(bar, tearoff=0)
-
-        def refresh():
-            for i, item in enumerate(items):
-                if item and item[2] is not None:
-                    made.entryconfigure(i, state="normal" if usable() else "disabled")
-        for item in items:
-            if item is None:
-                made.add_separator()
-            elif isinstance(item[2], tk.Menu):
-                made.add_cascade(label=item[0], menu=item[2])
-            else:
-                made.add_command(label=item[0], accelerator=item[1], command=item[2])
-        made.configure(postcommand=refresh)
-        bar.add_cascade(label=title, menu=made)
-        return made
-
-    def choices(names, now, choose):
-        made = tk.Menu(bar, tearoff=0)
-        made.picked = tk.IntVar(app, now)    # 要留着，不然勾会消失
-        for i, name in enumerate(names):
-            made.add_radiobutton(label=name, value=i, variable=made.picked, command=lambda i=i: choose(i))
-        return made
-
-    idle = lambda: not app.working
-    open_items = [(t("打开谱子…"), "Ctrl+O", app.choose_score)]
-    if app.score:
-        staff = app.staff
-        menu(t("文件"), open_items + [
-            (t("重新读谱"), "", lambda: app.load_score(app.path)), None,
-            (t("保存工程"), "Ctrl+S", app.save_project), (t("工程另存为…"), "", lambda: app.save_project(choose=True)), None,
-            (t("导出音频…"), "Ctrl+E", app.export_audio), (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), None,
-            (t("退出"), "", app.leave)], idle)
-        editing = lambda: app.view == "staff" and not app.working
-        menu(t("编辑"), [
-            (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
-            (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste), None,
-            (t("删除选中的音"), "Delete", staff.delete)], editing)
-        menu(t("音符"), [
-            (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
-            (t("延音线"), "T", staff.tie), None,
-            (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")), None,
-            (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure)], editing)
-        menu(t("视图"), [
-            (t("五线谱"), "", lambda: app.show_view("staff")), (t("音轨"), "", lambda: app.show_view("tracks")), None,
-            (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)), None,
-            (t("歌词间距"), "", choices([t(name) for name in SPACES], app.space_choice, app.choose_space))])
-        menu(t("播放"), [
-            (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,
-            (t("上一小节"), "", lambda: app.skip_bar(-1)), (t("下一小节"), "", lambda: app.skip_bar(1)),
-            (t("循环选中的一段"), "", app.toggle_loop)], idle)
+def _contents(app):
+    """按现在的界面和语言列出菜单：[(标题, 各项)]，每项是 (文字, 快捷键, 做什么)。"""
+    idle, staff = not app.working, app.staff if app.score else None
+    editing = idle and app.score and app.view == "staff"
+    only = lambda usable, items: [(x[0], x[1], x[2] if usable else None) if isinstance(x, tuple) else x for x in items]
+    tick = lambda on, words: ("✓" if on else "") + words
+    files = [(t("打开谱子…"), "Ctrl+O", app.choose_score)]
+    if not app.score:
+        found = [(t("文件"), only(idle, files) + [None, (t("退出"), "", app.leave)])]
     else:
-        menu(t("文件"), open_items + [None, (t("退出"), "", app.leave)], idle)
-    menu(t("帮助"), [(t("怎么写谱"), "F1", app.show_help)])
+        found = [
+            (t("文件"), only(idle, files + [
+                (t("重新读谱"), "", lambda: app.load_score(app.path)), None,
+                (t("保存工程"), "Ctrl+S", app.save_project), (t("工程另存为…"), "", lambda: app.save_project(choose=True)), None,
+                (t("导出音频…"), "Ctrl+E", app.export_audio), (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), None,
+                (t("退出"), "", app.leave)])),
+            (t("编辑"), only(editing, [
+                (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
+                (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste), None,
+                (t("删除选中的音或记号"), "Delete", staff.delete)])),
+            (t("音符"), only(editing, [
+                (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
+                (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), (t("延音线"), "T", staff.tie), None,
+                (t("力度记号、渐强渐弱和踏板线…"), "", staff.open_marks), None,
+                (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")), None,
+                (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure)])),
+            (t("视图"), [
+                (tick(app.view == "staff", t("五线谱")), "", lambda: app.show_view("staff")),
+                (tick(app.view == "tracks", t("音轨")), "", lambda: app.show_view("tracks")), None,
+                (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
+                (t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None, t("歌词间距"),
+                *((tick(i == app.space_choice, t(name)), "", lambda i=i: app.choose_space(i)) for i, name in enumerate(SPACES))]),
+            (t("播放"), only(idle, [
+                (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,
+                (t("上一小节"), "", lambda: app.skip_bar(-1)), (t("下一小节"), "", lambda: app.skip_bar(1)),
+                (tick(app.looping, t("循环选中的一段")), "", app.toggle_loop)]))]
+    return found + [(t("帮助"), [(t("怎么写谱"), "F1", app.show_help)])]
+
+
+def build(app, parent):
+    """窗口左上角的一排菜单。点开一个以后，移到旁边就换成旁边的。"""
+    bar = tk.Frame(parent, background=shade(PAGE))
+    s = ctk.ScalingTracker.get_widget_scaling(parent)
+    labels = []
+
+    def drop(k):
+        label = labels[k]
+        opened = Popup(app, label)
+        opened.rows(_contents(app)[k][1])
+        opened.on_close = lambda: label.winfo_exists() and label.configure(background=shade(PAGE))
+        label.configure(background=shade(QUIET_PRESSED))
+        opened.show(label.winfo_rootx(), label.winfo_rooty() + label.winfo_height() + 2)
+
+    def press(k):
+        owner = app.popup.owner if app.popup else None
+        close(app)
+        if owner is not labels[k]:
+            drop(k)
+
+    def enter(k):
+        if app.popup and app.popup.owner in labels:
+            if app.popup.owner is not labels[k]:
+                drop(k)
+        else:
+            labels[k].configure(background=shade(QUIET))
+
+    def leave(k):
+        if not (app.popup and app.popup.owner is labels[k]):
+            labels[k].configure(background=shade(PAGE))
+    for k, title in enumerate(["文件", "编辑", "音符", "视图", "播放", "帮助"] if app.score else ["文件", "帮助"]):
+        label = tk.Label(bar, text=t(title), font=(FONT, -round(14 * s)), background=shade(PAGE), foreground=shade(INK),
+                         padx=round(12 * s), pady=round(6 * s))
+        label.pack(side="left")
+        label.bind("<Button-1>", lambda e, k=k: press(k))
+        label.bind("<Enter>", lambda e, k=k: enter(k))
+        label.bind("<Leave>", lambda e, k=k: leave(k))
+        labels.append(label)
+
+    def recolor(mode):
+        if bar.winfo_exists():
+            for widget in (bar, *labels):
+                widget.configure(background=shade(PAGE))
+            for label in labels:
+                label.configure(foreground=shade(INK))
+    ctk.AppearanceModeTracker.add(recolor, bar)
     return bar
 
 
@@ -97,14 +128,17 @@ def show_help(app):
     box.geometry(f"+{app.winfo_rootx() + 120}+{app.winfo_rooty() + 40}")
     page = ctk.CTkFrame(box, fg_color="transparent")
     page.pack(padx=24, pady=20)
-    for title, lines in HELP:
-        card = ctk.CTkFrame(page, fg_color=CARD, corner_radius=10)
+    sides = [ctk.CTkFrame(page, fg_color="transparent") for _ in range(2)]      # 分成两栏，矮的屏幕也放得下
+    for k, side in enumerate(sides):
+        side.grid(row=0, column=k, sticky="n", padx=(0, 12) if not k else 0)
+    for k, (title, lines) in enumerate(HELP):
+        card = ctk.CTkFrame(sides[k > 2], fg_color=CARD, corner_radius=10)
         card.pack(fill="x", pady=5)
         app._label(card, t(title), 14, True).pack(anchor="w", padx=16, pady=(10, 2))
         for i, words in enumerate(lines):
-            app._label(card, t(words), color=SOFT, wraplength=500, justify="left").pack(
+            app._label(card, t(words), color=SOFT, wraplength=400, justify="left").pack(
                 anchor="w", padx=16, pady=(0, 10 if i + 1 == len(lines) else 4))
-    app._button(page, t("知道了"), box.destroy, main=True, width=120).pack(anchor="e", pady=(12, 0))
+    app._button(page, t("知道了"), box.destroy, main=True, width=120).grid(row=1, column=1, sticky="e", pady=(12, 0))
     box.bind("<Escape>", lambda e: box.destroy())
     box.after(150, box.focus_set)
     return box
