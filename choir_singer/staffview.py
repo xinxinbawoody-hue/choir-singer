@@ -18,7 +18,7 @@ from .engraving import GAP, SCALE, SHEET
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength,
                     strength, stretch)
-from .popup import Panel, Popup, close as close_popup
+from .popup import Popup, ToolWindow, close as close_popup
 from .signdialog import ask_sign, ask_tempo
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, shade
 
@@ -47,6 +47,7 @@ class StaffView:
         self.writing = False                 # 正在用鼠标写音
         self.panel = None                    # 开着的“记号”面板
         self.covers = []                     # 盖住旧符头的小图片，画布不会替我们留着
+        self.lifted = {}                     # 挪了位置、图还没画好的音：(图上的符头在哪里, 符干)
         self.heights = {}                    # 第几次排版 -> 那时选中的音有多高
         self.restarts = 0                    # 排版的进程意外退出、重新启动过几次
         self.beats = {}                      # 小节里每个时间的位置，见 _beats
@@ -516,23 +517,50 @@ class StaffView:
             i = self._page_of(name)
             if i is not None and name in before and height != before[name]:
                 x, y, row = self.pages[i].spots[name]
-                self._cover(self.pages[i], x, y, row)
-                self.pages[i].spots[name] = x, y - (height - before[name]) * self.gap / 2, row
+                now = y - (height - before[name]) * self.gap / 2
+                self._cover((i, row), name, x, y, now)
+                self.pages[i].spots[name] = x, now, row
 
-    def _cover(self, page, x, y, row):
-        """图上原来的符头先盖掉，不然新图画好以前，同一个音看起来有两个。
+    def _cover(self, place, name, x, y, now):
+        """新图画好以前，先把图上的旧符头和旧加线盖掉，符干接到新的位置（now）。
 
         盖上去的是旁边一条干净的五线谱，从图上直接取，所以线的粗细、颜色、位置都一样。"""
-        g, c = self.gap, self.canvas
-        left, wide, up, high = round(x - .12 * g), round(1.42 * g), round(y - .56 * g), round(1.12 * g)
-        top = page.strip(row)[0]
-        for tile in reversed(self.tiles.get((self.pages.index(page), row), ())):     # 后来的盖在上面
+        (i, row), g, c = place, self.gap, self.canvas
+        page, tag = self.pages[i], f"cover-{name}"
+        drawn, stem = self.lifted.get(name, (y, None))       # 图上的符头在哪里：连着按几下时还是最早那里
+        tiles = self.tiles.get(place, ())
+        staff, top = self._staff_of(page, row, drawn), page.strip(row)[0]
+        alone = len(self.app.document.event(name)[3].notes) == 1 if not self.app.document.is_grace(name) else False
+        if name not in self.lifted:
+            stem = next(filter(None, (tile.stem(x, drawn, g, self.drawn, top) for tile in reversed(tiles))), None) if alone else None
+            self.lifted[name] = drawn, stem
+        c.delete(tag)
+        ends, outside = [drawn], staff and not staff[0] - .6 * g < drawn < staff[1] + .6 * g
+        if stem:                             # 符头经过的地方，符干也要重画
+            ends.append(now)
+        if outside:
+            ends.append(staff[1] + .5 * g if drawn > staff[1] else staff[0] - .5 * g)
+        left, right = (x - .42 * g, x + 1.62 * g) if outside else (x - .12 * g, x + 1.3 * g)
+        left, wide, up = round(left), round(right - left), round(min(ends) - .56 * g)
+        high = round(max(ends) + .56 * g) - up
+        for tile in reversed(tiles):         # 后来的盖在上面
             at_x, at_y = tile.place(self.drawn, top)
             picture = tile.clean(left - at_x, up - at_y, wide, high, round(1.2 * g), self.drawn)
             if picture:
                 self.covers = self.covers[-40:] + [ImageTk.PhotoImage(picture, master=c)]
-                c.create_image(left, page.top + up, image=self.covers[-1], anchor="nw", tags="cover")
+                c.create_image(left, page.top + up, image=self.covers[-1], anchor="nw", tags=("cover", f"cover{i}-{row}", tag))
+                if stem:
+                    at, thick, below = stem         # 符干在符头的左下或右上
+                    far = max(drawn, now) + .7 * g if below else min(drawn, now) - .7 * g
+                    c.create_rectangle(at, page.top + min(now, far), at + thick, page.top + max(now, far), fill=shade(INK), width=0,
+                                       tags=("cover", f"cover{i}-{row}", tag))
                 return
+
+    def _uncover(self, place=None):
+        """新图画好了（place 是哪一行，没有就是全部）：盖住旧符头的可以拿掉了。"""
+        self.canvas.delete("cover" if place is None else "cover{}-{}".format(*place))
+        self.lifted = {} if place is None else {n: v for n, v in self.lifted.items() if (
+            i := self._page_of(n)) is not None and (i, self.pages[i].spots[n][2]) != place}
 
     def set_length(self, value):
         self.value = value
@@ -615,7 +643,8 @@ class StaffView:
         if self.close_marks():
             return
         close_popup(self.app)
-        box = self.panel = Panel(self.app, t("记号"))
+        window = self.panel = ToolWindow(self.app, t("记号"), "marks", self.close_marks)
+        box = window.inside
         add = lambda action: lambda: self._edit(list(self.selected), action, sound=False)
         names = lambda: list(self.selected)
         box.grid_of([(x, add(lambda d, x=x: set_dynamic(d, names(), x))) for x in DYNAMICS + MORE_DYNAMICS], 6, t("强弱，写在选中的第一个音那里"))
@@ -630,15 +659,14 @@ class StaffView:
                      (t("上波音"), sign("inverted-mordent")), (t("下波音"), sign("mordent")), (t("回音"), sign("turn"))], 3,
                     t("装饰音。倚音加在选中的音前面，点它可以改音高，按 Delete 删掉"), plain=True)
         # 一开始放在窗口最右边：音量控制开着时，挡住的是它，不是五线谱
-        box.settle((self.app.winfo_width() - round(22 * self.s),
-                    self.canvas.winfo_rooty() - self.app.winfo_rooty() + 8))
+        window.show(self.app.winfo_width() - round(22 * self.s), self.canvas.winfo_rooty() - self.app.winfo_rooty() + 8)
 
     def close_marks(self):
         """收起“记号”面板。返回刚才是不是开着。"""
-        box, self.panel = self.panel, None
-        if box is None or not box.winfo_exists():
+        window, self.panel = self.panel, None
+        if window is None or not window.winfo_exists():
             return False
-        box.shut()
+        window.destroy()
         return True
 
     def slur(self):
@@ -1145,7 +1173,8 @@ class StaffView:
         if not self.pages:
             self.app.speed.note(f"score drawn, {len(pages)} pages")
         self.pages, self.crowd, self.picked = pages, {}, None
-        c.delete("fresh", "cover")
+        c.delete("fresh")
+        self._uncover()
         c.delete("message")
         self._stack()
         if held and (i := self._page_of(held[0])) is not None:
@@ -1194,7 +1223,6 @@ class StaffView:
         """换上改过的那一行。"""
         (i, r), page = place, self.pages[place[0]]
         page.replace(r, new.resize(page.scale))
-        self._lift({n: h for n, h in heights.items() if n in new.spots})     # 排版这期间又改了
         self.beats = {}
         self._find_picked()
         if entire:
@@ -1204,9 +1232,12 @@ class StaffView:
         if self.asked.pop(place, None) or len(self.tiles[place]) > 12 or scale != self.scale:
             self.asked[place] = self.scale
             self.engraver.ask_tile(self.layout, place, self.scale)
-        self.canvas.delete("fresh", "cover")
+        self.canvas.delete("fresh")
+        self._uncover(place)
         self._trace()
         self._show(fresh=True)
+        self._lift({n: h for n, h in heights.items() if n in new.spots})     # 排版这期间又改了
+        self._mark(self.drag[1] if self.drag else 0)
         # 这一行长高了压到下一行，或者音多了很多挤不下：再重排整份
         notes = sum(spot[2] == r for spot in page.spots.values())
         if notes > 1.6 * self.crowd.setdefault(place, notes) or page.systems[r].bottom > page.strip(r)[1]:
@@ -1308,7 +1339,8 @@ class StaffView:
             if self.picked:
                 mark, page, drawn = self.picked
                 self.picked = mark, page, (*drawn[:3], *(v * factor for v in drawn[3:]))
-            c.delete("fresh", "cover")
+            c.delete("fresh")
+            self._uncover()
         self._stack()
         self._look_at(x - at[0], self.pages[i].top + y - at[1])
         self._show(fresh=True, beyond=0)     # 看不见的先不管，这样跟手
@@ -1344,6 +1376,24 @@ class StaffView:
         if not self._visible(name):
             self._go_to_system(i, row)
         self._look_across(x)
+
+    def find_playhead(self):
+        """回到光标：翻到播放到的地方，接着跟着它走。没在播放时光标是藏着的，亮一下给人看。"""
+        place = self._place_at(self.app.timeline.position) if self.pages else None
+        if not place:
+            return
+        i, r, x = place
+        page, g, c = self.pages[i], self.gap, self.canvas
+        self.following = True
+        system = page.systems[r]
+        top, bottom = page.top + system.top - 1.5 * g, page.top + system.bottom + 1.5 * g
+        if not c.canvasy(0) <= top or not bottom <= c.canvasy(c.winfo_height()):
+            self._go_to_system(i, r)
+        self._look_across(x)
+        if not self.app.player.playing:
+            c.delete("glimpse")
+            c.create_line(x + .5 * g, top, x + .5 * g, bottom, fill=shade(ACCENT), width=2 * self.s, tags="glimpse")
+            c.after(1500, lambda: c.winfo_exists() and c.delete("glimpse"))
 
     def _look_across(self, x):
         """纸比窗口宽的时候，左右翻到看得见 x 的地方。"""
@@ -1471,7 +1521,7 @@ class Tile:
         if self.picture is None:
             return None
         by = abs(self.scale) / scale
-        if not 0 <= x * by < self.picture.width or not 0 <= y * by < self.picture.height:
+        if x < 0 or y < 0 or (x + wide) * by > self.picture.width or (y + high) * by > self.picture.height:
             return None
         columns = [*range(x - room, x), *range(x + wide, x + wide + room)]
         cut = lambda left, width: self.picture.crop([round(v * by) for v in (left, y, left + width, y + high)])
@@ -1484,6 +1534,25 @@ class Tile:
         if best is None:
             return None
         return cut(best, 1).resize((1, high), Image.Resampling.BILINEAR).resize((wide, high))
+
+    def stem(self, x, y, g, scale, top):
+        """符头（左边在 x，中间在 y）的符干：(左边, 多粗, 是不是朝下)。没有或者不在这张图上就是 None。"""
+        if self.picture is None:
+            return None
+        at_x, at_y = self.place(scale, top)
+        by = abs(self.scale) / scale
+        for left, up, below in ((x - .2 * g, y + .75 * g, True), (x + .95 * g, y - 1.65 * g, False)):
+            box = [round(v * by) for v in (left - at_x, up - at_y, left - at_x + .45 * g, up - at_y + .9 * g)]
+            if min(box) < 0 or box[2] > self.picture.width or box[3] > self.picture.height:
+                continue
+            part = self.picture.crop(box).convert("L")
+            wide, tall, ink = *part.size, part.tobytes()
+            paper = max(ink) if sum(ink) / len(ink) > 127 else min(ink)
+            filled = [min(abs(ink[k * wide + n] - paper) for k in range(tall)) for n in range(wide)]      # 从上到下都有墨的一列
+            if filled and max(filled) > 90:
+                n = [n for n, v in enumerate(filled) if v > 60]
+                return round(at_x + (box[0] + n[0]) / by), max(round((n[-1] - n[0] + 1) / by), 1), below
+        return None
 
     def rest(self):
         """翻过去了，先不占内存。"""
@@ -1535,6 +1604,8 @@ class NoteKey(tk.Label):
 SHAPES = {
     "play": '<path d="M13 9.5v17L27 18z"/>', "pause": '<path d="M12 10h4.2v16H12zM19.8 10H24v16h-4.2z"/>',
     "first": '<path d="M10 11h2.6v14H10zM26 11v14L14.5 18z"/>', "back": '<path d="M17.5 11.5v13L8 18zM27.5 11.5v13L18 18z"/>',
+    "find": '<circle cx="18" cy="18" r="6.2" fill="none" stroke-width="2.2"/><circle cx="18" cy="18" r="2"/>'
+            '<path d="M18 7.5v5M18 23.5v5M7.5 18h5M23.5 18h5" fill="none" stroke-width="2.2"/>',
     "next": '<path d="M8.5 11.5v13L18 18zM18.5 11.5v13L28 18z"/>',
     "loop": '<path d="M11 19v-2.5a3.5 3.5 0 0 1 3.5-3.5H23" fill="none" stroke-width="2.2"/><path d="M22 8.6v8.8L27.4 13z" stroke="none"/>'
             '<path d="M25 17v2.5a3.5 3.5 0 0 1-3.5 3.5H13" fill="none" stroke-width="2.2"/><path d="M14 18.6v8.8L8.6 23z" stroke="none"/>',

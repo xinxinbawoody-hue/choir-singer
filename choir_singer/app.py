@@ -39,7 +39,7 @@ from .speedlog import SpeedLog
 from .staffview import SPACES, NoteKey, StaffView
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, shade)
-from .timeline import RULER, Timeline
+from .timeline import ROW, RULER, Timeline
 
 SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显示时再翻译
 # 每条线叠几层声音、声音细节计算几步、其中几层是真的分别唱的（最费时间）
@@ -74,6 +74,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.looping = self.staff_busy = False
         self.view = settings.get("view") if settings.get("view") in VIEWS else "staff"
         self.side_open = settings.get("side") is not False
+        self.side_out, self.side_window = settings.get("side_out") is True, None         # 音量控制是不是单独一个小窗口
         self.live = self.live_wait = None    # 后台重唱：停止它的开关、排着队的下一次
         self.banks, self.bank_lock, self.bank_used = {}, threading.Lock(), 0
         self.unknown = []
@@ -214,9 +215,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._show_notice()
 
         self.side = ctk.CTkFrame(self.drop, fg_color="transparent")         # 五线谱右边的音量控制
-        self.side.rowconfigure(0, weight=1)
+        self.side.rowconfigure(1, weight=1)
+        self.side_top = self._side_header(self.side, out=False)
+        self.side_top.grid(row=0, column=0, columnspan=2, sticky="ew", padx=(0, 6), pady=(0, 4))
         self.side_bar = ctk.CTkScrollbar(self.side, width=14, command=self._scroll_rows, button_color=EDGE, button_hover_color=SOFT)
-        self.side_bar.grid(row=0, column=1, sticky="ns", padx=(4, 6))
+        self.side_bar.grid(row=1, column=1, sticky="ns", padx=(4, 6))
         self.tracks = None
         self._build_tracks()
         self.staff = StaffView(self.drop, self)
@@ -228,29 +231,104 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.tracks:
             self.headers.canvas.destroy()
             self.tracks.destroy()
+        self._close_side_window()
         self.tracks = ctk.CTkFrame(self.drop, fg_color="transparent")
         self.tracks.columnconfigure(1, weight=1)
         self.tracks.rowconfigure(3, weight=1)
         ruler = ctk.CTkFrame(self.tracks, fg_color="transparent", height=RULER)
         ruler.grid(row=2, column=1, sticky="ew")
-        self.headers = Headers(self.drop, self.rows, self._choose_voice, self._mix_changed, self._reset, self._remember,
-                               self._pedal, self._title_of, self._rename)
-        self.headers.canvas.configure(yscrollcommand=self.side_bar.set)
+        self._make_headers(self.drop, self.side_bar)
         self.timeline = Timeline(ruler, self.tracks, self.score, self.rows, self._seek, self._edited)
         self.timeline.ruler.pack(fill="x")
         self.timeline.body.grid(row=3, column=1, sticky="nsew")
         down = ctk.CTkScrollbar(self.tracks, width=14, command=self._scroll_rows, button_color=EDGE, button_hover_color=SOFT)
         down.grid(row=3, column=2, sticky="ns", padx=(6, 6))
         self.timeline.body.configure(yscrollcommand=down.set)
-        for canvas in (self.headers.canvas, self.timeline.body):
-            canvas.configure(yscrollincrement=1)
-            canvas.bind("<MouseWheel>", lambda e: self._scroll_rows("scroll", round(-e.delta * .6), "units"))
-            for button, step in ((4, -70), (5, 70)):      # Linux 的滚轮
-                canvas.bind(f"<Button-{button}>", lambda e, step=step: self._scroll_rows("scroll", step, "units"))
+        self._wheel(self.timeline.body)
         across = ctk.CTkScrollbar(self.tracks, orientation="horizontal", height=12, command=self.timeline.look,
                                   button_color=EDGE, button_hover_color=SOFT)
         across.grid(row=4, column=1, sticky="ew", pady=(2, 0))
         self.timeline.body.configure(xscrollcommand=across.set)
+
+    def _make_headers(self, parent, bar):
+        """每个声部的声音和音量那一栏，画在 parent 里。换地方就重新画一份，设置都在各行自己身上。"""
+        self.headers = Headers(parent, self.rows, self._choose_voice, self._mix_changed, self._reset, self._remember,
+                               self._pedal, self._title_of, self._rename)
+        self.headers.canvas.configure(yscrollcommand=bar.set)
+        self._wheel(self.headers.canvas)
+
+    def _wheel(self, canvas):
+        canvas.configure(yscrollincrement=1)
+        canvas.bind("<MouseWheel>", lambda e: self._scroll_rows("scroll", round(-e.delta * .6), "units"))
+        for button, step in ((4, -70), (5, 70)):          # Linux 的滚轮
+            canvas.bind(f"<Button-{button}>", lambda e, step=step: self._scroll_rows("scroll", step, "units"))
+
+    def _side_header(self, parent, out):
+        """音量控制顶上的一条：在右边栏里可以拖出来，单独放着时可以放回去。"""
+        scale = ctk.ScalingTracker.get_widget_scaling(self)
+        font, pad = (FONT, -round(12 * scale)), round(8 * scale)
+        bar = tk.Frame(parent, background=shade(QUIET))
+        words = [tk.Label(bar, text=t("放回右边栏") if out else "⠿  " + t("音量控制"), font=font, background=shade(QUIET),
+                          foreground=shade(INK), cursor="hand2" if out else "fleur")]
+        words[0].pack(side="left", padx=pad, pady=round(4 * scale))
+        if out:
+            words[0].bind("<ButtonRelease-1>", lambda e: self.move_side(False))
+        else:
+            words.append(tk.Label(bar, text=t("单独放"), font=font, background=shade(QUIET), foreground=shade(ACCENT), cursor="hand2"))
+            words[1].pack(side="right", padx=pad)
+            words[1].bind("<ButtonRelease-1>", lambda e: self.move_side(True))
+
+            def pull(event):
+                if event.widget is not words[1] and abs(event.x_root - bar.held[0]) + abs(event.y_root - bar.held[1]) > 24 * scale:
+                    self.move_side(True, (event.x_root, event.y_root))
+            for part in (bar, words[0]):
+                part.bind("<Button-1>", lambda e: setattr(bar, "held", (e.x_root, e.y_root)))
+                part.bind("<B1-Motion>", pull)
+
+        def recolor(mode):
+            if bar.winfo_exists():
+                bar.configure(background=shade(QUIET))
+                for k, label in enumerate(words):
+                    label.configure(background=shade(QUIET), foreground=shade(ACCENT if k else INK))
+        ctk.AppearanceModeTracker.add(recolor, bar)
+        return bar
+
+    def move_side(self, out, at=None):
+        """音量控制放成单独的小窗口（out），或者放回右边栏。at 是拖出来时鼠标在屏幕上的位置。"""
+        if not self.score:
+            return
+        self.headers.finish_typing()
+        self.side_out, self.side_open = out, True
+        settings.put("side_out", out)
+        settings.put("side", True)
+        if at:
+            popup.places["mixer"] = at[0] - self.winfo_rootx() - 60, at[1] - self.winfo_rooty() - 10
+        if self.view == "staff":
+            self._place_headers()
+        else:
+            self.show_view("staff")
+
+    def _open_side_window(self):
+        window = self.side_window = popup.ToolWindow(self, t("音量控制"), "mixer", self.toggle_side, tall=True)
+        inside, scale = window.inside, ctk.ScalingTracker.get_widget_scaling(self)
+        inside.columnconfigure(0, weight=1)
+        inside.rowconfigure(1, weight=1)
+        self._side_header(inside, out=True).grid(row=0, column=0, columnspan=2, sticky="ew")
+        bar = ctk.CTkScrollbar(inside, width=14, command=self._scroll_rows, button_color=EDGE, button_hover_color=SOFT)
+        bar.grid(row=1, column=1, sticky="ns", padx=(4, 4))
+        self.headers.canvas.destroy()
+        self._make_headers(inside, bar)
+        self.headers.canvas.grid(row=1, column=0, sticky="ns")
+        window.minsize(1, round(240 * scale))
+        window.show(self.winfo_width() - round(30 * scale), self.staff.frame.winfo_y() + round(90 * scale),
+                    min(round((ROW * len(self.rows) + 34) * scale), round(self.winfo_height() * .75)))
+
+    def _close_side_window(self):
+        window, self.side_window = self.side_window, None
+        if window is not None and window.winfo_exists():
+            window.destroy()
+            return True
+        return False
 
     def _part_of(self, row):
         """这一行是谱子里第几个声部。"""
@@ -300,11 +378,20 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _place_headers(self):
         """每个声部的声音和音量：在“音轨”界面里是左边一栏，在“五线谱”界面里放在右边，可以收起来。"""
-        canvas, beside = self.headers.canvas, self.view == "staff" and self.side_open
+        beside = self.view == "staff" and self.side_open
+        if beside and self.side_out:
+            self.side.grid_forget()
+            if self.side_window is None:
+                self._open_side_window()
+            self.staff.show_side(True)
+            return
+        if self._close_side_window():        # 那一栏跟着小窗口关掉了，在主窗口里重新画
+            self._make_headers(self.drop, self.side_bar)
+        canvas = self.headers.canvas
         canvas.grid_forget()
         if beside:
             self.side.grid(row=2, column=1, sticky="ns", pady=(0, 12))
-            canvas.grid(in_=self.side, row=0, column=0, sticky="ns")
+            canvas.grid(in_=self.side, row=1, column=0, sticky="ns")
         else:
             self.side.grid_forget()
             if self.view == "tracks":
@@ -356,6 +443,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for kind, command, about in (
                 ("first", self.play_from_start, t("从头播放（快捷键 Home）")), ("back", lambda: self.skip_bar(-1), t("上一小节")),
                 ("play", self.toggle, t("播放或暂停（快捷键 空格）")), ("next", lambda: self.skip_bar(1), t("下一小节")),
+                ("find", self.find_playhead, t("回到光标：翻到播放到的地方")),
                 ("loop", self.toggle_loop, t("循环：先选中一段（点第一个音，按住 Shift 点最后一个音），再点这里"))):
             key = self.transport[kind] = NoteKey(keys, kind, command, scale, PAGE, 40)
             key.bind("<Enter>", lambda e, about=about: self.tell(about), add="+")
@@ -1038,6 +1126,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.looping:
             self._set_loop()
         self.player.toggle()
+
+    def find_playhead(self):
+        """翻到播放到的地方。"""
+        self.timeline.following = True
+        if self.view == "staff":
+            self.staff.find_playhead()
+        else:
+            self.timeline.move_to(self.timeline.position, follow=True)
 
     def _space(self, event):
         if self.score and self.mixer.tracks and not self.working and not isinstance(self.focus_get(), tk.Entry):
