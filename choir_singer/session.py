@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import time
+import zipfile
 from pathlib import Path
 
 from . import settings
@@ -25,15 +26,19 @@ def names(rows):
     return [f"{name}#{words[:i].count(name)}" for i, name in enumerate(words)]
 
 
-def save(path, rows, **choices):
+def pack(rows, **choices):
+    """所有设置，写成能存进 JSON 的样子。"""
     parts = {name: dict(voice=row.voice, volume=row.volume, people=row.people, muted=row.muted, solo=row.solo,
                         pedalled=row.line.pedalled, written=row.line.written, loudness=row.line.loudness if row.edited else None)
              for name, row in zip(names(rows), rows)}
+    return dict(parts=parts, **choices)
+
+
+def save(path, rows, **choices):
     try:
         _folder().mkdir(parents=True, exist_ok=True)
         half = _file(path).with_suffix(".part")          # 写完再改名，中途关机也不会留下坏文件
-        half.write_text(json.dumps(dict(path=os.path.abspath(path), opened=time.time(), parts=parts, **choices),
-                                   ensure_ascii=False), "utf-8")
+        half.write_text(json.dumps(dict(path=os.path.abspath(path), opened=time.time(), **pack(rows, **choices)), ensure_ascii=False), "utf-8")
         half.replace(_file(path))
     except OSError:
         pass                                 # 存不了不影响使用
@@ -47,9 +52,9 @@ def _read(file):
         return {}
 
 
-def restore(path, rows):
-    """把上次的设置放回各行。返回 (其他选择, 力度没法恢复的声部)：谱子的强弱记号改过，旧的力度曲线就对不上了。"""
-    data, lost = _read(_file(path)), []
+def restore(path, rows, given=None):
+    """把上次的设置放回各行；given 是工程文件里存着的设置，有就用它。返回 (其他选择, 力度没法恢复的声部)：谱子的强弱记号改过，旧的力度曲线就对不上了。"""
+    data, lost = given or _read(_file(path)), []
     for name, row in zip(names(rows), rows):
         saved = data.get("parts", {}).get(name)
         if not saved:
@@ -92,3 +97,28 @@ def recent(count=4):
             if len(found) == count:
                 break
     return found
+
+
+# ---------- 工程文件 ----------
+def save_project(path, score, rows, **choices):
+    """把谱子（MusicXML 文字）和所有设置存成一个文件。它其实是一个 zip。"""
+    half = path.with_name(path.name + ".part")           # 写完再改名，存到一半出错也不会弄坏上次存好的
+    try:
+        with zipfile.ZipFile(half, "w", zipfile.ZIP_DEFLATED) as file:
+            file.writestr("score.musicxml", score)
+            file.writestr("settings.json", json.dumps(dict(version=1, **pack(rows, **choices)), ensure_ascii=False))
+        half.replace(path)
+    finally:
+        half.unlink(missing_ok=True)
+
+
+def open_project(path):
+    """返回 (谱子的文字, 设置)。文件坏了会报 ValueError。"""
+    try:
+        with zipfile.ZipFile(path) as file:
+            settings_ = json.loads(file.read("settings.json"))
+            if not isinstance(settings_, dict) or not isinstance(settings_.get("parts"), dict):
+                raise ValueError(path)
+            return file.read("score.musicxml"), settings_
+    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError) as e:
+        raise ValueError(path) from e

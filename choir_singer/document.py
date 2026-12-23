@@ -5,7 +5,6 @@
 import copy
 import itertools
 import xml.etree.ElementTree as ET
-import zlib
 from dataclasses import dataclass, field
 from fractions import Fraction
 
@@ -100,6 +99,59 @@ def midi_of(note):
     return 12 * (octave + 1) + SEMITONES[step] + alter
 
 
+@dataclass(frozen=True)
+class Snapshot:
+    """谱子某一刻的样子，按小节存成文字。没改过的小节各版共用同一份文字，所以存得快，也占不了多少内存。"""
+    head: str                                # 声部前面的全部内容
+    parts: tuple                             # 每个声部的 (编号, 各小节的文字)
+
+    def tree(self):
+        return ET.fromstring(self.head + "".join(f'<part id="{name}">{"".join(bars)}</part>' for name, bars in self.parts) + "</score-partwise>")
+
+    def lines(self, first, last):
+        """只留排第 first 到 last 小节用得到的内容：这几小节、后面一小节，还有前面写过的谱号调号。"""
+        keep = lambda i, bar: bar if first <= i <= last or i < first and "<attributes" in bar else "<measure />"
+        return Snapshot(self.head, tuple((name, tuple(keep(i, bar) for i, bar in enumerate(bars[:last + 2]))) for name, bars in self.parts))
+
+    def differs(self, other):
+        """和另一版比，哪些小节不一样；小节数变了就是 None。"""
+        if [len(bars) for _, bars in self.parts] != [len(bars) for _, bars in other.parts]:
+            return None
+        return {i for (_, a), (_, b) in zip(self.parts, other.parts) for i, (x, y) in enumerate(zip(a, b)) if x is not y and x != y}
+
+
+def _close_pedals(part):
+    """踏板没松开又踩下一次时，补上“松开”。
+
+    MuseScore 导出时常常漏写它；自己再读回来，就会把前一条踏板线整条丢掉。
+    """
+    down = {}                                # 每条五线谱上踩着的踏板
+    for measure in part.findall("measure"):
+        for direction in measure.findall("direction"):
+            pedal = direction.find("direction-type/pedal")
+            if pedal is None:
+                continue
+            staff, kind = direction.findtext("staff") or "1", pedal.get("type")
+            if kind in ("start", "resume", "sostenuto") and staff in down:
+                measure.insert(list(measure).index(direction), _lift_pedal(direction, down[staff]))
+            if kind in ("stop", "discontinue"):
+                down.pop(staff, None)
+            elif kind != "continue":
+                down[staff] = pedal
+    for staff, pedal in down.items():        # 踩到谱子结尾
+        end = ET.SubElement(measure, "direction")
+        ET.SubElement(ET.SubElement(end, "direction-type"), "pedal", type="stop", line=pedal.get("line", "yes"), sign="no")
+        ET.SubElement(end, "staff").text = staff
+
+
+def _lift_pedal(direction, pedal):
+    """在 direction 的位置上松开 pedal。"""
+    new = ET.Element("direction", {k: v for k, v in direction.attrib.items() if k != "id"})
+    ET.SubElement(ET.SubElement(new, "direction-type"), "pedal", type="stop", line=pedal.get("line", "yes"), sign="no")
+    new.extend([copy.deepcopy(item) for item in direction if item.tag in ("offset", "staff")])
+    return new
+
+
 class Document:
     def __init__(self, root):
         for item in root.iter():             # 去掉排版用的空白，存每一版都快一些
@@ -110,9 +162,14 @@ class Document:
         self.root = root
         self.version = 0                     # 每改一次就换一个新号码
         self.saved = 0                       # 上次保存时的号码
-        self.kept = {}                       # 号码 -> 压缩的谱子，撤回时用
+        self.kept = {}                       # 号码 -> Snapshot，撤回时用
+        self.texts = {}                      # 小节内容的指纹 -> 它的文字
         self.numbers = itertools.count(1)
         self._index()
+        front = ET.Element(root.tag, root.attrib)
+        front.extend([item for item in root if item.tag != "part"])
+        front.text = "\n"                    # 保证写成有头有尾的样子
+        self.head = ET.tostring(front, encoding="unicode").removesuffix(f"</{root.tag}>")
         self._keep()
 
     # ---------- 查找 ----------
@@ -212,12 +269,31 @@ class Document:
 
     # ---------- 撤回和保存 ----------
     def _keep(self):
-        self.kept[self.version] = zlib.compress(ET.tostring(self.root, encoding="unicode").encode(), 1)
+        self.kept[self.version] = Snapshot(self.head, tuple(
+            (part.get("id"), tuple(self._text(measure) for measure in part.findall("measure"))) for part in self.parts))
+
+    def _text(self, measure):
+        """一个小节的文字。写成文字很慢，所以先算指纹，内容没变就用上次的。"""
+        items = list(measure.iter())
+        mark = hash((tuple([(x.tag, x.text, len(x)) for x in items]), tuple([tuple(x.attrib.items()) for x in items if x.attrib])))
+        if mark not in self.texts:
+            self.texts[mark] = ET.tostring(measure, encoding="unicode")
+        return self.texts[mark]
 
     def go_to(self, version):
         if version != self.version:
-            self.root, self.version = ET.fromstring(zlib.decompress(self.kept[version])), version
-            self._index()
+            self._restore(self.kept[self.version], self.kept[version])
+            self.version = version
+
+    def _restore(self, now, wanted):
+        """只重新读内容不一样的小节。"""
+        for part, (_, old), (_, new) in zip(self.parts, now.parts, wanted.parts):
+            measures = part.findall("measure")
+            bars = [measures[i] if i < len(old) and old[i] == text else ET.fromstring(text) for i, text in enumerate(new)]
+            for measure in measures:
+                part.remove(measure)
+            part.extend(bars)
+        self._index()
 
     def forget(self, versions):
         """只留下还能撤回到的那些。"""
@@ -225,19 +301,25 @@ class Document:
 
     @property
     def xml(self):
-        """现在的谱子，压缩过的。"""
+        """现在的谱子。"""
         return self.kept[self.version]
 
     @property
     def unsaved(self):
         return self.version != self.saved
 
-    def write(self, path):
+    def text(self):
+        """完整的 MusicXML 文字，MuseScore 能打开。"""
         root = copy.deepcopy(self.root)
+        for part in root.findall("part"):
+            _close_pedals(part)
         ET.indent(root)
         text = ET.tostring(root, encoding="unicode")
-        path.write_text('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 '
-                        'Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n' + text, "utf-8")
+        return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 '
+                        'Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n' + text)
+
+    def write(self, path):
+        path.write_text(self.text(), "utf-8")
         self.saved = self.version
 
     def change(self, action, *args):
@@ -245,8 +327,10 @@ class Document:
         try:
             chosen = action(*args)
         except EditError:
-            self.root = ET.fromstring(zlib.decompress(self.kept[self.version]))
-            self._index()
+            before = self.kept[self.version]
+            self._keep()                     # 改到一半的样子
+            self._restore(self.kept[self.version], before)
+            self.kept[self.version] = before
             raise
         self._index()
         self._mend(chosen)
@@ -617,6 +701,65 @@ class Document:
         self._set_pitch(note, letter, self.key(p, m).get(letter, 0), self._nearest(letter, near))
         if not event.tuplet:
             self._write(p, m, voice, event.start, length, [note])
+        self._index()
+        self._write_accidentals(p, m)
+        return [note.get("id")]
+
+    # ---------- 用鼠标写音 ----------
+    def staves(self, p):
+        """这个声部有几条五线谱。"""
+        return max((int(x.text) for x in self.parts[p].iter("staves")), default=1)
+
+    def clef(self, p, m, staff):
+        """这个小节开头，这条五线谱最下面一条线是哪个音：C0 是 0，每高一个音名加 1。"""
+        sign, line, octaves = "G", 2, 0
+        for i, measure in enumerate(self.parts[p].findall("measure")[:m + 1]):
+            started = False
+            for el in measure:
+                started = started or el.tag == "note"
+                if el.tag == "attributes" and not (i == m and started):
+                    for found in el.findall("clef"):
+                        if (found.get("number") or "1") == staff and found.findtext("sign") in ("G", "F", "C"):
+                            sign = found.findtext("sign")
+                            line = int(found.findtext("line") or {"G": 2, "F": 4, "C": 3}[sign])
+                            octaves = int(found.findtext("clef-octave-change") or 0)
+        return {"G": 32, "F": 24, "C": 28}[sign] + 7 * octaves - 2 * (line - 1)
+
+    def voice_on(self, p, m, staff):
+        """这条五线谱上的第一个声部。"""
+        voices = {voice_of(n) for n in self.measure(p, m).findall("note") if staff_of(n) == staff}
+        return min(voices, key=lambda v: (len(v), v), default=None)
+
+    def write_at(self, p, m, staff, start, place, value, dots=0):
+        """在小节里第 start 拍写一个音，place 是音名和八度（C0 是 0）。那里本来有音，就改成这个高低和长短，歌词留着。"""
+        voice = self.voice_on(p, m, staff)
+        if voice is None:
+            raise EditError(Text("这里写不下"))
+        length = self._cells(p, m, VALUES[value] * (2 - Fraction(1, 2 ** dots)))
+        at = self._cells(p, m, start)
+        length = int(VALUES[value] * (2 - Fraction(1, 2 ** dots)) * self.divisions(p, m))
+        letter, octave = STEPS[place % 7], place // 7
+        alter = self.key(p, m).get(letter, 0)
+        here = next((e for e in self.events(self.measure(p, m), voice) if e.start <= at < e.end), None)
+        if here is None:
+            raise EditError(Text("这里写不下"))
+        if here.start == at and not here.rest:
+            note = min(here.notes, key=lambda n: abs(STEPS.index(pitch_of(n)[0]) + 7 * pitch_of(n)[2] - place))
+            for kind in ("stop", "start"):
+                self._untie(note, kind)
+            self._set_pitch(note, letter, alter, octave)
+            if not here.tuplet and here.length != length:
+                self._write(p, m, voice, at, length, here.notes)
+        elif here.tuplet:
+            note = here.notes[0]
+            drop(note, "rest")
+            put(note, "pitch")
+            self._set_pitch(note, letter, alter, octave)
+        else:
+            note = ET.Element("note")
+            put(note, "voice", voice), put(note, "staff", staff), put(note, "pitch")
+            self._set_pitch(note, letter, alter, octave)
+            self._write(p, m, voice, at, length, [note])
         self._index()
         self._write_accidentals(p, m)
         return [note.get("id")]

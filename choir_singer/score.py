@@ -254,7 +254,8 @@ def _read_piano(name, voices, dyn, wedges, pedal, end):
                 notes.append(held[n["midi"]])
     down, spans = None, []
     for t, kind in pedal:
-        if kind in ("stop", "change") and down is not None:
+        # MuseScore 有时漏写松开，直接又踩下：前一次就到这里为止
+        if kind in ("start", "stop", "change", "resume") and down is not None:
             spans.append((down, t))
             down = None
         if kind in ("start", "change", "resume"):    # MuseScore 有时把踩下写成 resume

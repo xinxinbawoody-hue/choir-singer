@@ -1,4 +1,5 @@
 """换调号和拍号。音高和唱的时间都不变，变的是写法：升降号重新标，小节线重新划。"""
+import copy
 import math
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -50,9 +51,45 @@ def fifths_at(document, p, m):
     return int(found.findtext("fifths") or 0) if found is not None else 0
 
 
-def set_key(document, name, fifths):
-    """从选中的小节开始换调号，到下一个调号为止。"""
+def _only_until(document, at, last, tag, change):
+    """只改第 at 到 last 小节：先在 last 后面写上那里原来的记号，去掉中间的，再改。"""
+    after = last + 1
+    if after < len(document.parts[0].findall("measure")):
+        for p in range(len(document.parts)):
+            measure, now = document.measure(p, after), document._attribute(p, after, tag)
+            if measure is not None and now is not None and measure.find(f"attributes/{tag}") is None:
+                _write_attributes(measure, [copy.deepcopy(now)])
+    for part in document.parts:
+        for measure in part.findall("measure")[at + 1:after]:
+            _remove_attribute(measure, tag)
+    ends = [document.measure(p, after) for p in range(len(document.parts))]
+    chosen = change()
+    for p, (part, measure) in enumerate(zip(document.parts, ends)):          # 和后面一样的话，那里就不用再写一次
+        if measure is not None:
+            m = part.findall("measure").index(measure)
+            same = fifths_at if tag == "key" else Document.meter
+            if same(document, p, m) == same(document, p, m - 1):
+                _remove_attribute(measure, tag)
+    return chosen
+
+
+def signs(document, tag):
+    """谱子里写了哪些调号（key）或拍号（time）：[(第几小节, 是什么)]。"""
+    p = next((p for p in range(len(document.parts)) if document._attribute(p, 0, "transpose") is None), 0)
+    found = []
+    for m, measure in enumerate(document.parts[p].findall("measure")):
+        if not m or measure.find(f"attributes/{tag}") is not None:
+            now = fifths_at(document, p, m) if tag == "key" else document.meter(p, m)
+            if not found or found[-1][1] != now:
+                found.append((m, now))
+    return found
+
+
+def set_key(document, name, fifths, last=None):
+    """从选中的小节开始换调号，到第 last 小节为止；没说就到下一个调号为止。"""
     _, at = document.place[name]
+    if last is not None:
+        return _only_until(document, at, last, "key", lambda: set_key(document, name, fifths))
     stop = _next_with(document, at, "key")
     concert = next((p for p in range(len(document.parts)) if document._attribute(p, at, "transpose") is None), 0)
     change = fifths - fifths_at(document, concert, at)
@@ -106,11 +143,14 @@ def _length(document, m):
     return longest
 
 
-def set_time(document, name, beats, kind):
-    """从选中的小节开始换拍号，到下一个拍号为止。后面的小节线全部重新划。"""
+def set_time(document, name, beats, kind, last=None):
+    """从选中的小节开始换拍号，到第 last 小节为止；没说就到下一个拍号为止。这一段的小节线全部重新划。"""
     chosen, at = document.place[name]
+    if last is not None:
+        return _only_until(document, at, last, "time", lambda: set_time(document, name, beats, kind))
     stop = _next_with(document, at, "time")
-    if document.meter(chosen, at) == (beats, kind):
+    if document.meter(chosen, at) == (beats, kind) and all(
+            _length(document, m) == Fraction(4 * beats, kind) for m in range(at + 1, stop)):
         return [name]
     lengths = [_length(document, m) for m in range(at, stop)]
     size, old = Fraction(4 * beats, kind), Fraction(4 * document.meter(chosen, at)[0], document.meter(chosen, at)[1])

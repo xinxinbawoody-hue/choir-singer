@@ -9,7 +9,6 @@ import queue
 import re
 import sys
 import xml.etree.ElementTree as ET
-import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -25,6 +24,7 @@ class System:
     left: float
     right: float
     staves: list = field(default_factory=list)           # 每一条五线谱的 (上边, 下边)
+    measures: list = field(default_factory=list)         # 每一小节的 (左边, 右边)
 
 
 @dataclass
@@ -39,6 +39,17 @@ class Page:
     bars: list = field(default_factory=list)             # 每一行有哪些小节，由界面填
     look: tuple = ()                                     # 排这一页时的宽、大小、颜色和歌词间距
     top: float = 0                                       # 在整份谱子里从哪里开始
+    stretch: float = 1                                   # 刚放大或缩小、还没重新排好时，图片先拉伸多少
+
+    def resize(self, factor):
+        """连同里面所有位置一起放大或缩小。"""
+        by = lambda pair: tuple(v * factor for v in pair)
+        self.width, self.height, self.stretch = round(self.width * factor), round(self.height * factor), self.stretch * factor
+        self.spots = {n: (x * factor, y * factor, row) for n, (x, y, row) in self.spots.items()}
+        self.words = {n: by(spot) for n, spot in self.words.items()}
+        for s in self.systems:
+            s.top, s.bottom, s.left, s.right = by((s.top, s.bottom, s.left, s.right))
+            s.staves, s.measures = [by(x) for x in s.staves], [by(x) for x in s.measures]
 
 
 def tidy(root):
@@ -133,9 +144,11 @@ def read_svg(text):
 
     for system in (g for g in root.iter(SVG + "g") if "system" in g.get("class", "").split()):
         row = len(page.systems)
-        xs, ys, staves = [], [], set()
+        xs, ys, staves, measures = [], [], set(), []
         for g in system.iter(SVG + "g"):
             kind, name = g.get("class", "").split()[:1], g.get("id")
+            if kind == ["measure"]:
+                measures.append([])
             if kind == ["staff"]:
                 before = len(ys)
                 for line in g.findall(SVG + "path"):
@@ -144,6 +157,8 @@ def read_svg(text):
                         for x, y in (at(*numbers[:2]), at(*numbers[2:])):
                             xs.append(x), ys.append(y)
                 if len(ys) > before:
+                    if measures:
+                        measures[-1] += xs[before:]
                     staves.add((round(min(ys[before:]), 1), round(max(ys[before:]), 1)))
             elif kind in (["note"], ["rest"], ["mRest"]):
                 head = next((h for h in g.iter(SVG + "g") if h.get("class", "").split()[:1] == ["notehead"]), g)
@@ -163,10 +178,22 @@ def read_svg(text):
             if words is not None and words.get("x") and first:
                 page.words[first] = at(words.get("x"), words.get("y"))
         if xs:
-            page.systems.append(System(min(ys), max(ys), min(xs), max(xs), sorted(staves)))
+            page.systems.append(System(min(ys), max(ys), min(xs), max(xs), sorted(staves), [(min(x), max(x)) for x in measures if x]))
         else:
             page.systems.append(System(0, 0, 0, 0))
     return page
+
+
+def hurry(process=False):
+    """在 Windows 上，让这个线程（或者整个进程）比后台的演唱优先。别的系统不用管。"""
+    if sys.platform == "win32":
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.GetCurrentProcess.restype = kernel.GetCurrentThread.restype = ctypes.c_void_p
+        if process:
+            kernel.SetPriorityClass(ctypes.c_void_p(kernel.GetCurrentProcess()), 0x8000)      # 高于正常
+        else:
+            kernel.SetThreadPriority(ctypes.c_void_p(kernel.GetCurrentThread()), 1)
 
 
 class Engraver:
@@ -182,16 +209,17 @@ class Engraver:
     def _start(self):
         context = multiprocessing.get_context("spawn")
         self.asked, self.done = context.Queue(), context.Queue()
+        self.asked.cancel_join_thread()      # 关软件时还没送出去的要求就不要了，不然会一直等
         self.process = context.Process(target=_work, args=(self.asked, self.done), daemon=True)
         self.process.start()
 
     def ask(self, xml, look, look_at=None):
-        """排整份谱子。xml 是压缩过的 MusicXML；look 是 (宽, 大小, 墨色, 底色, 歌词间距)；先画有 look_at 这个音的那一页。"""
+        """排整份谱子。xml 是 Document.xml；look 是 (宽, 大小, 墨色, 底色, 歌词间距)；先画有 look_at 这个音的那一页。"""
         return self._ask("whole", xml, look, look_at)
 
     def ask_system(self, xml, look, place, first, last):
         """只重排一行：place 是它的 (页, 行)，first 和 last 是它的头尾小节。"""
-        return self._ask("system", xml, look, (place, first, last))
+        return self._ask("system", xml.lines(first, last), look, (place, first, last))
 
     def _ask(self, *request):
         if self.process is None or not self.process.is_alive():
@@ -222,6 +250,7 @@ def _work(asked, done):
     """排版进程：总是先排改过的那一行；整份谱子只排最新的一版。"""
     import resvg_py
     import verovio
+    hurry(process=True)                      # 后台在唱的时候会占满处理器，排版要抢在前面
     verovio.enableLog(verovio.LOG_OFF)
     tools, fonts, waiting = verovio.toolkit(), _fonts(), {}
 
@@ -269,14 +298,14 @@ def _work(asked, done):
             lines = [key for key in waiting if key[0] == "system"]
             if lines:
                 number, xml, look, (place, first, last) = waiting.pop(lines[-1])
-                root = tidy(ET.fromstring(zlib.decompress(xml)))
+                root = tidy(xml.tree())
                 end = last + 1 >= max(len(p.findall("measure")) for p in root.findall("part"))
                 load(excerpt(root, first, last), look, breaks="auto" if end else "encoded",
                      pageMarginTop=0, pageMarginBottom=0)
                 done.put(("system", number, place, draw(0, look, crop=True)))
             elif ("whole",) in waiting:
                 number, xml, look, look_at = waiting.pop(("whole",))
-                load(tidy(ET.fromstring(zlib.decompress(xml))), look)
+                load(tidy(xml.tree()), look)
                 count = tools.getPageCount()
                 done.put(("size", number, count))
                 first = tools.getPageWithElement(look_at) - 1 if look_at else 0

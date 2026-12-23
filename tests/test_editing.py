@@ -1,5 +1,6 @@
 """五线谱编辑：改谱子、边改边听、排版、记住设置。"""
 import tempfile
+import threading
 import time
 import unittest
 import xml.etree.ElementTree as ET
@@ -16,9 +17,9 @@ from choir_singer.document import Document, EditError
 from choir_singer.engraving import Engraver
 from choir_singer.mixer import SR, Mixer, Track
 from choir_singer.player import Player
-from choir_singer.render import Countdown
+from choir_singer.render import Countdown, _double, _pitch
 from choir_singer.score import Line, Note, load_tree, read_tree
-from choir_singer.signatures import METERS, fifths_at, set_key, set_time
+from choir_singer.signatures import METERS, fifths_at, set_key, set_time, signs
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
 
@@ -192,6 +193,51 @@ class DraftTest(unittest.TestCase):
         self.assertTrue(row.track is sung and row.recipe == (row.voice,))
 
 
+    def test_clicking_writes_on_the_beat_and_keeps_lyrics(self):
+        d = document(EMPTY, FOUR)
+        chosen = d.change(d.write_at, 0, 0, "1", 2, 4 * 7 + 1, "quarter")           # 第三拍写 D4
+        self.assertEqual(tune(d)[0][:3], (2, 3, 62))
+        self.assertEqual(d.change(d.write_at, 0, 0, "1", 2, 4 * 7 + 2, "quarter"), chosen)     # 点在原来的音上就是改它
+        self.assertEqual(tune(d)[0][:3], (2, 3, 64))
+        d.change(d.write_at, 0, 1, "1", 0, 4 * 7 + 4, "quarter")
+        self.assertEqual(tune(d)[1], (4, 5, 67, "la"))
+
+    def test_undo_restores_only_what_changed(self):
+        d = document(FOUR, FOUR, FOUR)
+        first, bars = d.xml, list(d.root.iter("measure"))
+        d.change(d.move, [d.measure(0, 1).find("note").get("id")], 1)
+        self.assertEqual(d.xml.differs(first), {1})
+        d.go_to(0)
+        self.assertEqual((d.xml.differs(first), tune(d)[4][2]), (set(), 60))
+        self.assertIs(list(d.root.iter("measure"))[2], bars[2])
+
+    def test_key_change_can_replace_later_ones(self):
+        d = document(FOUR, FOUR, FOUR, FOUR)
+        name = lambda m: d.measure(0, m).find("note").get("id")
+        d.change(set_key, d, name(2), 2, 3)
+        d.change(set_key, d, name(0), -4, 1)
+        self.assertEqual(signs(d, "key"), [(0, -4), (2, 2)])
+        d.change(set_key, d, name(1), 1, 1)
+        self.assertEqual(signs(d, "key"), [(0, -4), (1, 1), (2, 2)])
+        d.change(set_key, d, name(0), -4, 3)
+        self.assertEqual(signs(d, "key"), [(0, -4)])
+        self.assertEqual([x[2] for x in tune(d)], [60, 62, 64, 65] * 4)
+
+    def test_time_change_for_a_few_bars(self):
+        d = document(*[FOUR] * 6)
+        d.change(set_time, d, d.measure(0, 1).find("note").get("id"), 2, 4, 2)
+        self.assertEqual(signs(d, "time"), [(0, (4, 4)), (1, (2, 4)), (5, (4, 4))])
+        self.assertEqual([x[2] for x in tune(d)], [60, 62, 64, 65] * 6)
+
+    def test_every_pedal_is_released_for_musescore(self):
+        pedal = lambda kind: f'<direction><direction-type><pedal type="{kind}" line="yes" sign="yes"/></direction-type></direction>'
+        d = document(pedal("resume") + note("C4", 2, "half") + pedal("resume") + note("C4", 2, "half") + pedal("stop"), pedal("start") + EMPTY)
+        d.root.find(".//score-part").append(ET.fromstring("<midi-instrument><midi-program>1</midi-program></midi-instrument>"))
+        saved = ET.fromstring(d.text().split("\n", 2)[2])
+        self.assertEqual([x.get("type") for x in saved.iter("pedal")], ["resume", "stop", "resume", "stop", "start", "stop"])
+        self.assertEqual(read_tree(saved).lines[0].pedal, read_tree(d.root).lines[0].pedal)
+
+
 class EngravingTest(unittest.TestCase):
     def test_every_note_has_a_place(self):
         d, engraver, got = Document(load_tree(EXAMPLE)), Engraver(), []
@@ -230,6 +276,22 @@ class SessionTest(unittest.TestCase):
             self.assertEqual(session.restore(path, [changed])[1], ["S"])
 
 
+    def test_project_keeps_the_score_and_the_settings(self):
+        row = Row(Line("S", [Note(0, 1, 60, "la")], written=[(0.0, .85)]), "#000000")
+        row.volume, row.people = .5, 7
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "歌.choir"
+            session.save_project(path, "<a>啊</a>", [row], quality=0)
+            text, saved = session.open_project(path)
+            fresh = Row(Line("S", [Note(0, 1, 60, "la")], written=[(0.0, .85)]), "#000000")
+            choices, _ = session.restore(path, [fresh], saved)
+            self.assertEqual((text.decode(), choices["quality"], fresh.volume, fresh.people), ("<a>啊</a>", 0, .5, 7))
+            self.assertEqual([p.name for p in Path(folder).iterdir()], ["歌.choir"])
+            path.write_bytes(b"broken")
+            with self.assertRaises(ValueError):
+                session.open_project(path)
+
+
 class SmallThingsTest(unittest.TestCase):
     def test_countdown(self):
         now = SimpleNamespace(at=0.0)
@@ -248,6 +310,34 @@ class SmallThingsTest(unittest.TestCase):
             sound, rate = sf.read(Path(folder) / "a.mp3")
         self.assertEqual((rate, round(len(sound) / rate)), (SR, 2))
         self.assertGreater(np.abs(sound).max(), .5)
+
+    def test_loop_goes_back_to_the_beginning(self):
+        player = Player(SimpleNamespace(length=SR, master=1, block=lambda at, count: np.full((count, 2), at / SR, np.float32)))
+        player.set_loop(.1, .15)
+        with mock.patch.object(player, "_open"):
+            player.play()
+        self.assertEqual(player.position, int(.1 * SR))
+        feeder = threading.Thread(target=player._feed, daemon=True)
+        player.feeder = feeder
+        feeder.start()
+        heard = []
+        until = time.monotonic() + 5
+        while len(heard) < 8 and time.monotonic() < until:
+            if player.ready:
+                heard.append(float(player.next_block(1024)[0, 0]))
+        player.closed.set()
+        self.assertEqual(len({round(x, 4) for x in heard}), 3)
+        self.assertTrue(all(.099 < x < .15 for x in heard))
+
+    def test_second_singer_has_an_own_vibrato(self):
+        t = np.arange(4 * SR) / SR
+        bend = lambda t: .4 * np.sin(2 * np.pi * 5.5 * t)
+        wave = np.sin(2 * np.pi * np.cumsum(440 * 2 ** (bend(t) / 12)) / SR).astype(np.float32) * .3
+        notes = [Note(0, 4, 69)]
+        first, second = (_pitch(w, notes, 0)[0][60:360] - 69 for w in (wave, _double(wave, 1, notes, 0, False)))
+        self.assertGreater(first.std(), .2)
+        self.assertLess(max(np.corrcoef(first, np.roll(second, k))[0, 1] for k in range(-4, 5)), .5)
+        self.assertLess(abs(np.median(second)), .1)
 
     def test_ping_sounds_while_paused(self):
         player = Player(Mixer())

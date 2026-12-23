@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.ndimage import map_coordinates
+from scipy.ndimage import gaussian_filter1d, map_coordinates
 from scipy.signal import istft, stft
 
 from . import piano
@@ -131,7 +131,7 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
                     who = job.seat * singers + person
                     # AI 唱第二遍也几乎一模一样，所以只要不是第一个人就都变一下。CHiAKi 的条款不许改音色
                     if who:
-                        wave = _double(wave, who, at, new_timbre=job.voice != "chiaki")
+                        wave = _double(wave, who, notes, at, new_timbre=job.voice != "chiaki")
                     _add(dry, wave, int(at * SR))
                 left[key] -= 1
                 if not left[key]:            # 后面不会再用到，腾出内存
@@ -157,24 +157,101 @@ def _sing(bank, job, phrase, person, steps, key, cache, cancelled):
         return found
     # 女声声库唱男低音：先高八度唱再降下来，并把音色调厚
     tone = dict(shift=12, gender=-.5) if job.voice == "qixuan" and job.line.middle < 58 else {}
-    begin, wave = bank.sing(*phrase, style=person, steps=steps, **tone)
+    def check():
+        if cancelled():
+            raise Cancelled
+
+    begin, wave = bank.sing(*phrase, style=person, steps=steps, check=check, **tone)
     ahead = begin - phrase[0][0].start
     cache.put(recipe, ahead, wave)
     return ahead, wave
 
 
-def _double(wave, person, seed, new_timbre=True):
-    """从一个人的声音变出另一个人，比重新唱一遍快得多。
+HOP = 441                                    # 每 10 毫秒量一次音高
 
-    只是晚一点再放一遍的话，两份声音太像，叠起来像在空管子里说话。所以还要让快慢和音高各走各的，
-    打乱各个频率之间的相位，再把口腔的共鸣稍微移高或移低，像换了一个人的嗓子。
+
+def _pitch(wave, notes, at):
+    """每 10 毫秒实际唱的音高（MIDI 音高，带小数）和谱子上的音高。没有音高的地方（辅音、换气）是 NaN。
+
+    已经知道唱的是哪个音，只在它上下找，所以又快又不会认错八度。at 是这段声音从第几秒开始。
     """
-    random = np.random.default_rng([person, int(max(seed, 0) * 1000)])
+    size, count = 2048, len(wave) // HOP + 1
+    padded = np.pad(wave, (size // 2, size))
+    times = at + np.arange(count) * HOP / SR
+    found, written = np.full(count, np.nan), np.full(count, float(notes[0].midi))
+    for i, note in enumerate(notes):
+        until = notes[i + 1].start if i + 1 < len(notes) else np.inf
+        here = np.flatnonzero((times >= (note.start if i else -np.inf)) & (times < until))
+        written[here] = note.midi
+        beside = [n.midi for n in notes[max(i - 1, 0):i + 1]]            # 刚换音时可能还在从前一个音滑过来
+        low, high = (440 * 2 ** ((m - 69) / 12) for m in (min(beside) - 1.5, max(beside) + 1.5))
+        lags = np.arange(int(SR / high) - 1, int(SR / low) + 3)
+        for block in np.array_split(here, len(here) // 512 + 1):
+            if not len(block):
+                continue
+            frames = np.stack([padded[k * HOP:k * HOP + size] for k in block])
+            spectrum = np.fft.rfft(frames * np.hanning(size), 2 * size)
+            match = np.fft.irfft(np.abs(spectrum) ** 2)[:, :lags[-1] + 1]
+            window = np.fft.irfft(np.abs(np.fft.rfft(np.hanning(size), 2 * size)) ** 2)[lags]
+            near = match[:, lags] / (match[:, :1] + 1e-9) * window.max() / window
+            best = near[:, 1:-1].argmax(1) + 1
+            a, b, c = (near[np.arange(len(block)), best + d] for d in (-1, 0, 1))
+            period = lags[best] + .5 * (a - c) / np.where(a - 2 * b + c < -1e-9, a - 2 * b + c, -1e-9)
+            clear = (b > .5 * window.max() / window[0]) & (b > a) & (b > c) & (match[:, 0] > 1e-3)
+            found[block[clear]] = 69 + 12 * np.log2(SR / period[clear] / 440)
+    return found, written
+
+
+def _own_pitch(wave, notes, at, person, random):
+    """另一个人的音高和这个人差多少个半音，每 10 毫秒一个数。
+
+    同样的颤音、同样的偏音晚一点再出现一次，一听就是同一个人。所以把原来的颤音和偏音去掉，换上自己的。
+    """
+    sung, written = _pitch(wave, notes, at)
+    known = np.flatnonzero(~np.isnan(sung))
+    if len(known) < 20:
+        return np.zeros(len(sung))
+    index = np.arange(len(sung))
+    off = np.interp(index, known, (sung - written)[known])
+    held = np.ones(len(sung))                # 刚换音的时候在滑音，不要动它
+    for note in notes:
+        held[np.abs(at + index * HOP / SR - note.start) < .02] = 0
+    held *= np.clip(2 - 2 * np.abs(off), 0, 1) * ~np.isnan(sung)
+    held = gaussian_filter1d(held, 3)
+    off = np.clip(off, -.8, .8)
+    slow = gaussian_filter1d(off, 9)         # 去掉颤音，剩下的是慢慢的偏高偏低。颤音量出来比实际的浅一点，所以下面多减三成
+    body = np.random.default_rng(person)
+    rate = body.uniform(4.9, 6.1) + gaussian_filter1d(random.normal(0, 1, len(sung)), 40) * 4
+    swing = np.sin(2 * np.pi * (np.cumsum(rate) * HOP / SR + random.uniform()))
+    since = np.zeros(len(sung))
+    for note in notes:
+        here = (at + index * HOP / SR >= note.start) & (at + index * HOP / SR < note.end)
+        since[here] = np.clip((at + index[here] * HOP / SR - note.start - .25) / .4, 0, 1) * (note.end - note.start > .45)
+    depth = body.uniform(.12, .2)
+    wander = gaussian_filter1d(random.normal(0, 1, len(sung)), 45) * 12.6 * .05      # 上下大约 5 音分
+    return held * (-1.3 * (off - slow) - .7 * slow + swing * since * depth + wander)
+
+
+def _double(wave, person, notes, at, new_timbre=True):
+    """从一个人的声音变出另一个人，比重新唱一遍快得多。at 是这段声音从第几秒开始。
+
+    只是晚一点再放一遍的话，两份声音太像，叠起来像在空管子里说话。所以要有自己的颤音和音准，快慢时早时晚，
+    再打乱各个频率之间的相位，把口腔的共鸣稍微移高或移低，像换了一个人的嗓子。
+    """
+    random = np.random.default_rng([person, int(max(at, 0) * 1000)])
     body = np.random.default_rng(person)     # 同一个人从头到尾嗓子不变
-    count, step = len(wave) + int(.1 * SR), .35 * SR
-    late = body.uniform(.01, .022) + random.normal(0, .0035, int(count / step) + 5)
+    count = len(wave) + int(.05 * SR)
+    # 改音高的办法是把声音稍微拉开或挤紧：升高 1 个半音等于放快 6%。累计起来的早晚慢慢收回来
+    faster = 2 ** (_own_pitch(wave, notes, at, person, random) / 12) - 1
+    late, now = np.zeros(len(faster)), 0.0
+    for i, change in enumerate(faster):
+        now += -change * HOP / SR - now * HOP / SR / .7
+        late[i] = now
+    step = 1.3 * SR                          # 每个字有时早一点有时晚一点，平均不拖后
+    sway = random.normal(.001, .007, int(count / step) + 5)
     times = np.arange(count, dtype=np.float32)
-    drift = map_coordinates(late, [times / step], order=3, mode="nearest") * SR
+    drift = (map_coordinates(sway, [times / step], order=3, mode="nearest")
+             + map_coordinates(late, [times / HOP], order=1, mode="nearest")) * SR
     moved = map_coordinates(wave, [times - drift], order=3, output=np.float32)
 
     bins = stft(moved, SR, nperseg=2048, noverlap=1536)[2]

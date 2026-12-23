@@ -97,7 +97,7 @@ class Bank:
         # TIGER 的音高模型比其他模型少几个音素，用最接近的代替（只影响音高预测）
         return table[phoneme] if phoneme in table else table[{"io": "yu", "iz": "ir", "rs": "r"}[phoneme]]
 
-    def sing(self, notes, sounds, style=0, shift=0, gender=0.0, steps=20):
+    def sing(self, notes, sounds, style=0, shift=0, gender=0.0, steps=20, check=lambda: None):
         """唱一个乐句，返回 (开始时间, 声音)。
 
         shift：先按高 shift 个半音预测，再在最后一步降回来，用来扩展低音。
@@ -133,6 +133,7 @@ class Bank:
             note_dur=np.diff([0] + [frame(n.start) for n in notes] + [frame(end), total]),
             pitch=np.full(total, 60.), expr=np.ones(total), retake=np.ones(total, bool), steps=10)[0][0]
 
+        check()                              # 唱到一半不要了，就在这里停下
         extra = {}                           # 气声、浊音或张力，看声库有哪几种
         if "var" in self.models:
             enc, _ = self._run("var_ling", tokens=tokens("var"), languages=lang, ph_dur=durations)
@@ -141,10 +142,12 @@ class Bank:
                 "var", encoder_out=enc, ph_dur=durations, pitch=pitch, spk_embed=spk("var", total), steps=self.var_steps,
                 retake=np.ones((1, total, len(kinds)), bool), **{k: np.zeros(total) for k in kinds})))
 
+        check()
         hz = lambda p: 440 * 2 ** ((p - 69) / 12)
         mel = self._run("acoustic", tokens=tokens("acoustic"), languages=lang, durations=durations,
                         f0=hz(pitch), **extra, spk_embed=spk("acoustic", total),
                         gender=np.full(total, gender), velocity=np.ones(total), depth=self.depth, steps=max(steps, self.min_steps))[0]
+        check()
         return t0, self._run("vocoder", mel=mel, f0=hz(pitch - shift))[0].reshape(-1)
 
 

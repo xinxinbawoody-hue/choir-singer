@@ -30,6 +30,7 @@ class Player:
         self.jumps = 0                       # 跳转过几次，用来丢掉跳转之前混的声音
         self.lock, self.closed = threading.Lock(), threading.Event()
         self.pings = np.zeros((0, 2), np.float32)            # 点选音符时响一下的声音
+        self.loop = None                     # 循环的 (开始, 结束)，单位是采样
         self.asked = self.paused = None      # 声卡上次来要声音、上次按暂停的时间
 
     @property
@@ -53,7 +54,14 @@ class Player:
         """正在播放，声卡却不来要声音了：多半是拔了耳机或关了音箱。"""
         return self.playing and self.asked is not None and time.monotonic() - self.asked > 1.5
 
+    def set_loop(self, begin=None, end=None):
+        """循环播放 begin 到 end 秒；不给就取消。"""
+        self.loop = None if begin is None else (int(begin * SR), max(int(end * SR), int(begin * SR) + BLOCK))
+        self._jump(self.position)            # 提前混好的可能已经过了头
+
     def play(self):
+        if self.loop and not self.loop[0] <= self.position < self.loop[1]:
+            self._jump(self.loop[0])
         if self.position >= self.mixer.length:
             self._jump(0)
         self._open()
@@ -91,14 +99,17 @@ class Player:
     def _feed(self):
         """一直保持有几段混好的声音。"""
         while not self.closed.is_set():
-            if not self.playing or len(self.ready) >= AHEAD or self.mixed >= self.mixer.length:
+            if not self.playing or len(self.ready) >= AHEAD or self.mixed >= self.mixer.length and not self.loop:
                 self.closed.wait(.005)
                 continue
             jumps, at = self.jumps, self.mixed
+            loop = self.loop
+            if loop and at >= loop[1]:       # 到头了，接着混开头
+                at = loop[0]
             sound = self._mix(at, BLOCK)
             with self.lock:
                 if jumps == self.jumps:
-                    self.ready.append(sound)
+                    self.ready.append((at, sound))
                     self.mixed = at + BLOCK
 
     def _fill(self, data, count, info, status):
@@ -117,11 +128,11 @@ class Player:
             if self.feeder is None:
                 out = self._mix(self.position, count)
             elif self.ready:
-                out = self.ready.popleft()
+                self.position, out = self.ready.popleft()
             else:                            # 还没混好：先给静音，等一等
                 return np.zeros((count, 2), np.float32)
             self.position += count
-            if self.position >= self.mixer.length:
+            if self.position >= self.mixer.length and not self.loop:
                 self.position, self.playing = self.mixer.length, False
             return out
 
