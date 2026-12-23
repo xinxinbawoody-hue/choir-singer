@@ -1,6 +1,7 @@
 """合成：人声逐句唱，钢琴照谱子弹，每个声部得到一条音轨。"""
 import copy
 import os
+import sys
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
@@ -90,7 +91,7 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
     keys = [[_same(job, *p) for p in plan] for job, plan in zip(jobs, plans)]
     left = Counter(k for ks in keys for k in ks)
     # 每一句是一件独立的活，按顺序排队，几句同时唱
-    pool = ThreadPoolExecutor(min(3, (os.cpu_count() or 2) // 2 + 1))    # 再多就太占内存
+    pool = ThreadPoolExecutor(_together(os.cpu_count() or 2, _free_memory()))
     work = {}
     for index, (job, plan) in enumerate(zip(jobs, plans)):
         for person in range(real):
@@ -145,6 +146,20 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
         cache.trim()
     progress(1, t("正在混音……"))
     return tracks, unknown
+
+
+def _together(threads, memory):
+    """同时唱几句。每句用两个核；处理器通常一个核算两个线程。memory 是空闲内存（GB），不知道就是 None。"""
+    cores = threads // 2
+    return 4 if cores >= 8 and memory and memory >= 4 else min(3, cores + 1)
+
+
+def _free_memory():
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    status = (ctypes.c_uint64 * 8)(64)       # MEMORYSTATUSEX：前 4 个字节是大小，第三个数是空闲内存
+    return status[2] / 2 ** 30 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
 
 
 def _sing(bank, job, phrase, person, steps, key, cache, cancelled):

@@ -82,7 +82,7 @@ class StaffView:
         self.write_button = self.app._button(tools, t("写音"), self.toggle_writing, width=60)
         self._explain(self.write_button, t("先选长短，再在五线谱上点，点哪里就写在哪里"), "N").pack(side="left", padx=(8, 0))
         self.mark_button = self.app._button(tools, t("记号"), self.open_marks, width=60)
-        self._explain(self.mark_button, t("给选中的音加 p、f、渐强渐弱、踏板线、连音线、断音、三连音……"), "").pack(side="left", padx=(8, 0))
+        self._explain(self.mark_button, t("给选中的音加 p、f、渐强渐弱、踏板线、连音线、断音、三连音、装饰音……"), "").pack(side="left", padx=(8, 0))
         self.app._label(tools, t("力度"), 12, color=SOFT).pack(side="left", padx=(14, 6))
         self.force = ctk.CTkEntry(tools, width=58, height=32, corner_radius=8, border_width=1, border_color=EDGE, fg_color=CARD,
                                   text_color=INK, justify="center", font=self.app._font(12))
@@ -402,7 +402,7 @@ class StaffView:
         if not self.selected:
             return
         try:
-            beside = self.app.document.around(self._one() if direction > 0 or extend else self.selected[0], direction)
+            beside = (self.app.document.around if extend else self.app.document.beside)(self._one() if direction > 0 or extend else self.selected[0], direction)
             if beside and extend:
                 self.select(self.app.document.between(self.anchor, beside), anchor=self.anchor, show=True)
                 if self._one() != beside and beside in self.selected:      # 最后一个是刚走到的
@@ -534,7 +534,7 @@ class StaffView:
         document, name = self.app.document, self._one()
         value, dots = self.value, self.dots
         if name and self.typing:
-            name = document.around(name, 1)
+            name = document.around(document.main(name), 1)
             if name is None:
                 self.app.tell(t("后面没有小节了，请先加一个小节"))
                 return
@@ -589,16 +589,24 @@ class StaffView:
         line = lambda text: add(lambda d: add_line(d, names(), text))
         box.rows([t("线，画在选中的一段音下面"), (t("渐强  ＜"), "", line("crescendo")), (t("渐弱  ＞"), "", line("diminuendo")),
                   (t("踏板线"), "", line("pedal")), None, (t("歌词延长线（加上或去掉）"), "_", self.toggle_extend)])
-        box.rows([None, t("唱法和连音，加在选中的音上；已经有了就去掉"), (t("连音线"), "S", self.slur),
-                  (t("断音  ·"), "", lambda: self.articulate("staccato")), (t("重音  ＞"), "", lambda: self.articulate("accent")),
-                  (t("换气  ，"), "", lambda: self.articulate("breath-mark")), (t("三连音（分成三个，或合回一个）"), "", self.triplet)])
+        sign = lambda kind: lambda: self.articulate(kind, "ornaments")
+        box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
+                     (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark"))], 5,
+                    t("唱法和连音，加在选中的音上；已经有了就去掉"), plain=True)
+        box.grid_of([(t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
+                     (t("上波音"), sign("inverted-mordent")), (t("下波音"), sign("mordent")), (t("回音"), sign("turn"))], 3,
+                    t("装饰音。倚音加在选中的音前面，点它可以改音高，按 Delete 删掉"), plain=True)
         box.show(button.winfo_rootx(), button.winfo_rooty() + button.winfo_height() + 4)
 
     def slur(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.slur(names), sound=False)
 
-    def articulate(self, kind):
-        self._edit(list(self.selected), lambda d, names=list(self.selected): d.articulate(names, kind))
+    def articulate(self, kind, group="articulations"):
+        self._edit(list(self.selected), lambda d, names=list(self.selected): d.articulate(names, kind, group))
+
+    def add_grace(self, short=True):
+        if self._edit(list(self.selected), lambda d, names=list(self.selected): d.add_grace(names, short)):
+            self.app.tell(t("加好了，现在选中的就是倚音：按 ↑ ↓ 改音高，按 → 回到主音"))
 
     def triplet(self):
         name = self._one()

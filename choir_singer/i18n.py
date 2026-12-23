@@ -286,7 +286,6 @@ ENGLISH = {
     # 改谱子
     "请先点选一个音符": "Please select a note first",
     "请先点选一个音符或休止符": "Please select a note or rest first",
-    "装饰音暂时不能改": "Grace notes cannot be edited yet",
     "超出范围了": "That is out of range",
     "三连音这类音符暂时不能改长短": "The length of tuplet notes cannot be changed yet",
     "三连音暂时不能复制": "Tuplets cannot be copied yet",
@@ -353,8 +352,8 @@ ENGLISH = {
         "The tempo is {bpm} from bar {number}. Press Ctrl+Z to undo",
     "分好了。后面两格是休止符，用方向键 → 选中，再按音名键写音":
         "Split. The other two are rests: select them with → and type a note name",
-    "力度记号、踏板线、断音、重音、换气…":
-        "Dynamics, pedal, staccato, accent, breath…",
+    "力度记号、踏板线、断音、装饰音…":
+        "Dynamics, pedal, staccato, ornaments…",
     "去掉这里的速度":
         "Remove this tempo",
     "只能把全音符、二分音符、四分音符这样没有附点的音分成三连音":
@@ -367,14 +366,10 @@ ENGLISH = {
         ", play",
     "拍（四分音符算一拍）":
         "quarter notes per minute",
-    "换气  ，":
-        "Breath  ,",
     "换速度":
         "Change tempo",
     "换速度…":
         "Change tempo…",
-    "断音  ·":
-        "Staccato  ·",
     "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。":
         "Unsaved changes are backed up automatically. If the app closes unexpectedly, it offers to restore them next time.",
     "没有写速度，按每分钟 90 拍唱":
@@ -383,18 +378,44 @@ ENGLISH = {
         "Removed the tempo at bar {number}",
     "第 {number} 小节起：每分钟 {bpm} 拍":
         "From bar {number}: {bpm} per minute",
-    "给选中的音加 p、f、渐强渐弱、踏板线、连音线、断音、三连音……":
-        "Add p, f, hairpins, pedal lines, slurs, staccato, triplets… to the selected notes",
+    "给选中的音加 p、f、渐强渐弱、踏板线、连音线、断音、三连音、装饰音……":
+        "Add p, f, hairpins, pedal lines, slurs, staccato, triplets, ornaments… to the selected notes",
     "请先选中一段音：点第一个音，按住 Shift 点最后一个音":
         "Select several notes first: click the first one, then Shift-click the last one",
     "这组连音太复杂，暂时不能合起来":
         "This tuplet is too complex to join",
     "连音线":
         "Slur",
-    "连音线、断音、重音、换气和三连音都在“记号”里。再点一次就去掉。":
-        "Slurs, staccato, accents, breaths and triplets are under Marks. Choose again to remove.",
+    "连音线、断音、重音、换气、三连音和装饰音都在“记号”里。再点一次就去掉；倚音要点它再按 Delete。":
+        "Slurs, staccato, accents, breaths, triplets and ornaments are under Marks. Choose again to remove; for a grace note, click it and press Delete.",
     "速度要在 20 到 400 之间":
         "The tempo must be between 20 and 400",
-    "重音  ＞":
-        "Accent  >",
+    "三连音":
+        "Triplet",
+    "断音":
+        "Staccato",
+    "重音":
+        "Accent",
+    "换气":
+        "Breath",
+    "短倚音":
+        "Grace note",
+    "长倚音":
+        "Long grace note",
+    "颤音":
+        "Trill",
+    "上波音":
+        "Upper mordent",
+    "下波音":
+        "Lower mordent",
+    "回音":
+        "Turn",
+    "装饰音。倚音加在选中的音前面，点它可以改音高，按 Delete 删掉":
+        "Ornaments. Grace notes go before the selected note; click one to change its pitch, Delete removes it",
+    "加好了，现在选中的就是倚音：按 ↑ ↓ 改音高，按 → 回到主音":
+        "Added. The grace note is selected: ↑ ↓ changes its pitch, → goes to the main note",
+    "倚音只能改音高或者删掉，别的请改它后面的主音":
+        "A grace note can only change pitch or be deleted; for anything else, use the main note after it",
+    "这个倚音后面没有主音":
+        "This grace note has no main note after it",
 }

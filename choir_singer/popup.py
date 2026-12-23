@@ -65,8 +65,8 @@ class Popup(tk.Frame):
                     part.bind("<ButtonRelease-1>", lambda e, action=action: self.choose(action))
         tk.Frame(self, background=shade(CARD), height=px(5)).pack(fill="x")
 
-    def grid_of(self, items, columns, title="", picked=None):
-        """一格一个选项，像 pp p mp mf。items 是 (文字, 做什么)。"""
+    def grid_of(self, items, columns, title="", picked=None, plain=False):
+        """一格一个选项，像 pp p mp mf。items 是 (文字, 做什么)。plain 是普通的字，不是谱上的斜体。"""
         px = lambda n: round(n * self.s)
         if title:
             tk.Label(self, text=title, font=self.font(11), background=shade(CARD), foreground=shade(SOFT), anchor="w").pack(
@@ -76,8 +76,10 @@ class Popup(tk.Frame):
         for i, (words, action) in enumerate(items):
             on = words == picked
             look = dict(background=shade(ACCENT if on else QUIET), foreground=shade(ON_ACCENT if on else INK))
-            cell = tk.Label(box, text=words, width=4, cursor="hand2", font=("Times New Roman", -px(18), "bold italic"), **look)
-            cell.grid(row=i // columns, column=i % columns, padx=px(3), pady=px(3), ipady=px(2))
+            cell = tk.Label(box, text=words, width=0 if plain else 4, cursor="hand2",
+                            font=self.font(13) if plain else ("Times New Roman", -px(18), "bold italic"), **look)
+            cell.grid(row=i // columns, column=i % columns, padx=px(3), pady=px(3), ipady=px(4 if plain else 2), ipadx=px(8 if plain else 0),
+                      sticky="ew")
             if not on:
                 cell.bind("<Enter>", lambda e, cell=cell: cell.configure(background=shade(EDGE)))
                 cell.bind("<Leave>", lambda e, cell=cell: cell.configure(background=shade(QUIET)))

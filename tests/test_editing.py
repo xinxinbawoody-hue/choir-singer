@@ -173,6 +173,35 @@ class PhrasingTest(unittest.TestCase):
         self.assertEqual(tune(d), before)
         self.assertIsNone(d.root.find(".//time-modification"))
 
+    def test_grace_note_takes_time_and_the_lyric_from_the_main_note(self):
+        d = document(FOUR)
+        a, before = self.names(d), tune(d)
+        grace, = d.change(d.add_grace, [a[1]])
+        self.assertEqual(tune(d)[1:3], [(1, 1.15, 64, "le"), (1.15, 2, 62, None)])
+        self.assertEqual((d.beside(a[0], 1), d.beside(grace, 1), d.beside(grace, -1)), (grace, a[1], a[0]))
+        d.change(d.move, [grace], 1)
+        self.assertEqual(tune(d)[1][2], 65)
+        with self.assertRaises(EditError):
+            d.change(d.set_length, grace, "half")
+        self.assertEqual(d.change(d.delete, [grace]), [a[1]])
+        self.assertEqual(tune(d), before)
+        d.change(d.add_grace, [a[1]], False)
+        self.assertEqual(tune(d)[1:3], [(1, 1.5, 64, "le"), (1.5, 2, 62, None)])
+        d.change(d.delete, [a[1]])               # 主音删了，倚音也没有了
+        self.assertIsNone(d.root.find(".//grace"))
+
+    def test_ornaments_use_the_notes_of_the_key(self):
+        d = document(FOUR, key=2)                # D 大调：上面是 F♯
+        a = self.names(d)
+        d.change(d.articulate, a[2:3], "inverted-mordent", "ornaments")
+        self.assertEqual([x[2] for x in tune(d)[2:5]], [64, 66, 64])
+        d.change(d.articulate, a[2:3], "trill-mark", "ornaments")
+        self.assertEqual([x.tag for x in d.root.find(".//ornaments")], ["trill-mark"])
+        self.assertEqual([x[2] for x in tune(d)[2:-1]], [64, 66, 64, 66, 64, 66, 64])
+        self.assertEqual([x[3] for x in tune(d)[2:4]], ["li", None])
+        d.change(d.articulate, a[2:3], "trill-mark", "ornaments")
+        self.assertEqual(len(tune(d)), 4)
+
     def test_tempo(self):
         d = document(FOUR, FOUR)
         d.change(set_tempo, d, (1, 0), 45)

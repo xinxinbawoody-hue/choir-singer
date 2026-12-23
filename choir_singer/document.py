@@ -243,11 +243,107 @@ class Document:
         if name not in self.notes:
             raise EditError(Text("请先点选一个音符或休止符"))
         note, (p, m) = self.notes[name], self.place[name]
+        if note.find("grace") is not None:
+            raise EditError(Text("倚音只能改音高或者删掉，别的请改它后面的主音"))
         voice = voice_of(note)
         found = next((e for e in self.events(self.measure(p, m), voice) if any(n is note for n in e.notes)), None)
-        if found is None:
-            raise EditError(Text("装饰音暂时不能改"))
         return p, m, voice, found
+
+    # ---------- 倚音 ----------
+    def graces(self, name):
+        """一个主音前面的倚音，按先后排好，不算倚音和弦里的其他音。"""
+        note, found = self.notes[name], []
+        children = list(self.measure(*self.place[name]))
+        for el in reversed(children[:next(i for i, x in enumerate(children) if x is note)]):
+            if el.tag in ("backup", "forward") or el.tag == "note" and el.find("grace") is None and voice_of(el) == voice_of(note):
+                break
+            if el.tag == "note" and voice_of(el) == voice_of(note):
+                found.insert(0, el)
+        return [x for x in found if x.find("chord") is None]
+
+    def is_grace(self, name):
+        return name in self.notes and self.notes[name].find("grace") is not None
+
+    def main(self, name):
+        """倚音后面的主音；本来就不是倚音，就是它自己。"""
+        if not self.is_grace(name):
+            return name
+        note, seen = self.notes[name], False
+        for el in self.measure(*self.place[name]):
+            seen = seen or el is note
+            if seen and el.tag == "note" and el.find("grace") is None and voice_of(el) == voice_of(note):
+                return el.get("id")
+        raise EditError(Text("这个倚音后面没有主音"))
+
+    def beside(self, name, step):
+        """方向键走到的下一个音，倚音也一个一个走。"""
+        main = self.event(self.main(name))[3].notes[0].get("id")
+        row = [x.get("id") for x in self.graces(main)] + [main]
+        i = (row.index(name) if name in row else len(row) - 1) + step
+        if 0 <= i < len(row):
+            return row[i]
+        other = self.around(main, step)
+        before = self.graces(other) if other and step > 0 else ()
+        return before[0].get("id") if before else other
+
+    def add_grace(self, names, short=True):
+        """在选中的音前面加倚音，先写成高一级的音。short 是带斜线的短倚音。"""
+        heads = {id(e.notes[0]): e.notes[0] for e in (self.event(n)[3] for n in names) if not e.rest}.values()
+        if not heads:
+            raise EditError(Text("请先点选一个音符"))
+        made = []
+        for note in heads:
+            p, m = self.place[note.get("id")]
+            step, _, octave = pitch_of(note)
+            place = STEPS.index(step) + 7 * octave + 1
+            new, measure = ET.Element("note"), self.measure(p, m)
+            put(new, "grace", None, **({"slash": "yes"} if short else {}))
+            put(new, "pitch")
+            put(new, "voice", voice_of(note))
+            if note.find("staff") is not None:
+                put(new, "staff", staff_of(note))
+            self._set_pitch(new, STEPS[place % 7], self.key(p, m).get(STEPS[place % 7], 0), place // 7)
+            measure.insert(next(i for i, x in enumerate(measure) if x is note), new)
+            made.append((new, note))
+        self._index()
+        for new, note in made:
+            self._beam_graces(note)
+            self._write_accidentals(*self.place[note.get("id")])
+        return [new.get("id") for new, _ in made]
+
+    def _beam_graces(self, main):
+        group = self.graces(main.get("id"))
+        for i, note in enumerate(group):
+            drop(note, "beam", "type", "stem")
+            put(note, "type", "16th" if len(group) > 1 else "eighth")
+            put(note, "stem", "up")
+            for level in "12" if len(group) > 1 else "":
+                put(note, "beam", "begin" if not i else "end" if i + 1 == len(group) else "continue", number=level)
+
+    def _delete_grace(self, name):
+        note, main, measure = self.notes[name], self.main(name), self.measure(*self.place[name])
+        after = list(measure)[list(measure).index(note) + 1]
+        if note.find("chord") is None and after.find("chord") is not None:
+            drop(after, "chord")
+        measure.remove(note)
+        self._index()
+        self._beam_graces(self.notes[main])
+        self._write_accidentals(*self.place[main])
+        return main
+
+    def _with_graces(self, note):
+        """主音前面所有的倚音，倚音和弦里的音也算。"""
+        group, found, taken = self.graces(note.get("id")), [], False
+        for el in self.measure(*self.place[note.get("id")]):
+            taken = any(el is x for x in group) or taken and el.find("chord") is not None and el.find("grace") is not None
+            if taken:
+                found.append(el)
+        return found
+
+    def _drop_graces(self, note):
+        """主音没有了，前面的倚音也去掉。"""
+        for x in self._with_graces(note):
+            self.measure(*self.place[note.get("id")]).remove(x)
 
     def around(self, name, step):
         """同一个声部里前一个（-1）或后一个（1）音的编号，可以跨小节。"""
@@ -267,7 +363,7 @@ class Document:
 
     def between(self, first, last):
         """从 first 到 last 之间所有音的编号；不在同一个声部就只有 last。"""
-        a, b = (self.event(x) for x in (first, last))
+        a, b = (self.event(self.main(x)) for x in (first, last))
         if (a[0], a[2]) != (b[0], b[2]):
             return [last]
         if (a[1], a[3].start) > (b[1], b[3].start):
@@ -407,6 +503,9 @@ class Document:
         """选中的音，加上用延音线和它们连在一起的音：[(音符, 第几个声部, 第几小节)]。"""
         found = {}
         for name in names:
+            if self.is_grace(name):
+                found[name] = self.notes[name], *self.place[name]
+                continue
             p, m, voice, _ = self.event(name)
             note = self.notes[name]
             if note.find("pitch") is None:
@@ -435,8 +534,8 @@ class Document:
         for el in measure:
             if el.tag in ("backup", "forward"):
                 now += int(el.findtext("duration")) * (1 if el.tag == "forward" else -1)
-            elif el.tag == "note" and el.find("grace") is None:
-                length = int(el.findtext("duration") or 0)
+            elif el.tag == "note":
+                length = int(el.findtext("duration") or 0)       # 倚音没有长短，排在主音前面
                 notes.append((now - (length if el.find("chord") is not None else 0), el))
                 now += length if el.find("chord") is None else 0
         state = {}
@@ -540,6 +639,7 @@ class Document:
                 if not any(note is n for n in new):
                     self._untie(note, "stop"), self._untie(note, "start")
                     self._unslur(note)
+        lonely = [x for e in covered if not any(e.notes[0] is n for n in new) for x in self._with_graces(e.notes[0])]
         # 夹在中间的强弱和踏板记号留在原来的时间：现在它们排到了后面，要往回移
         now, region_end = covered[0].start, covered[-1].end
         removed = {id(n) for e in covered for n in e.notes}
@@ -553,6 +653,8 @@ class Document:
                 measure.remove(x)
         for i, note in enumerate(new):
             measure.insert(first + i, note)
+        for x in lonely:
+            measure.remove(x)
         self._index()
         self._beam(p, m, voice)
         self._write_accidentals(p, m)
@@ -603,7 +705,7 @@ class Document:
     def _continue(note):
         """延音线后面接着的音：不重复写歌词和断音、重音这些。"""
         drop(note, "lyric")
-        for item in note.findall("notations/articulations/*"):
+        for item in note.findall("notations/articulations/*") + note.findall("notations/ornaments/*"):
             Document._remove_notation(note, item)
 
     @staticmethod
@@ -668,6 +770,9 @@ class Document:
         for name in names:
             if name not in self.notes:
                 continue
+            if self.is_grace(name):
+                left = self._delete_grace(name)
+                continue
             p, m, voice, event = self.event(name)
             note = self.notes[name]
             if event.rest:
@@ -699,6 +804,7 @@ class Document:
     def _quiet(self, note):
         """三连音里的音：原地变成休止符，长短不动。"""
         self._unslur(note)
+        self._drop_graces(note)
         notations = note.find("notations")
         for item in list(notations) if notations is not None else ():
             if item.tag != "tuplet":
@@ -831,10 +937,10 @@ class Document:
     @staticmethod
     def _remove_notation(note, item):
         for notations in note.findall("notations"):
-            for group in (notations, *notations.findall("articulations")):
+            for group in (notations, *notations.findall("articulations"), *notations.findall("ornaments")):
                 if any(x is item for x in group):
                     group.remove(item)
-            for group in notations.findall("articulations"):
+            for group in notations.findall("articulations") + notations.findall("ornaments"):
                 if not len(group):
                     notations.remove(group)
             if not len(notations):
@@ -871,20 +977,20 @@ class Document:
         return names
 
     # ---------- 断音、重音、换气 ----------
-    def articulate(self, names, kind):
-        """给选中的音加上 staccato、accent 或 breath-mark；都已经有了就去掉。和弦写在第一个音上。"""
+    def articulate(self, names, kind, group="articulations"):
+        """给选中的音加上 staccato、accent 或 breath-mark（装饰音记号的 group 是 ornaments）；都已经有了就去掉。和弦写在第一个音上。"""
         heads = {id(e.notes[0]): e.notes[0] for e in (self.event(n)[3] for n in names) if not e.rest}.values()
         if not heads:
             raise EditError(Text("请先点选一个音符"))
-        on = not all(n.find(f"notations/articulations/{kind}") is not None for n in heads)
+        on = not all(n.find(f"notations/{group}/{kind}") is not None for n in heads)
         for note in heads:
-            for item in note.findall(f"notations/articulations/{kind}"):
-                self._remove_notation(note, item)
+            for item in note.findall("notations/ornaments/*" if group == "ornaments" else f"notations/{group}/{kind}"):
+                self._remove_notation(note, item)         # 装饰音记号一次只有一个
             if on:
                 notations = note.find("notations")
                 notations = notations if notations is not None else put(note, "notations")
-                group = notations.find("articulations")
-                ET.SubElement(group if group is not None else ET.SubElement(notations, "articulations"), kind)
+                box = notations.find(group)
+                ET.SubElement(box if box is not None else ET.SubElement(notations, group), kind)
         return names
 
     # ---------- 三连音 ----------
@@ -943,6 +1049,8 @@ class Document:
             for note in e.notes:
                 self._untie(note, "start")
                 if e is not first:
+                    if note is e.notes[0]:
+                        self._drop_graces(note)
                     self._untie(note, "stop")
                     self._unslur(note)
                     measure.remove(note)

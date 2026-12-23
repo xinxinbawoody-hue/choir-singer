@@ -1,4 +1,5 @@
 """窗口界面。耗时的工作（下载、合成）放在后台线程，界面通过队列收消息，所以不会卡住。"""
+import gc
 import json
 import os
 import queue
@@ -630,19 +631,32 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.settle_wait = self.after(500, self._settle_quietly)
 
     def _settle_quietly(self):
-        """谱子还没画出来就再等等：读旋律时画面不会动。"""
+        """谱子还没画出来就再等等。旋律在后台读，画面不会停。"""
         if self.staff.heights:
             self.settle_wait = self.after(60, self._settle_quietly)
-        else:
-            self._settle()
+            return
+        version, xml = self.document.version, self.document.xml
 
-    def _settle(self):
-        """改过以后还没读出来的旋律，现在读。"""
+        def work():
+            try:
+                self.messages.put(("read", (version, read_tree(xml.tree()))))
+            except ScoreError:
+                self.messages.put(("read", (version, None)))
+        threading.Thread(target=work, daemon=True).start()
+        self.settle_wait = self.after(5000, self._settle)        # 平常早就读好了，用不到
+
+    def _take_read(self, version, score):
+        """后台读好了旋律。这段时间又改过，或者已经等不及先读了，就不要它。"""
+        if self.settle_wait and self.document and version == self.document.version:
+            self._settle(score)
+
+    def _settle(self, score=None):
+        """改过以后还没读出来的旋律，现在读。score 是已经在后台读好的。"""
         if self.settle_wait:
             self.after_cancel(self.settle_wait)
             self.settle_wait = None
             try:
-                self._take_score(read_tree(self.document.root))
+                self._take_score(score or read_tree(self.document.root))
                 self.history.states[self.history.at] = self._state()         # 强弱记号改了，手动调过的力度曲线可能用不上了
             except ScoreError as e:          # 比如把最后一个音也删了：先唱原来的，写上新的音就好了
                 self.tell(t(str(e)))
@@ -721,6 +735,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.bank_used = time.monotonic()
             if voice not in self.banks:
                 self.banks[voice] = Bank(voice)
+                gc.freeze()                  # 字典里有几十万个词，以后清理内存时不用每次都看一遍
             return self.banks[voice]
 
     def _stop_live(self):
@@ -1151,6 +1166,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self._open(*data)
             elif kind in ("sketch", "live"):
                 self._take_base(*data)
+            elif kind == "read":
+                self._take_read(*data)
             elif kind == "patched":
                 self._take_patch(*data)
             elif kind == "live done":
@@ -1447,12 +1464,22 @@ def sing_without_window(path, out):
     engraver.close()
 
 
+def smooth():
+    """后台忙着算的时候，界面也要跟手。
+
+    Python 同一时间只有一个线程在跑，界面每画一笔都要等后台让出来，默认一次最多等 5 毫秒，画一屏就是几百毫秒。
+    """
+    sys.setswitchinterval(.0005)
+    gc.set_threshold(20000, 20, 50)          # 清理内存时界面会停一下，少清理几次
+
+
 def main():
     i18n.load()
     if sys.argv[1:2] == ["--render"]:
         sing_without_window(*sys.argv[2:4])
         return
     hurry()
+    smooth()
     app = App()
     if len(sys.argv) > 1:                    # 把谱子拖到程序图标上也能打开
         app.load_score(sys.argv[1])
