@@ -217,6 +217,85 @@ class PhrasingTest(unittest.TestCase):
         self.assertEqual(tune(d), before)
         self.assertIsNone(d.root.find(".//time-modification"))
 
+    def test_deleting_the_first_note_of_a_chord_keeps_its_signs(self):
+        d = document(FOUR)
+        a = self.names(d)
+        d.change(d.add_above, a[1], "A")
+        d.change(d.triplet, a[1])
+        d.change(d.articulate, [a[1]], "staccato")
+        d.change(d.slur, [a[1], a[2]])
+        signs = lambda: sorted(x.tag for x in d.root.findall(".//notations//*"))
+        before, chord = signs(), d.event(a[1])[3].notes
+        self.assertEqual(len(chord), 2)
+        d.change(d.delete, [chord[0].get("id")])
+        self.assertEqual(signs(), before)
+
+    def test_lines_across_a_bar_that_is_added_or_deleted(self):
+        bar = "".join(f"<note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration>{x}</note>" for x in ("", "{}"))
+        pedal = '<direction><direction-type><pedal type="{}"/></direction-type></direction>'
+        d = document("<attributes><divisions>1</divisions></attributes>" + pedal.format("start") + bar.format("") + "</measure><measure number='2'>"
+                     + bar.format("") + pedal.format("stop") + "</measure><measure number='3'>" + bar.format(""))
+        a = self.names(d)
+        d.change(d.tie, [a[1]])
+        d.change(d.slur, [a[0], a[2]])
+        d.change(d.add_measure, a[0])
+        self.assertEqual(d.root.findall(".//tie"), [])
+        self.assertEqual([x.get("type") for x in d.root.iter("slur")], ["start", "stop"])
+        d.change(d.delete_measure, a[2])
+        self.assertEqual(d.root.findall(".//slur"), [])
+        where = [(i, x.get("type")) for i, m in enumerate(d.root.iter("measure")) for x in m.iter("pedal")]
+        self.assertEqual(where, [(0, "start"), (2, "stop")])
+
+    def test_copying_a_triplet(self):
+        d = document(FOUR)
+        a = self.names(d)
+        d.change(d.triplet, a[0])
+        d.change(d.paste, a[2], d.copy([a[0]]))              # 选中一个音，整组一起复制
+        bar = d.events(d.measure(0, 0), "1")
+        self.assertEqual([e.tuplet for e in bar], [True] * 3 + [False] + [True] * 3 + [False])
+        self.assertEqual(sum(e.length for e in bar), 4 * d.divisions(0, 0))
+        self.assertEqual([x.get("type") for x in d.root.iter("tuplet")], ["start", "stop"] * 2)
+        self.assertEqual(d.lyric(bar[4].notes[0].get("id")), d.lyric(a[0]))
+
+    def test_new_time_signature_next_to_ties_and_triplets(self):
+        bar = "".join(f"<note><pitch><step>{x}</step><octave>4</octave></pitch><duration>1</duration></note>" for x in "CDEF")
+        d = document("<attributes><divisions>1</divisions></attributes>" + bar + "</measure><measure number='2'>" + bar.replace("C<", "F<", 1))
+        a = self.names(d)
+        d.change(d.tie, [a[3]])
+        d.change(set_time, d, a[0], 3, 4, 0)     # 只改第一小节：分成两小节，后面补了休止符
+        self.assertEqual(d.root.findall(".//tie"), [])
+        d = document(FOUR)
+        a = self.names(d)
+        d.change(d.set_length, a[0], "half")
+        d.change(d.triplet, a[2])
+        d.change(d.triplet, d.change(d.set_length, a[0], "whole")[0])
+        with self.assertRaises(EditError):       # 新的小节线会落在三连音中间
+            d.change(set_time, d, a[0], 2, 4)
+
+    def test_lengths_inside_a_triplet(self):
+        d = document(FOUR)
+        a = self.names(d)
+        d.change(d.triplet, a[1])            # 一拍分成三个八分音符
+        d.change(d.write_note, d.around(a[1], 1), "E", "eighth")
+        d.change(d.set_length, a[1], "quarter")
+        times = lambda: [x[:3] for x in tune(d)[1:4]]
+        self.assertEqual(times(), [(1, 1.667, 62), (2, 3, 64), (3, 4, 65)])
+        self.assertEqual([x.get("type") for x in d.root.iter("tuplet")], ["start", "stop"])
+        d.change(d.write_note, d.around(a[1], 1), "E", "eighth")
+        self.assertEqual(times(), [(1, 1.667, 62), (1.667, 2, 64), (2, 3, 64)])
+        d.change(d.set_length, a[1], "16th")
+        self.assertEqual(times(), [(1, 1.167, 62), (1.667, 2, 64), (2, 3, 64)])
+        with self.assertRaises(EditError):
+            d.change(d.set_length, a[1], "half")
+        self.assertEqual(times()[0], (1, 1.167, 62))
+        last = d.events(d.measure(0, 0), "1")[4].notes[0].get("id")
+        d.change(d.set_length, last, "16th")  # 改短最后一个音，括号要包住后面补的休止符
+        self.assertEqual([e.notes[0].find("notations/tuplet") is not None for e in d.events(d.measure(0, 0), "1") if e.tuplet],
+                         [True] + [False] * (sum(e.tuplet for e in d.events(d.measure(0, 0), "1")) - 2) + [True])
+        d.change(d.triplet, a[1])            # 还能合回一个音
+        self.assertEqual(times()[0], (1, 2, 62))
+        self.assertIsNone(d.root.find(".//time-modification"))
+
     def test_grace_note_takes_time_and_the_lyric_from_the_main_note(self):
         d = document(FOUR)
         a, before = self.names(d), tune(d)

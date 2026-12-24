@@ -176,7 +176,20 @@ def set_time(document, name, beats, kind, last=None):
             for voice in {voice_of(n) for n in document.measure(p, m).findall("note")}:
                 document._beam(p, m, voice)
             document._write_accidentals(p, m)
+        _loosen(document, p, begin + count)
     return [name if name in document.notes else document.measure(chosen, at).find("note").get("id")]
+
+
+def _loosen(document, p, m):
+    """第 m 小节开头的音，前面要是补了休止符，就不再和原来的音连着延音线。"""
+    if not m or document.measure(p, m) is None:
+        return
+    for voice in {voice_of(n) for n in document.measure(p, m).findall("note")}:
+        before, after = document.events(document.measure(p, m - 1), voice), document.events(document.measure(p, m), voice)
+        held = {pitch_of(n) for n in before[-1].notes if _tied(n, "start")} if before else set()
+        for note in after[0].notes if after else ():
+            if _tied(note, "stop") and pitch_of(note) not in held:
+                document._tie(note, "stop", False)
 
 
 def _rebar(document, p, part, begin, stop, lengths, size, count):
@@ -301,12 +314,19 @@ def _join(sounds, starts):
 
 def _cut(document, sounds, full, unit):
     """按新的小节线切开。返回 {第几小节: [(开始, 长度, 音符们)]}，开始从小节头算起。"""
-    bars, reached = {}, 0
+    bars, reached, group = {}, 0, None       # group 是还没结束的三连音在第几小节
     for s in sounds:
         if s.start < reached:
             raise EditError(Text("这里的写法太复杂，暂时不能改"))
         reached = s.end
         k, inside = divmod(s.start, full)
+        kinds = {x.get("type") for n in s.notes for x in n.findall("notations/tuplet")}
+        if "start" in kinds:
+            group = k
+        if group is not None and group != k:
+            raise EditError(Text("有三连音会跨过新的小节线，暂时不能换成这个拍号"))
+        if "stop" in kinds:
+            group = None
         if inside + s.length <= full and not s.rewrite:
             bars.setdefault(k, []).append((inside, s.length, s.graces + s.notes))
             continue
