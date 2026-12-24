@@ -256,6 +256,19 @@ def no_black(window, color):
     window.bind("<Map>", shown, add="+")
 
 
+def keep_still(window):
+    """Windows 上，外框的大小一变，里面的部件会全部重画一遍，哪怕它们动也没动。让它只画变了的地方；部件自己变了大小会自己重画。"""
+    if sys.platform != "win32":
+        return
+    window.update_idletasks()
+    user = ctypes.WinDLL("user32")
+    user.GetClassLongPtrW.restype = user.SetClassLongPtrW.restype = ctypes.c_void_p
+    user.GetClassLongPtrW.argtypes = ctypes.c_void_p, ctypes.c_int
+    user.SetClassLongPtrW.argtypes = ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p
+    child = window.winfo_id()                # 所有部件是同一类，改一个就都改了
+    user.SetClassLongPtrW(child, -26, (user.GetClassLongPtrW(child, -26) or 0) & ~3)
+
+
 def veil(window, then=lambda: None):
     """新窗口刚出来时是空的，里面的东西 Windows 一个一个画，看着像一层一层叠上去。先让它透明，里面都画完了再一起露出来。
 

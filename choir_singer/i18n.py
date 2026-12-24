@@ -98,6 +98,7 @@ ENGLISH = {
     "底栏（演唱和播放）": "Bottom bar (sing and play)",
     "底栏里的效果和音准": "Quality and tuning in the bottom bar",
     "最底下的说明文字": "Hint line at the very bottom",
+    "打开或收起最下面的演唱和播放那几行": "Show or hide the bottom rows for singing and playing",
     "停止演唱": "Stop singing",
     "“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。":
         "The View menu can hide the whole bottom bar (or press F9), the quality row or the hint line, to show more of the score. While it is hidden, Sing is in the Play menu, and Space still plays and pauses.",
