@@ -20,7 +20,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup,
+from . import (about, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup,
                session, settings, voices)
 from .cache import Cache
 from .clicks import Clicks, count_in
@@ -242,6 +242,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.tabs = None
         if self.tabs:
             self.tabs.refresh()
+
+    def report_callback_exception(self, kind, value, trace):
+        """界面里没料到的错：记下来，说一声，接着用。"""
+        about.remember(kind, value, trace)
+        try:
+            self.tell(t("刚才那一步出了错，已经记下来了。谱子还在，可以接着用；“帮助 → 关于”里能打开记录"))
+        except Exception:
+            pass                             # 窗口正在关，说不了话
 
     def show_help(self):
         menus.show_help(self)
@@ -1874,6 +1882,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             except OSError as e:
                 fail(str(e))
             except Exception:
+                about.remember(*sys.exc_info())
                 fail(t("出错了，请把下面的内容发给开发者：") + "\n\n" + traceback.format_exc()[-1500:])
         fail = lambda reason: self.messages.put((failed, (song, reason)) if failed != "error" else ("finished", (song, "error", reason)))
         threading.Thread(target=run, daemon=True).start()

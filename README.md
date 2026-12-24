@@ -176,6 +176,8 @@ Copyright (C) 2026 Woody (xinxinbawoody-hue)
 | `choir_singer/repeats.py` | 加上和去掉反复、跳转记号 |
 | `choir_singer/tabs.py` | 同时打开的几份谱子，和上面那一排标签 |
 | `choir_singer/pedal.py` | 自动加踏板 |
+| `choir_singer/about.py` | 版本号、检查新版本、出错记录 |
+| `choir_singer/download.py` | 下载声音，断了接着下 |
 | `choir_singer/link.py` | 让别的软件把谱子送进来打开 |
 | `choir_singer/headers.py` | 左边一栏：声音、音量、静音、独奏 |
 | `choir_singer/exporting.py` | 导出音频的窗口 |
