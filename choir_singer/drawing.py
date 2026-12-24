@@ -7,10 +7,13 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import skia
 from PIL import Image
+
+from .fonts import CHINESE
 
 LINK = "{http://www.w3.org/1999/xlink}href"
 BOLD, ITALIC = {"ending", "fing", "reh", "tempo"}, {"dir", "dynam", "mNum"}      # 和 Verovio 写在样式表里的一样
@@ -61,6 +64,31 @@ def paint(size, back, sheets, rows, fonts):
         canvas.drawPicture(drawing.picture(fonts))
         canvas.restore()
     return Image.fromarray(pixels[:, :, :3])
+
+
+def save_pdf(path, pages, size, heads, fonts, title="", author=""):
+    """存成 PDF。放大不会糊，字可以选中。
+
+    pages 是每一页的 (Page, [(Drawing, 往下移多少)])。size 是纸的宽和高，单位是七十二分之一英寸。
+    heads 是写在第一页上的字：[(x, 中间的 y, 多大, start、middle 或 end, 文字)]。
+    """
+    stream = skia.DynamicMemoryWStream()
+    document = skia.PDF.MakeDocument(stream, skia.PDF.Metadata(dict(Title=title, Author=author, Creator="Choir Singer")))
+    for i, (page, rows) in enumerate(pages):
+        canvas = document.beginPage(*size)
+        canvas.scale(size[0] / page.width, size[0] / page.width)
+        for drawing, down in rows:
+            canvas.save()
+            canvas.translate(0, down)
+            canvas.drawPicture(drawing.picture(fonts))
+            canvas.restore()
+        for x, y, high, anchor, words in heads if i == 0 else ():
+            pieces = [(part, high, fonts[0][0] if fonts[0] and CHINESE.match(part) else None, False, False)
+                      for part in re.split(f"({CHINESE.pattern})", words) if part]
+            _write(canvas, skia.Paint(AntiAlias=True, Color=skia.ColorBLACK), x, y + .34 * high, anchor, pieces, fonts)
+        document.endPage()
+    document.close()
+    Path(path).write_bytes(bytes(stream.detachAsData()))
 
 
 def _rgb(color):

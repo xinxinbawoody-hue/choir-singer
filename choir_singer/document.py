@@ -424,6 +424,13 @@ class Document:
         return [n.get("id") for m in range(a[1], b[1] + 1) for e in self.events(self.measure(a[0], m), a[2])
                 if (a[1], a[3].start) <= (m, e.start) <= (b[1], b[3].start) for n in e.notes]
 
+    def in_order(self, names):
+        """按谱子上的先后排好。"""
+        def place(name):
+            p, m, voice, event = self.event(self.main(name))
+            return p, voice, m, event.start
+        return sorted((n for n in names if n in self.notes), key=place)
+
     # ---------- 撤回和保存 ----------
     def _keep(self):
         self.kept[self.version] = Snapshot(self.head, tuple(
@@ -1019,23 +1026,32 @@ class Document:
         clef = self._attribute(*self.place[name], "clef")
         return ("C", 0, 3) if clef is not None and clef.findtext("sign") == "F" else ("G", 0, 4)
 
-    def tie(self, name):
-        """和后面同样高的音连成一个长音；已经连着就断开。"""
-        note = self.notes.get(name)
-        if note is None or note.find("pitch") is None:
+    def tie(self, names):
+        """选中的音里，同样高的邻居连成一个长音；只选了一个音（或一个和弦），就和后面的连。已经连着就断开。"""
+        notes = [self.notes[n] for n in names if n in self.notes and self.notes[n].find("pitch") is not None]
+        if not notes:
             raise EditError(Text("请先点选一个音符"))
-        if any(t.get("type") == "start" for t in note.findall("tie")):
-            self._untie(note, "start")
-        else:
-            beside = self.around(name, 1)
+        alone = len({id(self.event(n.get("id"))[3].notes[0]) for n in notes}) == 1
+        pairs = []
+        for note in notes:
+            beside = self.around(note.get("id"), 1)
             other = next((n for n in self.event(beside)[3].notes if n.find("pitch") is not None
                           and midi_of(n) == midi_of(note)), None) if beside else None
-            if other is None:
-                raise EditError(Text("后面的音不一样高，连不起来"))
-            self._tie(note, "start"), self._tie(other, "stop")
-            drop(other, "lyric")
-        self._write_accidentals(*self.place[name])
-        return [name]
+            if other is not None and (alone or other.get("id") in names):
+                pairs.append((note, other))
+        tied = lambda note: any(t.get("type") == "start" for t in note.findall("tie"))
+        if not pairs and not any(map(tied, notes)):
+            raise EditError(Text("后面的音不一样高，连不起来") if alone else Text("选中的音里，相邻的都不一样高，连不起来"))
+        if all(tied(note) for note, _ in pairs):
+            for note in [note for note, _ in pairs] or notes:
+                self._untie(note, "start")
+        else:
+            for note, other in pairs:
+                self._tie(note, "start"), self._tie(other, "stop")
+                drop(other, "lyric")
+        for place in {self.place[n.get("id")] for n in notes}:
+            self._write_accidentals(*place)
+        return names
 
     # ---------- 连音线 ----------
     def _slurs(self, p, voice):
@@ -1073,26 +1089,37 @@ class Document:
                         self._remove_notation(x, slur)
 
     def slur(self, names):
-        """从选中的第一个音到最后一个音画连音线；同一处已经有了就去掉。"""
-        chosen = [self.event(n) for n in names]
-        chosen = [(m, e.start, voice, e.notes[0]) for p, m, voice, e in chosen if not e.rest]
-        first, last = min(chosen, key=lambda x: x[:2], default=None), max(chosen, key=lambda x: x[:2], default=None)
-        if not chosen or first[3] is last[3]:
-            raise EditError(Text("请先选中一段音：点第一个音，按住 Shift 点最后一个音"))
-        p, voice = self.place[names[0]][0], first[2]
-        slurs = self._slurs(p, voice)
-        same = [ends for ends in slurs if ends[0][0] is first[3] and ends[1][0] is last[3]]
+        """从选中的第一个音到最后一个音画连音线，每个声部各画各的；只选了一个音，就画到下一个音。同一处已经有了就去掉。"""
+        rows = {}
+        for name in self.in_order(names):
+            p, _, voice, event = self.event(name)
+            if not event.rest:
+                rows.setdefault((p, voice), []).append(event.notes[0])
+        if not rows:
+            raise EditError(Text("请先点选一个音符"))
+        for (p, voice), notes in rows.items():
+            last = notes[-1]
+            if last is notes[0]:
+                beside = self.around(last.get("id"), 1)
+                event = self.event(beside)[3] if beside else None
+                if event is None or event.rest:
+                    raise EditError(Text("后面没有音，连音线画不过去"))
+                last = event.notes[0]
+            self._slur(p, voice, notes[0], last)
+        return names
+
+    def _slur(self, p, voice, first, last):
+        same = [ends for ends in self._slurs(p, voice) if ends[0][0] is first and ends[1][0] is last]
         for ends in same:
             for note, slur in ends:
                 self._remove_notation(note, slur)
         if not same:
             used = {x.get("number", "1") for x in self.parts[p].iter("slur")}
             number = next((str(n) for n in range(1, 17) if str(n) not in used), "16")
-            for note, kind in ((first[3], "start"), (last[3], "stop")):
+            for note, kind in ((first, "start"), (last, "stop")):
                 notations = note.find("notations")
                 notations = notations if notations is not None else put(note, "notations")
                 ET.SubElement(notations, "slur", type=kind, number=number)
-        return names
 
     # ---------- 断音、重音、换气 ----------
     def articulate(self, names, kind, group="articulations"):
@@ -1109,6 +1136,40 @@ class Document:
                 notations = notations if notations is not None else put(note, "notations")
                 box = notations.find(group)
                 ET.SubElement(box if box is not None else ET.SubElement(notations, group), kind)
+        return names
+
+    # ---------- 符干 ----------
+    def flip(self, names):
+        """符干朝上的改成朝下，朝下的改成朝上。符尾连在一起的几个音一起改。"""
+        done, groups = set(), []
+        for name in names:
+            if self.is_grace(name):
+                groups.append((self.place[name], [self.notes[name]]))
+                continue
+            p, m, voice, event = self.event(name)
+            if event.rest or id(event.notes[0]) in done:
+                continue
+            events = self.events(self.measure(p, m), voice)
+            first = last = next(i for i, e in enumerate(events) if e.notes[0] is event.notes[0])
+            beam = lambda i: events[i].notes[0].findtext("beam")
+            while beam(first) in ("continue", "end") and first:
+                first -= 1
+            while beam(last) in ("begin", "continue") and last + 1 < len(events):
+                last += 1
+            notes = [n for e in events[first:last + 1] if not e.rest for n in e.notes]
+            done.update(map(id, notes))
+            groups.append(((p, m), notes))
+        if not groups:
+            raise EditError(Text("请先点选一个音符"))
+        for (p, m), notes in groups:
+            now = next((n.findtext("stem") for n in notes if n.findtext("stem") in ("up", "down")), None)
+            if now is None:                  # 没有写明，就是离中间那条线最远的音决定的
+                middle = self.clef(p, m, staff_of(notes[0])) + 4
+                far = [STEPS.index(step) + 7 * octave - middle for step, _, octave in map(pitch_of, notes)]
+                now = "up" if -min(far) > max(far) else "down"
+            for note in notes:
+                drop(note, "stem")
+                put(note, "stem", "down" if now == "up" else "up")
         return names
 
     # ---------- 三连音 ----------
@@ -1186,6 +1247,8 @@ class Document:
     def copy(self, names):
         """记下选中的音：[(几拍, 音符们)]。"""
         clip, seen = [], set()
+        if len({(p, voice) for p, _, voice, _ in map(self.event, names)}) > 1:
+            raise EditError(Text("请只选一个声部的音再复制"))
         for name in names:
             p, m, _, event = self.event(name)
             if id(event.notes[0]) in seen:

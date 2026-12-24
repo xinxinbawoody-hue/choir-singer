@@ -217,12 +217,11 @@ def _pitch(wave, notes, at):
     return found, written
 
 
-def _own_pitch(wave, notes, at, person, random):
-    """另一个人的音高和这个人差多少个半音，每 10 毫秒一个数。
+def _own_pitch(sung, written, notes, at, person, random):
+    """另一个人的音高和这个人差多少个半音，每 10 毫秒一个数。sung 和 written 是 _pitch 量出来的。
 
     同样的颤音、同样的偏音晚一点再出现一次，一听就是同一个人。所以把原来的颤音和偏音去掉，换上自己的。
     """
-    sung, written = _pitch(wave, notes, at)
     known = np.flatnonzero(~np.isnan(sung))
     if len(known) < 20:
         return np.zeros(len(sung))
@@ -247,6 +246,58 @@ def _own_pitch(wave, notes, at, person, random):
     return held * (-1.3 * (off - slow) - .7 * slow + swing * since * depth + wander)
 
 
+def _bend(wave, sung, change, late, count):
+    """每个时刻升高 change 个半音，同时晚 late 个采样，返回 count 个采样。change 和 late 每 10 毫秒一个数。
+
+    升高的办法是放快一点。放快以后会越来越早，就在浊音里重复或跳过整整几个周期补回来，接缝听不出来，音高也一点不变。
+    （用忽快忽慢来补的话，音高会跟着偏，最多能偏 40 音分。）
+    """
+    slide = np.r_[0, -np.cumsum(2 ** (change / 12) - 1)[:-1]] * HOP       # 只管音高的话，会晚多少
+    slide = np.interp(np.arange(count), np.arange(len(slide)) * HOP, slide)
+    longer = np.pad(wave, (0, max(count - len(wave), 0) + SR // 10))
+    loud = np.convolve(np.abs(longer), np.ones(HOP) / HOP, "same")
+    quiet = .02 * loud.max()
+    joins, jump = [(0, late[0])], late[0]
+    for i in range(3, len(sung) - 3, 3):
+        n = i * HOP
+        want, here = late[i] - slide[min(n, count - 1)] - jump, int(n - slide[min(n, count - 1)] - jump)
+        if n >= count - HOP or not SR // 20 < here < len(longer) - SR // 20 or n - joins[-1][0] < 3 * HOP:
+            continue
+        if np.isnan(sung[i - 2:i + 3]).any():
+            if abs(want) > 20 and loud[here] < quiet:        # 没有声音的地方怎么接都行
+                jump += want
+                joins.append((n, jump))
+            continue
+        period = SR / (440 * 2 ** ((sung[i] - 69) / 12))
+        if abs(want) < .7 * period or np.ptp(sung[i - 2:i + 3]) > .5:     # 正在滑音，等一等
+            continue
+        near = want + np.arange(-int(.6 * period), int(.6 * period) + 1)
+        near = near[np.abs(near) > .4 * period]
+        half = int(1.2 * period)
+        this = longer[here - half:here + half]
+        spots = here - np.round(near).astype(int)
+        if spots.min() < half or spots.max() > len(longer) - half:
+            continue
+        others = np.stack([longer[s - half:s + half] for s in spots])
+        like = others @ this / (np.linalg.norm(others, axis=1) * np.linalg.norm(this) + 1e-9)
+        best = like.argmax()
+        if like[best] > .8:
+            jump += np.round(near[best])
+            joins.append((n, jump))
+    joins.append((count, jump))
+    made, fade = np.zeros(count, np.float32), int(.012 * SR)
+    for k, ((a, shift), (b, _)) in enumerate(zip(joins, joins[1:])):
+        end = min(b + fade, count)
+        piece = map_coordinates(longer, [np.arange(a, end) - slide[a:end] - shift], order=3, output=np.float32)
+        ramp = np.linspace(0, 1, fade, dtype=np.float32)
+        if k:
+            piece[:fade] *= ramp[:len(piece)]
+        if end > b:
+            piece[b - a:] *= 1 - ramp[:end - b]
+        made[a:end] += piece
+    return made
+
+
 def _double(wave, person, notes, at, new_timbre=True):
     """从一个人的声音变出另一个人，比重新唱一遍快得多。at 是这段声音从第几秒开始。
 
@@ -256,18 +307,12 @@ def _double(wave, person, notes, at, new_timbre=True):
     random = np.random.default_rng([person, int(max(at, 0) * 1000)])
     body = np.random.default_rng(person)     # 同一个人从头到尾嗓子不变
     count = len(wave) + int(.05 * SR)
-    # 改音高的办法是把声音稍微拉开或挤紧：升高 1 个半音等于放快 6%。累计起来的早晚慢慢收回来
-    faster = 2 ** (_own_pitch(wave, notes, at, person, random) / 12) - 1
-    late, now = np.zeros(len(faster)), 0.0
-    for i, change in enumerate(faster):
-        now += -change * HOP / SR - now * HOP / SR / .7
-        late[i] = now
-    step = 1.3 * SR                          # 每个字有时早一点有时晚一点，平均不拖后
-    sway = random.normal(.001, .007, int(count / step) + 5)
-    times = np.arange(count, dtype=np.float32)
-    drift = (map_coordinates(sway, [times / step], order=3, mode="nearest")
-             + map_coordinates(late, [times / HOP], order=1, mode="nearest")) * SR
-    moved = map_coordinates(wave, [times - drift], order=3, output=np.float32)
+    sung, written = _pitch(wave, notes, at)
+    change = _own_pitch(sung, written, notes, at, person, random)
+    step = 130                               # 每个字有时早一点有时晚一点，平均不拖后
+    sway = random.normal(.001, .007, int(len(sung) / step) + 5)
+    late = map_coordinates(sway, [np.arange(len(sung)) / step], order=3, mode="nearest") * SR
+    moved = _bend(wave, sung, change, late, count)
 
     bins = stft(moved, SR, nperseg=2048, noverlap=1536)[2]
     high, long = bins.shape

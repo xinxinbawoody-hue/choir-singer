@@ -129,6 +129,12 @@ def lines(root):
     return [Line(text, size * fit, side, TOP + middle * fit) for text, size, side, middle in made]
 
 
+def spots(found, width):
+    """每一行字写在宽 width 的纸上哪里：[(x, 中间的 y, 多大, start、middle 或 end, 文字)]。"""
+    sides = {"left": (EDGE_X, "start"), "center": (width / 2, "middle"), "right": (width - EDGE_X, "end")}
+    return [(sides[line.side][0], line.y, line.size, sides[line.side][1], line.text) for line in found]
+
+
 def staff_top(root):
     """有谱头的时候，第一条五线谱该在哪里。没有谱头是 None。"""
     found = lines(root)
