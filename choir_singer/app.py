@@ -259,7 +259,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.open_button = self._button(middle, t("选择文件"), self.choose_score, main=True, width=160)
         self.open_button.pack()
         self._button(middle, t("新建谱子"), self.new_score, width=160).pack(pady=(10, 0))
-        for i, path in enumerate(session.recent()):
+        recent, example = session.recent(), session.example()
+        if example and not recent:           # 第一次用，手边可能还没有谱子
+            self._button(middle, t("先听一份示例"), lambda: self.open_files([example]), width=160).pack(pady=(10, 0))
+        for i, path in enumerate(recent):
             if not i:
                 self._label(middle, t("最近打开"), 12, color=SOFT).pack(pady=(20, 2))
             name = path.name if len(path.name) < 50 else path.name[:48] + "…"
@@ -496,6 +499,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.show_view("staff")
 
     def _hint(self):
+        if self.view == "staff" and self.rows and not any(row.recipe for row in self.rows):
+            return t("点左下角的“开始演唱”，合唱就会唱出来。要改谱子，直接点音符或歌词")
         return (t("点音符改音，点歌词改歌词；要写新的音，点“写音”") if self.view == "staff" else
                 t("点时间轴可以跳转；拖动力度曲线可以调强弱，右键删除一个点"))
 

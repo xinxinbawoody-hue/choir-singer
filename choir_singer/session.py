@@ -2,11 +2,12 @@
 import hashlib
 import json
 import os
+import sys
 import time
 import zipfile
 from pathlib import Path
 
-from . import settings
+from . import i18n, settings
 
 KEPT = 200                                   # 最多记多少份谱子
 
@@ -79,6 +80,13 @@ def restore(path, rows, given=None):
 
 def same_curve(a, b):
     return len(a) == len(b) and all(abs(x - y) < .01 for p, q in zip(a, b) for x, y in zip(p, q))
+
+
+def example():
+    """跟着软件一起来的示例，和界面用同一种语言。找不到是 None。"""
+    name, here = "wanfeng-zh.musicxml" if i18n.current == "zh" else "evening-wind.musicxml", Path(__file__).resolve().parent
+    return next((folder / "examples" / name for folder in (here.parent, here.parent.parent, Path(sys.executable).parent)
+                 if (folder / "examples" / name).exists()), None)
 
 
 def recent(count=4):

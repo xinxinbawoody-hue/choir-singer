@@ -268,12 +268,15 @@ ENGLISH = {
     "翻转符干（朝上或朝下）": "Flip stem (up or down)",
     "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。": "Click any lyric to edit it. For a note without lyrics, double-click it, or select it and press Ctrl+L.",
     "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。": "Press Space or the right arrow for the next note, the left arrow for the previous one. To split a word over several notes, press the hyphen, as in fu-ture.",
-    "都在最上面的“音符”菜单里。拍号和调号可以选从第几小节换到第几小节。": "All in the “Notes” menu at the top. For time and key signatures you can choose the first and last bar.",
+    "都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。": "All in the “Score” menu at the top. For time and key signatures you can choose the first and last bar.",
     "空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。": "Space plays and pauses, Home plays from the start. Playback begins at the selected note. Select a passage and click loop to repeat just that.",
     "打开谱子…": "Open score…",
     "文件": "File",
     "编辑": "Edit",
     "音符": "Notes",
+    "谱子": "Score",
+    "先听一份示例": "Try a sample score",
+    "点左下角的“开始演唱”，合唱就会唱出来。要改谱子，直接点音符或歌词": "Click Sing at the bottom left to hear the choir. To edit, click a note or a lyric",
     "视图": "View",
     "帮助": "Help",
     "导出音频…": "Export audio…",
@@ -324,8 +327,8 @@ ENGLISH = {
     "播放以前会先数一小节": "Playback now starts with one bar of count-in",
     "不再数预备拍": "No more count-in",
     "抽出声部，做成分谱…": "Extract parts into a new score…",
-    "写好以后，“编辑 → 检查谱子”会找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。":
-        "When you are done, Edit → Check the score finds notes out of range, phrases with no place to breathe, missing lyrics and bars of the wrong length.",
+    "写好以后，“谱子 → 检查谱子”会找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。":
+        "When you are done, Score → Check the score finds notes out of range, phrases with no place to breathe, missing lyrics and bars of the wrong length.",
     "“抽出声部，做成分谱”会把勾选的声部单独做成一份新谱子，可以印给一个声部的人看。":
         "“Extract parts into a new score” makes a separate score of the parts you tick, ready to print for one section.",
     "抽出声部": "Extract parts",
@@ -394,11 +397,11 @@ ENGLISH = {
     "五线谱没有排出来": "The score could not be engraved",
     "PDF 没有存成。如果同名的 PDF 正开着，请先关掉它再试。": "The PDF could not be saved. If a PDF with this name is open, close it and try again.",
     "PDF 存好了：{name}，一共 {count} 页": "PDF saved: {name}, {count} pages",
-    "一行谱比纸还高，下面会被切掉。请到“文件 → 页面设置”把谱子改小，或者换大一点的纸":
-        "One system is taller than the page and will be cut off. In File → Page setup, make the staff smaller or choose larger paper",
+    "一行谱比纸还高，下面会被切掉。请到“谱子 → 页面设置”把谱子改小，或者换大一点的纸":
+        "One system is taller than the page and will be cut off. In Score → Page setup, make the staff smaller or choose larger paper",
     "纸张和 PDF": "Paper and PDF",
-    "“文件”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。":
-        "File → Page setup: choose the paper (A4, A3, Letter and so on, or your own size), portrait or landscape, and the staff size.",
+    "“谱子”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。":
+        "Score → Page setup: choose the paper (A4, A3, Letter and so on, or your own size), portrait or landscape, and the staff size.",
     "“导出 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。": "Export PDF (Ctrl+P) saves a file you can print. Every page looks as it does in the window.",
     "选音": "Selecting",
     "点一个音，按住 Shift 再点另一个，中间的就都选中了；也可以按住 Shift 再按左右方向键。按住 Ctrl 点，是一个一个加上或者去掉。":
@@ -411,7 +414,7 @@ ENGLISH = {
     "后面的音不一样高，连不起来": "The next note has a different pitch, so they cannot be tied",
     "休止符上不能写歌词": "Rests cannot have lyrics",
     "只剩一个小节了": "This is the only bar left",
-    "这个小节有反复记号，请先用“音符”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节": "This bar has a repeat sign. Remove it first with “Repeats, endings and D.C.…” in the Notes menu",
+    "这个小节有反复记号，请先用“谱子”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节": "This bar has a repeat sign. Remove it first with “Repeats, endings and D.C.…” in the Score menu",
     "正在忙，等一下或者先点“停止”再改": "Busy right now. Wait a moment, or press Stop before editing",
     "正在后台重唱改过的句子，可以继续改、继续听": "Singing the changed phrases in the background. You can keep editing and listening",
     "改过的句子唱好了": "The changed phrases are ready",
@@ -492,8 +495,8 @@ ENGLISH = {
     "这组连音太复杂，暂时不能改长短": "This tuplet is too complex to change note lengths in yet",
     "放不下了：这个音不能超出这一组三连音": "No room: the note cannot go beyond this tuplet",
     "反复": "Repeats",
-    "“音符”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。":
-        "Repeats, endings and D.C.… in the Notes menu: select some notes, then click the sign to add. Playing and singing follow them.",
+    "“谱子”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。":
+        "Repeats, endings and D.C.… in the Score menu: select some notes, then click the sign to add. Playing and singing follow them.",
     "反复、结尾和 D.C.…": "Repeats, endings and D.C.…",
     "反复和跳转": "Repeats and jumps",
     "反复选中的小节  𝄆 𝄇": "Repeat bars  𝄆 𝄇",
@@ -628,8 +631,8 @@ ENGLISH = {
     "第 {number} 小节前面的换行取消了": "Removed the line break before bar {number}",
     "在这个小节后面换行（再点一次取消）": "Line break after this bar (again to remove)",
     "标题、作者和换行": "Title, credits and line breaks",
-    "点第一页最上面的标题或作者就能改。还没有的话，用“音符”菜单里的“标题和作者…”。":
-        "Click the title or credits at the top of the first page to change them. If there are none yet, use Title and credits… in the Notes menu.",
+    "点第一页最上面的标题或作者就能改。还没有的话，用“谱子”菜单里的“标题和作者…”。":
+        "Click the title or credits at the top of the first page to change them. If there are none yet, use Title and credits… in the Score menu.",
     "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。":
         "To start a new line after a bar, click a note in that bar and press Enter. A ↵ appears at the end of the line. Do the same again to remove it.",
     "打开谱子": "Open score",

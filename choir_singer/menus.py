@@ -24,7 +24,7 @@ HELP = (
         "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符；选中一段再按，零碎的休止符会合成一个。",
         "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。按 X 让符干朝上或者朝下。",
         "连音线、断音、重音、换气、三连音和装饰音都在“记号”里。再点一次就去掉；倚音要点它再按 Delete。",
-        "写好以后，“编辑 → 检查谱子”会找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。")),
+        "写好以后，“谱子 → 检查谱子”会找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。")),
     ("改歌词", (
         "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。",
         "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。",
@@ -35,16 +35,16 @@ HELP = (
         "点谱上的 p、f 可以换成别的。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。",
         "让软件自己加踏板线：“音符”菜单里的“自动加踏板”，或者先选中钢琴的一段再点“记号”里的那个。它按和声换踏板，加完可以像自己画的一样改，不满意就撤回。",
         "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。")),
-    ("小节、拍号、调号和速度", ("都在最上面的“音符”菜单里。拍号和调号可以选从第几小节换到第几小节。",)),
-    ("反复", ("“音符”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。",)),
+    ("小节、拍号、调号和速度", ("都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。",)),
+    ("反复", ("“谱子”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。",)),
     ("标题、作者和换行", (
-        "点第一页最上面的标题或作者就能改。还没有的话，用“音符”菜单里的“标题和作者…”。",
+        "点第一页最上面的标题或作者就能改。还没有的话，用“谱子”菜单里的“标题和作者…”。",
         "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。")),
     ("同时打开几份谱子", (
         "“文件 → 打开谱子”、最右边的“＋”，或者把一份或几份谱子拖进窗口，都可以再打开。每份一个标签，点标签换过去，点 × 关掉，Ctrl+Tab 换到下一份。",
         "标签上的 • 是有改动没保存。一份谱子在演唱时，可以去看、去改另一份；一份里复制的音可以贴到另一份。")),
     ("纸张和 PDF", (
-        "“文件”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。",
+        "“谱子”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。",
         "“导出 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。",
         "“抽出声部，做成分谱”会把勾选的声部单独做成一份新谱子，可以印给一个声部的人看。")),
     ("保存", (
@@ -77,25 +77,31 @@ def _contents(app):
                 (t("导出音频…"), "Ctrl+E", app.export_audio), (t("导出 PDF…"), "Ctrl+P", app.export_pdf),
                 (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score),
                 (t("导出 MIDI（全部声部）…"), "", app.export_midi),
-                *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else []),
-                (t("抽出声部，做成分谱…"), "", app.extract if len(app.document.parts) > 1 else None), None, (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)]) + opened + [
+                *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else []),]) + opened + [
                 None, (t("退出"), "", app.leave)]),
             (t("编辑"), only(editing, [
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
                 (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste), None,
                 (t("删除选中的音或记号"), "Delete", staff.delete)]) + [
-                    None, (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar), (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check)]),
+                    None, (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar)]),
             (t("音符"), only(editing, [
                 (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
-                (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), (t("延音线"), "T", staff.tie), None,
-                (t("连音线"), "S", staff.slur), (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
+                (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), None,
+                (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie),
+                (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("三连音（分成三个，或合回一个）"), "", staff.triplet), None,
                 (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks),
-                (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal), None,
-                (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
-                (t("换速度…"), "", lambda: staff.change_sign("tempo")), (t("整首移调（移高或移低）…"), "", lambda: staff.change_sign("transpose")), (t("反复、结尾和 D.C.…"), "", staff.open_repeats), None,
+                (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])),
+            (t("谱子"), only(editing, [
                 (t("标题和作者…"), "", staff.edit_heading), (t("改声部名称…"), "", app.rename_part), None,
-                (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break),
-                (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure)])),
+                (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
+                (t("换速度…"), "", lambda: staff.change_sign("tempo")),
+                (t("整首移调（移高或移低）…"), "", lambda: staff.change_sign("transpose")),
+                (t("反复、结尾和 D.C.…"), "", staff.open_repeats), None,
+                (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure),
+                (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break), None]) + only(idle, [
+                    (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check),
+                    (t("抽出声部，做成分谱…"), "", app.extract if len(app.document.parts) > 1 else None),
+                    (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)])),
             (t("视图"), [
                 (tick(app.view == "staff", t("五线谱")), "", lambda: app.show_view("staff")),
                 (tick(app.view == "tracks", t("音轨")), "", lambda: app.show_view("tracks")), None,
@@ -120,12 +126,12 @@ def build(app, parent):
     """窗口左上角的一排菜单。点开一个以后，移到旁边就换成旁边的。"""
     bar = tk.Frame(parent, background=shade(PAGE))
     s = ctk.ScalingTracker.get_widget_scaling(parent)
-    labels = []
+    labels, words = [], [t(x) for x in (("文件", "编辑", "音符", "谱子", "视图", "播放", "帮助") if app.score else ("文件", "帮助"))]
 
     def drop(k):
         label = labels[k]
         opened = Popup(app, label)
-        opened.rows(_contents(app)[k][1])
+        opened.rows(dict(_contents(app))[words[k]])
         opened.on_close = lambda: label.winfo_exists() and label.configure(background=shade(PAGE))
         label.configure(background=shade(QUIET_PRESSED))
         opened.show(label.winfo_rootx(), label.winfo_rooty() + label.winfo_height() + 2)
@@ -146,8 +152,8 @@ def build(app, parent):
     def leave(k):
         if not (app.popup and app.popup.owner is labels[k]):
             labels[k].configure(background=shade(PAGE))
-    for k, title in enumerate(["文件", "编辑", "音符", "视图", "播放", "帮助"] if app.score else ["文件", "帮助"]):
-        label = tk.Label(bar, text=t(title), font=(FONT, -round(14 * s)), background=shade(PAGE), foreground=shade(INK),
+    for k, title in enumerate(words):
+        label = tk.Label(bar, text=title, font=(FONT, -round(14 * s)), background=shade(PAGE), foreground=shade(INK),
                          padx=round(12 * s), pady=round(6 * s))
         label.pack(side="left")
         label.bind("<Button-1>", lambda e, k=k: press(k))

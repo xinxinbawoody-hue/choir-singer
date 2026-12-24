@@ -1558,7 +1558,7 @@ class Document:
                 continue
             old, beside = measures[at], measures[at + 1] if at + 1 < len(measures) else measures[at - 1]
             if old.find("barline/repeat") is not None or old.find("barline/ending") is not None:
-                raise EditError(Text("这个小节有反复记号，请先用“音符”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节"))
+                raise EditError(Text("这个小节有反复记号，请先用“谱子”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节"))
             self._untie_edge(old, "stop"), self._untie_edge(old, "start")
             for note in old.findall("note"):
                 self._unslur(note)
