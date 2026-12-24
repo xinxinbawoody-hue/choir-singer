@@ -6,7 +6,7 @@
 - 可以同时打开几份谱子，每份一个标签；已经开着谱子时，也能把文件拖进来打开。一份在演唱时，可以去改另一份。
 - 可以新建空白谱子，从头写歌。
 - 可以导出练唱音轨：每个声部一份，自己的声部响，别的轻。
-- 播放时可以打开节拍器，也可以先数一小节再开始。
+- 播放时可以打开节拍器，也可以先数一小节再开始，或者放慢到 50% 到 90% 跟着练，音高不变。
 - 可以抽出一个或几个声部，做成单独的分谱，再导出 PDF。
 - 可以导出 MIDI（全部声部，或者只有钢琴），拿去 DAW 或钢琴软件用。
 - 整首移调：所有声部、钢琴和调号一起移高或移低。
@@ -48,7 +48,7 @@
 - Several scores can be open at once, one tab each. You can also drop a file onto the window while another score is open, and edit one score while another is being sung.
 - Start a new, blank score and write your own song.
 - Practice tracks: export one mix per part, with that part loud and the others soft.
-- A metronome and an optional one-bar count-in for playback.
+- A metronome and an optional one-bar count-in for playback, and slower playback (50–90%) at the same pitch for practice.
 - Extract one or more parts into a separate score, ready to print.
 - Export MIDI, all parts or just the piano, for a DAW or piano software.
 - Transpose the whole score, with the key signature, up or down.

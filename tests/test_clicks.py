@@ -58,5 +58,31 @@ class ClickTest(unittest.TestCase):
         self.assertEqual(player.position, BLOCK)
 
 
+class SlowTest(unittest.TestCase):
+    def test_slower_but_the_same_pitch(self):
+        now = np.arange(3 * SR) / SR
+        song = np.repeat((.3 * np.sin(2 * np.pi * 220 * now) + .2 * np.sin(2 * np.pi * 331 * now))[:, None], 2, 1).astype(np.float32)
+
+        def block(at, count):
+            out = np.zeros((count, 2), np.float32)
+            part = song[at:at + count]
+            out[:len(part)] = part
+            return out
+        for speed in (.5, .7, .9):
+            player = Player(SimpleNamespace(length=len(song), master=1, block=block))
+            player.playing = True
+            player.set_speed(speed)
+            heard = []
+            while player.playing:
+                heard.append(player.next_block(BLOCK))
+            heard = np.concatenate(heard)
+            self.assertLess(abs(len(heard) - len(song) / speed), 2 * BLOCK)
+            middle = heard[SR // 2:SR // 2 + 2 * SR, 0]
+            power = np.abs(np.fft.rfft(middle * np.hanning(len(middle))))
+            self.assertLess(abs(int(np.argmax(power)) - 440), 2)              # 每格半赫兹
+            self.assertLess(abs(int(np.argmax(power[550:])) + 550 - 662), 2)
+            self.assertLess(np.abs(np.diff(middle)).max(), 1.5 * np.abs(np.diff(song[:, 0])).max())        # 接的地方没有咔嗒声
+
+
 if __name__ == "__main__":
     unittest.main()

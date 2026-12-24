@@ -108,7 +108,8 @@ def _contents(app):
                 (t("回到光标"), "", app.find_playhead),
                 (tick(app.looping, t("循环选中的一段")), "", app.toggle_loop), None,
                 (tick(app.clicking, t("节拍器")), "", app.toggle_clicks),
-                (tick(app.counting, t("播放以前先数一小节")), "", app.toggle_counting)]))]
+                (tick(app.counting, t("播放以前先数一小节")), "", app.toggle_counting), None, t("放慢练习"),
+                *((tick(round(app.player.speed * 100) == k, f"{k}%"), "", lambda k=k: app.set_speed(k)) for k in (100, 90, 80, 70, 60, 50))]))]
     return found + [(t("帮助"), [(t("怎么写谱"), "F1", app.show_help)])]
 
 

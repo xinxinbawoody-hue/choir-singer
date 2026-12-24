@@ -14,6 +14,7 @@ import numpy as np
 
 from .i18n import Text
 from .mixer import SR
+from .slow import Slow, step
 
 BLOCK = 1024                                 # 声卡一次要多少个采样
 AHEAD = 10                                   # 提前混好几段，约 0.23 秒
@@ -82,6 +83,7 @@ class Player:
         self.jumps = 0                       # 跳转过几次，用来丢掉跳转之前混的声音
         self.lock, self.closed = threading.Lock(), threading.Event()
         self.pings = np.zeros((0, 2), np.float32)            # 点选音符时响一下的声音
+        self.speed, self.slow = 1, Slow(self._sound)         # 放多快；放慢时用的
         self.clicks = None                   # 节拍器，None 是关着
         self.lead = self.pings               # 开始以前数的拍子，数完才往前走
         self.loop = None                     # 循环的 (开始, 结束)，单位是采样
@@ -114,6 +116,10 @@ class Player:
         """循环播放 begin 到 end 秒；不给就取消。"""
         self.loop = None if begin is None else (int(begin * SR), max(int(end * SR), int(begin * SR) + BLOCK))
         self._jump(self.position)            # 提前混好的可能已经过了头
+
+    def set_speed(self, speed):
+        self.speed = speed
+        self._jump(self.position)
 
     def set_clicks(self, clicks):
         self.clicks = clicks
@@ -210,7 +216,7 @@ class Player:
             with self.lock:
                 if jumps == self.jumps:
                     self.ready.append((at, sound))
-                    self.mixed = at + BLOCK
+                    self.mixed = at + step(BLOCK, self.speed)
 
     def _fill(self, data, count, info, status):
         """声卡要声音时调用。暂停时给静音，设备一直开着，所以再按播放没有延迟。"""
@@ -234,20 +240,24 @@ class Player:
                 self.position, out = self.ready.popleft()
             else:                            # 还没混好：先给静音，等一等
                 return np.zeros((count, 2), np.float32)
-            self.position += count
+            self.position += step(count, self.speed)
             if self.position >= self.mixer.length and not self.loop:
                 self.position, self.playing = self.mixer.length, False
             return out
 
     def _mix(self, at, count):
+        out = self._sound(at, count) if self.speed == 1 else self.slow.next(at, count, self.speed)
+        if self.clicks:
+            self.clicks.add(out, at, self.speed)
+            np.clip(out, -1, 1, out)
+        return out
+
+    def _sound(self, at, count):
         out = self.mixer.block(at, count)
         peak = float(np.abs(out).max())
         if peak > .98:                       # 播放时把音量或力度调大了：总音量跟着降，不破音
             self.mixer.master *= .98 / peak
             out *= .98 / peak
-        if self.clicks:
-            self.clicks.add(out, at)
-            np.clip(out, -1, 1, out)
         return out
 
     def close(self):

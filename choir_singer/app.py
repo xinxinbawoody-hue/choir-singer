@@ -1535,7 +1535,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.player.pause()
         else:
             self.player.clicks = Clicks(self.score) if self.clicking else None
-            self.player.play(count_in(self.score, self._start_at(), BLOCK) if self.counting else None)
+            self.player.play(count_in(self.score, self._start_at(), BLOCK, self.player.speed) if self.counting else None)
 
     def _start_at(self):
         """按下播放会从第几秒开始。"""
@@ -1554,6 +1554,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 work.widgets["transport"]["click"].press(self.clicking)
         self.player.set_clicks(Clicks(self.score) if self.clicking and self.score else None)
         self.tell(t("播放时会打拍子") if self.clicking else t("节拍器关了"))
+
+    def set_speed(self, percent):
+        """放慢播放，音高不变。只影响听，不影响谱子和导出的音频。"""
+        self.player.set_speed(percent / 100)
+        self.tell(t("恢复原来的速度") if percent == 100 else t("放慢到 {percent}%，音高不变。导出的音频还是原来的速度", percent=percent))
 
     def toggle_counting(self):
         """播放以前先数一小节。"""
