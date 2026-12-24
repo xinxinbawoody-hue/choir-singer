@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 from .i18n import Text
-from .score import PIANO, SAID, Reader, said, tempo_of
+from .score import PIANO, SAID, Reader, keep_away, said, tempo_of
 
 STEPS = "CDEFGAB"
 SEMITONES = dict(zip(STEPS, (0, 2, 4, 5, 7, 9, 11)))
@@ -250,6 +250,8 @@ class Document:
                 item.tail = None
         for part in root.findall("part"):
             _close_pedals(part)
+            for measure in part.iterfind("measure"):
+                keep_away(measure)
         self.root = root
         self.version = 0                     # 每改一次就换一个新号码
         self.saved = 0                       # 上次保存时的号码
@@ -545,6 +547,9 @@ class Document:
                 for tied in ties:
                     notations.remove(tied)
                 notations[:0] = sorted(ties, key=lambda x: x.get("type") != "stop")
+        for note in root.iter("note"):       # 谱上没有印的小节，写成标准的样子
+            if note.attrib.pop("away", None) and note.find("rest") is not None:
+                note.set("print-object", "no")
         ET.indent(root)
         text = ET.tostring(root, encoding="unicode")
         return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 '

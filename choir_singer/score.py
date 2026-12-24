@@ -62,6 +62,7 @@ class Line:
     part: object = None                                           # 同一个声部拆成几条线时，它们的这个值相同
     tool: int | None = None                                       # 不是钢琴的乐器：MIDI 音色从 0 数起是第几号
     key: str = ""                                                 # 声部编号加上是第几条线：改了名字也不变
+    away: list = field(default_factory=list)                      # 谱上没有印这一行的时间段 (开始, 结束)：人去唱同一批的别的行了
 
     @property
     def whole(self):
@@ -102,6 +103,7 @@ class Score:
     times: dict = field(default_factory=dict)                     # 音符和休止符的编号 -> 每一遍开始的秒数
     tempos: list = field(default_factory=lambda: [(0.0, 90.0)])   # [(第几拍, 每分钟几拍)]
     meters: list = field(default_factory=list)                    # 每个小节 (第几拍开始, 几拍长, 谱上的拍号或 None)
+    hides: bool = False                                           # 谱子里写明了哪些小节没有印某个声部
 
     def beat(self, seconds):
         """第几秒是第几拍。"""
@@ -121,14 +123,10 @@ class Score:
         return max((line.end for line in self.lines), default=self.bars[-1][0] + 4 if self.bars else 4)       # 还没写音的空白谱子
 
 
-def seats(lines):
-    """每条线在自己的声部里排第几。没有标明声部的线，各自算一个声部。"""
-    return [sum(other.part == line.part for other in lines[:i]) if line.part else 0 for i, line in enumerate(lines)]
-
-
-def balanced_people(lines, people=4):
-    """每个声部人数一样：拆成两条线的声部，每条线分一半人，这样没有拆开的声部不会显得轻。"""
-    return [max(1, round(people / max(1, sum(other.part == line.part for other in lines if line.part)))) for line in lines]
+def seats(lines, team={}):
+    """每条线是同一批人里的第几条：唱同样的音时，声音才不会一模一样。team 是 {声部: 属于哪一批}。没有标明声部的线，各自算一个声部。"""
+    group = [team.get("/".join(line.part), line.part) if line.part else None for line in lines]
+    return [group[:i].count(group[i]) if line.part else 0 for i, line in enumerate(lines)]
 
 
 def read_score(path):
@@ -158,6 +156,25 @@ def load_tree(path):
     for measure in root.iter("measure"):
         _name_chord_voices(measure)
     return root
+
+
+def keep_away(measure):
+    """一整个小节都是看不见的休止符：这一行谱上没有印这个声部。在软件里照样画出来，不然没有地方点、写不了音；另外记下来。"""
+    notes = measure.findall("note")
+    if notes and all(n.find("rest") is not None and n.get("print-object") == "no" for n in notes):
+        for n in notes:
+            del n.attrib["print-object"]
+            n.set("away", "yes")
+
+
+def _printed(measure):
+    """这个小节里哪些声音印在谱上，哪些写明了没有印。"""
+    shown, hidden = set(), set()
+    for n in measure.iterfind("note"):
+        if n.find("grace") is None and n.find("cue") is None:
+            gone = n.find("rest") is not None and "no" in (n.get("print-object"), "no" if n.get("away") else None)
+            (hidden if gone else shown).add(voice_key(n))
+    return shown, hidden - shown
 
 
 def _name_chord_voices(measure):
@@ -372,7 +389,7 @@ def read_tree(root, known=None):
         raise ScoreError(Text("这种 MusicXML 格式不支持，请用 MuseScore 重新导出。"))
     names = {p.get("id"): (p.findtext("part-name") or p.get("id")).strip() for p in root.iter("score-part")}
     tools = {p.get("id"): _tool(names[p.get("id")], (p.findtext("midi-instrument/midi-program") or "").strip()) for p in root.iter("score-part")}
-    warnings, tempos, lines, bars, times, meters = [], [], [], [], {}, []
+    warnings, tempos, lines, bars, times, meters, hides = [], [], [], [], {}, [], False
     parts = root.findall("part")
     if not parts:
         raise ScoreError(Text("谱子里没有声部。"))
@@ -403,12 +420,17 @@ def read_tree(root, known=None):
             units.append((d, fifths, shift))
             sign = _time_sign(m.find("attributes/time")) or sign
             signs.append(sign)
-        voices, dyn, wedges, pedal, clock, starts, lengths = {}, {}, {}, [], 0.0, [], []
+        voices, dyn, wedges, pedal, clock, starts, lengths, printed = {}, {}, {}, [], 0.0, [], [], []
         for index, verse in order:
             if index < len(measures):
                 starts.append((clock, measures[index].get("number", str(index + 1))))
                 clock = _read_again(measures[index], known, *units[index], clock, verse,
                                       voices, dyn, wedges, pedal, tempos, times)
+                seen = {} if known is None else known[id(measures[index])]
+                if "printed" not in seen:
+                    seen["printed"] = _printed(measures[index])
+                printed.append((starts[-1][0], clock, *seen["printed"]))
+                hides = hides or bool(printed[-1][3]) and not printed[-1][2]
                 lengths.append((starts[-1][0], clock - starts[-1][0], signs[index]))
         bars, meters = max(bars, starts, key=len), max(meters, lengths, key=len)
         if not voices:
@@ -431,7 +453,8 @@ def read_tree(root, known=None):
                 which = f" {staff}-{voice}" + (f"-{i + 1}" if size > 1 else "") if len(voices) > 1 or size > 1 else ""
                 split += 1
                 lines.append(Line(name + (f" {split}" if which else ""), _pick_line(chords, i),
-                                  _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which))
+                                  _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which,
+                                  away=_gone((staff, voice), printed)))
 
     played = "、".join(line.name for line in lines if line.tool)
     if played:
@@ -455,8 +478,22 @@ def read_tree(root, known=None):
         line.loudness = [(to_sec(t), v) for t, v in line.loudness]
         line.written = list(line.loudness)
         line.pedal = [(to_sec(a), to_sec(b)) for a, b in line.pedal]
+        line.away = [(to_sec(a), to_sec(b)) for a, b in line.away]
     return Score(lines, warnings, [(to_sec(t), number) for t, number in bars],
-                 {name: [to_sec(t) for t in starts] for name, starts in times.items()}, marks, meters)
+                 {name: [to_sec(t) for t in starts] for name, starts in times.items()}, marks, meters, hides)
+
+
+def _gone(key, printed):
+    """这个声音在哪几段时间没有印在谱上：写明了没印，或者同一行谱上只有别的声音（两部合成了一部）。"""
+    found = []
+    for start, end, shown, hidden in printed:
+        if key in shown or key not in hidden and not any(staff == key[0] for staff, _ in shown):
+            continue
+        if found and abs(found[-1][1] - start) < 1e-6:
+            found[-1] = found[-1][0], end
+        else:
+            found.append((start, end))
+    return found
 
 
 def _tool(name, program):

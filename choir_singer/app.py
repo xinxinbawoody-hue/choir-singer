@@ -21,7 +21,7 @@ import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import (about, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup,
-               session, settings, voices)
+               session, settings, teams, voices)
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
@@ -34,7 +34,7 @@ from .lyrics import guess_reading, has_latin
 from .mixer import SR, safe_name
 from .player import BLOCK, Player
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
-from .score import DRUMS, OTHERS, ScoreError, _find_musescore, balanced_people, band, load_tree, seats
+from .score import DRUMS, OTHERS, ScoreError, _find_musescore, band, load_tree, seats
 from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
@@ -586,6 +586,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._remember()
 
     def _show_mix(self):
+        teams.share(self.rows, self.score)
         for row in self.rows:
             row.hushed = any(x.solo for x in self.rows) and not row.solo
             row.apply()
@@ -689,6 +690,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             texts.append(t("谱子的强弱记号改过了，这些声部用回谱子上的力度：{names}", names=", ".join(self.lost)))
         if self.unknown:
             texts.append(t("这些歌词不认识，读音是猜的：{words}。唱错了就在歌词后面写上读音，例如 read=red、地=de", words=", ".join(self.unknown[:20])))
+        together = teams.together(self.rows)
+        if together:
+            texts.append(t("同一批人在唱，分开时平分、合起来时一起唱：{names}。不对的话，在“谱子 → 分开又合起来的声部”里改", names=together))
         high = check.too_high(self.document)
         if high:
             texts.append(check.high_words(self.document, high) + t("点这里改成低八度"))
@@ -964,6 +968,23 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.staff.focus()
             self.tell(t("新谱子建好了。选好长短，按 A 到 G 就能写音；写完按 Ctrl+S 保存"))
 
+    def choose_teams(self):
+        """哪些行是同一批人在唱。"""
+        self._settle()
+        chosen = teams.ask(self, self.score, self.rows)
+        if chosen and any(row.team != chosen[teams.own(row.line)] for row in self.rows if not row.line.piano):
+            before = {row.team: teams.mates(row, self.rows) for row in self.rows if not row.line.piano}
+            for row in self.rows:
+                if not row.line.piano:
+                    row.team = chosen[teams.own(row.line)]
+            counts = teams.people(self.rows, self.score)
+            for row in self.rows:            # 没有变的那几批，人数留着用户定的
+                if teams.mates(row, self.rows) not in before.values():
+                    row.people = counts.get(row.team, row.people)
+            self._show_mix()
+            self._remember()
+        self.staff.focus()
+
     def extract(self):
         """挑几个声部，单独做成一份新谱子。"""
         if self.loading or not self.score or not self._may_switch():
@@ -1097,11 +1118,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """给新读出来的谱子安排每一行；old 里同一条线的行接着用，设置都还在。"""
         singers = [line for line in score.lines if not line.piano]
         rows = []
-        for line, people, pan, seat in zip(score.lines, balanced_people(score.lines), positions(score.lines), seats(score.lines)):
+        guessed = teams.guess(score)
+        for line, pan, seat in zip(score.lines, positions(score.lines), seats(score.lines, guessed)):
             row = Row(line, PIANO if line.piano else PARTS[singers.index(line) % len(PARTS)])
-            row.people = people
             rows.append(row)
             row.pan, row.seat = pan, seat
+            if not line.piano:
+                row.team = teams.own(line) if old else guessed[teams.own(line)]
+        counts = teams.people(rows, score)
+        for row in rows:
+            row.people = counts.get(row.team, teams.PEOPLE)
         for i, name in enumerate(keys(rows)):
             if name in old:
                 old[name].take_line(rows[i].line)
@@ -1120,7 +1146,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             gone = [row for row in old.values() if row.line.part == part and row.line.key not in known]
             if not gone:
                 continue
-            people = sum(row.people for row in gone)
+            people, team = gone[0].people, gone[0].team
             for n, i in enumerate(places):
                 fresh, first = rows[i], gone[min(n, len(gone) - 1)]
                 if n < len(gone):            # 原来的行接着用
@@ -1130,7 +1156,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 else:
                     fresh.follow(first)
             for i in places:
-                rows[i].people = max(1, round(people / len(places)))
+                rows[i].people, rows[i].team = people, team
 
     # ---------- 改谱子 ----------
     def edit(self, action, quick=True):
@@ -2108,7 +2134,8 @@ class Row:
     def __init__(self, line, color):
         self.line, self.color, self.original = line, color, list(line.loudness)
         self.volume, self.muted, self.solo, self.hushed, self.locked = 1.0, False, False, False, False
-        self.people = 4                      # 只影响音量，不用重新唱
+        self.people, self.team = 4, teams.own(line)          # 这一批一共几个人，和哪些行是同一批。只影响音量，不用重新唱
+        self.share = [(0.0, 1.0)]            # 每个时刻占这一批人的几分之几，由 teams.share 算
         self.base, self.pan, self.seat = None, 0.0, 0
         self.track = self.recipe = None      # recipe 记录这条音轨是用什么声音和效果合成的；修补过的是 None
         self.spare = None                    # 换声音之前的音轨，换回来时直接用
@@ -2149,7 +2176,7 @@ class Row:
 
     def apply(self):
         if self.track:
-            self.track.volume, self.track.people = self.volume, self.people
+            self.track.volume, self.track.people, self.track.share = self.volume, self.people, self.share
             self.track.muted, self.track.solo = self.muted, self.solo
 
     def set_people(self, people):
@@ -2160,11 +2187,11 @@ class Row:
     def state(self):
         """可以撤回的设置。"""
         # 力度曲线没动过就记成 None：跟着谱子上的强弱记号走
-        return self.voice, tuple(self.line.loudness) if self.edited else None, self.line.pedalled, self.volume, self.people, self.muted, self.solo
+        return self.voice, tuple(self.line.loudness) if self.edited else None, self.line.pedalled, self.volume, self.people, self.muted, self.solo, self.team
 
     @state.setter
     def state(self, state):
-        self.voice, loudness, self.line.pedalled, self.volume, self.people, self.muted, self.solo = state
+        self.voice, loudness, self.line.pedalled, self.volume, self.people, self.muted, self.solo, self.team = state
         self.line.loudness = list(self.original if loudness is None else loudness)
         self.apply()
 
@@ -2286,11 +2313,16 @@ def sing_without_window(path, out):
         if not voices.is_installed(k):
             voices.install(k)
     jobs = [Job(line, sound_file("piano", line) if line.piano else default_voice(line), pan, seat)
-            for line, pan, seat in zip(score.lines, positions(score.lines), seats(score.lines))]
+            for line, pan, seat in zip(score.lines, positions(score.lines), seats(score.lines, teams.guess(score)))]
     mixer = Work().mixer
     mixer.tracks, _ = render(jobs, score.end, singers=1, steps=4)
-    for track, people in zip(mixer.tracks, balanced_people(score.lines)):
-        track.people = people
+    guessed, rows = teams.guess(score), [Row(line, "") for line in score.lines]
+    for row, track in zip(rows, mixer.tracks):
+        row.track, row.team = track, guessed.get(teams.own(row.line), row.team)
+    counts = teams.people(rows, score)
+    for row in rows:
+        row.people = counts.get(row.team, row.people)
+    teams.share(rows, score)
     mixer.save(out)
     pages = engraver.wait_for(asked)[2]
     rows = [engraver.wait_for(engraver.ask_row(asked, (0, r)))[4:] for r in range(len(pages[0].systems))]

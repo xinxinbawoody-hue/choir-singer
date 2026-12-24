@@ -104,6 +104,7 @@ def _contents(app):
                 (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure),
                 (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break), None]) + only(idle, [
                     (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check),
+                    (t("分开又合起来的声部（人数怎么分）…"), "", app.choose_teams if len(app.document.parts) > 1 else None),
                     (t("抽出声部，做成分谱…"), "", app.extract if len(app.document.parts) > 1 else None),
                     (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)])),
             (t("视图"), [

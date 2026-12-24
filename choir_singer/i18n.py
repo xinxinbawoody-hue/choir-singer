@@ -77,6 +77,16 @@ ENGLISH = {
     "标准": "Standard",
     "厚实（像大合唱）": "Full (like a large choir)",
     "{count} 人": "{count} people",
+    "共 {count} 人": "{count} in all",
+    "分开又合起来的声部（人数怎么分）…": "Parts that divide and join (head-count)…",
+    "分开又合起来的声部": "Parts that divide and join",
+    "哪几行是同一批人在唱？": "Which staves are sung by the same people?",
+    "同一批人总数不变：分成几行时平分，合成一行时一起唱。谱上空着的行，人会去唱同一批的别的行。只改音量，不用重新唱。":
+        "Their number stays the same: they share out when the part divides and sing together when it joins again. While a staff is empty, its people sing the other staves of the group. Only the loudness changes, so nothing is sung again.",
+    "自己一批": "On its own",
+    "和“{name}”一批": "Same people as “{name}”",
+    "同一批人在唱，分开时平分、合起来时一起唱：{names}。不对的话，在“谱子 → 分开又合起来的声部”里改":
+        "Sung by the same people, shared out when divided and together when joined: {names}. To change this, choose Score → Parts that divide and join",
     "撤回": "Undo",
     "最近打开": "Recent",
     "重新读谱": "Reload score",
