@@ -39,7 +39,7 @@ from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
 from .staffview import SPACES, NoteKey, StaffView
-from .system import CTRL, MAC, keep_input_method_out, sweep, turned
+from .system import CTRL, MAC, keep_input_method_out, no_black, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, fold, on_recolor, shade)
@@ -106,6 +106,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                              ("g", self.go_to_bar)):
             for key in keys, keys.upper():       # 大写的是开着大写锁定
                 self.bind(f"<{CTRL}-{key}>", lambda e, action=action: action())
+        if not MAC:                          # 苹果电脑上 ⌘M 是最小化
+            for key in "mM":
+                self.bind(f"<Control-{key}>", lambda e: self.score and self.view == "staff" and not self.working and self.staff.change_sign("rehearsal"))
         for keys, step in (("<Control-Tab>", 1), ("<Control-Shift-Tab>", -1), ("<Control-ISO_Left_Tab>", -1)):
             try:
                 self.bind(keys, lambda e, step=step: (self.next_work(step), "break")[1])
@@ -124,6 +127,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.was = self.spot = None
         if sys.platform == "win32":
             self.bind("<Configure>", self._grown, add="+")
+            no_black(self, lambda: shade(PAGE))
         if MAC:
             self._mac_menu()
         self.after(80, self._poll)

@@ -1,4 +1,5 @@
 """强弱记号（p、f）、渐强渐弱、踏板线，还有每个音单独的力度：找出来、加上、修改、删掉。"""
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
 from fractions import Fraction
@@ -15,7 +16,7 @@ LINES = ("crescendo", "diminuendo", "pedal")
 @dataclass(frozen=True)
 class Mark:
     """谱子上的一个记号。时间是 (第几小节, 第几拍)，都从 0 数起。"""
-    kind: str                                # dynamics、wedge 或 pedal
+    kind: str                                # dynamics、wedge、pedal 或 rehearsal
     text: str                                # mf 之类；线是 crescendo、diminuendo 或 pedal
     part: int
     staff: str
@@ -52,6 +53,8 @@ def _scan(document, p):
             if item.tag == "dynamics" and len(item):
                 text = "".join(x.text or "" if x.tag == "other-dynamics" else x.tag for x in item)
                 found.append((Mark("dynamics", text, p, staff, at), [direction]))
+            elif item.tag == "rehearsal":
+                found.append((Mark("rehearsal", (item.text or "").strip(), p, staff, at), [direction]))
             elif item.tag in ("wedge", "pedal"):
                 key, kind = (item.tag, staff, item.get("number", "1")), item.get("type")
                 if kind in ("stop", "discontinue"):
@@ -242,6 +245,48 @@ def set_tempo(document, at, bpm):
         ET.SubElement(item, "per-minute").text = f"{bpm:g}"
         new = _put(document, 0, "1", at, item, "above")
         new.append(ET.Element("sound", tempo=f"{bpm:g}"))
+    return []
+
+
+def rehearsals(document):
+    """排练记号，谱子上带方框的 A、B1 这些：{(第几小节, 第几拍): 文字}。有的谱子每个声部都写了一遍，算一个。"""
+    found = {}
+    for p in range(len(document.parts)):
+        for mark in marks(document, p):
+            if mark.kind == "rehearsal":
+                found.setdefault(mark.start, mark.text)
+    return dict(sorted(found.items()))
+
+
+def next_rehearsal(document, m):
+    """第 m 小节新加的排练记号，猜它叫什么：前面一个是 A 就是 B，是 E1 就是 E2，是 9 就是 10。"""
+    before = [text for (bar, _), text in rehearsals(document).items() if bar < m]
+    if not before:
+        return "A"
+    number = re.search(r"\d+$", before[-1])
+    if number:
+        return before[-1][:number.start()] + str(int(number[0]) + 1)
+    return chr(ord(before[-1]) + 1) if re.fullmatch("[A-Ya-y]", before[-1]) else ""
+
+
+def set_rehearsal(document, at, text):
+    """某个时间的排练记号换成 text，没有就加上；text 是空的就去掉。"""
+    there = False
+    for p in range(len(document.parts)):
+        for m, beat, _, direction in _timed(document, p):
+            for kind in direction.findall("direction-type") if (m, beat) == at else ():
+                old = kind.find("rehearsal")
+                if old is None:
+                    continue
+                there, old.text = True, text
+                if not text:
+                    direction.remove(kind)
+                    if direction.find("direction-type") is None:
+                        _remove(document, p, [direction])
+    if text and not there:
+        item = ET.Element("rehearsal", {"font-weight": "bold", "font-size": "14"})
+        item.text = text
+        _put(document, 0, "1", at, item, "above")
     return []
 
 

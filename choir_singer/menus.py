@@ -8,6 +8,7 @@ from . import about, i18n
 from .i18n import t
 from .popup import Popup, close
 from .staffview import SPACES
+from .system import MAC
 from .tabs import titles
 from .theme import CARD, FONT, INK, PAGE, QUIET, QUIET_PRESSED, SOFT, fold, on_recolor, shade
 
@@ -39,6 +40,7 @@ HELP = (
         "让软件自己加踏板线：“音符”菜单里的“自动加踏板”，或者先选中钢琴的一段再点“记号”里的那个。它按和声换踏板，加完可以像自己画的一样改，不满意就撤回。",
         "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。")),
     ("小节、拍号、调号和速度", ("都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。",)),
+    ("排练记号", ("谱子上带方框的 A、B、C1：点它就能改字或者去掉；要加新的，先点那个小节里的音，再用“谱子 → 排练记号”，或者按 Ctrl+M。",)),
     ("反复", ("“谱子”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。",)),
     ("标题、作者和换行", (
         "点第一页最上面的标题或作者就能改。还没有的话，用“谱子”菜单里的“标题和作者…”。",
@@ -99,6 +101,7 @@ def _contents(app):
                 (t("标题和作者…"), "", staff.edit_heading), (t("改声部名称…"), "", app.rename_part), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
                 (t("换速度…"), "", lambda: staff.change_sign("tempo")),
+                (t("排练记号（A、B、C1）…"), "" if MAC else "Ctrl+M", lambda: staff.change_sign("rehearsal")),
                 (t("整首移调（移高或移低）…"), "", lambda: staff.change_sign("transpose")),
                 (t("反复、结尾和 D.C.…"), "", staff.open_repeats), None,
                 (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure),

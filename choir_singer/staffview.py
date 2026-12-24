@@ -21,7 +21,7 @@ from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, del
                     strength, stretch, tempo_word)
 from .popup import Popup, ToolWindow, close as close_popup
 from .score import HANZI
-from .signdialog import ask_sign, ask_tempo, ask_transpose
+from .signdialog import ask_rehearsal, ask_sign, ask_tempo, ask_transpose
 from .system import CTRL, Picture, alone, density, own_clicks, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
@@ -354,6 +354,10 @@ class StaffView:
             return
         name, *_ = self._spot_at(event)
         found = None if name else self._mark_at(event)
+        if found and found[0].kind == "rehearsal":
+            self._unpick()
+            self.canvas.after_idle(lambda: self.change_sign("rehearsal", found[0].start))
+            return
         if found:
             self._pick(*found)
             return
@@ -701,6 +705,7 @@ class StaffView:
         word = lambda text: lambda: self._edit(list(self.selected), lambda d, names=names(): tempo_word(d, names, text))
         box.grid_of([(t("渐慢 rit."), word("rit.")), (t("渐快 accel."), word("accel.")), (t("回原速 a tempo"), word("a tempo"))], 3,
                     t("速度变化，从选中的第一个音开始；再点一次就去掉"), plain=True)
+        box.grid_of([(t("排练记号 A、B、C1…"), lambda: self.change_sign("rehearsal"))], 1, plain=True)
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
                      (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
@@ -1082,13 +1087,16 @@ class StaffView:
     def delete_measure(self):
         self._edit([self._one()], lambda d: d.delete_measure(self._one()), sound=False)
 
-    def change_sign(self, tag):
-        """换调号（key）、拍号（time）或速度（tempo），或者整首移调（transpose）：弹出窗口选换成什么、从第几小节到第几小节。"""
+    def change_sign(self, tag, there=None):
+        """换调号（key）、拍号（time）或速度（tempo），或者整首移调（transpose）：弹出窗口选换成什么、从第几小节到第几小节。
+
+        也可以写排练记号（rehearsal），there 是点了哪个时间的记号。"""
         self.close_entry()
         document = self.app.document
         chosen = [document.place[n] for n in self.selected if self._visible(n)]       # 选中的音早就翻过去了，就从看见的地方开始
         found = (ask_transpose(self.app, document) if tag == "transpose" else
                  ask_tempo(self.app, document, chosen, self._first_bar()) if tag == "tempo" else
+                 ask_rehearsal(self.app, document, chosen, self._first_bar(), there) if tag == "rehearsal" else
                  ask_sign(self.app, document, tag, chosen, self._first_bar()))
         if found:
             words, name, action = found

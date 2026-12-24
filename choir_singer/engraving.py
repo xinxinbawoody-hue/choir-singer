@@ -22,7 +22,7 @@ from .fonts import CHINESE, single
 
 LINK = "{http://www.w3.org/1999/xlink}href"
 SVG = "{http://www.w3.org/2000/svg}"
-MARKS = {"dynam": "dynamics", "hairpin": "wedge", "pedal": "pedal"}
+MARKS = {"dynam": "dynamics", "hairpin": "wedge", "pedal": "pedal", "reh": "rehearsal"}
 
 
 GAP = .18                                    # 五线谱两条线的距离，是大小的几倍
@@ -291,6 +291,9 @@ def read_svg(text):
                     if found:
                         x, y = at(*found.groups())
                         points += [(x - 2, y - 11), (x + 13, y + 4)]
+                for box in g.findall(SVG + "rect") if kind == ["reh"] else ():
+                    x, y = float(box.get("x")), float(box.get("y"))
+                    points += [at(x, y), at(x + float(box.get("width")), y + float(box.get("height")))]
                 if points:
                     x, y = zip(*points)
                     page.marks.append((MARKS[kind[0]], row, len(measures) - 1, min(x), min(y), max(x), max(y)))
@@ -414,6 +417,17 @@ class Engraver:
         self.process = None
 
 
+def _wide_boxes(svg):
+    """排练记号的方框：Verovio 不知道汉字有多宽，方框太窄，这里每个字补上 0.7 个字宽。"""
+    def widen(found):
+        size, count = re.search(r'font-size="(\d+)px">[^<]*[^<\s]', found[0]), len(WIDE.findall(found[0]))
+        if not size or not count:
+            return found[0]
+        more = round(.7 * int(size[1]) * count)
+        return re.sub(r'(<rect [^>]*?x=")(-?\d+)("[^>]*? width=")(\d+)', lambda m: f"{m[1]}{int(m[2]) - more // 2}{m[3]}{int(m[4]) + more}", found[0], count=1)
+    return re.sub(r'<g [^>]*class="reh".*?</g>', widen, svg, flags=re.S)
+
+
 class Sheet:
     """排版进程里记着的一页：每行谱的 SVG 和位置。"""
 
@@ -421,7 +435,7 @@ class Sheet:
         self.look = look
         # 短得只剩一个点的歌词延长线，不如不画
         svg = re.sub(r'<rect x="\d+" y="\d+" height="22" width="(\d\d?|1[0-4]\d)" />', "", svg)
-        svg = _part_pedals(svg)
+        svg = _wide_boxes(_part_pedals(svg))
         chinese, english = look[3]
         if english:
             svg = re.sub(r'font-family="[^"]*, serif"', lambda m: f'font-family="{escape(english[0])}, serif"', svg)

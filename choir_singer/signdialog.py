@@ -5,7 +5,7 @@ import customtkinter as ctk
 
 from .document import pitch_name
 from .i18n import t
-from .marks import set_tempo, tempo_at, tempos
+from .marks import next_rehearsal, rehearsals, set_rehearsal, set_tempo, tempo_at, tempos
 from .signatures import KEY_NAMES, METERS, set_key, set_time, shift, signs, transpose
 from .theme import ACCENT, CARD, EDGE, INK, PAGE, PRESSED, SOFT
 
@@ -304,5 +304,89 @@ def ask_tempo(app, document, chosen, first):
     box.grab_set()
     speed.focus_set()
     speed.select_range(0, "end")
+    app.wait_window(box)
+    return answer[0] if answer else None
+
+
+def ask_rehearsal(app, document, chosen, first, there=None):
+    """写排练记号的窗口。there 是点中的记号在哪里，没点就是新加一个。返回的东西和 ask_sign 一样。"""
+    measures, now = document.parts[0].findall("measure"), rehearsals(document)
+    number = lambda m: measures[m].get("number", str(m + 1))
+    index = {}
+    for m in range(len(measures)):
+        index.setdefault(number(m), m)
+
+    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box.title(t("排练记号"))
+    box.transient(app)
+    box.resizable(False, False)
+    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
+    page, answer = ctk.CTkFrame(box, fg_color="transparent"), []
+    page.pack(padx=26, pady=22)
+    typed = ctk.StringVar(box)
+
+    def entry(parent, width, **more):
+        field = ctk.CTkEntry(parent, width=width, height=34, corner_radius=8, border_width=1, font=app._font(), fg_color=CARD,
+                             border_color=EDGE, text_color=INK, justify="center", **more)
+        field.pack(side="left")
+        return field
+
+    row = ctk.CTkFrame(page, fg_color="transparent")
+    row.pack(fill="x", pady=(0, 10))
+    begin = None
+    if there is None:
+        app._label(row, t("第")).pack(side="left", padx=(0, 6))
+        begin = entry(row, 64)
+        begin.insert(0, number(min((m for _, m in chosen), default=first)))
+        begin.bind("<KeyRelease>", lambda e: show())
+        app._label(row, t("小节开头写")).pack(side="left", padx=6)
+    else:
+        app._label(row, t("第 {number} 小节的排练记号：", number=number(there[0]))).pack(side="left", padx=(0, 6))
+    words = entry(row, 150, textvariable=typed)
+    app._label(page, t("就是谱子上带方框的 A、B、C1，排练时说“从 B 开始”。也可以写“副歌”这样的字。"), 12, color=SOFT, wraplength=400, justify="left").pack(anchor="w")
+    problem = app._label(page, size=12, color=SOFT)
+    problem.pack(anchor="w")
+    filled = [None]
+
+    def place():
+        """记号在哪个时间：这个小节里已经有的那个，没有就是小节开头。"""
+        m = there[0] if there else index.get(begin.get().strip())
+        return there or (None if m is None else next((at for at in now if at[0] == m), (m, 0)))
+
+    def show():
+        at = place()
+        if at and typed.get().strip() in ("", filled[0]):        # 自己还没写，就跟着小节换
+            filled[0] = now.get(at) or next_rehearsal(document, at[0])
+            typed.set(filled[0])
+            words.select_range(0, "end")
+        problem.configure(text="" if at else t("没有这个小节，请看一下小节号"))
+        go.configure(state="normal" if at and typed.get().strip() else "disabled")
+        clear.configure(state="normal" if at in now else "disabled")
+
+    def finish(text):
+        at = place()
+        if not at or text == "":
+            return
+        name = next(n for n, where in document.place.items() if where == (0, at[0]))
+        said = (t("第 {number} 小节写上了排练记号 {text}，点它可以改", number=number(at[0]), text=text) if text else
+                t("第 {number} 小节的排练记号去掉了", number=number(at[0])))
+        answer.append((said, name, lambda d: set_rehearsal(d, at, text) or [name]))
+        box.destroy()
+
+    buttons = ctk.CTkFrame(page, fg_color="transparent")
+    buttons.pack(fill="x", pady=(12, 0))
+    go = app._button(buttons, t("好"), lambda: finish(typed.get().strip()), main=True, width=110)
+    go.pack(side="right")
+    app._button(buttons, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
+    clear = app._button(buttons, t("去掉这个记号"), lambda: finish(None), width=120)
+    clear.pack(side="left")
+    show()
+    typed.trace_add("write", lambda *_: go.configure(state="normal" if place() and typed.get().strip() else "disabled"))
+    box.bind("<Return>", lambda e: finish(typed.get().strip()))
+    box.bind("<Escape>", lambda e: box.destroy())
+    box.wait_visibility()
+    box.grab_set()
+    words.focus_set()
+    words.select_range(0, "end")
     app.wait_window(box)
     return answer[0] if answer else None
