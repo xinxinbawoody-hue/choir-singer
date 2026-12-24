@@ -1473,6 +1473,7 @@ class Document:
             for barline in [b for b in old.findall("barline") if b.get("location", "right") == "right"]:
                 old.remove(barline)          # 结尾线跟着移到新的最后一小节
                 new.append(barline)
+            self._untie_edge(old, "start")   # 中间隔了一小节，延音线连不过去了
             voices = {staff_of(n): voice_of(n) for n in reversed(old.findall("note"))} or {"1": "1"}
             for i, (staff, voice) in enumerate(sorted(voices.items())):
                 if i:
@@ -1513,12 +1514,10 @@ class Document:
             old, beside = measures[at], measures[at + 1] if at + 1 < len(measures) else measures[at - 1]
             if old.find("barline/repeat") is not None or old.find("barline/ending") is not None:
                 raise EditError(Text("这个小节有反复记号，请先用“音符”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节"))
-            for voice in {voice_of(n) for n in old.findall("note")}:
-                events = self.events(old, voice)
-                for note in events[0].notes if events else ():
-                    self._untie(note, "stop")
-                for note in events[-1].notes if events else ():
-                    self._untie(note, "start")
+            self._untie_edge(old, "stop"), self._untie_edge(old, "start")
+            for note in old.findall("note"):
+                self._unslur(note)
+            self._keep_lines(old, beside, at + 1 < len(measures))
             if at + 1 < len(measures):       # 拍号、调号和速度交给下一小节
                 self._hand_over(old, beside)
             else:
@@ -1529,6 +1528,33 @@ class Document:
         self._index()
         measure = self.measure(p, min(at, len(self.parts[p].findall("measure")) - 1))
         return [n.get("id") for n in measure.findall("note")][:1]
+
+    def _untie_edge(self, measure, kind):
+        """去掉小节最后一个音往后连的（start），或者第一个音往前连的（stop）延音线。"""
+        for voice in {voice_of(n) for n in measure.findall("note")}:
+            events = self.events(measure, voice)
+            for note in events[-1 if kind == "start" else 0].notes if events else ():
+                self._untie(note, kind)
+
+    @staticmethod
+    def _keep_lines(old, beside, following):
+        """踏板线和渐强渐弱线从别的小节伸进要删的小节：线的这一头挪到旁边的小节，别的小节里的线不受影响。"""
+        opened, kept = {}, []
+        for direction in old.findall("direction"):
+            for item in direction.findall("direction-type/*"):
+                key = item.tag, item.get("number", "1")
+                if item.tag not in ("wedge", "pedal") or item.get("type") in ("change", "continue"):
+                    continue
+                if item.get("type") != "stop":
+                    opened[key] = direction, item
+                elif not opened.pop(key, None):
+                    kept.append((direction, item))
+        at = max((i + 1 for i, x in enumerate(beside) if x.tag in ("print", "attributes")), default=0) if following else len(beside)
+        for i, (direction, item) in enumerate(kept + list(opened.values())):
+            new = ET.Element("direction", direction.attrib)
+            ET.SubElement(new, "direction-type").append(item)
+            new.extend(direction.findall("staff"))
+            beside.insert(at + i, new)
 
     @staticmethod
     def _hand_over(old, new):

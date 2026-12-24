@@ -230,6 +230,22 @@ class PhrasingTest(unittest.TestCase):
         d.change(d.delete, [chord[0].get("id")])
         self.assertEqual(signs(), before)
 
+    def test_lines_across_a_bar_that_is_added_or_deleted(self):
+        bar = "".join(f"<note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration>{x}</note>" for x in ("", "{}"))
+        pedal = '<direction><direction-type><pedal type="{}"/></direction-type></direction>'
+        d = document("<attributes><divisions>1</divisions></attributes>" + pedal.format("start") + bar.format("") + "</measure><measure number='2'>"
+                     + bar.format("") + pedal.format("stop") + "</measure><measure number='3'>" + bar.format(""))
+        a = self.names(d)
+        d.change(d.tie, [a[1]])
+        d.change(d.slur, [a[0], a[2]])
+        d.change(d.add_measure, a[0])
+        self.assertEqual(d.root.findall(".//tie"), [])
+        self.assertEqual([x.get("type") for x in d.root.iter("slur")], ["start", "stop"])
+        d.change(d.delete_measure, a[2])
+        self.assertEqual(d.root.findall(".//slur"), [])
+        where = [(i, x.get("type")) for i, m in enumerate(d.root.iter("measure")) for x in m.iter("pedal")]
+        self.assertEqual(where, [(0, "start"), (2, "stop")])
+
     def test_lengths_inside_a_triplet(self):
         d = document(FOUR)
         a = self.names(d)
