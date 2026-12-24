@@ -622,9 +622,9 @@ class StaffView:
         document, name = self.app.document, self._one()
         value, dots = self.value, self.dots
         if name and self.typing:
-            name = document.around(document.main(name), 1)
-            if name is None:
-                self.app.tell(t("后面没有小节了，请先加一个小节"))
+            last, name = document.main(name), document.around(document.main(name), 1)
+            if name is None:                 # 写到了谱子最后：自动加一个小节接着写
+                self._edit([last], lambda d: d.add_measure(last) and d.write_note(d.around(last, 1), letter, value, dots), quick=False)
                 return
         if name and (self.typing or document.notes[name].find("pitch") is None):
             if self._edit([name], lambda d: d.write_note(name, letter, value, dots)):

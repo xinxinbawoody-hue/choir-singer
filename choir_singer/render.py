@@ -1,6 +1,7 @@
 """合成：人声逐句唱，钢琴照谱子弹，每个声部得到一条音轨。"""
 import copy
 import os
+import re
 import sys
 import time
 from collections import Counter
@@ -52,8 +53,11 @@ class Countdown:
 
 
 def default_voice(line):
-    """中间音高低于中央 C 上方的 E，就默认用男声。"""
-    return "piano" if line.piano else "tiger" if line.middle < 63 else "qixuan"
+    """名字里写了是男声还是女声就照着来；看不出来的，中间音高低于中央 C 上方的 E 就默认用男声。"""
+    if line.piano:
+        return "piano"
+    men, women = (re.search(words, line.name, re.I) for words in (r"tenor|baritone|\bbass\b|男", r"soprano|alto|女"))
+    return "tiger" if men and not women or bool(men) == bool(women) and line.middle < 63 else "qixuan"
 
 
 def positions(lines):

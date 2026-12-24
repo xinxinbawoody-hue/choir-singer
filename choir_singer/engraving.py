@@ -117,6 +117,9 @@ def tidy(root):
         for item in measure.findall("print"):
             if not own_break(item):
                 measure.remove(item)
+        for item in measure.findall("attributes"):           # 好几小节的休止不合成一个，不然点不到中间的小节，也没法写音
+            for style in item.findall("measure-style"):
+                item.remove(style)
         for item in measure.iter():
             for name in ("default-x", "default-y", "relative-x", "relative-y"):
                 item.attrib.pop(name, None)

@@ -14,6 +14,8 @@ HELP = (
         "先在工具栏选长短，点“写音”（或者按 N），再到五线谱上点。点哪里就写在哪里，空小节也可以。写完按 Esc。",
         "同一拍要写两个音（和弦）：“写音”开着的时候，在原有的音上面或下面再点一下；或者选中那个音，按 Shift 加音名键，例如 Shift+E。",
         "也可以点一下休止符，再按 C D E F G A B 键，会一个接一个往后写。")),
+    ("从头写一份谱子", (
+        "“文件”菜单里的“新建谱子”（Ctrl+N）：选好声部、调号、拍号、速度和小节数，得到一份空白的谱子。写到最后会自动加小节。",)),
     ("选音", (
         "点一个音，按住 Shift 再点另一个，中间的就都选中了；也可以按住 Shift 再按左右方向键。按住 Ctrl 点，是一个一个加上或者去掉。",
         "选好以后按 S 画连音线（弧线），按 T 把同样高的音连成一个长音，或者点“记号”加别的。只选一个音，就连到下一个音。")),
@@ -57,7 +59,7 @@ def _contents(app):
     editing = idle and app.score and app.view == "staff"
     only = lambda usable, items: [(x[0], x[1], x[2] if usable else None) if isinstance(x, tuple) else x for x in items]
     tick = lambda on, words: ("✓" if on else "") + words
-    files = [(t("打开谱子…"), "Ctrl+O", app.open_page)]
+    files = [(t("新建谱子…"), "Ctrl+N", app.new_score if idle else None), (t("打开谱子…"), "Ctrl+O", app.open_page)]
     names = titles(app.works)
     opened = [None, t("打开着的谱子"), *((tick(work is app.work, name), "", lambda work=work: app.switch_to(work)) for work, name in zip(app.works, names))
               ] if len(app.works) > 1 else []

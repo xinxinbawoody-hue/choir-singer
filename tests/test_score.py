@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from choir_singer.score import ScoreError, read_score
+from choir_singer.score import ScoreError, load_tree, read_score, read_tree
 
 
 def note(p, d=1, lyric="", chord=False, voice=1, extra="", syllabic="single"):
@@ -132,6 +132,19 @@ class ScoreTest(unittest.TestCase):
             path.write_text("不是乐谱", "utf-8")
             with self.assertRaises(ScoreError):
                 read_score(path)
+
+
+class LoadTest(unittest.TestCase):
+    def test_verses_written_by_finale(self):
+        lyric = lambda number, text: f'<lyric number="{number}"><syllabic>single</syllabic><text>{text}</text></lyric>'
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.xml"
+            path.write_text(f"""<score-partwise><part-list><score-part id="P1"><part-name>Alto
+                two</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>
+                <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration>{lyric("part2verse1", "one")}{lyric("part2verse2", "two")}</note>
+                <barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>""", "utf-8")
+            line, = read_tree(load_tree(path)).lines
+        self.assertEqual((line.name, [n.lyric for n in line.notes]), ("Alto two", ["one", "two"]))
 
 
 if __name__ == "__main__":
