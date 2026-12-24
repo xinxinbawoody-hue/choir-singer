@@ -271,7 +271,28 @@ def _lyric(note, verse):
     return text or None, kind in ("middle", "end"), kind in ("begin", "middle")
 
 
-def read_tree(root):
+class Reader:
+    """改一个音就要重新读一遍旋律。没改过的小节上次怎么读的都记着，长谱子也很快。"""
+
+    def __init__(self):
+        self.known = {}                      # 小节的文字 -> (读好的小节, {怎么读: 读出了什么})
+
+    def read(self, head, parts):
+        """head 和 parts 是 document.Snapshot 里的。"""
+        old, new = self.known, {}
+        root = ET.fromstring(head + "</score-partwise>")
+        for name, bars in parts:
+            part = ET.SubElement(root, "part", id=name)
+            for text in bars:
+                if text not in new:
+                    new[text] = old.get(text) or (ET.fromstring(text), {})
+                part.append(new[text][0])
+        self.known = new                     # 不再用到的就忘掉
+        return read_tree(root, {id(measure): seen for measure, seen in new.values()})
+
+
+def read_tree(root, known=None):
+    """known 是 Reader 记着的：{id(小节): {怎么读: 读出了什么}}。"""
     if root.tag != "score-partwise":
         raise ScoreError(Text("这种 MusicXML 格式不支持，请用 MuseScore 重新导出。"))
     names = {p.get("id"): (p.findtext("part-name") or p.get("id")).strip() for p in root.iter("score-part")}
@@ -297,7 +318,7 @@ def read_tree(root):
         for index, verse in order:
             if index < len(measures):
                 starts.append((clock, measures[index].get("number", str(index + 1))))
-                clock = _read_measure(measures[index], *units[index], clock, verse,
+                clock = _read_again(measures[index], known, *units[index], clock, verse,
                                       voices, dyn, wedges, pedal, tempos, times)
                 lengths.append((starts[-1][0], clock - starts[-1][0], signs[index]))
         bars, meters = max(bars, starts, key=len), max(meters, lengths, key=len)
@@ -450,6 +471,27 @@ def voice_key(note):
 def _strength(note):
     """这个音单独的力度。MusicXML 里写的是百分比，100 等于力度 90。"""
     return float(note.get("dynamics")) * .9 if note.get("dynamics") else None
+
+
+def _read_again(measure, known, divisions, fifths, begin, verse, voices, dyn, wedges, pedal, tempos, times):
+    """读一个小节，记到后面这几样里，返回小节结束的时间。读过的就用上次的，只挪一下时间。"""
+    seen, how = {} if known is None else known[id(measure)], (divisions, fifths, verse)
+    if how not in seen:
+        fresh = {}, {}, {}, [], [], {}
+        seen[how] = _read_measure(measure, divisions, fifths, 0.0, verse, *fresh), fresh
+    length, found = seen[how]
+    for key, chords in found[0].items():
+        mine = voices.setdefault(key, {})
+        for at, chord in chords.items():
+            mine.setdefault(begin + at, []).extend([n | {"end": begin + n["end"]} for n in chord])
+    for old, new in (dyn, found[1]), (wedges, found[2]):
+        for staff, marks in new.items():
+            old.setdefault(staff, []).extend([(begin + at, what) for at, what in marks])
+    for old, new in (pedal, found[3]), (tempos, found[4]):
+        old.extend([(begin + at, what) for at, what in new])
+    for name, starts in found[5].items():
+        times.setdefault(name, []).extend([begin + at for at in starts])
+    return begin + length
 
 
 def _read_measure(measure, divisions, fifths, begin, verse, voices, dyn, wedges, pedal, tempos, times):

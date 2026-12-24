@@ -34,7 +34,7 @@ from .lyrics import has_latin
 from .mixer import SR, safe_name
 from .player import BLOCK, Player
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
-from .score import ScoreError, _find_musescore, balanced_people, load_tree, read_tree, seats
+from .score import ScoreError, _find_musescore, balanced_people, load_tree, seats
 from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
@@ -259,7 +259,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.open_button = self._button(middle, t("选择文件"), self.choose_score, main=True, width=160)
         self.open_button.pack()
         self._button(middle, t("新建谱子"), self.new_score, width=160).pack(pady=(10, 0))
-        for i, path in enumerate(session.recent()):
+        recent, example = session.recent(), session.example()
+        if example and not recent:           # 第一次用，手边可能还没有谱子
+            self._button(middle, t("先听一份示例"), lambda: self.open_files([example]), width=160).pack(pady=(10, 0))
+        for i, path in enumerate(recent):
             if not i:
                 self._label(middle, t("最近打开"), 12, color=SOFT).pack(pady=(20, 2))
             name = path.name if len(path.name) < 50 else path.name[:48] + "…"
@@ -496,6 +499,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.show_view("staff")
 
     def _hint(self):
+        if self.view == "staff" and self.rows and not any(row.recipe for row in self.rows):
+            return t("点左下角的“开始演唱”，合唱就会唱出来。要改谱子，直接点音符或歌词")
         return (t("点音符改音，点歌词改歌词；要写新的音，点“写音”") if self.view == "staff" else
                 t("点时间轴可以跳转；拖动力度曲线可以调强弱，右键删除一个点"))
 
@@ -649,7 +654,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 if self.settle_wait:
                     self.after_cancel(self.settle_wait)
                     self.settle_wait = None
-                self._take_score(read_tree(self.document.root))
+                self._take_score(self.document.score())
         for name, row in zip(keys(self.rows), self.rows):
             before, state = row.state, states.get(name)
             if state is None or state == before:
@@ -933,7 +938,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             folder = beside.parent if beside else Path.home() / "Documents"
             path = (folder if folder.is_dir() else Path.home()) / (blank.file_name(title) + ".musicxml")
             document = Document(root)
-            self._open(path, document, read_tree(document.root), None, dict(parts={}), new=True)
+            self._open(path, document, document.score(), None, dict(parts={}), new=True)
             self.show_view("staff")
             self.staff.select([next(iter(document.notes))])          # 选中开头的休止符，马上就能写
             self.staff.focus()
@@ -948,7 +953,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if picked:
             called, document = extract.names(self.document.root), extract.take(self.document.root, picked)
             name = safe_name(self.path.stem + "_" + "_".join(called[i] for i in picked)[:60])
-            self._open(self.path.with_name(name + ".musicxml"), document, read_tree(document.root), None, dict(parts={}), new=True)
+            self._open(self.path.with_name(name + ".musicxml"), document, document.score(), None, dict(parts={}), new=True)
             self.show_view("staff")
             self.tell(t("新谱子做好了。按 Ctrl+P 导出 PDF，按 Ctrl+S 保存"))
 
@@ -981,7 +986,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             else:
                 root = load_tree(path)
             document = Document(root)
-            return "score", (path, document, read_tree(document.root), stamp, saved, lost, again)
+            return "score", (path, document, document.score(), stamp, saved, lost, again)
         self._work(work, "not read")
 
     def _not_read(self, again, reason):
@@ -1120,7 +1125,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         changed = self._bars_since(before)
         self.staff.changed(changed, began)   # 排版在别的进程里，和下面的读谱同时进行
         try:
-            score = None if quick else read_tree(self.document.root)
+            score = None if quick else self.document.score()
         except ScoreError as e:
             self.document.go_to(before)
             self.staff.changed(changed)
@@ -1148,11 +1153,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.staff.heights:
             self.settle_wait = self.after(60, self._settle_quietly)
             return
-        version, xml = self.document.version, self.document.xml
+        document, version, xml = self.document, self.document.version, self.document.xml
 
         def work():
             try:
-                self.messages.put(("read", (version, read_tree(xml.tree()))))
+                self.messages.put(("read", (version, document.score(xml))))
             except ScoreError:
                 self.messages.put(("read", (version, None)))
         threading.Thread(target=work, daemon=True).start()
@@ -1169,7 +1174,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.after_cancel(self.settle_wait)
             self.settle_wait = None
             try:
-                self._take_score(score or read_tree(self.document.root))
+                self._take_score(score or self.document.score())
                 self.history.states[self.history.at] = self._state()         # 强弱记号改了，手动调过的力度曲线可能用不上了
             except ScoreError as e:          # 比如把最后一个音也删了：先唱原来的，写上新的音就好了
                 self.tell(t(str(e)))
@@ -2235,7 +2240,7 @@ def open_path(path):
 def sing_without_window(path, out):
     """不开窗口直接唱完一份谱子，再排出第一页五线谱。自动检查打包好的软件时使用。"""
     document, engraver = Document(load_tree(path)), Engraver()
-    score = read_tree(document.root)
+    score = document.score()
     asked = engraver.ask(document.xml, (SPACES["适中"], "#000000", "#FFFFFF", (None, None), paper.Paper().units))
     for k in {default_voice(line) for line in score.lines}:
         if not voices.is_installed(k):

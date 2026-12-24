@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 from .i18n import Text
-from .score import PIANO
+from .score import PIANO, Reader
 
 STEPS = "CDEFGAB"
 SEMITONES = dict(zip(STEPS, (0, 2, 4, 5, 7, 9, 11)))
@@ -227,6 +227,7 @@ class Document:
         self.kept = {}                       # 号码 -> Snapshot，撤回时用
         self.texts = {}                      # 小节内容的指纹 -> 它的文字
         self.numbers = itertools.count(1)
+        self.reader = Reader()
         self._index()
         self.write_head()
         self._keep()
@@ -490,6 +491,11 @@ class Document:
     def xml(self):
         """现在的谱子。"""
         return self.kept[self.version]
+
+    def score(self, xml=None):
+        """读出旋律，xml 是哪一版，不写就是现在的。没改过的小节不用重新读。"""
+        xml = xml or self.xml
+        return self.reader.read(xml.head, xml.parts)
 
     @property
     def unsaved(self):
@@ -1558,7 +1564,7 @@ class Document:
                 continue
             old, beside = measures[at], measures[at + 1] if at + 1 < len(measures) else measures[at - 1]
             if old.find("barline/repeat") is not None or old.find("barline/ending") is not None:
-                raise EditError(Text("这个小节有反复记号，请先用“音符”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节"))
+                raise EditError(Text("这个小节有反复记号，请先用“谱子”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节"))
             self._untie_edge(old, "stop"), self._untie_edge(old, "start")
             for note in old.findall("note"):
                 self._unslur(note)

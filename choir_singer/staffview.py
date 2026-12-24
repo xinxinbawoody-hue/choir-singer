@@ -1397,7 +1397,7 @@ class StaffView:
             self.engraver.ask_row(self.layout, place)
         self._show(fresh=True)
         if crowded:
-            self.app.tell(t("一行谱比纸还高，下面会被切掉。请到“文件 → 页面设置”把谱子改小，或者换大一点的纸"))
+            self.app.tell(t("一行谱比纸还高，下面会被切掉。请到“谱子 → 页面设置”把谱子改小，或者换大一点的纸"))
 
     def _away(self, place):
         """这一行离现在的画面有多远。"""

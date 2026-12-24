@@ -839,6 +839,19 @@ class RenameTest(unittest.TestCase):
         line = read_tree(d.root).lines[-1]
         self.assertEqual((line.name, line.piano), ("Keys", True))
 
+    def test_reading_only_what_changed(self):
+        """改过以后只重读改过的小节，读出来的要和从头读的一样。"""
+        for path in sorted(Path("examples").glob("*.musicxml")):
+            d = Document(load_tree(path))
+            for i in range(12):
+                name = list(d.notes)[i * 5]
+                d.change(d.delete, [name]) if i % 3 == 0 else d.change(d.move, [name], 1)
+                fast, slow = d.score(), read_tree(d.root)
+                self.assertEqual([[(n.midi, n.lyric, n.ref) for n in line.notes] for line in fast.lines],
+                                 [[(n.midi, n.lyric, n.ref) for n in line.notes] for line in slow.lines])
+                for one, two in zip(fast.lines, slow.lines):
+                    np.testing.assert_allclose([(n.start, n.end) for n in one.notes], [(n.start, n.end) for n in two.notes], atol=1e-6)
+
 
 if __name__ == "__main__":
     unittest.main()
