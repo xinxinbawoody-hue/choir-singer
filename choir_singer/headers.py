@@ -27,6 +27,11 @@ HIGHEST = 12                                 # 最多能输入多少分贝
 CROWD = 16                                   # 一条线最多几个人
 
 
+def has_pedal(line):
+    """小提琴这样的乐器没有踏板；竖琴、颤音琴的谱子上写了，就算有。"""
+    return line.piano and not (line.tool and line.guessed)
+
+
 class Headers:
     def __init__(self, parent, rows, on_voice, on_mix, on_reset, on_volume, on_pedal, title, on_name):
         self.rows, self.on_voice, self.on_mix, self.on_reset, self.on_volume = rows, on_voice, on_mix, on_reset, on_volume
@@ -96,7 +101,7 @@ class Headers:
                 self._box(box, top, self._shade_of(r, box), 6, tag)
                 text((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, sign, INK, 11, anchor="center")
             text(across, 74, t("{count} 人", count=row.people), INK, 11, anchor="center")
-        else:
+        elif has_pedal(row.line):
             down = row.line.pedalled
             self._box(PEDAL, top, row.color if down else self._shade_of(r, PEDAL), 6, tag)
             text(across, 74, t("踏板：开") if down else t("踏板：关"), ON_ACCENT if down else SOFT, 11, anchor="center")
@@ -123,7 +128,7 @@ class Headers:
         r = int(y // ROW)
         if not 0 <= r < len(self.rows):
             return None
-        for box in (NAME, MUTE, SOLO, MENU, SLIDER) + (LEVEL,) + ((PEDAL,) if self.rows[r].line.piano else (FEWER, MORE, COUNT)) + ((RESET,) if self.rows[r].edited else ()):
+        for box in (NAME, MUTE, SOLO, MENU, SLIDER) + (LEVEL,) + ((FEWER, MORE, COUNT) if not self.rows[r].line.piano else (PEDAL,) if has_pedal(self.rows[r].line) else ()) + ((RESET,) if self.rows[r].edited else ()):
             if box[0] <= x <= box[2] and box[1] <= y - r * ROW <= box[3]:
                 return r, box
         return None

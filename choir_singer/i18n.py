@@ -599,8 +599,14 @@ ENGLISH = {
         "a tempo",
     "速度变化，从选中的第一个音开始；再点一次就去掉":
         "Tempo changes, from the first selected note; choose again to remove",
-    "“{name}”是乐器，不唱，用钢琴的声音弹。要它唱就写上歌词。":
-        "“{name}” is an instrument: it is not sung but played with the piano sound. To have it sung, write lyrics for it.",
+    "乐器不唱，用钢琴的声音弹：{names}。要唱就写上歌词":
+        "Instruments played with the piano sound, not sung: {names}. Write lyrics to have them sung",
+    "“{name}”是打击乐，软件不会弹，只显示在谱子上。":
+        "“{name}” is percussion: it is shown in the score but not played.",
+    "乐器用 MuseScore 自带的声音弹：{names}":
+        "Instruments played with MuseScore's own sounds: {names}",
+    "MuseScore 的乐器声音":
+        "MuseScore's instruments",
     "琶音（和弦）":
         "Roll chord",
     "琶音要加在和弦上：几个音叠在一起才能分开弹":

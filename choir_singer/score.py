@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from bisect import bisect_right
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cache, cached_property
 from pathlib import Path
 
 from .i18n import Text
@@ -183,6 +183,18 @@ def _find_musescore():
             return str(found[0])
     for base in filter(None, (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"))):
         found = sorted(Path(base).glob("MuseScore*/bin/MuseScore*.exe"), reverse=True)
+        if found:
+            return str(found[0])
+    return None
+
+
+@cache
+def band():
+    """MuseScore 自带的乐器音源在哪里，各种乐器都有。没装 MuseScore 就是 None。"""
+    program = _find_musescore()
+    home = Path(program).resolve().parent.parent if program else Path("/usr")
+    for folder in (home / "sound", home / "Resources" / "sound", *home.glob("share/mscore*/sound"), home / "share" / "sounds" / "sf3"):
+        found = sorted(folder.glob("*.sf3"))
         if found:
             return str(found[0])
     return None
@@ -365,7 +377,15 @@ def read_tree(root, known=None):
         raise ScoreError(Text("谱子里没有声部。"))
     order = _play_order([p.findall("measure") for p in parts], warnings)
 
+    keys = {x.get("id"): int(x.findtext("midi-unpitched") or 0) - 1 for x in root.iterfind("part-list/score-part/midi-instrument")}
     for part in parts:
+        drums = [n for n in part.iterfind("measure/note") if n.find("unpitched") is not None]
+        if drums and band():
+            tools[part.get("id")] = DRUMS
+            for n in drums:                  # 哪一件打击乐：MIDI 里用音高表示，不知道的当作小军鼓
+                own = n.find("instrument")
+                key = keys.get(own.get("id"), -1) if own is not None else -1
+                n.set("drum", str(key if key >= 0 else 38))
         name = " ".join(names.get(part.get("id"), part.get("id")).split()) or part.get("id")      # 有的软件把名字分成几行写
         measures = part.findall("measure")
         units, d, fifths, shift, signs, sign = [], 1, 0, 0, [], None   # 每个小节里一拍分成几份、是几个升降号、移调乐器差几个半音、什么拍号
@@ -386,6 +406,8 @@ def read_tree(root, known=None):
                 lengths.append((starts[-1][0], clock - starts[-1][0], signs[index]))
         bars, meters = max(bars, starts, key=len), max(meters, lengths, key=len)
         if not voices:
+            if drums:
+                warnings.append(Text("“{name}”是打击乐，软件不会弹，只显示在谱子上。", name=name))
             continue
 
         words = [any(n["lyric"] for n in chord) for voice in voices.values() for chord in voice.values()]
@@ -395,8 +417,6 @@ def read_tree(root, known=None):
         if few and tool is not None:
             lines.append(_read_piano(name, voices, dyn, wedges, pedal, clock))
             lines[-1].key, lines[-1].tool = part.get("id"), tool or None
-            if tool:
-                warnings.append(Text("“{name}”是乐器，不唱，用钢琴的声音弹。要它唱就写上歌词。", name=name))
             continue
         split = 0
         for (staff, voice), chords in sorted(voices.items()):
@@ -407,6 +427,9 @@ def read_tree(root, known=None):
                 lines.append(Line(name + (f" {split}" if which else ""), _pick_line(chords, i),
                                   _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which))
 
+    played = "、".join(line.name for line in lines if line.tool)
+    if played:
+        warnings.append(Text("乐器用 MuseScore 自带的声音弹：{names}" if band() else "乐器不唱，用钢琴的声音弹：{names}。要唱就写上歌词", names=played))
     _fill_missing_lyrics([line for line in lines if not line.piano], warnings)
     marks = _tempo_marks(sorted(((at, what) for at, what in tempos if isinstance(what, float)), key=lambda x: not isinstance(x[1], Rough)))
     marks = _bend(marks, sorted({at: what for at, what in sorted(((at, what) for at, what in tempos if isinstance(what, Bend)), key=lambda x: x[1].kind != "end")}.items()), [at for at, _ in bars],
@@ -552,6 +575,7 @@ def _guess_pedal(notes, bars):
 
 
 SHORT = .125                                 # 颤音、波音里的一个音有几拍
+DRUMS = 128                                  # 打击乐没有自己的音色号，接在 127 后面
 TOOL_SOUND = 48                               # 不知道是什么音色的乐器，导出 MIDI 时写成弦乐
 ROLL = .08                                   # 琶音里一个音比前一个晚几拍
 STACCATO, ACCENT = {"staccato", "staccatissimo", "spiccato"}, {"accent", "strong-accent"}
@@ -746,8 +770,8 @@ def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, 
             signs |= own | {x.tag for x in el.findall("notations/articulations/*")}
             if el.get("id"):
                 times.setdefault(el.get("id"), []).append(start)
-            pitch = el.find("pitch")
-            if pitch is not None:
+            pitch, drum = el.find("pitch"), el.get("drum")
+            if pitch is not None or drum:
                 lyric, joined, unfinished = _lyric(el, verse)
                 chords = voices.setdefault(voice_key(el), {})
                 add = lambda at, end, midi, **more: chords.setdefault(at, []).append(dict(
@@ -763,12 +787,13 @@ def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, 
                             if g["id"]:
                                 times.setdefault(g["id"], []).append(start + k * size)
                         words = dict(lyric=None, joined=False, unfinished=False)
-                pieces = _ornament(signs, start + length - main)
+                key = _midi(pitch) + shift if pitch is not None else int(drum)
+                pieces = _ornament(signs, start + length - main) if pitch is not None else [(0, 0)]
                 for k, (at, step) in enumerate(pieces):
                     last = k + 1 == len(pieces)
                     # 和弦里只有带记号的那个音在动，别的音一直按着
                     moved = _neighbour(pitch, step, fifths) if step and own else 0
-                    add(main + at, start + length if last else main + pieces[k + 1][0], _midi(pitch) + shift + moved,
+                    add(main + at, start + length if last else main + pieces[k + 1][0], key + moved,
                         tie=not own if k else not graces and any(t.get("type") == "stop" for t in el.findall("tie")),
                         breath=last and bool(signs & {"breath-mark", "caesura"}), staccato=len(pieces) == 1 and bool(signs & STACCATO),
                         accent=not k and bool(signs & ACCENT), tremolo=tremolo if len(pieces) == 1 and not graces else None, **words)

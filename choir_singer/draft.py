@@ -2,6 +2,7 @@
 import numpy as np
 
 from .mixer import SR, Track
+from .score import DRUMS
 
 BALANCE = .42                                # 和真唱差不多响，再轻一点
 
@@ -18,7 +19,7 @@ def tone(midi, seconds, attack=.02, release=.08):
 def track(line, seconds, pan=0.0, begin=0.0):
     """从 begin 秒开始、长 seconds 秒的简单音色。"""
     sound = np.zeros(int(seconds * SR), np.float32)
-    for n in line.notes:
+    for n in line.notes if line.tool != DRUMS else ():         # 打击乐没有音高，等真的声音
         at = int((n.start - begin) * SR)
         if n.end > begin and at < len(sound):
             wave = tone(n.midi, n.end - n.start)[max(0, -at):]
