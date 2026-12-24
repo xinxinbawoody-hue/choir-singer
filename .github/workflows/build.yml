@@ -81,6 +81,7 @@ jobs:
         run: |
           Set-Service WinDefend -StartupType Automatic -ErrorAction SilentlyContinue
           Start-Service WinDefend -ErrorAction SilentlyContinue
+          foreach ($i in 1..12) { if (Get-MpPreference -ErrorAction SilentlyContinue) { break }; Start-Sleep 5; Start-Service WinDefend -ErrorAction SilentlyContinue }   # 服务有时要等一会儿才起来
           Get-MpPreference | ForEach-Object { $_.ExclusionPath } | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
           $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
           if (-not $mp) { $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
