@@ -4,6 +4,8 @@
 
 Open a choir score from MuseScore, and the app sings every part with its lyrics, plays the piano part and mixes them into a choir recording. You can edit the score on the staff and listen as you go. It sings English and Chinese, with female and male voices. The interface is in English or Chinese (switch at the top right).
 
+![The window: staff notation, mixer and playback buttons](docs/window.en.png)
+
 ## Windows
 
 You need 64-bit Windows 10 or 11. Python is not required.
