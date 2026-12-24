@@ -79,7 +79,8 @@ def main(score, folder, how):
     until(lambda: False, 4)
     a.staff.open_marks()
     judge("marks", a.staff.panel)
-    a.destroy()
+    import os
+    os._exit(0)
 
 
 if __name__ == "__main__":
