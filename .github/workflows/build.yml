@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# 又推了新的，旧的就不用打包了：苹果的机器很少，要排队
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   windows:
     runs-on: windows-latest
