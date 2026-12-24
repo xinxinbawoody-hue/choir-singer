@@ -222,7 +222,7 @@ def tempos(document):
     for p in range(len(document.parts)):
         for m, beat, _, direction in _timed(document, p):
             for sound in direction.findall("sound[@tempo]"):
-                found.setdefault((m, beat), float(sound.get("tempo")))
+                found.setdefault((m, beat), round(float(sound.get("tempo")), 2))         # MuseScore 会写成 76.0002
     return dict(sorted(found.items()))
 
 
