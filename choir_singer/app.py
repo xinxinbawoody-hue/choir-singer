@@ -623,10 +623,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             else:
                 strip.grid_forget()
         self.staff.show_bottom(on)
-        if on or self.view == "staff":       # 五线谱的工具栏上有按钮
-            self.handle.grid_forget()
+        self.handle.configure(text=(t("▾ 收起底栏") if on else t("▴ 显示底栏")) + ("" if MAC else "  F9"))
+        if on and self.strips[2].winfo_manager():        # 放在说明那一行的右边，不另外占地方
+            self.handle.grid(row=4, sticky="ne", padx=0, pady=(10, 0))
+            self.handle.lift()
         else:
-            self.handle.grid(row=5, sticky="e", padx=6, pady=(4, 0))
+            self.handle.grid(row=5, sticky="e", padx=0, pady=(4, 0))
+
+    def under_bottom(self):
+        """藏起底栏能多出来多高；已经藏着就是 0。"""
+        return sum(strip.winfo_height() + 14 for strip in self.strips[:2] if strip.winfo_manager()) if self.shown["bottom"] and self.score else 0
 
     def _flash(self):
         """说明那一行藏着的时候，有话要说就在下面露出来几秒。"""
@@ -2449,7 +2455,7 @@ def smooth():
 
     Python 同一时间只有一个线程在跑，界面每画一笔都要等后台让出来，默认一次最多等 5 毫秒，画一屏就是几百毫秒。
     """
-    sys.setswitchinterval(.0005)
+    sys.setswitchinterval(.0001)
     gc.set_threshold(20000, 20, 50)          # 清理内存时界面会停一下，少清理几次
 
 
