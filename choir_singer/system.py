@@ -1,0 +1,114 @@
+"""苹果电脑和 Windows 不一样的地方：快捷键、滚轮、清晰的屏幕、证书。"""
+import ctypes
+import os
+import shutil
+import sys
+import tempfile
+import tkinter as tk
+from functools import lru_cache
+from pathlib import Path
+
+from PIL import Image, ImageTk
+
+MAC = sys.platform == "darwin"
+CTRL = "Command" if MAC else "Control"       # 快捷键用的那个键，写在 bind 里
+RIGHT = ("<Button-2>", "<Control-Button-1>") if MAC else ("<Button-3>",)      # 点右键
+
+
+def keys(words):
+    """说明里的快捷键，苹果电脑上写成 ⌘。"""
+    return words.replace("Ctrl+", "⌘").replace("Ctrl", "⌘") if MAC else words
+
+
+def turned(event):
+    """滚轮转了多少，Windows 的一格是 120。苹果电脑上报的是行数，触摸板一次只有一两行。"""
+    return event.delta * 40 if MAC else event.delta
+
+
+@lru_cache(1)
+def density():
+    """屏幕上一个点有几个像素。苹果的高清屏是 2，别的系统按像素算，总是 1。"""
+    if "CHOIR_SINGER_DENSITY" in os.environ:           # 自动检查用
+        return int(os.environ["CHOIR_SINGER_DENSITY"])
+    if not MAC:
+        return 1
+    try:
+        objc = ctypes.CDLL("/usr/lib/libobjc.dylib")
+        ctypes.CDLL("/System/Library/Frameworks/AppKit.framework/AppKit")
+        objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
+        send = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
+        get = lambda kind, thing, name: ctypes.CFUNCTYPE(kind, ctypes.c_void_p, ctypes.c_void_p)(send)(thing, objc.sel_registerName(name))
+        screen = get(ctypes.c_void_p, objc.objc_getClass(b"NSScreen"), b"mainScreen")
+        return max(1, round(get(ctypes.c_double, screen, b"backingScaleFactor"))) if screen else 1
+    except (OSError, AttributeError):
+        return 1
+
+
+@lru_cache(1)
+def _folder():
+    import atexit
+    folder = tempfile.mkdtemp(prefix="choir-singer-")
+    atexit.register(shutil.rmtree, folder, True)
+    return Path(folder)
+
+
+class Picture:
+    """画布或按钮上的图片。高清屏上，Tk 自己的图片会被放大一倍、变模糊，所以换成系统的图片；它只能从文件读。"""
+
+    count = 0
+
+    def __init__(self, picture, master):
+        """picture 的宽和高都是屏幕上的 density() 倍。"""
+        self.size = picture.size
+        if density() == 1 or "nsimage" not in master.tk.splitlist(master.tk.call("image", "types")):
+            self.native, self.photo = None, ImageTk.PhotoImage(self._small(picture), master=master)
+            self.name = str(self.photo)
+            return
+        Picture.count += 1
+        self.tk, self.name, self.native = master.tk, f"native{Picture.count}", True
+        self.tk.call("image", "create", "nsimage", self.name, *self._options(picture))
+
+    def _small(self, picture):
+        return picture.reduce(density()) if density() > 1 else picture
+
+    def _options(self, picture):
+        file = _folder() / f"{self.name}.tif"
+        picture.save(file, dpi=(72 * density(), 72 * density()))
+        return "-source", str(file), "-as", "file", "-width", picture.width // density(), "-height", picture.height // density()
+
+    def paste(self, picture):
+        """换成同样大小的另一张。"""
+        if self.native:
+            self.tk.call(self.name, "configure", *self._options(picture))
+        else:
+            self.photo.paste(self._small(picture))
+
+    def __str__(self):
+        return self.name
+
+    def __del__(self):
+        if self.native:
+            try:
+                self.tk.call("image", "delete", self.name)
+                (_folder() / f"{self.name}.tif").unlink(missing_ok=True)
+            except (tk.TclError, RuntimeError, OSError):
+                pass                         # 窗口已经关了
+
+
+def certificates():
+    """下载声音时用的证书。苹果电脑上，打包好的 Python 找不到系统的证书，所以自己带一份。"""
+    if not MAC:
+        return None
+    import ssl
+    import certifi
+    return ssl.create_default_context(cafile=certifi.where())
+
+
+def tell_failure(words):
+    """窗口还没打开就出错了，弹出来说一声。"""
+    if sys.platform == "win32":
+        ctypes.windll.user32.MessageBoxW(None, words, "合唱谱演唱 / Choir Singer", 0x10)
+    elif MAC:
+        import subprocess
+        subprocess.run(["osascript", "-e", "on run words", "-e", 'display alert "合唱谱演唱 / Choir Singer" message (item 1 of words)', "-e", "end run", words])

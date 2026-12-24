@@ -19,7 +19,22 @@
 
 声音、音量、人数、力度这些设置，每份谱子各记各的，下次打开还在。
 
-### 在五线谱上改谱子
+## 使用（Mac）
+
+需要 M1、M2、M3 等苹果芯片的 Mac，macOS 14 或以上。Intel 芯片的 Mac 用不了。
+
+1. 在 [Releases](../../releases) 下载 `ChoirSinger-Mac.zip`，双击解压，把 `ChoirSinger` 拖到“应用程序”文件夹，再双击打开。
+2. 第一次会提示无法验证，点“完成”，然后打开“系统设置 → 隐私与安全性”，往下找到“仍要打开”并点击，再次提示时点“打开”。这是因为软件没有经过苹果的付费认证。如果提示的是“包含恶意软件”，请不要继续，在 [Issues](../../issues) 告诉作者。
+3. 之后和 Windows 一样用，快捷键里的 `Ctrl` 换成 `⌘`。
+
+## 同时打开几份谱子
+
+- 把一份或几份谱子拖进窗口就会打开，已经开着谱子时也一样。也可以按 `Ctrl` + `O` 或点标签旁边的“＋”。
+- 每份谱子一个标签：点标签换过去，点 × 或按 `Ctrl` + `W` 关掉，`Ctrl` + `Tab` 换到下一份。标签上有 • 表示还有改动没保存。
+- 一份谱子在演唱时，可以去看、去改另一份，标签上会显示唱到百分之几。一次只能唱一份。
+- 在一份谱子里复制的音，可以贴到另一份里。
+
+## 改谱子
 
 - 点一个音符选中它，上下拖动或按 `↑` `↓` 改音高（按键是半音，加 `Ctrl` 是八度）；也可以直接按 `A` 到 `G`。
 - 按 `3` 到 `7` 或点上面的音符按钮改长短，`.` 是附点，`T` 是延音线，`Delete` 删除。这些和 MuseScore 一样。
@@ -35,6 +50,7 @@
 - 改声部名称：在音量控制那一栏双击名字，或者用“音符 → 改声部名称…”。
 - 点歌词就能改；没有歌词的音，双击它来写：空格、回车或右箭头到下一个音，左箭头回到上一个，减号接着写同一个单词的下一个音节。末尾加下划线 `_` 就有延长线，去掉就没有。
 - 选中音以后点“记号”，可以加 p、f、渐强渐弱和踏板线。点谱上的 p、f 可以换；点渐强渐弱或踏板线，拖两头的圆点改长短，按 `Delete` 删掉。
+- 自动加踏板：“音符 → 自动加踏板”，软件按和声给钢琴加上踏板线，加完可以像自己画的一样改。只想加一段，就先选中那一段，再用“记号”里的“自动加踏板”。
 - 只想改一个音的力度：选中它，在工具栏的“力度”里填 1 到 127。空着就跟着谱上的 p、f 走。
 - 点“音量控制”（或按 `F10`），右边会出现每个声部的音量、静音、独奏、人数和声音，再点一次收起来。抓住它顶上那一条往外拖，或者点“单独放”，就变成一个可以随便放的小窗口；点“放回右边栏”又回到右边。
 - 点第一页最上面的标题或作者就能改（也在“音符 → 标题和作者…”里）：标题、副标题、作词、作曲、编曲。导出的 MusicXML 里也有。
@@ -139,12 +155,16 @@ Copyright (C) 2026 Woody (xinxinbawoody-hue)
 | `choir_singer/mixer.py` | 按力度、音量、静音混音并导出 |
 | `choir_singer/player.py` | 播放、暂停、跳转 |
 | `choir_singer/app.py` | 窗口界面 |
+| `choir_singer/tabs.py` | 同时打开的几份谱子，和上面那一排标签 |
+| `choir_singer/pedal.py` | 自动加踏板 |
+| `choir_singer/link.py` | 让别的软件把谱子送进来打开 |
 | `choir_singer/headers.py` | 左边一栏：声音、音量、静音、独奏 |
 | `choir_singer/exporting.py` | 导出音频的窗口 |
 | `choir_singer/history.py` | 撤回和重做 |
 | `choir_singer/timeline.py` | 时间轴和力度曲线 |
 | `choir_singer/theme.py` | 颜色和字体 |
 | `choir_singer/i18n.py` | 界面的中英文对照 |
+| `choir_singer/system.py` | Mac 和 Windows 不一样的地方 |
 | `choir_singer/settings.py` | 记住语言和钢琴音源 |
 
 从代码运行（Python 3.10 以上）：
@@ -154,6 +174,8 @@ pip install -r requirements.txt
 python main.py
 ```
 
+别的软件想用它打开一份谱子：设置文件夹（Windows 是 `%LOCALAPPDATA%\ChoirSinger`，Mac 是 `~/Library/Application Support/ChoirSinger`）里的 `program.json` 写着启动命令 `{"command": [...]}`，在后面接上谱子的完整路径，启动它就行。软件已经开着时，谱子会在原来的窗口里多开一个标签。
+
 运行测试：`python -m unittest discover -s tests`
 
-每次把代码推到 GitHub，都会自动测试并打包 Windows 软件（`packaging/build_portable.py`）。打包好的文件夹里是官方签名的 Python 和本项目的代码，没有自制的 exe，因为没有签名的 exe 常被杀毒软件误删。发布到 Releases 由作者手动完成。
+每次把代码推到 GitHub，都会自动测试并打包 Windows 软件（`packaging/build_portable.py`）和 Mac 软件（`packaging/mac.spec`）。Windows 的文件夹里是官方签名的 Python 和本项目的代码，没有自制的 exe，因为没有签名的 exe 常被杀毒软件误删。发布到 Releases 由作者手动完成。

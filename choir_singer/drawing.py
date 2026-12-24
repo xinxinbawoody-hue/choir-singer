@@ -17,8 +17,8 @@ from .fonts import CHINESE
 
 LINK = "{http://www.w3.org/1999/xlink}href"
 BOLD, ITALIC = {"ending", "fing", "reh", "tempo"}, {"dir", "dynam", "mNum"}      # 和 Verovio 写在样式表里的一样
-SERIF = "Times New Roman" if sys.platform == "win32" else "Liberation Serif"
-SPARE = ("Microsoft YaHei", "Segoe UI Symbol") if sys.platform == "win32" else ()       # 字体里没有的字，先到这里面找
+SERIF = "Times New Roman" if sys.platform in ("win32", "darwin") else "Liberation Serif"
+SPARE = {"win32": ("Microsoft YaHei", "Segoe UI Symbol"), "darwin": ("PingFang SC", "Songti SC", "Apple Symbols")}.get(sys.platform, ())       # 字体里没有的字，先到这里面找
 
 
 class Drawing:

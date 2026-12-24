@@ -5,6 +5,7 @@ from bisect import bisect_right
 import customtkinter as ctk
 
 from .score import DYNAMICS
+from .system import CTRL, RIGHT
 from .theme import ACCENT, CARD, EDGE, FONT, SOFT, blend, shade
 
 ROW, RULER = 108, 26                         # 一行和小节号那一条的高度（按 100% 缩放）
@@ -67,13 +68,14 @@ class Timeline:
         self.body.bind("<Button-1>", self._press)
         self.body.bind("<B1-Motion>", self._move)
         self.body.bind("<ButtonRelease-1>", self._release)
-        self.body.bind("<Button-3>", self._remove)
+        for click in RIGHT:
+            self.body.bind(click, self._remove)
         self.body.bind("<Motion>", self._hover)
         for event in ("<Button-1>", "<B1-Motion>"):
             self.ruler.bind(event, lambda e: self.on_seek(self._time(self.ruler.canvasx(e.x))))
         for canvas in (self.ruler, self.body):
             canvas.bind("<Shift-MouseWheel>", lambda e: self.look("scroll", -1 if e.delta > 0 else 1, "units"))
-            canvas.bind("<Control-MouseWheel>", lambda e: self.set_zoom(self.zoom * (1.25 if e.delta > 0 else .8)))
+            canvas.bind(f"<{CTRL}-MouseWheel>", lambda e: self.set_zoom(self.zoom * (1.25 if e.delta > 0 else .8)))
         ctk.AppearanceModeTracker.add(lambda mode: self.body.winfo_exists() and self.redraw(), self.body)
 
     # ---------- 坐标 ----------

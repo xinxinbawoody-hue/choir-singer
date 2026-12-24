@@ -6,6 +6,7 @@ import customtkinter as ctk
 from .i18n import t
 from .popup import Popup, close
 from .staffview import SPACES
+from .tabs import titles
 from .theme import CARD, FONT, INK, PAGE, QUIET, QUIET_PRESSED, SOFT, shade
 
 HELP = (
@@ -27,11 +28,15 @@ HELP = (
     ("力度、渐强渐弱和踏板", (
         "选中音，点“记号”，再选 p、f、渐强渐弱或者踏板线。要画在一段音下面，先点第一个音，按住 Shift 点最后一个音。",
         "点谱上的 p、f 可以换成别的。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。",
+        "让软件自己加踏板线：“音符”菜单里的“自动加踏板”，或者先选中钢琴的一段再点“记号”里的那个。它按和声换踏板，加完可以像自己画的一样改，不满意就撤回。",
         "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。")),
     ("小节、拍号、调号和速度", ("都在最上面的“音符”菜单里。拍号和调号可以选从第几小节换到第几小节。",)),
     ("标题、作者和换行", (
         "点第一页最上面的标题或作者就能改。还没有的话，用“音符”菜单里的“标题和作者…”。",
         "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。")),
+    ("同时打开几份谱子", (
+        "“文件 → 打开谱子”、最右边的“＋”，或者把一份或几份谱子拖进窗口，都可以再打开。每份一个标签，点标签换过去，点 × 关掉，Ctrl+Tab 换到下一份。",
+        "标签上的 • 是有改动没保存。一份谱子在演唱时，可以去看、去改另一份；一份里复制的音可以贴到另一份。")),
     ("纸张和 PDF", (
         "“文件”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。",
         "“导出 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。")),
@@ -50,17 +55,20 @@ def _contents(app):
     editing = idle and app.score and app.view == "staff"
     only = lambda usable, items: [(x[0], x[1], x[2] if usable else None) if isinstance(x, tuple) else x for x in items]
     tick = lambda on, words: ("✓" if on else "") + words
-    files = [(t("打开谱子…"), "Ctrl+O", app.choose_score)]
+    files = [(t("打开谱子…"), "Ctrl+O", app.open_page)]
+    names = titles(app.works)
+    opened = [None, t("打开着的谱子"), *((tick(work is app.work, name), "", lambda work=work: app.switch_to(work)) for work, name in zip(app.works, names))
+              ] if len(app.works) > 1 else []
     if not app.score:
-        found = [(t("文件"), only(idle, files) + [None, (t("退出"), "", app.leave)])]
+        found = [(t("文件"), files + opened + [None, (t("退出"), "", app.leave)])]
     else:
         found = [
-            (t("文件"), only(idle, files + [
-                (t("重新读谱"), "", lambda: app.load_score(app.path)), None,
+            (t("文件"), files + [(t("关闭这份谱子"), "Ctrl+W", app.close_work)] + only(idle, [
+                (t("重新读谱"), "", app.reload), None,
                 (t("保存工程"), "Ctrl+S", app.save_project), (t("工程另存为…"), "", lambda: app.save_project(choose=True)), None,
                 (t("导出音频…"), "Ctrl+E", app.export_audio), (t("导出 PDF…"), "Ctrl+P", app.export_pdf),
-                (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), None, (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page), None,
-                (t("退出"), "", app.leave)])),
+                (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), None, (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)]) + opened + [
+                None, (t("退出"), "", app.leave)]),
             (t("编辑"), only(editing, [
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
                 (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste), None,
@@ -69,7 +77,8 @@ def _contents(app):
                 (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
                 (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), (t("延音线"), "T", staff.tie), None,
                 (t("连音线"), "S", staff.slur), (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
-                (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks), None,
+                (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks),
+                (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
                 (t("换速度…"), "", lambda: staff.change_sign("tempo")), None,
                 (t("标题和作者…"), "", staff.edit_heading), (t("改声部名称…"), "", app.rename_part), None,

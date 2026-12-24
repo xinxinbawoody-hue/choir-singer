@@ -4,6 +4,7 @@ import tkinter as tk
 
 import customtkinter as ctk
 
+from .system import keys
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, QUIET, SOFT, shade
 
 
@@ -35,7 +36,7 @@ class Choices:
             picked = words.startswith("✓")
             mark = tk.Label(row, text="✓" if picked else "", width=2, font=self.font(12), foreground=shade(ACCENT))
             label = tk.Label(row, text=words.lstrip("✓"), font=self.font(), anchor="w", foreground=shade(INK if action else EDGE))
-            short = tk.Label(row, text=key, font=self.font(12), anchor="e", foreground=shade(SOFT if action else EDGE))
+            short = tk.Label(row, text=keys(key), font=self.font(12), anchor="e", foreground=shade(SOFT if action else EDGE))
             mark.pack(side="left", ipady=px(5))
             label.pack(side="left", padx=(0, px(36)))
             short.pack(side="right", padx=(0, px(12)))

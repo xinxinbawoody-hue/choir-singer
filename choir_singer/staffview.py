@@ -3,13 +3,14 @@ import time
 import tkinter as tk
 from bisect import bisect_right
 from fractions import Fraction
-from functools import lru_cache
+from functools import cached_property, lru_cache
+from io import BytesIO
 from math import cos, pi, sin
 from tkinter import font as tkfont
 
 import customtkinter as ctk
 import resvg_py
-from PIL import Image, ImageTk
+from PIL import Image
 
 from . import fonts, heading
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of
@@ -20,6 +21,7 @@ from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, del
                     strength, stretch)
 from .popup import Popup, ToolWindow, close as close_popup
 from .signdialog import ask_sign, ask_tempo
+from .system import CTRL, Picture, density, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, shade
 
 LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
@@ -55,7 +57,7 @@ class StaffView:
         self.heights = {}                    # 第几次排版 -> 那时选中的音有多高
         self.restarts = 0                    # 排版的进程意外退出、重新启动过几次
         self.beats = {}                      # 小节里每个时间的位置，见 _beats
-        self.value, self.dots, self.clip = "quarter", 0, []
+        self.value, self.dots = "quarter", 0
         self.waiting = self.entry = self.drag = None
         self.picked = self.pull = None       # 选中的记号：(记号, 第几页, 画面上的位置)；正在拖它的哪一头
         self.shown_width, self.following = 0, True
@@ -127,28 +129,28 @@ class StaffView:
         c.bind("<Configure>", self._resized)
         c.bind("<Button-1>", self._press)
         c.bind("<Shift-Button-1>", lambda e: self._press(e, "between"))
-        c.bind("<Control-Button-1>", lambda e: self._press(e, "one more"))
+        c.bind(f"<{CTRL}-Button-1>", lambda e: self._press(e, "one more"))
         c.bind("<B1-Motion>", self._drag_note)
         c.bind("<ButtonRelease-1>", self._release)
         c.bind("<Double-Button-1>", self._double)
         c.bind("<Motion>", self._hover)
         c.bind("<Leave>", lambda e: c.delete("ghost"))
-        c.bind("<MouseWheel>", lambda e: self._scroll("scroll", round(-e.delta * .8), "units"))
-        c.bind("<Shift-MouseWheel>", lambda e: self._scroll_across("scroll", round(-e.delta * .8), "units"))
-        c.bind("<Control-MouseWheel>", lambda e: self.set_zoom(1.15 ** (e.delta / 120), (e.x, e.y)))
+        c.bind("<MouseWheel>", lambda e: self._scroll("scroll", round(-turned(e) * .8), "units"))
+        c.bind("<Shift-MouseWheel>", lambda e: self._scroll_across("scroll", round(-turned(e) * .8), "units"))
+        c.bind(f"<{CTRL}-MouseWheel>", lambda e: self.set_zoom(1.15 ** (turned(e) / 120), (e.x, e.y)))
         for button, step in ((4, -90), (5, 90)):
             c.bind(f"<Button-{button}>", lambda e, step=step: self._scroll("scroll", step, "units"))
-            c.bind(f"<Control-Button-{button}>", lambda e, step=step: self.set_zoom(1.15 if step < 0 else 1 / 1.15, (e.x, e.y)))
+            c.bind(f"<{CTRL}-Button-{button}>", lambda e, step=step: self.set_zoom(1.15 if step < 0 else 1 / 1.15, (e.x, e.y)))
         for keys, action in {
             "<Up>": lambda: self.move(semitones=1), "<Down>": lambda: self.move(semitones=-1),
-            "<Control-Up>": lambda: self.move(octaves=1), "<Control-Down>": lambda: self.move(octaves=-1),
+            f"<{CTRL}-Up>": lambda: self.move(octaves=1), f"<{CTRL}-Down>": lambda: self.move(octaves=-1),
             "<Left>": lambda: self.step(-1), "<Right>": lambda: self.step(1),
             "<Shift-Left>": lambda: self.step(-1, True), "<Shift-Right>": lambda: self.step(1, True),
             "<Prior>": lambda: self._scroll("scroll", -self.canvas.winfo_height() + 60, "units"),
             "<Next>": lambda: self._scroll("scroll", self.canvas.winfo_height() - 60, "units"),
-            "<Control-Home>": lambda: self._scroll("moveto", 0), "<Control-End>": lambda: self._scroll("moveto", 1),
+            f"<{CTRL}-Home>": lambda: self._scroll("moveto", 0), f"<{CTRL}-End>": lambda: self._scroll("moveto", 1),
             "<Delete>": self.delete, "<BackSpace>": self.delete, "<period>": self.toggle_dot, "<Key-t>": self.tie, "<Key-s>": self.slur, "<Key-x>": self.flip,
-            "<Control-l>": self.write_words, "<Control-c>": self.copy, "<Control-x>": self.cut, "<Control-v>": self.paste,
+            f"<{CTRL}-l>": self.write_words, f"<{CTRL}-c>": self.copy, f"<{CTRL}-x>": self.cut, f"<{CTRL}-v>": self.paste,
             "<Return>": self.toggle_break, "<Escape>": self._escape, "<Key-n>": self.toggle_writing, "<Key-N>": self.toggle_writing,
         }.items():
             c.bind(keys, lambda e, action=action: (action(), "break")[1])
@@ -572,7 +574,7 @@ class StaffView:
         high = round(max(ends) + .56 * g) - up
         picture = screen.clean(left, page.top + up, wide, high, round(1.2 * g))
         if picture:
-            self.covers = self.covers[-40:] + [ImageTk.PhotoImage(picture, master=c)]
+            self.covers = self.covers[-40:] + [Picture(picture.resize((wide * density(), high * density())), c)]
             c.create_image(left, page.top + up, image=self.covers[-1], anchor="nw", tags=("cover", f"cover{i}-{row}", tag))
             if stem:
                 at, thick, below = stem      # 符干在符头的左下或右上
@@ -644,8 +646,8 @@ class StaffView:
     def copy(self):
         if self.selected:
             try:
-                self.clip = self.app.document.copy(self.selected)
-                self.app.tell(t("复制了 {count} 个音，选好位置按 Ctrl+V 粘贴", count=len(self.clip)))
+                self.app.clip = self.app.document.copy(self.selected)
+                self.app.tell(t("复制了 {count} 个音，选好位置按 Ctrl+V 粘贴", count=len(self.app.clip)))
                 return True
             except EditError as e:
                 self.app.tell(t(str(e)))
@@ -656,9 +658,9 @@ class StaffView:
 
     def paste(self):
         self.typing = False
-        if self.clip and self.selected:
+        if self.app.clip and self.selected:
             name = self.selected[0]
-            self._edit([name], lambda d: d.paste(name, self.clip), sound=False)
+            self._edit([name], lambda d: d.paste(name, self.app.clip), sound=False)
 
     # ---------- 强弱、渐强渐弱、踏板和延长线 ----------
     def open_marks(self):
@@ -673,7 +675,7 @@ class StaffView:
         box.grid_of([(x, add(lambda d, x=x: set_dynamic(d, names(), x))) for x in DYNAMICS + MORE_DYNAMICS], 6, t("强弱，写在选中的第一个音那里"))
         line = lambda text: add(lambda d: add_line(d, names(), text))
         box.grid_of([(t("渐强  ＜"), line("crescendo")), (t("渐弱  ＞"), line("diminuendo")), (t("踏板线"), line("pedal")),
-                     (t("歌词延长线（加上或去掉）"), self.toggle_extend)], 3, t("线，画在选中的一段音下面"), plain=True)
+                     (t("自动加踏板"), self.app.auto_pedal), (t("歌词延长线（加上或去掉）"), self.toggle_extend)], 3, t("线，画在选中的一段音下面"), plain=True)
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
                      (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
@@ -1171,6 +1173,11 @@ class StaffView:
     def _resized(self, event):
         if event.width != self.shown_width:
             first, self.shown_width = not self.shown_width, event.width
+            if self.away:
+                return
+            if first and self.pages:
+                self._stand()
+                return
             if first:
                 self._fit()
                 self.drawn = self.scale
@@ -1188,6 +1195,11 @@ class StaffView:
         """宽 width 的纸放大多少，正好和窗口一样宽。窗口很宽时，也不会比 A4 纸的 1.3 倍还大。"""
         return min(self.shown_width - 2 * MARGIN * self.s, 1.3 * self.s * max(width, 1239)) / width
 
+    @property
+    def away(self):
+        """收起来了，眼前是别的谱子：这时不能排，拿到的会是那一份。"""
+        return self.app.staff is not self or not self.app.score
+
     def engrave_soon(self, wait=1):
         if self.waiting:
             self.canvas.after_cancel(self.waiting)
@@ -1196,6 +1208,8 @@ class StaffView:
     def engrave(self):
         """重新排整份谱子。排好以前，画面上还是原来的样子。"""
         self.waiting = None
+        if self.away:                        # 换回来时会重新排
+            return
         self.breaks = self.app.document.xml.breaks()
         self.whole = self.engraver.ask(self.app.document.xml, self.look)
         if not self.pages:
@@ -1224,6 +1238,43 @@ class StaffView:
         look = (self.look[0], "#000000", "#FFFFFF", *self.look[3:])
         self.printing = self.engraver.ask_print(self.app.document.xml, look), done
 
+    def _printed(self, pages):
+        (_, done), self.printing = self.printing, (None, None)
+        done(pages)
+
+    # ---------- 换到别的谱子，再换回来 ----------
+    def park(self):
+        """收起来。返回现在的样子，换回来时交给 unpark。"""
+        self.close_marks()
+        if self.waiting:
+            self.canvas.after_cancel(self.waiting)
+            self.waiting = None
+        return dict(pages=self.pages, rows=self.rows, drawn=self.drawn, selected=list(self.selected), anchor=self.anchor,
+                    corner=(self.canvas.canvasx(0), self.canvas.canvasy(0)))
+
+    def unpark(self, view):
+        """先照原样摆出来，同时重新排一遍：这期间换过纸、字体或者深浅色，随后就对了。"""
+        self.asked, self.heights, self.zoom, self.whole = set(), {}, self.app.staff_zoom, 0
+        if not view or not view["pages"]:    # 上次还没排好就换走了
+            if self.shown_width:
+                self._fit()
+                self.drawn = self.scale
+                self.engrave_soon()
+            return
+        self.pages, self.rows, self.drawn, self.corner = view["pages"], view["rows"], view["drawn"], view["corner"]
+        self.layout = -1                     # 不是现在这个排版进程编号的，改了谱子就排整份
+        self._trace()
+        self.select([n for n in view["selected"] if n in self.app.document.notes], anchor=view["anchor"])
+        if self.shown_width:                 # 窗口已经摆好了；没有的话，摆好的时候会来叫
+            self._stand()
+
+    def _stand(self):
+        """翻到离开时的地方。"""
+        self._stack()
+        self._look_at(*self.corner)
+        self._fit()
+        self.engrave_soon(200)
+
     @property
     def busy(self):
         """是不是在等排好的结果。"""
@@ -1245,10 +1296,10 @@ class StaffView:
                     self._put_pages(number, *result)
             elif kind == "print":
                 if number == self.printing[0]:
-                    self.printing[1](*result)
+                    self._printed(*result)
             elif kind == "failed":
                 if number == self.printing[0]:
-                    self.printing[1](None)
+                    self._printed(None)
                     continue
                 self.app.speed.note(f"engraving failed: {result[0]}")
                 self.heights.pop(number, None)
@@ -1399,10 +1450,13 @@ class StaffView:
                     if (i, r) in self.rows and y + system.top - 90 * self.drawn < high and y + system.bottom + 150 * self.drawn > 0:
                         drawing, begin = self.rows[i, r]
                         rows.append((drawing, -left, y + system.top - begin * self.drawn, self.drawn))
-            picture = paint((wide, high), shade(PAGE), sheets, rows, self.app.fonts)
+            n = density()                    # 高清屏上，一个点要画 n 个像素
+            picture = paint((wide * n, high * n), shade(PAGE), [(*(v * n for v in box), *colors) for *box, colors in
+                                                               ((*sheet[:4], sheet[4:]) for sheet in sheets)],
+                            [(drawing, x * n, y * n, scale * n) for drawing, x, y, scale in rows], self.app.fonts)
             self.screen = Screen(picture, left, top)
-            if self.photo is None or (self.photo.width(), self.photo.height()) != picture.size:
-                self.photo = ImageTk.PhotoImage(picture, master=c)
+            if self.photo is None or self.photo.size != picture.size:
+                self.photo = Picture(picture, c)
                 c.delete("sheet")
                 c.create_image(left, top, image=self.photo, anchor="nw", tags="sheet")
                 c.tag_lower("sheet")
@@ -1613,7 +1667,12 @@ class Screen:
     """现在的画面。改了谱子、新的还没排好时，从上面取一小块来盖住旧的音。位置都是画布上的。"""
 
     def __init__(self, picture, x, y):
-        self.picture, self.x, self.y = picture, x, y
+        self.sharp, self.x, self.y = picture, x, y
+
+    @cached_property
+    def picture(self):
+        """一个点一个像素的画面，只有改音的时候才用得到。"""
+        return self.sharp.reduce(density()) if density() > 1 else self.sharp
 
     def clean(self, x, y, wide, high, room):
         """在符头左右 room 以内找一列最干净的（只有五线谱），拉成符头那么大。不在画面里就是 None。"""
@@ -1681,8 +1740,8 @@ class NoteKey(tk.Label):
     def redraw(self):
         ink = shade(CARD if self.pressed else INK if self.usable else EDGE)
         back = shade(ACCENT if self.pressed else QUIET_PRESSED if self.over and self.usable else QUIET)
-        size = round(self.size * self.s)
-        self.image = tk.PhotoImage(master=self, data=_draw_key(self.kind, ink, back, shade(self.paper), size))
+        size = round(self.size * self.s) * density()
+        self.image = Picture(_draw_key(self.kind, ink, back, shade(self.paper), size), self)
         self.configure(image=self.image, background=shade(self.paper))
 
 
@@ -1700,7 +1759,7 @@ SHAPES = {
 
 @lru_cache(256)
 def _draw_key(kind, ink, back, paper, size):
-    """按钮的图片（PNG）。"""
+    """按钮的图片。"""
     if kind in SHAPES:
         shape = f'<g fill="{ink}" stroke="{ink}" stroke-width="0">{SHAPES[kind]}</g>'
     elif kind == "tie":
@@ -1717,6 +1776,6 @@ def _draw_key(kind, ink, back, paper, size):
                          for k in range(flags))
         if kind == "dot":
             shape += f'<circle cx="{x + 11}" cy="{y}" r="2" fill="{ink}"/>'
-    return bytes(resvg_py.svg_to_bytes(
+    return Image.open(BytesIO(bytes(resvg_py.svg_to_bytes(
         svg_string=f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 36 36">'
-                   f'<rect width="36" height="36" rx="8" fill="{back}"/>{shape}</svg>', background=paper, skip_system_fonts=True))
+                   f'<rect width="36" height="36" rx="8" fill="{back}"/>{shape}</svg>', background=paper, skip_system_fonts=True)))).convert("RGB")

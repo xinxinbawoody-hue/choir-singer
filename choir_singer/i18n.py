@@ -1,8 +1,10 @@
 """界面语言。代码里直接写中文，英文译文放在下面的表里。"""
 import locale
+import re
 import sys
 
 from . import settings
+from .system import keys
 
 LANGUAGES = {"zh": "中文", "en": "English"}
 current = "zh"
@@ -16,7 +18,7 @@ class Text:
 
     def __str__(self):
         words = self.key if current == "zh" else ENGLISH.get(self.key, self.key)
-        return words.format(**{k: str(v) if isinstance(v, Text) else v for k, v in self.values.items()})
+        return keys(words).format(**{k: str(v) if isinstance(v, Text) else v for k, v in self.values.items()})
 
 
 def t(key, **values):
@@ -43,15 +45,22 @@ def _system_language():
         import ctypes
         # 语言编号的低 10 位是主语言，4 表示中文
         return "zh" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 4 else "en"
+    if sys.platform == "darwin":             # 从访达打开的软件，没有 LANG 这些设置
+        import subprocess
+        try:
+            languages = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True, timeout=5).stdout
+            return "zh" if re.search(r"[A-Za-z]+", languages)[0] == "zh" else "en"
+        except (OSError, subprocess.TimeoutExpired, TypeError):
+            return "en"
     return "zh" if (locale.getlocale()[0] or "").startswith("zh") else "en"
 
 
 ENGLISH = {
     "合唱谱演唱": "Choir Singer",
+    "窗口": "Window",
     "把谱子拖到这里": "Drop your score here",
     "支持 MuseScore 文件（.mscz）、导出的 MusicXML 和保存过的工程（.choir）": "MuseScore files (.mscz), exported MusicXML and saved projects (.choir)",
     "选择文件": "Choose file",
-    "换一份谱子": "Change score",
     "{count} 个声部，{time}": "Parts: {count}, {time}",
     "这不是谱子文件。请拖入 .choir、.mscz、.musicxml、.mxl 或 .xml。":
         "This is not a score. Drop a .choir, .mscz, .musicxml, .mxl or .xml file.",
@@ -145,6 +154,9 @@ ENGLISH = {
     "这些歌词不认识，读音是猜的：{words}": "Unknown words, pronunciation guessed: {words}",
     "已停止": "Stopped",
     "没有完成": "Not finished",
+    "“{name}”没有打开": "“{name}” was not opened",
+    "PDF 不能直接打开。请先把它转成 MusicXML，再拖进来": "A PDF cannot be opened directly. Convert it to MusicXML first, then drop it here",
+    "找不到这个文件，可能已经移走或者删掉了。": "This file cannot be found. It may have been moved or deleted.",
     "正在准备声音……": "Preparing the voices…",
     "正在唱：{part}": "Singing: {part}",
     "正在混音……": "Mixing…",
@@ -321,8 +333,8 @@ ENGLISH = {
     "页面设置（纸张大小、谱子大小）…": "Page setup (paper and staff size)…",
     "纸张": "Paper",
     "自定义": "Custom",
-    "宽": "Width",
-    "高": "Height",
+    "宽度": "Width",
+    "高度": "Height",
     "毫米": "mm",
     "方向": "Orientation",
     "竖着": "Portrait",
@@ -361,7 +373,6 @@ ENGLISH = {
     "改": "edited",
     "为了保护原来的谱子，请换一个文件名。": "Please choose another file name, so that the original score is kept.",
     "谱子已存成“{name}”，可以用 MuseScore 打开": "Saved as “{name}”. MuseScore can open it",
-    "改过的内容还没有保存。要先存成工程文件吗？": "The score has unsaved changes. Save them first?",
     "删掉这个记号": "Delete this mark",
     "删除选中的音或记号": "Delete selected notes or mark",
     "力度": "Velocity",
@@ -424,6 +435,13 @@ ENGLISH = {
         "Change tempo",
     "换速度…":
         "Change tempo…",
+    "同时打开几份谱子": "Several scores at once",
+    "“文件 → 打开谱子”、最右边的“＋”，或者把一份或几份谱子拖进窗口，都可以再打开。每份一个标签，点标签换过去，点 × 关掉，Ctrl+Tab 换到下一份。":
+        "Use File → Open, the + at the far right, or drop one or more scores onto the window. Each gets a tab: click it to switch, × to close, Ctrl+Tab for the next one.",
+    "标签上的 • 是有改动没保存。一份谱子在演唱时，可以去看、去改另一份；一份里复制的音可以贴到另一份。":
+        "A • on a tab means unsaved changes. While one score is being sung you can look at and edit another. Notes copied in one score can be pasted into another.",
+    "让软件自己加踏板线：“音符”菜单里的“自动加踏板”，或者先选中钢琴的一段再点“记号”里的那个。它按和声换踏板，加完可以像自己画的一样改，不满意就撤回。":
+        "Let the app add pedal lines: “Add pedal automatically” in the Notes menu, or select part of the piano first and use the one in Marks. It changes the pedal with the harmony. Edit the lines like your own, or undo.",
     "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。":
         "Unsaved changes are backed up automatically. If the app closes unexpectedly, it offers to restore them next time.",
     "没有写速度，按每分钟 90 拍唱":
@@ -495,4 +513,26 @@ ENGLISH = {
         "Click the title or credits at the top of the first page to change them. If there are none yet, use Title and credits… in the Notes menu.",
     "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。":
         "To start a new line after a bar, click a note in that bar and press Enter. A ↵ appears at the end of the line. Do the same again to remove it.",
+    "打开谱子": "Open score",
+    "“{name}”改过的内容还没有保存。要先存成工程文件吗？": "“{name}” has unsaved changes. Save it as a project first?",
+    "自动加踏板": "Add pedal automatically",
+    "去掉所有踏板线": "Remove all pedal lines",
+    "这份谱子里没有钢琴": "There is no piano in this score",
+    "这里已经有踏板线了。要全部换成自动的吗？\n\n选“是”会换掉原来的，选“否”只补上没有踏板的地方。": "There are pedal lines here already. Replace them all?\n\nYes replaces them. No only fills the places without pedal.",
+    "没有要加的踏板线：已经都有了，或者这里不适合踩踏板": "No pedal lines to add: they are all there, or the music here is better without pedal",
+    "加了 {count} 条踏板线，不满意可以拖它的两头，或者按 Ctrl+Z 撤回": "Added {count} pedal lines. Drag their ends to adjust them, or press Ctrl+Z to undo",
+    "谱子上没有踏板线": "The score has no pedal lines",
+    "踏板线都去掉了，不对的话按 Ctrl+Z 撤回": "Pedal lines removed. Press Ctrl+Z to undo",
+    "这里没有钢琴的音": "There are no piano notes here",
+    "再打开一份谱子，现在的不会关掉": "Open another score. This one stays open",
+    "松开鼠标就打开": "Drop to open",
+    "松开鼠标就打开，现在的谱子不会关掉": "Drop to open. The current score stays open",
+    "正在忙，等一下再换": "Busy. Wait a moment before switching",
+    "这份谱子正在演唱，关掉就会停下来。要关掉吗？": "This score is being sung. Closing it stops the singing. Close it?",
+    "上次软件关掉时，这几份谱子有改动没保存：\n\n{names}\n\n要全部找回来吗？选“否”会删掉这些备份。": "These scores had unsaved changes when the app last closed:\n\n{names}\n\nRecover them all? No deletes these backups.",
+    "“{name}”正在唱，一次只能唱一份。等它唱完，或者先去那边停下来": "“{name}” is being sung, and only one score can be sung at a time. Wait for it, or stop it there first",
+    "“{name}”唱好了": "“{name}” is ready to play",
+    "“{name}”没有唱完": "“{name}” was not finished",
+    "打开着的谱子": "Open scores",
+    "关闭这份谱子": "Close this score",
 }
