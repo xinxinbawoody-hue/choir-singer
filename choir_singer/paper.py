@@ -76,7 +76,7 @@ def ask(app, change):
 
     label(0, "纸张")
     names = [*PAPERS, OWN]
-    words = [f"{name}（{w:g} × {h:g}）" for name, (w, h) in PAPERS.items()] + [t(OWN)]
+    words = [f"{name}  ({w:g} × {h:g})" for name, (w, h) in PAPERS.items()] + [t(OWN)]
 
     def choose(i):
         if names[i] == OWN and now[0].name != OWN:           # 从刚才那张纸的大小改起
