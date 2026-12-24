@@ -217,6 +217,19 @@ class PhrasingTest(unittest.TestCase):
         self.assertEqual(tune(d), before)
         self.assertIsNone(d.root.find(".//time-modification"))
 
+    def test_deleting_the_first_note_of_a_chord_keeps_its_signs(self):
+        d = document(FOUR)
+        a = self.names(d)
+        d.change(d.add_above, a[1], "A")
+        d.change(d.triplet, a[1])
+        d.change(d.articulate, [a[1]], "staccato")
+        d.change(d.slur, [a[1], a[2]])
+        signs = lambda: sorted(x.tag for x in d.root.findall(".//notations//*"))
+        before, chord = signs(), d.event(a[1])[3].notes
+        self.assertEqual(len(chord), 2)
+        d.change(d.delete, [chord[0].get("id")])
+        self.assertEqual(signs(), before)
+
     def test_lengths_inside_a_triplet(self):
         d = document(FOUR)
         a = self.names(d)

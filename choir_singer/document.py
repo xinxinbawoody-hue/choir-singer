@@ -716,7 +716,9 @@ class Document:
             events = self.events(measure, voice)
         end = start + length
         covered = [e for e in events if e.start < end and e.end > start]
-        if any(e.tuplet for e in covered) and not all(start <= e.start and e.end <= end for e in covered):
+        edges = [e for e in covered[:1] + covered[-1:] if e.tuplet]
+        whole = [x for e in edges for x in self._tuplet_of(p, m, voice, e) or [e]]
+        if any(e.tuplet for e in covered) and not all(start <= e.start and e.end <= end for e in covered + whole):
             raise EditError(Text("会盖住三连音的一部分，暂时不能这样改"))
         staff = staff_of((covered or events)[0].notes[0])
         children = list(measure)
@@ -890,6 +892,7 @@ class Document:
                     for item in note.findall("lyric") + note.findall("beam"):
                         given = put(heir, item.tag, item.text, **item.attrib)
                         given.extend(list(item))
+                    self._bequeath(note, heir)
                 self.measure(p, m).remove(note)
                 left = event.notes[1 if note is event.notes[0] else 0].get("id")
                 self._index()
@@ -907,6 +910,18 @@ class Document:
             if name in self.place:
                 self._write_accidentals(*self.place[name])
         return [next((n for n in names if n in self.notes), left)]
+
+    @staticmethod
+    def _bequeath(note, heir):
+        """和弦的第一个音要去掉了：连音线、断音、装饰音、三连音的括号这些管整个和弦的写法，交给下一个音。"""
+        for item in [x for group in note.findall("notations") for x in group if x.tag != "tied"]:
+            notations = heir.find("notations")
+            notations = notations if notations is not None else put(heir, "notations")
+            same = notations.find(item.tag) if item.tag in ("articulations", "ornaments") else None
+            if same is None:
+                notations.append(item)
+            else:
+                same.extend(x for x in item if same.find(x.tag) is None)
 
     def _join_rests(self, p, m, voice, chosen):
         """chosen 是选中的几段时间 {(开始, 结束)}。里面一个挨一个的休止符合起来，例如三拍写成二分加四分。"""
@@ -1265,7 +1280,7 @@ class Document:
             for _ in range(dots):
                 put(note, "dot")
         brackets = [(n, x) for e in group for n in e.notes for x in n.findall("notations/tuplet")]
-        first = next(x for _, x in brackets if x.get("type") == "start")
+        first = next((x for _, x in brackets if x.get("type") == "start"), ET.Element("tuplet", bracket="yes"))
         for note, item in brackets:
             self._remove_notation(note, item)
         for e in covered:
