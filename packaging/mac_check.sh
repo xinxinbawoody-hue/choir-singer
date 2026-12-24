@@ -20,9 +20,8 @@ cliclick "c:$((x + w / 3)),$((y + h / 2))"
 shot clicked
 cliclick kd:cmd t:p ku:cmd                    # ⌘P：导出 PDF
 shot pdf 4
-cliclick kp:esc
+cliclick "c:$((x + 556)),$((y + 326))"       # “取消”
 sleep 2
-cliclick kp:esc
 open -a "$PWD/$app" examples/wanfeng-zh.musicxml       # 已经开着：多一个标签
 shot second 6
 osascript -e 'tell application "System Events" to tell process "ChoirSinger" to get name of every window'

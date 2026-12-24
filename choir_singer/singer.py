@@ -98,10 +98,10 @@ class Bank:
         # TIGER 的音高模型比其他模型少几个音素，用最接近的代替（只影响音高预测）
         return table[phoneme] if phoneme in table else table[{"io": "yu", "iz": "ir", "rs": "r"}[phoneme]]
 
-    def sing(self, notes, sounds, style=0, shift=0, gender=0.0, steps=20, check=lambda: None):
+    def sing(self, notes, sounds, style=0, shift=0, gender=0.0, steps=20, check=lambda: None, steady=0.0):
         """唱一个乐句，返回 (开始时间, 声音)。
 
-        shift：先按高 shift 个半音预测，再在最后一步降回来，用来扩展低音。
+        shift：先按高 shift 个半音预测，再在最后一步降回来，用来扩展低音。steady：音准往谱上的音靠多少，0 是完全照模型的，1 是全靠过去。
         """
         t0, end = notes[0].start - HEAD, notes[-1].end
         frame = lambda t: int(round((t - t0) / FRAME))
@@ -134,6 +134,11 @@ class Bank:
             note_dur=np.diff([0] + [frame(n.start) for n in notes] + [frame(end), total]),
             pitch=np.full(total, 60.), expr=np.ones(total), retake=np.ones(total, bool), steps=10)[0][0]
 
+        if steady:
+            first = np.zeros(len(seq), bool)             # 每组第一个是元音
+            first[np.cumsum([0] + [len(g[1]) for g in groups[:-1]])[1:-1]] = True
+            pitch = tune(pitch, [(frame(n.start), frame(n.end), n.midi + shift) for n in notes], np.repeat(first, durations), steady)
+
         check()                              # 唱到一半不要了，就在这里停下
         extra = {}                           # 气声、浊音或张力，看声库有哪几种
         if "var" in self.models:
@@ -152,6 +157,30 @@ class Bank:
                         gender=np.full(total, gender), velocity=np.ones(total), depth=self.depth, steps=max(steps, self.min_steps))[0]
         check()
         return t0, self._run("vocoder", mel=mel, f0=hz(pitch - shift))[0].reshape(-1)
+
+
+def tune(pitch, notes, vowel, amount):
+    """把元音里慢慢偏掉的部分拉回谱上的音。颤音比这快，留着不动；换音时的滑音也留着，只是短一些。
+
+    notes 是 [(从第几帧, 到第几帧, 音高)]，vowel 是每一帧是不是元音。
+    """
+    pitch, ms = np.array(pitch, float), .001 / FRAME
+    wide = int(180 * ms) // 2 * 2 + 1        # 颤音一个来回大约 0.18 秒
+    for i, (a, b, midi) in enumerate(notes):
+        beside = notes[i + 1][2] if i + 1 < len(notes) else None
+        here = np.flatnonzero(vowel[a:b]) + a
+        if len(here) >= 100 * ms:
+            x = slice(here[0], here[-1] + 1)
+            off, t = np.clip(pitch[x] - midi, -3, 3), np.arange(here[-1] + 1 - here[0])
+            near = np.convolve(np.pad(off, wide // 2, mode="edge"), np.ones(wide) / wide, "valid")
+            weight = np.clip((t - 20 * ms) / (70 * ms), 0, 1)             # 刚开口时的滑音留一点
+            if beside != midi:               # 要滑到下一个音了
+                weight = np.minimum(weight, np.clip((len(t) - t - 15 * ms) / (70 * ms), 0, 1))
+            pitch[x] -= amount * weight * weight * (3 - 2 * weight) * near
+        # 辅音那里音高会往下掉，掉得太多，快的音听起来就是飘的：比前后的音都低半个多音，就收回来
+        around = [m for m in (midi, beside, notes[i - 1][2] if i else None) if m is not None]
+        pitch[a:b] += amount * (np.clip(pitch[a:b], min(around) - .6, max(around) + .6) - pitch[a:b])
+    return pitch
 
 
 def fit_durations(predicted, sizes, rooms):

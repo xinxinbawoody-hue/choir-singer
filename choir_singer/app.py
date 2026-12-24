@@ -45,11 +45,12 @@ SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显�
 # 每条线叠几层声音、声音细节计算几步、其中几层是真的分别唱的（最费时间）
 QUALITY = {"清晰（像一个人）": (1, 10, 1), "标准": (2, 10, 1), "厚实（像大合唱）": (3, 10, 1), "精细（慢一倍以上）": (2, 20, 2)}
 LATIN = {"英文": "english", "汉语拼音": "pinyin"}
+TUNING = {"自然": 0, "更准": .8}             # 音准往谱上的音靠多少
 VIEWS = {"staff": "五线谱", "tracks": "音轨"}
 BACKUP = 15                                  # 隔多少秒看一次要不要备份
 # 每份谱子各有一套的界面，换到别的谱子时收起来，换回来马上就能用
 WIDGETS = ("page", "language", "switch", "drop", "drop_text", "open_button", "reload_button", "undo_button", "redo_button", "title_label",
-           "summary", "notice", "side", "side_top", "side_bar", "side_window", "tracks", "headers", "timeline", "staff", "quality", "latin",
+           "summary", "notice", "side", "side_top", "side_bar", "side_window", "tracks", "headers", "timeline", "staff", "quality", "latin", "tuning",
            "go", "transport", "time", "folder_button", "save_button", "slider", "status", "bar")
 PROJECT = ".choir"                           # 工程文件：谱子和所有设置
 SCORES = (PROJECT, ".musicxml", ".mxl", ".xml", ".mscz", ".mscx")
@@ -495,6 +496,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.quality = self._menu(options, [t(q) for q in QUALITY], self.quality_choice, 240,
                                   lambda i: self._choose_effect("quality_choice", i))
         self.quality.pack(side="left")
+        self._label(options, t("音准"), color=SOFT).pack(side="left", padx=(20, 8))
+        self.tuning = self._menu(options, [t(k) for k in TUNING], self.tuning_choice, 110,
+                                 lambda i: self._choose_effect("tuning_choice", i))
+        self.tuning.pack(side="left")
         self.latin = self._menu(options, [t(k) for k in LATIN], self.latin_choice, 110,
                                 lambda i: self._choose_effect("latin_choice", i))
         if has_latin(self.score.lines):
@@ -581,7 +586,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.after_cancel(self.keep_wait)
             self.keep_wait = None
         if self.score:
-            session.save(self.path, self.rows, quality=self.quality_choice, latin=self.latin_choice)
+            session.save(self.path, self.rows, **self.work.choices)
 
     def choose_space(self, i):
         self.space_choice = i
@@ -973,7 +978,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.player.mixer = self.mixer
         self._use_rows(score, {})
         choices, self.lost = session.restore(path, self.rows, saved)
-        for name, table in (("quality", QUALITY), ("latin", LATIN)):
+        for name, table in (("quality", QUALITY), ("latin", LATIN), ("tuning", TUNING)):
             if isinstance(choices.get(name), int) and 0 <= choices[name] < len(table):
                 setattr(self, name + "_choice", choices[name])
         before = dict(zip(session.names(old), old))
@@ -1173,7 +1178,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _recipe(self, row):
         """这一行该用什么声音和效果。只重新合成和这个对不上的。"""
         singers, steps, real = list(QUALITY.values())[self.quality_choice]
-        return (row.voice,) if row.line.piano else (row.voice, singers, steps, real, list(LATIN.values())[self.latin_choice])
+        return (row.voice,) if row.line.piano else (row.voice, singers, steps, real, list(LATIN.values())[self.latin_choice], self._steady)
+
+    @property
+    def _steady(self):
+        return list(TUNING.values())[self.tuning_choice]
 
     def _bank(self, voice):
         """声库读一次要好几秒，边改边听时留着用。"""
@@ -1212,7 +1221,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         jobs = [Job(row.line, sound_file(row.voice) if row.line.piano else row.voice, row.pan, row.seat) for row in rows]
         lines, recipes = [row.line for row in rows], [self._recipe(row) for row in rows]
         singers, steps, real = list(QUALITY.values())[self.quality_choice]
-        latin, seconds = list(LATIN.values())[self.latin_choice], self.score.end
+        latin, seconds, steady = list(LATIN.values())[self.latin_choice], self.score.end, self._steady
         self.tell(t("正在后台重唱改过的句子，可以继续改、继续听"))
 
         def work():
@@ -1220,7 +1229,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 ("live", (rows[part], Base(lines[part], recipes[part][0], track, recipes[part]))))
             try:
                 render(jobs, seconds, singers, steps, real, latin, cancelled=stop.is_set, load_bank=self._bank,
-                       finished=finished, cache=Cache(voices.app_folder() / "cache"), most=2)      # 边改边唱，给界面留点力气
+                       finished=finished, cache=Cache(voices.app_folder() / "cache"), most=2, steady=steady)      # 边改边唱，给界面留点力气
                 self.messages.put(("live done", None))
             except Cancelled:
                 pass
@@ -1247,7 +1256,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             if path.suffix.lower() != PROJECT:
                 path = path.with_name(path.name + PROJECT)
         try:
-            session.save_project(path, self.document.text(), self.rows, quality=self.quality_choice, latin=self.latin_choice)
+            session.save_project(path, self.document.text(), self.rows, **self.work.choices)
         except OSError as e:
             messagebox.showerror(t("合唱谱演唱"), str(e))
             return False
@@ -1266,7 +1275,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _settings(self, work=None):
         """工程文件里除了谱子以外的内容，用来看有没有改过。"""
         work = work or self.work
-        return json.dumps(session.pack(work.rows, quality=work.quality_choice, latin=work.latin_choice))
+        return json.dumps(session.pack(work.rows, **work.choices))
 
     def save_score(self):
         """把谱子导出成 MusicXML，给 MuseScore 用。原来的谱子不动。"""
@@ -1372,7 +1381,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.status.configure(text=t("“{name}”正在唱，一次只能唱一份。等它唱完，或者先去那边停下来", name=other.name))
             return
         singers, steps, real = list(QUALITY.values())[self.quality_choice]
-        latin = list(LATIN.values())[self.latin_choice]
+        latin, steady = list(LATIN.values())[self.latin_choice], self._steady
         # 只重新合成改过谱子、声音或效果的声部
         rows = [row for row in self.rows if row.voice and row.recipe != self._recipe(row)]
         recipes = [self._recipe(row) for row in rows]
@@ -1407,7 +1416,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             jobs = [Job(row.line, sound_file(row.voice) if row.line.piano else row.voice, row.pan, row.seat) for row in rows]
             finished = lambda part, track: self.messages.put(("part", (rows[part], track, recipes[part])))
             return "sung", ([], render(jobs, seconds, singers, steps, real, latin, singing_progress, singing, stop.is_set,
-                                       finished=finished, cache=Cache(voices.app_folder() / "cache"), load_bank=self._bank)[1])
+                                       finished=finished, cache=Cache(voices.app_folder() / "cache"), load_bank=self._bank,
+                                       steady=steady)[1])
         self._work(work)
 
     def _working_look(self):
@@ -1713,7 +1723,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         state = "disabled" if busy else "normal"
         self.language.configure(state=state)
         if self.score:
-            for w in (self.quality, self.latin, self.go):
+            for w in (self.quality, self.latin, self.tuning, self.go):
                 w.configure(state=state)
             for row in self.rows:
                 row.locked = busy
@@ -1858,7 +1868,7 @@ def _of_work(name):
 
 
 for _name in ("path", "score", "rows", "result", "document", "unknown", "lost", "history", "saved_state", "export_choice", "stamp", "changed",
-              "quality_choice", "latin_choice", "backup", "backed", "mixer", "stop", "working", "looping"):
+              "quality_choice", "latin_choice", "tuning_choice", "backup", "backed", "mixer", "stop", "working", "looping"):
     setattr(App, _name, _of_work(_name))
 
 

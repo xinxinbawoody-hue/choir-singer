@@ -439,6 +439,9 @@ ENGLISH = {
         "Change tempo…",
     "反复的段落有第二段歌词：写歌词时按下箭头，就写第二段，再按写第三段，上箭头回到上一段。":
         "Second verse for repeated bars: while writing lyrics press the down arrow for the second verse, again for the third, and the up arrow to go back.",
+    "音准": "Tuning",
+    "自然": "Natural",
+    "更准": "Closer to pitch",
     "反复": "Repeats",
     "“音符”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。":
         "Repeats, endings and D.C.… in the Notes menu: select some notes, then click the sign to add. Playing and singing follow them.",

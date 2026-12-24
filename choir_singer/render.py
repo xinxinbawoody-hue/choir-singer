@@ -68,12 +68,12 @@ def positions(lines):
 
 def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress=lambda fraction, text: None,
            singing=lambda part, fraction: None, cancelled=lambda: False, load_bank=Bank,
-           finished=lambda part, track: None, cache=Cache(None), most=4):
+           finished=lambda part, track: None, cache=Cache(None), most=4, steady=0):
     """返回 (音轨列表, 不认识的词)。
 
     每个声部听起来有 singers 个人，其中 real 个是真的分别唱的，其余由他们的声音变化出来。
     progress 收到总进度（0 到 1）和说明文字；singing 收到第几个声部、这个声部唱完了多少；
-    most 是最多同时唱几句。finished 收到做好的音轨，后面的声部就算出错，它也已经保住了。
+    most 是最多同时唱几句，steady 是音准往谱上的音靠多少（0 到 1）。finished 收到做好的音轨，后面的声部就算出错，它也已经保住了。
     """
     progress(0, t("正在准备声音……"))
     length = int((seconds + 3) * SR)
@@ -97,7 +97,7 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
         for person in range(real):
             for key, phrase in zip(keys[index], plan):
                 if (key, person) not in work:
-                    work[key, person] = pool.submit(_sing, banks[job.voice], job, phrase, person, steps, key, cache, cancelled)
+                    work[key, person] = pool.submit(_sing, banks[job.voice], job, phrase, person, steps, key, cache, cancelled, steady)
     total = max(sum(key[-1] for key, _ in work), 1e-9)
     size = {future: key[-1] for (key, _), future in work.items()}
 
@@ -164,11 +164,11 @@ def _free_memory():
     return status[2] / 2 ** 30 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
 
 
-def _sing(bank, job, phrase, person, steps, key, cache, cancelled):
+def _sing(bank, job, phrase, person, steps, key, cache, cancelled, steady=0):
     """唱一句，返回 (比第一个音提前多少秒, 声音)。"""
     if cancelled():
         raise Cancelled
-    recipe = (VOICES.get(job.voice), key, person, steps)
+    recipe = (VOICES.get(job.voice), key, person, steps) + ((steady,) if steady else ())
     found = cache.get(recipe)
     if found:
         return found
@@ -178,7 +178,7 @@ def _sing(bank, job, phrase, person, steps, key, cache, cancelled):
         if cancelled():
             raise Cancelled
 
-    begin, wave = bank.sing(*phrase, style=person, steps=steps, check=check, **tone)
+    begin, wave = bank.sing(*phrase, style=person, steps=steps, check=check, steady=steady, **tone)
     ahead = begin - phrase[0][0].start
     cache.put(recipe, ahead, wave)
     return ahead, wave
