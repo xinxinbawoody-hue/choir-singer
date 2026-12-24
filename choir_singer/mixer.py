@@ -28,12 +28,11 @@ class Track:
         if line.piano:
             sound = _make_room(sound)
         self.balance = balance or _balance(sound, .08 if line.piano else .1)
+        angle = (pan + 1) * np.pi / 4        # 单声道的按站位分到左右：人声，还有简单音色的钢琴
+        wide = lambda sound: sound[:, None] * np.array([np.cos(angle), np.sin(angle)], np.float32) if sound.ndim == 1 else sound
         # 只听钢琴时不用给人声让位：音源本来是什么声音就是什么声音，回声也多一些
-        self.alone = self._pack(_reverb(plain * self.balance, True, .22)) if line.piano else None
-        if sound.ndim == 1:                  # 人声是单声道：按站位分到左右
-            angle = (pan + 1) * np.pi / 4
-            sound = sound[:, None] * np.array([np.cos(angle), np.sin(angle)], np.float32)
-        sound = _reverb(sound * self.balance, line.piano)
+        self.alone = self._pack(_reverb(wide(plain) * self.balance, True, .22)) if line.piano else None
+        sound = _reverb(wide(sound) * self.balance, line.piano)
         # 存成 16 位整数，长曲子能省一半内存
         self.sound, self.scale = self._pack(sound)
 

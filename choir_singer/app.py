@@ -363,7 +363,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _make_headers(self, parent, bar):
         """每个声部的声音和音量那一栏，画在 parent 里。换地方就重新画一份，设置都在各行自己身上。"""
         self.headers = Headers(parent, self.rows, self._choose_voice, self._mix_changed, self._reset, self._remember,
-                               self._pedal, self._title_of, self._rename)
+                               self._pedal, self._lively, self._title_of, self._rename)
         self.headers.canvas.configure(yscrollcommand=bar.set)
         self._wheel(self.headers.canvas)
 
@@ -1949,6 +1949,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _pedal(self, row):
         row.line.pedalled = not row.line.pedalled
         self._edited(row)
+        self.tell(t("踏板打开了") if row.line.pedalled else t("踏板关掉了"))
+
+    def _lively(self, row):
+        row.line.lively = not row.line.lively
+        self._edited(row)
+        self.tell(t("钢琴像真人那样弹，有起伏；谱子没有改") if row.line.lively else t("钢琴照着谱子弹，不另外加起伏"))
 
     def _reset(self, row):
         if not row.locked:
@@ -2289,11 +2295,11 @@ class Row:
     def state(self):
         """可以撤回的设置。"""
         # 力度曲线没动过就记成 None：跟着谱子上的强弱记号走
-        return self.voice, tuple(self.line.loudness) if self.edited else None, self.line.pedalled, self.volume, self.people, self.muted, self.solo, self.team, self.section
+        return self.voice, tuple(self.line.loudness) if self.edited else None, self.line.pedalled, self.line.lively, self.volume, self.people, self.muted, self.solo, self.team, self.section
 
     @state.setter
     def state(self, state):
-        self.voice, loudness, self.line.pedalled, self.volume, self.people, self.muted, self.solo, self.team, self.section = state
+        self.voice, loudness, self.line.pedalled, self.line.lively, self.volume, self.people, self.muted, self.solo, self.team, self.section = state
         self.line.loudness = list(self.original if loudness is None else loudness)
         self.apply()
 
@@ -2306,6 +2312,7 @@ class Row:
             line.loudness = self.line.loudness
         if line.pedal and self.line.pedal and line.guessed == self.line.guessed:       # 刚写上踏板线，就按写的来
             line.pedalled = self.line.pedalled
+        line.lively = self.line.lively
         self.line, self.original = line, list(line.written)
 
     def follow(self, other):
@@ -2330,7 +2337,7 @@ class Row:
             self.track, self.recipe = base.track, base.recipe
             self.track.line = b
             # 钢琴的力度和踏板都弹在声音里，变了就要重弹
-            if b.piano and base.recipe and (a.loudness, a.pedal, a.pedalled) != (b.loudness, b.pedal, b.pedalled):
+            if b.piano and base.recipe and (a.loudness, a.pedal, a.pedalled, a.lively) != (b.loudness, b.pedal, b.pedalled, b.lively):
                 self.recipe = None
         elif later:
             self.track, self.recipe = self.track or base.track, None

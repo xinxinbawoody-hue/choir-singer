@@ -7,6 +7,7 @@ import customtkinter as ctk
 from . import about, i18n
 from .i18n import t
 from .popup import Dialog, Popup, close
+from .headers import has_pedal
 from .staffview import SPACES
 from .system import MAC
 from .tabs import titles
@@ -97,7 +98,7 @@ def _contents(app):
                 (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie),
                 (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("三连音（分成三个，或合回一个）"), "", staff.triplet), None,
                 (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks),
-                (t("写文字（表情、速度）…"), "", staff.edit_words),
+                (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words),
                 (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])),
             (t("谱子"), only(editing, [
                 (t("标题和作者…"), "", staff.edit_heading), (t("改声部名称…"), "", app.rename_part), None,
@@ -130,6 +131,8 @@ def _contents(app):
                 (t("回到光标"), "", app.find_playhead),
                 (tick(app.looping, t("循环选中的一段")), "", app.toggle_loop), None,
                 (tick(app.clicking, t("节拍器")), "", app.toggle_clicks),
+                *((tick(on, t(words)), "", lambda row=row, change=change: change(row)) for row in app.rows[:] if has_pedal(row.line)
+                  for on, words, change in ((row.line.lively, "钢琴弹得更像真人", app._lively), (row.line.pedalled, "钢琴踩踏板", app._pedal))),
                 (tick(app.counting, t("播放以前先数一小节")), "", app.toggle_counting), None, t("放慢练习"),
                 *((tick(round(app.player.speed * 100) == k, f"{k}%"), "", lambda k=k: app.set_speed(k)) for k in (100, 90, 80, 70, 60, 50))]))]
     return found + [(t("帮助"), [(t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]
