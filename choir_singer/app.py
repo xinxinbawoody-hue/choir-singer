@@ -39,7 +39,7 @@ from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
 from .staffview import SPACES, NoteKey, StaffView
-from .system import CTRL, MAC, turned
+from .system import CTRL, MAC, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, shade)
@@ -1876,6 +1876,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.folder_button.pack_forget()
 
     def _poll(self):
+        sweep()
         while not self.messages.empty():
             kind, data = self.messages.get()
             if kind == "progress":
