@@ -1,7 +1,7 @@
 """记住用户的选择：界面语言、钢琴音源。"""
 import json
 
-from .voices import app_folder
+from .system import app_folder
 
 
 def get(key):

@@ -1503,8 +1503,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
         def work():
             for k in missing:
-                name = t(voices.VOICES[k].name)
-                voices.install(k, lambda f: progress(f, t("正在下载 {name}：{percent}", name=name, percent=f"{f:.0%}")),
+                name, left = t(voices.VOICES[k].name), Countdown()
+                voices.install(k, lambda f: progress(f, t("正在下载 {name}：{percent}", name=name, percent=f"{f:.0%}") + left.left(f)),
                                stop.is_set)
             countdown = Countdown()
             singing_progress = lambda fraction, text: progress(fraction, text + countdown.left(fraction))

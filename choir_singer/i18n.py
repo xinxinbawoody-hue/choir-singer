@@ -175,7 +175,13 @@ ENGLISH = {
     "仅限非商业用途，请注明声库“TIGER”（作者 tigermeat）。商用需要向作者购买授权。":
         "Non-commercial use only. Please credit the voice “TIGER” by tigermeat. "
         "Commercial use requires a licence from the author.",
-    "下载中断了，请重试。": "The download was interrupted. Please try again.",
+    "下载地址打不开了（{code}）。可能是软件太旧，请看看有没有新版本。": "The download address no longer works ({code}). Please look for a newer version of the app.",
+    "存不下来，可能是硬盘满了。腾出一些空间，再点“开始演唱”会接着下载。\n（{reason}）":
+        "Could not save the download. The disk may be full. Free some space, then click Sing to continue.\n({reason})",
+    "网络断了，或者连不上下载的网站。下好的部分已经留着，网好了再点“开始演唱”会接着下载。\n（{reason}）":
+        "The connection was lost, or the download site cannot be reached. What was downloaded is kept: click Sing to continue once you are back online.\n({reason})",
+    "硬盘空间不够：装“{name}”要空出 {need} GB，现在只剩 {free} GB。": "Not enough disk space: “{name}” needs {need} GB free, but only {free} GB is left.",
+    "下载的文件坏了，已经删掉。请再点一次“开始演唱”重新下载。": "The downloaded file was damaged and has been deleted. Click Sing to download it again.",
     "请在 MuseScore 里选“文件 → 导出 → MusicXML”，再打开导出的文件。":
         "In MuseScore, choose File → Export → MusicXML, then open the exported file.",
     "没有找到 MuseScore。{hint}": "MuseScore was not found. {hint}",
