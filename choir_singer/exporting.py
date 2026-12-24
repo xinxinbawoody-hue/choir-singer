@@ -7,7 +7,7 @@ import customtkinter as ctk
 
 from . import settings
 from .i18n import t
-from .mixer import safe_name
+from .mixer import Practice, safe_name
 from .theme import ACCENT, CARD, EDGE, INK, PAGE, PRESSED, SOFT
 
 
@@ -22,6 +22,15 @@ def file_names(name, picked, kind="wav"):
         used.add(new.lower())
         files[f"{new}.{kind}"] = track
     return files
+
+
+def practices(rows, title):
+    """每个人声声部一份练唱用的混音：[(文件名里的字, Practice)]。同一个声部拆成几条线的，算在一起。"""
+    parts = {}
+    for row in rows:
+        if not row.line.piano:
+            parts.setdefault(row.line.part or row.line.name, []).append(row)
+    return [(f"{title(own[0])}_{t('练唱')}", Practice([row.track for row in own])) for own in parts.values()]
 
 
 def ask(app, rows, folder, name):
@@ -44,9 +53,9 @@ def ask(app, rows, folder, name):
         return field
 
     heading(t("轨道"))
-    card = ctk.CTkScrollableFrame(page, width=430, height=min(34 * (len(rows) + 1), 280), fg_color=CARD, corner_radius=10)
+    card = ctk.CTkScrollableFrame(page, width=430, height=min(34 * (len(rows) + 2), 300), fg_color=CARD, corner_radius=10)
     card.pack(fill="x", pady=(0, 16))
-    ticks = []
+    ticks, learn, learning = [], [], None
 
     def tick(text, on, color=INK):
         value = ctk.BooleanVar(box, on)
@@ -58,7 +67,7 @@ def ask(app, rows, folder, name):
     def chosen():
         """现在的选择对应哪些文件。"""
         words = re.sub(r'[\\/:*?"<>|]+', "_", name_field.get()).strip(" .") or safe_name(name)
-        picked = [(part, track) for value, part, track in ticks if value.get()]
+        picked = [(part, track) for value, part, track in ticks if value.get()] + (learn if learning and learning.get() else [])
         return {Path(folder_field.get().strip()) / file: track for file, track in file_names(words, picked, kinds[kind.get()]).items()}
 
     def show(event=None):
@@ -88,6 +97,9 @@ def ask(app, rows, folder, name):
         box.destroy()
 
     ticks.append((tick(t("总混音（按现在的静音和独奏）"), True), None, None))
+    learn = practices(rows, app._title_of)
+    if len(rows) > 1 and learn:
+        learning = tick(t("练唱音轨：每个声部一份，自己的声部响，别的轻"), False)
     for row in rows:
         ticks.append((tick(row.line.name, False, row.color), row.line.name, row.track))
 

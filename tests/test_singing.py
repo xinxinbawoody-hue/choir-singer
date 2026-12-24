@@ -15,7 +15,7 @@ import soundfile as sf
 from choir_singer.lyrics import to_sounds
 from choir_singer import piano
 from choir_singer.cache import Cache
-from choir_singer.exporting import file_names
+from choir_singer.exporting import file_names, practices
 from choir_singer.headers import decibels, read_number
 from choir_singer.history import History
 from choir_singer.mixer import Mixer, Track
@@ -129,7 +129,7 @@ class SingerTest(unittest.TestCase):
     def test_every_voice_can_be_loaded_and_defaults_stay(self):
         self.assertEqual(set(VOICES) - {"piano"}, set(LAYOUTS))
         for middle, voice in ((72, "qixuan"), (64, "qixuan"), (60, "tiger"), (48, "tiger")):
-            self.assertEqual(default_voice(SimpleNamespace(piano=False, middle=middle)), voice)
+            self.assertEqual(default_voice(SimpleNamespace(name="", piano=False, middle=middle)), voice)
 
 
 def tiny_soundfont():
@@ -307,6 +307,17 @@ class PlayingTest(unittest.TestCase):
             self.assertEqual(list(names), ["歌.wav", "歌_S_A.wav", "歌_S_A_2.wav"])
             self.mixer.export({folder / n: track for n, track in names.items() if n != "歌_S_A.wav"})
             self.assertEqual(sorted(p.name for p in folder.iterdir()), ["歌.wav", "歌_S_A_2.wav"])
+
+    def test_practice_tracks(self):
+        voice, piano_track = self.mixer.tracks
+        rows = [SimpleNamespace(line=track.line, track=track) for track in self.mixer.tracks]
+        (name, how), = practices(rows, lambda row: "女高")
+        self.assertEqual((name, how.own, how.gain(voice), how.gain(piano_track)), ("女高_练唱", [voice], 1, .5))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.wav"
+            self.mixer.export({path: how})
+            wanted = (voice.block(0, 1000) + piano_track.block(0, 1000) * .5) * self.mixer.master
+            np.testing.assert_allclose(sf.read(path)[0][:1000], wanted, atol=1e-3)
 
     def test_all_muted_export_is_silent(self):
         for track in self.mixer.tracks:

@@ -542,6 +542,8 @@ ENGLISH = {
     "男声独唱和钢琴": "Male solo and piano",
     "女高": "Soprano", "女低": "Alto", "男高": "Tenor", "男低": "Bass", "男中": "Baritone",
     "女高 1": "Soprano 1", "女高 2": "Soprano 2", "男高 1": "Tenor 1", "男高 2": "Tenor 2",
+    "练唱": "practice",
+    "练唱音轨：每个声部一份，自己的声部响，别的轻": "Practice tracks: one per part, that part loud, the others soft",
     "标题": "Title",
     "副标题": "Subtitle",
     "作词": "Lyrics",

@@ -1,6 +1,7 @@
 """混音台：把各声部按力度曲线、音量、静音和独奏混在一起。播放和导出用的是同一套计算，所以听到的就是导出的。"""
 import copy
 import re
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
@@ -94,6 +95,16 @@ def _reverb(sound, piano):
     return out
 
 
+@dataclass
+class Practice:
+    """练唱用的混音：own 这几条音轨和平时一样响，别的人声和钢琴都轻一些，跟着唱时听得清自己的声部。"""
+    own: list
+    others, piano = .3, .5
+
+    def gain(self, track):
+        return 1 if any(track is x for x in self.own) else self.piano if track.line.piano else self.others
+
+
 class Mixer:
     def __init__(self):
         self.tracks = []
@@ -110,11 +121,15 @@ class Mixer:
     def block(self, start, count):
         return self._sum(self.audible(), start, count) * self.master
 
+    def _practice(self, how, start, count):
+        tracks = [track for track in self.tracks if not track.muted or any(track is x for x in how.own)]
+        return self._sum(tracks, start, count, how.gain) * self.master
+
     @staticmethod
-    def _sum(tracks, start, count):
+    def _sum(tracks, start, count, gain=lambda track: 1):
         out = np.zeros((count, 2), np.float32)
         for track in tracks:
-            part = track.block(start, count)
+            part = track.block(start, count) * gain(track)
             out[:len(part)] += part
         return out
 
@@ -131,13 +146,14 @@ class Mixer:
         return target
 
     def export(self, files, progress=lambda fraction: None):
-        """files 是 {文件位置: 音轨}，None 表示总混音。每个文件都一样长，拖进别的软件里能对齐。"""
+        """files 是 {文件位置: 音轨}，None 表示总混音，也可以是 Practice。每个文件都一样长，拖进别的软件里能对齐。"""
         self.measure()
         length = self.length
         for k, (path, track) in enumerate(files.items()):
             progress(k / len(files))
             path.parent.mkdir(parents=True, exist_ok=True)
             _write(path, (lambda at: self.block(at, SR)) if track is None else
+                   (lambda at, track=track: self._practice(track, at, SR)) if isinstance(track, Practice) else
                    (lambda at, track=track: track.block(at, SR) * self.master), length)
 
 

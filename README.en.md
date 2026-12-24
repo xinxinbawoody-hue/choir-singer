@@ -13,7 +13,7 @@ You need 64-bit Windows 10 or 11. Python is not required.
 2. Drop a MuseScore file (`.mscz`) or a MusicXML file onto the window. There are two samples in the `examples` folder.
 3. You can press ▶ before anything is sung, to hear the melody with a simple sound.
 4. On the Tracks page, choose a voice for each part and start singing. The first time, about 1 GB of voices is downloaded.
-5. When it is done, press ▶ (or the space bar) to listen. Export the audio as WAV or MP3: the full mix or single parts.
+5. When it is done, press ▶ (or the space bar) to listen. Export the audio as WAV or MP3: the full mix, single parts, or practice tracks (one per part, with that part loud and the others soft).
 
 A song takes from a few minutes to tens of minutes, depending on your computer and the number of parts. Phrases that were sung are remembered (up to 1 GB on disk), so after a change only the changed phrases are sung again.
 
