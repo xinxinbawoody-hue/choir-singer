@@ -153,7 +153,7 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual((score.seconds(4), score.beat(3)), (6, 2))
 
     def test_instruments_are_played_and_voices_sung(self):
-        for name, program, tool in (("Soprano", "1", None), ("Tenor", "49", None), ("Bass", "", None), ("Violin", "", 48), ("Alto Sax", "66", 65),
+        for name, program, tool in (("Soprano", "1", None), ("Tenor", "49", None), ("Bass", "", None), ("Violin", "", 40), ("古典吉他", "1", 24), ("Organ", "1", 19), ("Alto Sax", "66", 65),
                                     ("Bass", "34", 33), ("小提琴", "41", 40), ("Piano", "", 0), ("Harpsichord", "7", 0), ("合唱", "53", None)):
             self.assertEqual(_tool(name, program), tool, name)
         score = read(("Soprano", note("C5", 1, "天") + note("D5", 1, "地")), ("Violin", note("C6") + note("D6")), ("Alto", note("E4") + note("F4")))
@@ -199,6 +199,10 @@ class ScoreTest(unittest.TestCase):
         self.assertTrue(51 < back[-2][1] < 53)
         self.assertEqual(tempo(says("rall.") + bar, *[bar] * 9)[-1], (8, 60))          # 忘了写 a tempo
         self.assertEqual(tempo(says("rit.") + bar, says("Slow", '<sound tempo="40"/>') + bar)[-1], (4, 40))
+        follow = tempo(bar, says("rit.") + bar, '<sound tempo="48"/>' + bar)               # 后面写了慢到多少，就慢到那里
+        self.assertEqual((follow[-1], 48 < follow[-2][1] < 50), ((8, 48), True))
+        twice = tempo(bar, says("rit.") + note("C5", .25, "a") + says("rit.") + note("C5", 3.75, "a"))
+        self.assertTrue(41 < twice[-1][1] < 44)
         self.assertTrue(tempo(bar, says("cresc. e accel.") + bar)[-1][1] > 70)
         self.assertEqual(tempo(says("ritornello") + bar, says("rit.", '<sound tempo="50"/>') + bar), [(0, 60), (4, 50)])
 
