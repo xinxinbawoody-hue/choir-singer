@@ -26,7 +26,7 @@ jobs:
         run: >
           pyinstaller main.py --noconfirm --windowed --name ChoirSinger
           --add-data "choir_singer/data;choir_singer/data"
-          --icon choir_singer/data/icon.ico --collect-data pypinyin --collect-all customtkinter --collect-all tkinterdnd2 --collect-all onnxruntime --collect-all soundfile --collect-all tinysoundfont --collect-all pyaudio --collect-all verovio --collect-all resvg_py
+          --icon choir_singer/data/icon.ico --collect-data pypinyin --collect-all customtkinter --collect-all tkinterdnd2 --collect-all onnxruntime --collect-all soundfile --collect-all tinysoundfont --collect-all pyaudio --collect-all verovio --collect-all resvg_py --collect-all skia
       - name: 用打包好的软件真的唱一遍
         shell: pwsh
         run: |
