@@ -1,12 +1,11 @@
 """歌词变发音：汉字先转拼音，英文查单词表，再拆成音素（最小的发音单位）。"""
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
-from pypinyin import lazy_pinyin
-
+from .reading import read
 from .score import HANZI
 
 
@@ -17,6 +16,7 @@ class Sound:
     body: list
 
 
+PAUSE = .4                                   # 歇了这么多秒，前后的字就不算一个词
 SLANG = {"tryna": "t r ay n ax".split()}      # 歌词里常见、词典里没有的写法
 
 
@@ -32,7 +32,7 @@ def english_words():
 
 
 def has_latin(lines):
-    return any(re.search(r"[A-Za-z]", n.lyric or "") for line in lines for n in line.notes)
+    return any(re.search(r"[A-Za-z]", (n.lyric or "").partition("=")[0]) for line in lines for n in line.notes)
 
 
 MASS = set("""agnus alleluia amen angelicus aeternam ave benedicta benedictus caeli christe christum coeli corpus cum dei deo deum deus domine domini
@@ -58,13 +58,36 @@ def guess_reading(lines):
     return "english"
 
 
+def _sentences(notes):
+    """所有的汉字，停顿和标点的地方空一格。"""
+    text, last = "", 0
+    for n in notes:
+        if n.start - last > PAUSE:
+            text += " "
+        last = n.end
+        text += "".join(c if HANZI.match(c) else " " for c in n.lyric or "")
+    return text
+
+
+def _given(notes):
+    """用户自己定的读音：地=de，read=red。返回 (去掉等号的音符, {第几个音: 汉字的拼音})。"""
+    plain, given = [], {}
+    for i, n in enumerate(notes):
+        written, _, sound = (n.lyric or "").partition("=")
+        if sound and HANZI.search(written):
+            given[i] = _letters(sound).replace("ü", "v")
+        plain.append(replace(n, lyric=(written if i in given else sound)) if sound else n)
+    return plain, given
+
+
 def to_sounds(notes, bank, latin="english"):
     """给每个音符配上 Sound；None 表示延续上一个音。返回 (列表, 不认识的词)。
 
     latin：拉丁字母按 "english"（英文单词）、"pinyin"（拼音）还是 "latin"（教会拉丁文）来读。
     """
     sounds, unknown = [None] * len(notes), []
-    pinyin = iter(lazy_pinyin("".join(HANZI.findall("".join(n.lyric or "" for n in notes))), v_to_u=False))
+    notes, given = _given(notes)
+    pinyin = iter(read(_sentences(notes)))
     stutters = {}                            # 重复的音节属于哪个单词，比如 ri 属于 rise
     if latin == "english":
         for parts in _english_parts(notes):
@@ -81,7 +104,7 @@ def to_sounds(notes, bank, latin="english"):
             key = next(pinyin)
             for _ in HANZI.findall(text)[1:]:
                 next(pinyin)
-            sounds[i] = _syllable(key, text, bank, unknown)
+            sounds[i] = _syllable(given.get(i, key), text, bank, unknown)
             i += 1
         elif latin == "pinyin":
             sounds[i] = _syllable(_letters(text).replace("ü", "v"), text, bank, unknown)

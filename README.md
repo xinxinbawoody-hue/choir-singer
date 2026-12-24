@@ -126,7 +126,7 @@
 
 这些声音都由作者免费提供。请先看完条款再使用。其中有的仅限非商业用途，所以用绮萱或 TIGER 做的作品**不能商用**。完整条款以作者的页面为准。
 
-英文读音来自 [CMU 发音词典](https://github.com/cmusphinx/cmudict)，版权声明见 `choir_singer/data/cmudict-LICENSE.txt`。
+英文读音来自 [CMU 发音词典](https://github.com/cmusphinx/cmudict)，版权声明见 `choir_singer/data/cmudict-LICENSE.txt`。繁简对照表取自 [OpenCC](https://github.com/BYVoid/OpenCC)（Apache-2.0）。
 
 ## 许可证
 

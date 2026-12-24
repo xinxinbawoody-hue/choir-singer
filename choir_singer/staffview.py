@@ -22,7 +22,7 @@ from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, del
 from .popup import Popup, ToolWindow, close as close_popup
 from .score import HANZI
 from .signdialog import ask_sign, ask_tempo, ask_transpose
-from .system import CTRL, Picture, alone, density, turned
+from .system import CTRL, Picture, alone, density, own_clicks, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
 VERSE = 2.2                                  # 每段歌词之间隔多少，是五线谱两条线距离的几倍
@@ -61,6 +61,7 @@ class StaffView:
         self.beats = {}                      # 小节里每个时间的位置，见 _beats
         self.value, self.dots = "quarter", 0
         self.waiting = self.entry = self.drag = None
+        self.among = None                    # 按下的是选中的好几个音里的哪一个
         self.picked = self.pull = None       # 选中的记号：(记号, 第几页, 画面上的位置)；正在拖它的哪一头
         self.shown_width, self.following = 0, True
         self.path, self.starts = [], []      # 播放光标走的路：[(秒, 页, 行, x)]
@@ -102,6 +103,7 @@ class StaffView:
         self._explain(self.force, t("选中的音弹多重、唱多响：1 到 127，空着就跟着谱上的 p、f 走"), "").pack(side="left")
         self.force.bind("<Return>", lambda e: (self.canvas.focus_set(), "break")[1])
         self.force.bind("<Escape>", lambda e: (self._show_force(), self.canvas.focus_set(), "break")[2])
+        self.force.bind("<FocusIn>", lambda e: self.force.after_idle(self.force.select_range, 0, "end"), add="+")    # 直接打数字就换掉原来的
         self.force.bind("<FocusOut>", lambda e: self._take_force(), add="+")
         self._show_force()
         self.force.bind("<Up>", lambda e: self._nudge_force(5))
@@ -128,6 +130,7 @@ class StaffView:
     # ---------- 键盘和鼠标 ----------
     def _bind(self):
         c = self.canvas
+        own_clicks(c)
         c.bind("<Configure>", self._resized)
         c.bind("<Button-1>", self._press)
         c.bind("<Shift-Button-1>", lambda e: self._press(e, "between"))
@@ -322,12 +325,14 @@ class StaffView:
         page, g = self.pages[i], self.gap
         document, near = self.app.document, []
         for name, (wx, wy) in page.words.items():
-            down = round((y - page.top - wy + .35 * g) / (VERSE * g))        # 往下第几行
-            if -.8 * g < x - wx < 4 * g and 0 <= down < 9 and -1.2 * g < y - page.top - wy - down * VERSE * g < .5 * g and name in document.notes:
+            down = round((y - page.top - wy + .8 * g) / (VERSE * g))         # 往下第几行；字的中间比底线高 .8 格
+            if -.8 * g < x - wx < 20 * g and 0 <= down < 9 and name in document.notes:
                 verses = document.verses(name)
                 if verses and verses[0] + down in verses:
-                    near.append((abs(wx + g - x), name, verses[0] + down))
-        return min(near)[1:] if near else None
+                    text = document.lyric(name, verses[0] + down)[0].partition("=")[0]
+                    if x - wx < max(4, sum(2.5 if HANZI.match(c) else 1.2 for c in text)) * g:
+                        near.append((x < wx, abs(x - wx), name, verses[0] + down))      # 先看从左边开始的字，再看离得近的
+        return min(near)[2:] if near else None
 
     def _press(self, event, more=None):
         """按下鼠标。more 是 between（按着 Shift，选到这里）或 one more（按着 Ctrl，多选一个或少选一个）。"""
@@ -366,6 +371,7 @@ class StaffView:
             if name not in self.selected or len(self.selected) < 2:
                 self.select([name])
             self.drag = event.y, 0
+            self.among = name if len(self.selected) > 1 else None
             if not self.app.player.playing:
                 self.app.sound(self.selected if name in self.selected else [name])
                 times = self.app.score.times.get(name)
@@ -420,9 +426,12 @@ class StaffView:
             self._let_go()
             return
         steps, self.drag = self.drag[1] if self.drag else 0, None
+        among, self.among = self.among, None
         if steps:
             self.move(steps=steps)
             self._mark()
+        elif among:                          # 点了选中的好几个音里的一个，又没有拖：只留这一个
+            self.select([among])
 
     def _double(self, event):
         name = None if self.writing or self.entry else self._spot_at(event)[0]
@@ -1238,7 +1247,7 @@ class StaffView:
         face = fonts.face(self.app.fonts, new), -size
         wide = tkfont.Font(c, face).measure(old)
         c.create_rectangle(x - 1, y - .6 * size, x + wide + 1, y + .6 * size, fill=shade(CARD), width=0, tags="fresh")
-        c.create_text(x, y, text=new, anchor="w", font=face, fill=shade(INK), tags="fresh")
+        c.create_text(x, y, text=new.replace("＝", "=").partition("=")[0], anchor="w", font=face, fill=shade(INK), tags="fresh")
 
     def _next_word(self, step, joined):
         name, verse = self.entry[1], self.entry[4]
@@ -1273,14 +1282,14 @@ class StaffView:
                 self._fit()
                 self.drawn = self.scale
                 self.engrave_soon(1)
-        self._fit()
+        self._fit((event.width / 2, 0))      # 窗口变大变小，画面最上面的一行不动
 
-    def _fit(self):
-        """没有自己调过大小时，一页纸正好和窗口一样宽。"""
+    def _fit(self, at=None):
+        """没有自己调过大小时，一页纸正好和窗口一样宽。at 是画面里不动的那一点。"""
         if self.zoom is None and self.shown_width > 50:
-            self._zoom_to(self._fitting(self.pages[0].width / self.drawn if self.pages else self.app.paper.units[0] * SCALE / 100))
+            self._zoom_to(self._fitting(self.pages[0].width / self.drawn if self.pages else self.app.paper.units[0] * SCALE / 100), at)
         elif self.zoom is not None:
-            self._zoom_to(self.zoom * self.s)
+            self._zoom_to(self.zoom * self.s, at)
 
     def _fitting(self, width):
         """宽 width 的纸放大多少，正好和窗口一样宽。窗口很宽时，也不会比 A4 纸的 1.3 倍还大。"""

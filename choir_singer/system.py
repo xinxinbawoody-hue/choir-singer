@@ -149,6 +149,12 @@ class Picture:
                 pass                         # 窗口已经关了
 
 
+def own_clicks(widget):
+    """customtkinter 每次点击以后都把键盘给被点的控件，点一下才打开的输入框会马上丢掉键盘。这个控件自己管键盘，不要它管。"""
+    widget.bind_class("OwnClicks", "<Button-1>", lambda e: "break")
+    widget.bindtags(widget.bindtags()[:-1] + ("OwnClicks", "all"))
+
+
 def keep_input_method_out(root):
     """Windows：开着中文输入法时，在谱子上按 C D E 会弹出选字的小窗，写不了音。
     键盘在写字的框里才让输入法用，在别的地方就关掉它。"""
