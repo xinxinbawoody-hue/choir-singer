@@ -323,6 +323,15 @@ ENGLISH = {
     "播放以前先数一小节": "Count in one bar before playing",
     "播放以前会先数一小节": "Playback now starts with one bar of count-in",
     "不再数预备拍": "No more count-in",
+    "抽出声部，做成分谱…": "Extract parts into a new score…",
+    "“抽出声部，做成分谱”会把勾选的声部单独做成一份新谱子，可以印给一个声部的人看。":
+        "“Extract parts into a new score” makes a separate score of the parts you tick, ready to print for one section.",
+    "抽出声部": "Extract parts",
+    "把哪些声部单独做成一份新谱子？": "Which parts should become a new score?",
+    "会在新的标签里打开，可以导出 PDF 印给一个声部看。原来的谱子不变。":
+        "It opens in a new tab, ready to export as a PDF for one section. The original score does not change.",
+    "做成新谱子": "Make new score",
+    "新谱子做好了。按 Ctrl+P 导出 PDF，按 Ctrl+S 保存": "The new score is ready. Ctrl+P exports a PDF, Ctrl+S saves it",
     "导出 MIDI（全部声部）…": "Export MIDI (all parts)…",
     "导出 MIDI（只有钢琴）…": "Export MIDI (piano only)…",
     "导出 MIDI": "Export MIDI",

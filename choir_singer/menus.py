@@ -43,7 +43,8 @@ HELP = (
         "标签上的 • 是有改动没保存。一份谱子在演唱时，可以去看、去改另一份；一份里复制的音可以贴到另一份。")),
     ("纸张和 PDF", (
         "“文件”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。",
-        "“导出 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。")),
+        "“导出 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。",
+        "“抽出声部，做成分谱”会把勾选的声部单独做成一份新谱子，可以印给一个声部的人看。")),
     ("保存", (
         "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
         "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。",
@@ -74,7 +75,8 @@ def _contents(app):
                 (t("导出音频…"), "Ctrl+E", app.export_audio), (t("导出 PDF…"), "Ctrl+P", app.export_pdf),
                 (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score),
                 (t("导出 MIDI（全部声部）…"), "", app.export_midi),
-                *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else []), None, (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)]) + opened + [
+                *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else []),
+                (t("抽出声部，做成分谱…"), "", app.extract if len(app.document.parts) > 1 else None), None, (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)]) + opened + [
                 None, (t("退出"), "", app.leave)]),
             (t("编辑"), only(editing, [
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,

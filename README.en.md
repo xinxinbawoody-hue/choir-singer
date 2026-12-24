@@ -43,6 +43,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - The Notes menu has transposing the whole score, key and time signatures, tempo, bars, repeats and jumps (D.C., D.S., Fine, Coda), automatic pedal for the piano, part names, and the title and composer.
 - `Enter` starts a new line after the selected bar.
 - `Ctrl` + `Z` undoes and `Ctrl` + `Y` redoes. `Ctrl` + `S` saves a project file (`.choir`) with the score and the mix. Unsaved changes are backed up automatically.
+- To print one part, choose File → Extract parts into a new score. The new score opens in its own tab with tempo and rehearsal marks; export it as a PDF.
 - For practice, turn on the metronome next to the play buttons, or choose Play → Count in one bar before playing. Neither goes into exported audio.
 - `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore, and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
 

@@ -20,7 +20,8 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import backup, blank, draft, exporting, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup, session, settings, voices
+from . import (backup, blank, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup,
+               session, settings, voices)
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
@@ -30,7 +31,7 @@ from .headers import Headers
 from .history import History
 from .i18n import Text, t
 from .lyrics import has_latin
-from .mixer import SR
+from .mixer import SR, safe_name
 from .player import BLOCK, Player
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
 from .score import ScoreError, _find_musescore, balanced_people, load_tree, read_tree, seats
@@ -926,6 +927,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.staff.select([next(iter(document.notes))])          # 选中开头的休止符，马上就能写
             self.staff.focus()
             self.tell(t("新谱子建好了。选好长短，按 A 到 G 就能写音；写完按 Ctrl+S 保存"))
+
+    def extract(self):
+        """挑几个声部，单独做成一份新谱子。"""
+        if self.loading or not self.score or not self._may_switch():
+            return
+        self.staff.close_entry()
+        picked = extract.ask(self, self.document.root)
+        if picked:
+            called, document = extract.names(self.document.root), extract.take(self.document.root, picked)
+            name = safe_name(self.path.stem + "_" + "_".join(called[i] for i in picked)[:60])
+            self._open(self.path.with_name(name + ".musicxml"), document, read_tree(document.root), None, dict(parts={}), new=True)
+            self.show_view("staff")
+            self.tell(t("新谱子做好了。按 Ctrl+P 导出 PDF，按 Ctrl+S 保存"))
 
     def reload(self):
         """谱子在别处改过了，重新读一遍。"""

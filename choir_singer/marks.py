@@ -23,9 +23,13 @@ class Mark:
 
 
 def _timed(document, p):
+    return timed(document.parts[p])
+
+
+def timed(part):
     """一个声部里所有的记号，按时间排好；同一个时间上，线的结尾在前。[(第几小节, 第几拍, direction)]。"""
     unit, found = 1, []
-    for m, measure in enumerate(document.parts[p].findall("measure")):
+    for m, measure in enumerate(part.findall("measure")):
         unit, now = int(measure.findtext("attributes/divisions") or unit), 0
         for el in measure:
             if el.tag == "backup":
@@ -77,7 +81,14 @@ def _remove(document, p, directions):
 
 
 def _put(document, p, staff, at, item, placement):
-    """在某个时间写一个记号。同一个时间上，线的结尾排在别的记号前面。"""
+    """在某个时间写一个新的记号。"""
+    direction = ET.Element("direction", {"placement": placement} if placement else {})
+    ET.SubElement(direction, "direction-type").append(item)
+    return place(document, p, staff, at, direction)
+
+
+def place(document, p, staff, at, direction):
+    """把一个记号放到某个时间。同一个时间上，线的结尾排在别的记号前面。"""
     m, beat = at
     cells = document._cells(p, m, beat)
     measure, now, places = document.measure(p, m), 0, []
@@ -91,21 +102,25 @@ def _put(document, p, staff, at, item, placement):
                 places.append((staff_of(el) == staff, now, -chord))
         elif el.tag in ("backup", "forward"):
             now += int(el.findtext("duration")) * (-1 if el.tag == "backup" else 1)
-    _, last, place = max(places, default=(True, 0, -len(measure)))
-    direction = ET.Element("direction", {"placement": placement} if placement else {})
-    ET.SubElement(direction, "direction-type").append(item)
+    _, last, spot = max(places, default=(True, 0, -len(measure)))
+    for item in direction.findall("offset") + direction.findall("staff"):
+        direction.remove(item)
+    after = next((i for i, x in enumerate(direction) if x.tag in ("sound", "listening")), len(direction))
     if cells != last:                        # 没有音正好在这里开始：从前面的音往后挪
-        ET.SubElement(direction, "offset").text = str(cells - last)
-    ET.SubElement(direction, "staff").text = staff
+        direction.insert(after, ET.Element("offset"))
+        direction[after].text = str(cells - last)
+        after += 1
+    direction.insert(after, ET.Element("staff"))
+    direction[after].text = staff
 
     def order(x):
         return int(float(x.findtext("offset") or 0)), not any(y.get("type") in ("stop", "discontinue") for y in x.findall("direction-type/*"))
-    place = -place                           # 同一处的几个记号按时间先后排，排版和 MuseScore 都是按写的先后来配对的
-    while place and measure[place - 1].tag == "direction":
-        place -= 1
-    while place < len(measure) and measure[place].tag == "direction" and order(measure[place]) <= order(direction):
-        place += 1
-    measure.insert(place, direction)
+    spot = -spot                             # 同一处的几个记号按时间先后排，排版和 MuseScore 都是按写的先后来配对的
+    while spot and measure[spot - 1].tag == "direction":
+        spot -= 1
+    while spot < len(measure) and measure[spot].tag == "direction" and order(measure[spot]) <= order(direction):
+        spot += 1
+    measure.insert(spot, direction)
     return direction
 
 
