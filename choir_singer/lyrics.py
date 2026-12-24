@@ -5,8 +5,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from pypinyin import lazy_pinyin
-
+from .reading import read
 from .score import HANZI
 
 
@@ -17,6 +16,7 @@ class Sound:
     body: list
 
 
+PAUSE = .4                                   # 歇了这么多秒，前后的字就不算一个词
 SLANG = {"tryna": "t r ay n ax".split()}      # 歌词里常见、词典里没有的写法
 
 
@@ -58,13 +58,24 @@ def guess_reading(lines):
     return "english"
 
 
+def _sentences(notes):
+    """所有的汉字，停顿和标点的地方空一格。"""
+    text, last = "", 0
+    for n in notes:
+        if n.start - last > PAUSE:
+            text += " "
+        last = n.end
+        text += "".join(c if HANZI.match(c) else " " for c in n.lyric or "")
+    return text
+
+
 def to_sounds(notes, bank, latin="english"):
     """给每个音符配上 Sound；None 表示延续上一个音。返回 (列表, 不认识的词)。
 
     latin：拉丁字母按 "english"（英文单词）、"pinyin"（拼音）还是 "latin"（教会拉丁文）来读。
     """
     sounds, unknown = [None] * len(notes), []
-    pinyin = iter(lazy_pinyin("".join(HANZI.findall("".join(n.lyric or "" for n in notes))), v_to_u=False))
+    pinyin = iter(read(_sentences(notes)))
     stutters = {}                            # 重复的音节属于哪个单词，比如 ri 属于 rise
     if latin == "english":
         for parts in _english_parts(notes):
