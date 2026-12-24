@@ -14,17 +14,16 @@ import webbrowser
 import xml.etree.ElementTree as ET
 from bisect import bisect_right
 from dataclasses import dataclass
-from io import BytesIO
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
-from PIL import Image
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import backup, draft, exporting, fonts, i18n, menus, piano, popup, session, settings, voices
 from .cache import Cache
 from .document import Document, EditError, midi_of
+from .drawing import paint
 from .engraving import Engraver, hurry
 from .headers import Headers
 from .history import History
@@ -106,12 +105,43 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.bind(keys, lambda e, step=step: self.undo(step))
         for keys, factor in (("plus", 1.5), ("equal", 1.5), ("KP_Add", 1.5), ("minus", 1 / 1.5), ("KP_Subtract", 1 / 1.5)):
             self.bind(f"<{keys}>", lambda e, factor=factor: self.zoom(factor))
+        self.was = None
+        if sys.platform == "win32":
+            self.bind("<Configure>", self._grown, add="+")
         self.after(80, self._poll)
         self.after(200, self.engraver.warm_up)
         self.after(300, self.player.warm_up)
         self.after(33, self._follow)
         self.after(1500, self._watch)
         self.after(BACKUP * 1000, self._keep_backup)
+
+    def _grown(self, event):
+        """窗口一下子变大很多（最大化）时，Windows 会先把新露出来的地方涂黑，再等各个部件一个一个画上去。
+
+        所以先把整块涂成底色，部件都摆好以后一次画完。慢慢拖着边改大小的时候不用。
+        """
+        if event.widget is not self or self.was == (event.width, event.height):
+            return
+        before, self.was = self.was, (event.width, event.height)
+        if before is None or event.width - before[0] < 200 and event.height - before[1] < 200:
+            return
+        import ctypes
+        from ctypes import wintypes
+        user, gdi = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
+        user.GetParent.restype = user.GetDCEx.restype = gdi.CreateSolidBrush.restype = ctypes.c_void_p
+        inside = ctypes.c_void_p(self.winfo_id())
+        window = ctypes.c_void_p(user.GetParent(inside))
+        user.SendMessageW(window, 0x0B, 0, 0)            # WM_SETREDRAW：先不画
+        try:
+            self.update_idletasks()
+        finally:
+            user.SendMessageW(window, 0x0B, 1, 0)
+        red, green, blue = (value >> 8 for value in self.winfo_rgb(shade(PAGE)))
+        brush, canvas = ctypes.c_void_p(gdi.CreateSolidBrush(red | green << 8 | blue << 16)), ctypes.c_void_p(user.GetDCEx(inside, None, 2))
+        user.FillRect(canvas, ctypes.byref(wintypes.RECT(0, 0, event.width, event.height)), brush)
+        user.ReleaseDC(inside, canvas)
+        gdi.DeleteObject(brush)
+        user.RedrawWindow(window, None, None, 0x181)     # 里面的部件全部重画，马上就画
 
     # ---------- 小部件 ----------
     @staticmethod
@@ -1658,11 +1688,9 @@ def sing_without_window(path, out):
         track.people = people
     mixer.save(out)
     pages = engraver.wait_for(asked)[2]
-    sheet = Image.new("RGB", (pages[0].width, pages[0].height), "white")
-    for r in range(len(pages[0].systems)):
-        for data, x, y, _ in engraver.wait_for(engraver.ask_tile(asked, (0, r), 1.0))[4]:
-            sheet.paste(Image.open(BytesIO(data)), (x, y))
-    sheet.save(Path(out) / "score.png")
+    rows = [engraver.wait_for(engraver.ask_row(asked, (0, r)))[4:] for r in range(len(pages[0].systems))]
+    size = round(pages[0].width), round(pages[0].height)
+    paint(size, "#FFFFFF", [], [(drawing, 0, down, 1) for drawing, down in rows], (None, None)).save(Path(out) / "score.png")
     engraver.close()
 
 

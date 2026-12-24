@@ -1,4 +1,4 @@
-"""把谱子排成五线谱的图片（排版用 Verovio），并记下每个音符画在哪里。
+"""把谱子排成五线谱（排版用 Verovio），并记下每个音符画在哪里。怎么画到窗口里见 drawing。
 
 排一整份谱子要一两秒，这期间 Verovio 不让同一个程序里的别的线程动，播放就会断。所以排版放在另一个进程里。
 """
@@ -12,12 +12,12 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from math import ceil, floor
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 from . import heading
 from .document import own_break
+from .drawing import read_row
 from .fonts import CHINESE, single
 
 LINK = "{http://www.w3.org/1999/xlink}href"
@@ -30,7 +30,6 @@ SCALE = 38                                   # Verovio 的大小；看着多大�
 SHEET = 3260, 4610                           # 一页纸的宽和高（Verovio 的单位），和 A4 一样的形状。固定不变，所以缩放不用重新排版
 PEDAL_GAP = 136                              # 前后两条踏板线之间至少隔多少（SVG 里的单位）
 BOTTOM = 80                                  # 一页最下面留多少空
-PIECES = min(max(os.cpu_count() or 1, 2), 5)  # 一行谱最多分成几段同时画，也就是有几个画图的进程
 ABOVE = 29.6                                 # 每行谱上面留多少地方给速度、排练号这些
 
 
@@ -84,10 +83,9 @@ class Page:
         self.marks = [(k, r, m, a, b + downs[r], c, d + downs[r]) for k, r, m, a, b, c, d in self.marks]
         return downs
 
-    def strip(self, r):
-        """第 r 行谱的图片从哪里到哪里。"""
-        edge = ABOVE * self.scale
-        return (self.systems[r].top - edge if r else 0), (self.systems[r + 1].top - edge if r + 1 < len(self.systems) else self.height)
+    def floor(self, r):
+        """第 r 行谱最低能到哪里，再低就碰到下一行了。"""
+        return self.systems[r + 1].top - ABOVE * self.scale if r + 1 < len(self.systems) else self.height
 
     def replace(self, r, new):
         """第 r 行谱换成单独重排的 new（只有一行），最上面那条线对齐。返回往下移了多少。"""
@@ -219,22 +217,6 @@ def excerpt(root, first, last, before=None):
     return root
 
 
-def _fonts(chosen):
-    """画文字用的字体。chosen 是用户选的 (中文字体, 英文字体)，见 fonts.saved；没选的用默认的。
-
-    直接指定文件，比让它找遍系统里的字体快得多。
-    """
-    given = [str(file) for font in chosen if font for file in font[1]]
-    english = chosen[1][0] if chosen[1] else "Times New Roman" if sys.platform == "win32" else "Liberation Serif"
-    names = dict(font_family=english, serif_family=english, font_files=given)
-    if sys.platform == "win32":
-        folder = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
-        files = [str(folder / name) for name in ("times.ttf", "timesi.ttf", "timesbd.ttf", "msyh.ttc", "seguisym.ttf") if (folder / name).exists()]
-        if len(files) == 5:
-            return names | dict(skip_system_fonts=True, font_files=given + [f for f in files if f not in given])
-    return names
-
-
 def read_svg(text):
     """从排好的一页里找出音符、歌词和每行谱的位置。"""
     root = ET.fromstring(text)
@@ -328,31 +310,26 @@ def hurry(process=False):
 
 
 class Engraver:
-    """把排版的要求交给另外几个进程：一个排版，算出位置；几个画图。图片按要的大小一行一行地画，所以放大缩小不用重排。
+    """把排版的要求交给另一个进程。它只管算出各种东西在哪里、怎么画，真正画到窗口里是界面的事，所以放大缩小、翻页都不用问它。
 
-    结果从 results() 拿：("whole", 第几次, [Page])、("system", 第几次, 哪一版排版, (页, 行), Page, 是不是整行都重画了, [图片])、
-    ("tile", 第几次, 哪一版排版, (页, 行), [图片]) 或 ("failed", 第几次, 说明)。
-    图片是 (PNG, 在这一页的左边, 上边, 放大了多少)；一行分成几段同时画，全部画好了才一起给。
+    结果从 results() 拿：("whole", 第几次, [Page])、("system", 第几次, 哪一版排版, (页, 行), Page, Drawing, 往下移多少)、
+    ("row", 第几次, 哪一版排版, (页, 行), Drawing, 往下移多少) 或 ("failed", 第几次, 说明)。
     """
 
     def __init__(self):
-        self.process, self.painters, self.number, self.parts = None, [], 0, {}
-        self.steps = {}                      # 第几次 -> 各个进程什么时候做了什么，给 speedlog 用
+        self.process, self.number = None, 0
+        self.steps = {}                      # 第几次 -> 排版进程什么时候做了什么，给 speedlog 用
 
     def _start(self):
         self.close()
         context = multiprocessing.get_context("spawn")
-        self.asked, self.done, self.paint = context.Queue(), context.Queue(), context.Queue()
+        self.asked, self.done = context.Queue(), context.Queue()
         self.asked.cancel_join_thread()      # 关软件时还没送出去的要求就不要了，不然会一直等
-        self.oldest = context.Value("q", 0)  # 比这更早要的图片不用画了
-        self.process = context.Process(target=_work, args=(self.asked, self.paint, self.done, self.oldest), daemon=True)
-        self.painters = [context.Process(target=_paint, args=(self.paint, self.done, self.oldest), daemon=True)
-                         for _ in range(PIECES)]
-        for process in (self.process, *self.painters):
-            process.start()
+        self.process = context.Process(target=_work, args=(self.asked, self.done), daemon=True)
+        self.process.start()
 
     def warm_up(self):
-        """软件刚打开就把几个进程准备好，打开谱子时不用再等它们启动。"""
+        """软件刚打开就把进程准备好，打开谱子时不用再等它启动。"""
         if self.process is None:
             self._start()
 
@@ -370,19 +347,13 @@ class Engraver:
         """排整份谱子。xml 是 Document.xml；look 是 (歌词间距, 墨色, 纸色, (中文字体, 英文字体))。"""
         return self._ask("whole", xml, look)
 
-    def ask_system(self, xml, look, layout, place, first, last, scale):
+    def ask_system(self, xml, look, layout, place, first, last):
         """只重排一行：layout 是在哪一版排版上改，place 是它的 (页, 行)，first 和 last 是它的头尾小节。"""
-        return self._ask("system", xml.lines(first, last), look, layout, place, first, last, scale)
+        return self._ask("system", xml.lines(first, last), look, layout, place, first, last)
 
-    def ask_tile(self, layout, place, scale):
-        """画一行的图片。"""
-        return self._ask("tile", layout, place, scale)
-
-    def forget_tiles(self):
-        """还没画的图片不要了：大小又变了，或者已经翻过去了。"""
-        if self.process is not None:
-            self.oldest.value = self.number + 1
-            self.parts = {n: x for n, x in self.parts.items() if x[0] and x[0][0] == "system"}
+    def ask_row(self, layout, place):
+        """一行谱怎么画。"""
+        return self._ask("row", layout, place)
 
     def _ask(self, *request):
         if self.process is None or self.broken:
@@ -400,50 +371,18 @@ class Engraver:
             if kind == "step":
                 self.steps = {n: x for n, x in self.steps.items() if n > number - 50}
                 self.steps.setdefault(number, []).append(result[0])
-                continue
-            if kind in ("system", "tile"):
-                self.parts.setdefault(number, [None, []])[0] = kind, *result
-            elif kind == "picture":
-                self.parts.setdefault(number, [None, []])[1].append(result[0])
             else:
                 yield kind, number, *result
-                continue
-            head, pictures = self.parts[number]
-            if head and len(pictures) == head[-1]:
-                del self.parts[number]
-                yield head[0], number, *head[1:-1], pictures
 
     @property
     def broken(self):
-        """有进程意外退出了。"""
-        return self.process is not None and not all(p.is_alive() for p in (self.process, *self.painters))
+        """排版进程意外退出了。"""
+        return self.process is not None and not self.process.is_alive()
 
     def close(self):
-        for process in (self.process, *self.painters) if self.process is not None else ():
-            process.terminate()
-        self.process, self.painters, self.parts = None, [], {}
-
-
-def _paint(asked, done, oldest):
-    """画图的进程：把一小段谱子的 SVG 画成图片。"""
-    import resvg_py
-    hurry(process=True)
-    while True:
-        try:
-            number, kept, svg, look, place = asked.get(timeout=2)
-        except queue.Empty:
-            if not multiprocessing.parent_process().is_alive():
-                os._exit(0)              # 软件已经关了
-            continue
-        if not kept and number < oldest.value:
-            continue
-        try:
-            began = time.time()
-            picture = bytes(resvg_py.svg_to_bytes(svg_string=svg, background=look[2], **_fonts(look[3])))
-            done.put(("step", number, ("paint", began, time.time())))
-            done.put(("picture", number, (picture, *place)))
-        except Exception as e:
-            done.put(("failed", number, repr(e)))
+        if self.process is not None:
+            self.process.terminate()
+        self.process = None
 
 
 class Sheet:
@@ -461,119 +400,23 @@ class Sheet:
             svg = re.sub(rf"(?<=>)[^<>]*{CHINESE.pattern}[^<>]*(?=</tspan>)", lambda m: CHINESE.sub(
                 lambda c: f'<tspan font-family="{escape(chinese[0])}">{c[0]}</tspan>', m[0]), svg)
         self.page = read_svg(svg)
-        self.places = [list(system.measures) for system in self.page.systems]      # 每行谱各小节的 (左边, 右边)
         # 速度标记里的小音符用的是乐谱字体，换成普通字体里有的
         svg = re.sub("[\uE1D0-\uE1FF\uECA0-\uECB6]", "♩", svg)
-        svg = svg.replace("<style", f"<style>svg{{color:{look[1]};fill:{look[1]}}}</style><style", 1).replace("currentColor", look[1])
         # 每行谱单独取出来，画的时候不用管别的行
         starts = [m.start() for m in re.finditer(r'<g [^>]*class="system"', svg)]
         end = svg.rindex("</g>", 0, svg.index("</svg>", starts[-1] if starts else 0))
         head = svg[:starts[0]] if starts else svg[:end]
-        # 里层的 svg 默认只露出自己范围里的东西，为此要多做一层和图片一样大的遮罩，图越大越慢，占了画图的一大半时间
-        # 高度不取整，不然里面的东西会居中，整行差出零点几个像素，单独重排的一行看起来就会抖一下
-        *_, across, down = map(float, re.search(r'viewBox="([^"]+)"', head)[1].split())
-        size = f'overflow="visible" width="{self.page.width}" height="{self.page.width * down / across}" '
+        size = f'width="{self.page.width}" '
         self.head = re.sub(r"(<svg\b[^>]*?)(viewBox=)", lambda m: m[1] + size + m[2], head[head.index(">") + 1:], count=1)
-        self.name = re.search(r'<svg\b[^>]*? id="([^"]+)"', svg)[1]      # 样式表里用到
         self.rows = [svg[a:b] for a, b in zip(starts, starts[1:] + [end])]
 
-    def pieces(self, r):
-        """第 r 行谱按小节拆开：(小节前面的, 各小节, 各小节里会伸到后面小节去的线)。拆不开就只有前面的。"""
-        row = self.rows[r]
-        starts = [m.start() for m in re.finditer(r'<g [^>]*class="measure"', row)]
-        bars = [row[a:b] for a, b in zip(starts, starts[1:] + [row.rindex("</g>")])]
-        if not bars or len(bars) != len(self.places[r]) or any(
-                len(re.findall(r"<g\b[^>]*[^/]>", bar)) != bar.count("</g>") for bar in bars):
-            return row, [], []
-        long = r'<g [^>]*class="(?:tie|slur|pedal|hairpin|octave|phrase|lv)\b[^>]*[^/]>.*?</g>|<rect [^>]*/>'
-        return row[:starts[0]], bars, ["".join(re.findall(long, bar, re.S)) for bar in bars]
-
-    def cut(self, r, top, bottom, scale, down=0, first=0, last=None):
-        """画第 r 行谱的第 first 到 last 小节要的几段 SVG。这一行画的时候往下移 down。返回 [(SVG, (左, 上, 放大了多少))]。"""
-        front, bars, long = self.pieces(r)
-        places = self.places[r]
-        last = len(places) - 1 if last is None else last
-        if not bars:
-            groups = [(0, max(len(places) - 1, 0))]
-        else:                                # 图越宽画得越久，所以每段差不多宽；太窄的不值得再分
-            wide = places[last][1] - places[first][0]
-            share = max(wide / PIECES, 400 / scale)
-            groups, begin = [], first
-            for k in range(first, last + 1):
-                if k == last or places[k][1] - places[begin][0] + .4 * (places[k + 1][1] - places[k + 1][0]) >= share:
-                    groups.append((begin, k))
-                    begin = k + 1
-        made, y, y1 = [], floor(top * scale), ceil(bottom * scale)
-        for a, b in groups:
-            x = floor(places[a][0] * scale) if a else 0
-            x1 = floor(places[b + 1][0] * scale) if b + 1 < len(places) else ceil(self.page.width * scale)
-            inside = front if not bars else (front if not a else front[:front.index(">") + 1]) + "".join(
-                long[:max(a - 1, 0)] + bars[max(a - 1, 0):b + 2]) + "</g>"
-            made.append((
-                f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{x1 - x}" height="{y1 - y}" '
-                f'viewBox="{x / scale} {y / scale - down} {(x1 - x) / scale} {(y1 - y) / scale}" preserveAspectRatio="none" id="{self.name}">'
-                f"{self.head}{inside}</g></svg></svg>", (x, y, scale)))
-        return made
+    def drawing(self, r):
+        """第 r 行谱怎么画。"""
+        return read_row(self.head, self.rows[r], self.look[1])
 
 
-def _moved(old, r, new, changed):
-    """单独重排以后，没改过的小节是不是都还在原处。"""
-    measures = old.systems[r].measures
-    if len(measures) != len(new.systems[0].measures) or len(old.systems[r].staves) != len(new.systems[0].staves):
-        return True
-    down = old.systems[r].top - new.systems[0].top
-    near = lambda a, b: all(abs(x - y) < .4 for x, y in zip(a, b))
-    if not all(near(a, b) for a, b in zip(measures, new.systems[0].measures)) or not all(
-            near(a, (b[0] + down, b[1] + down)) for a, b in zip(old.systems[r].staves, new.systems[0].staves)):
-        return True
-    spans = [measures[k] for k in changed]
-    inside = lambda x: any(a <= x <= b for a, b in spans)
-    before = {n: s for n, s in old.spots.items() if s[2] == r and not inside(s[0])}
-    after = {n: (x, y + down) for n, (x, y, _) in new.spots.items() if not inside(x)}
-    return before.keys() != after.keys() or not all(near(s[:2], after[n]) for n, s in before.items()) or any(
-        abs(old.words[n][1] - w[1] - down) > .4 for n, w in new.words.items() if n in old.words and n in after)
-
-
-def _along_wedges(before, after, changed):
-    """渐强线改了长短，张开的角度整条都会变，所以这条线经过的小节都算改过。"""
-    changed = set(changed)
-    for bars in (part for pair in zip(before, after) for part in pair if pair[0] != pair[1]):
-        opened, spans = None, []
-        for k, bar in enumerate(bars):
-            for kind in re.findall(r'<wedge[^>]*?type="([^"]+)"', bar):
-                if kind == "stop":
-                    spans.append((opened or 0, k))       # 没有开头的，是从上一行连过来的
-                    opened = None
-                elif kind != "continue" and opened is None:
-                    opened = k
-        if opened is not None:
-            spans.append((opened, len(bars) - 1))
-        for a, b in spans:
-            if any(a <= k <= b for k in changed):
-                changed |= set(range(a, b + 1))
-    return sorted(changed)
-
-
-def _narrow(old, r, new, changed, before, after, xml, top, bottom):
-    """只改了一两个声部，别的声部都在原处时，图片从上到下也只画那几条谱，又快几倍。返回 (上边, 下边)。"""
-    staves, down = old.systems[r].staves, old.systems[r].top - new.systems[0].top
-    many = [max(map(int, re.findall(r"<staves>(\d+)", "".join(bars))), default=1) for _, bars in xml.parts]
-    if sum(many) != len(staves):
-        return top, bottom
-    touched = [p for p, (a, b) in enumerate(zip(before, after)) if a != b]
-    for p, bars in enumerate(after):
-        if p not in touched:
-            for name in re.findall(r'<note[^>]*? id="([^"]+)"', "".join(bars[k] for k in changed)):
-                a, b = old.spots.get(name), new.spots.get(name)
-                if (a is None) != (b is None) or a and (abs(a[0] - b[0]) > .1 or abs(a[1] - b[1] - down) > .1):
-                    return top, bottom
-    # 画到上面和下面那条谱的中间为止，够放加线、力度记号和歌词
-    first, last = sum(many[:touched[0]]), sum(many[:touched[-1] + 1]) - 1
-    return (sum(staves[first - 1]) / 2 if first else top), (sum(staves[last + 1]) / 2 if last + 1 < len(staves) else bottom)
-
-
-def _work(asked, paint, done, oldest):
-    """排版进程：总是先排改过的那一行，再送图片去画，最后才排整份。"""
+def _work(asked, done):
+    """排版进程：总是先排改过的那一行，再准备看得见的几行怎么画，最后才排整份。"""
     import verovio
     hurry(process=True)                      # 后台在唱的时候会占满处理器，排版要抢在前面
     verovio.enableLog(verovio.LOG_OFF)
@@ -581,7 +424,7 @@ def _work(asked, paint, done, oldest):
     os.chdir(Path(verovio.__file__).parent / "data")
     tools, waiting, registered = verovio.toolkit(False), {}, {}
     tools.setResourcePath(".")
-    layouts = {}                             # 第几次排的 -> ([Page], {(页, 行): (Sheet, 里面第几行, 往下移多少)}, {(页, 行): 各小节的文字})
+    layouts = {}                             # 第几次排的 -> ([Page], {(页, 行): (Sheet, 里面第几行, 往下移多少)})
 
     def collect(wait=False):
         while True:
@@ -593,7 +436,7 @@ def _work(asked, paint, done, oldest):
                 return
             wait = False
             # 每一行只要最新的样子；整份谱子也是
-            key = {"system": lambda: (kind, request[3]), "tile": lambda: (kind, request[1]), "whole": lambda: (kind,)}[kind]()
+            key = {"system": lambda: (kind, request[3]), "row": lambda: (kind, *request), "whole": lambda: (kind,)}[kind]()
             waiting.pop(key, None)
             waiting[key] = number, *request
 
@@ -621,15 +464,10 @@ def _work(asked, paint, done, oldest):
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
-    def draw(kind, number, given, pieces, look):
-        done.put((kind, number, *given, len(pieces)))
-        for svg, place in pieces:
-            paint.put((number, kind == "system", svg, look, place))
-
-    def system(number, xml, look, layout, place, first, last, scale):
+    def system(number, xml, look, layout, place, first, last):
         if layout not in layouts:
             return
-        began, (pages, sheets, texts) = time.time(), layouts[layout]
+        began, (pages, sheets) = time.time(), layouts[layout]
         root = tidy(xml.tree())
         (i, r), before, own = place, None, 1 if first else 0         # 前面垫了一行
         breaks = "line"                      # 排出来和整份谱子一样宽
@@ -645,26 +483,18 @@ def _work(asked, paint, done, oldest):
         new.systems, new.marks = [new.systems[own]], [(m[0], 0, *m[2:]) for m in new.marks if m[1] == own]
         new.spots = {name: (x, y, 0) for name, (x, y, row) in new.spots.items() if row == own}
         new.words = {name: spot for name, spot in new.words.items() if name in new.spots}
-        page = pages[i]
-        bars = [bars[first:last + 1] for _, bars in xml.parts]
-        changed = sorted({k for a, b in zip(texts.get(place, ()), bars) for k, (x, y) in enumerate(zip(a, b)) if x != y})
-        changed = _along_wedges(texts.get(place, ()), bars, changed)
-        small = place in texts and changed and not _moved(page, r, new, changed)
-        top, bottom = page.strip(r)
-        if small:
-            top, bottom = _narrow(page, r, new, changed, texts[place], bars, xml, top, bottom)
-        down = page.replace(r, new)
-        sheets[place], texts[place] = (sheet, own, down), bars
-        span = (changed[0], changed[-1]) if small else (0, None)     # 只画改过的小节，快得多
+        down = pages[i].replace(r, new)
+        sheets[place] = sheet, own, down
+        drawing = sheet.drawing(own)
         done.put(("step", number, ("engrave", began, time.time())))
-        draw("system", number, (layout, place, new, not small), sheet.cut(own, top, bottom, scale, down, *span), look)
+        done.put(("system", number, layout, place, new, drawing, down))
 
     def whole(number, xml, look):
         root = xml.tree()
         top = heading.staff_top(root)
         load(_make_room(tidy(root), top), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none",
              bottomMarginHeader=_room(top)[1] if top else 0)
-        pages, sheets, texts = [], {}, {}
+        pages, sheets = [], {}
         for i in range(tools.getPageCount()):
             collect()                        # 排到一半又改了谱子：先管新的
             if any(key[0] in ("system", "whole") for key in waiting):
@@ -673,34 +503,23 @@ def _work(asked, paint, done, oldest):
             sheet = Sheet(svg, look)
             pages.append(sheet.page)
             sheets |= {(i, r): (sheet, r, down) for r, down in enumerate(sheet.page.spread(last=i + 1 == tools.getPageCount()))}
-        # 哪一行有哪些小节，用来看以后改了哪几个
-        where = {name: (i, spot[2]) for i, page in enumerate(pages) for name, spot in page.spots.items()}
-        rows = {}
-        for m in range(max(len(bars) for _, bars in xml.parts)):
-            for _, bars in xml.parts:
-                found = next((where[n] for n in re.findall(r'<note[^>]*? id="([^"]+)"', bars[m]) if n in where), None) if m < len(bars) else None
-                if found:
-                    rows.setdefault(found, []).append(m)
-                    break
-        texts = {place: [bars[min(ms):max(ms) + 1] for _, bars in xml.parts] for place, ms in rows.items()}
-        layouts[number] = pages, sheets, texts
+        layouts[number] = pages, sheets
         for old in sorted(layouts)[:-3]:
             del layouts[old]
         done.put(("whole", number, pages))
 
-    def tile(number, layout, place, scale):
-        if number >= oldest.value and layout in layouts and place in layouts[layout][1]:
-            pages, sheets, _ = layouts[layout]
-            (sheet, r, down), (top, bottom) = sheets[place], pages[place[0]].strip(place[1])
-            draw("tile", number, (layout, place), sheet.cut(r, top, bottom, scale, down), sheet.look)
+    def row(number, layout, place):
+        if layout in layouts and place in layouts[layout][1]:
+            sheet, r, down = layouts[layout][1][place]
+            done.put(("row", number, layout, place, sheet.drawing(r), down))
 
     while True:
         collect(wait=not waiting)
-        key = next((k for kind in ("system", "tile", "whole") for k in waiting if k[0] == kind), None)
+        key = next((k for kind in ("system", "row", "whole") for k in waiting if k[0] == kind), None)
         if key is None:
             continue
         number, *request = waiting.pop(key)
         try:
-            {"system": system, "tile": tile, "whole": whole}[key[0]](number, *request)
+            {"system": system, "row": row, "whole": whole}[key[0]](number, *request)
         except Exception as e:
             done.put(("failed", number, repr(e)))

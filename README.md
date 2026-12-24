@@ -84,7 +84,7 @@
 | [PC-NSF-HiFiGAN](https://github.com/openvpi/vocoders)（绮萱用的声码器） | OpenVPI | CC BY-NC-SA 4.0，仅限非商业用途 |
 | [YDP Grand Piano](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html)（默认的钢琴） | FreePats | CC BY 3.0，公开发布作品时注明来源 |
 
-五线谱由 [Verovio](https://www.verovio.org/)（LGPL-3.0）排版，由 [resvg](https://github.com/linebender/resvg)（MIT 或 Apache-2.0）画成图片。
+五线谱由 [Verovio](https://www.verovio.org/)（LGPL-3.0）排版，由 [Skia](https://skia.org/)（BSD-3-Clause，通过 [skia-python](https://github.com/kyamagu/skia-python)）直接画在窗口里。按钮上的图案由 [resvg](https://github.com/linebender/resvg)（MIT 或 Apache-2.0）画。
 
 这些声音都由作者免费提供。请先看完条款再使用。其中有的仅限非商业用途，所以用绮萱或 TIGER 做的作品**不能商用**。完整条款以作者的页面为准。
 
@@ -118,7 +118,8 @@ Copyright (C) 2026 Woody (xinxinbawoody-hue)
 | `choir_singer/backup.py` | 自动备份 |
 | `choir_singer/speedlog.py` | 记下改谱子用了多久，只存在自己电脑里 |
 | `choir_singer/signatures.py` | 换调号和拍号 |
-| `choir_singer/engraving.py` | 把谱子排成五线谱的图片 |
+| `choir_singer/engraving.py` | 把谱子排成五线谱 |
+| `choir_singer/drawing.py` | 把排好的五线谱画到窗口里 |
 | `choir_singer/staffview.py` | 五线谱界面 |
 | `choir_singer/signdialog.py` | 换调号和拍号的窗口 |
 | `choir_singer/menus.py` | 顶端的菜单和“怎么写谱” |
