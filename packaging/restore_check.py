@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from ctypes import wintypes
 from pathlib import Path
 
@@ -19,57 +20,33 @@ def child(score, how, busy):
     sys.path.insert(0, str(ROOT))
     from choir_singer import app as A
     from choir_singer.theme import PAGE, shade
-    user, dwm, gdi = ctypes.WinDLL("user32"), ctypes.WinDLL("dwmapi"), ctypes.WinDLL("gdi32")
-    user.GetParent.restype = gdi.CreateSolidBrush.restype = ctypes.c_void_p
     A.i18n.load()
+    if how == "none":
+        A.no_black = lambda *args: None
     a = A.App()
     a.geometry("1500x900+20+20")
     a.after(1200, lambda: a.load_score(Path(score)))
-    top = lambda: ctypes.c_void_p(user.GetParent(ctypes.c_void_p(a.winfo_id())))
-    paint = lambda: user.RedrawWindow(top(), None, None, 0x181)
-    state = {"down": False}
+    a.report_callback_exception = lambda *e: traceback.print_exception(*e)
+    down = []
+    if how == "both":                        # 再加上：画好以前整个窗口是透明的
+        a.bind("<Unmap>", lambda e: e.widget is a and (down.append(1), a.attributes("-alpha", 0.0)), add="+")
+        a.bind("<Map>", lambda e: e.widget is a and down and (down.clear(), a.attributes("-alpha", 1.0)), add="+")
 
-    def cloak(on):
-        dwm.DwmSetWindowAttribute(top(), 13, ctypes.byref(ctypes.c_int(on)), 4)
-
-    def unmap(e):
-        if e.widget is a:
-            state["down"] = True
-            if how == "alpha":
-                a.attributes("-alpha", 0.0)
-            if how == "cloak":
-                cloak(1)
-
-    def mapped(e):
-        if e.widget is a and state["down"]:
-            state["down"] = False
-            if how != "none":
-                a.update_idletasks()
-                paint()
-            if how == "alpha":
-                a.attributes("-alpha", 1.0)
-            if how == "cloak":
-                cloak(0)
-    a.bind("<Unmap>", unmap, add="+")
-    a.bind("<Map>", mapped, add="+")
-    if how == "composited":
-        a.after(4000, lambda: user.SetWindowLongW(top(), -20, user.GetWindowLongW(top(), -20) | 0x02000000))
-    if how == "brush":
-        def brush():
-            red, green, blue = (v >> 8 for v in a.winfo_rgb(shade(PAGE)))
-            b = ctypes.c_void_p(gdi.CreateSolidBrush(red | green << 8 | blue << 16))
-            user.SetClassLongPtrW.argtypes = ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p
-            for w in top(), ctypes.c_void_p(a.winfo_id()):
-                user.SetClassLongPtrW(w, -10, b)
-        a.after(4000, brush)
-    if busy:
-        def work():
-            x = 0
-            while True:
-                for i in range(2000000):
-                    x += i % 7
-        for _ in range(3):
+    def ready():
+        if not (a.staff.pages and all(a.staff.pages)):
+            return a.after(200, ready)
+        if busy:                             # 和演唱差不多：每个核都在算，还有一个线程抢着跑 Python
+            def work():
+                x = 0
+                while True:
+                    for i in range(20000):
+                        x += i % 7
+                    time.sleep(.001)
             threading.Thread(target=work, daemon=True).start()
+            for _ in range(os.cpu_count()):
+                subprocess.Popen([sys.executable, "-c", f"import os\nfor i in range(4*10**9):\n if i%10**6==0 and __import__('time').time()>{time.time() + 60}: break"])
+        a.after(1500, lambda: print("ready", flush=True))
+    a.after(2500, ready)
     a.mainloop()
 
 
@@ -104,16 +81,17 @@ def main(score, folder, hows):
     user.SetProcessDPIAware()
     for busy in (0, 1):
         for how in hows:
-            p = subprocess.Popen([sys.executable, __file__, "--child", score, how, str(busy)])
-            time.sleep(16)
+            p = subprocess.Popen([sys.executable, __file__, "--child", score, how, str(busy)], stdout=subprocess.PIPE, text=True)
+            p.stdout.readline()
+            time.sleep(1)
             w = ctypes.c_void_p(user.FindWindowW(None, "合唱谱演唱") or user.FindWindowW(None, "Choir Singer"))
             box = wintypes.RECT()
             user.GetWindowRect(w, ctypes.byref(box))
             screen = Screen(box.left + 12, box.top + 40, min(box.right, 1920) - box.left - 24, min(box.bottom, 1080) - box.top - 60)
-            for turn in range(3):
+            for turn in range(8):
                 good = screen.grab()
                 user.ShowWindowAsync(w, 6)
-                time.sleep(2.5)
+                time.sleep(1.5)
                 away = screen.grab()
                 began, shots = time.perf_counter(), []
                 user.ShowWindowAsync(w, 9)
@@ -127,9 +105,9 @@ def main(score, folder, hows):
                 seen = next((shots[i][0] for i, g in enumerate(gone) if g > 5), None)
                 whole = next((shots[i][0] for i in range(len(shots)) if max(same[i:]) < 2), None)
                 ms = lambda s: "-" if s is None else f"{s * 1000:.0f}"
-                print(f"::notice::{how} busy={busy} turn={turn} shots={len(shots)} black={len(dark)} worst={max(black):.0f}% "
+                print(f"{how} busy={busy} turn={turn} shots={len(shots)} black={len(dark)} worst={max(black):.0f}% "
                       f"black {ms(shots[dark[0]][0]) if dark else '-'}..{ms(shots[dark[-1]][0]) if dark else '-'} seen {ms(seen)} whole {ms(whole)} end-diff {same[-1]:.1f}%", flush=True)
-                if turn == 0:
+                if dark and not list(folder.glob(f"{how}-{busy}.png")) or turn == 7:
                     pick = sorted({0, *(dark[:: max(1, len(dark) // 4)][:4]), *range(0, len(shots), max(1, len(shots) // 4))})[:8]
                     strip = [Image.fromarray(shots[i][1]).resize((480, 280)) for i in pick]
                     sheet = Image.new("RGB", (480 * 4, 280 * 2), "red")

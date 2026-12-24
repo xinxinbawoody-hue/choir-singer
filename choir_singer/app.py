@@ -39,7 +39,7 @@ from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
 from .staffview import SPACES, NoteKey, StaffView
-from .system import CTRL, MAC, keep_input_method_out, sweep, turned
+from .system import CTRL, MAC, keep_input_method_out, no_black, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, fold, on_recolor, shade)
@@ -124,6 +124,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.was = self.spot = None
         if sys.platform == "win32":
             self.bind("<Configure>", self._grown, add="+")
+            no_black(self, lambda: shade(PAGE))
         if MAC:
             self._mac_menu()
         self.after(80, self._poll)

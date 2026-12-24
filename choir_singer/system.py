@@ -218,3 +218,40 @@ def app_folder():
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / "ChoirSinger"
     return Path.home() / ".local" / "share" / "choir-singer"
+
+
+def no_black(window, color):
+    """Windows 上从最小化恢复时，窗口先是一整块黑的，部件再一个一个画上去。
+
+    最小化期间给窗口和部件都定一个底色 color()（像 "#EEF1F7"），恢复时系统先涂这个颜色，再马上一次画完；画好就去掉，平时不会闪。
+    """
+    if sys.platform != "win32":
+        return
+    import ctypes
+    user, gdi = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
+    user.GetParent.restype = gdi.CreateSolidBrush.restype = user.SetClassLongPtrW.restype = ctypes.c_void_p
+    user.SetClassLongPtrW.argtypes = ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p
+    brushes = []
+
+    def paper(brush):
+        for handle in user.GetParent(ctypes.c_void_p(window.winfo_id())), window.winfo_id():       # 窗口一类，里面的部件一类
+            user.SetClassLongPtrW(handle, -10, brush)
+
+    def hidden(event):
+        if event.widget is window and not brushes:
+            red, green, blue = (value >> 8 for value in window.winfo_rgb(color()))
+            brushes.append(gdi.CreateSolidBrush(red | green << 8 | blue << 16))
+            paper(brushes[0])
+
+    def shown(event):
+        if event.widget is window and brushes:
+            window.update_idletasks()
+            user.RedrawWindow(ctypes.c_void_p(user.GetParent(ctypes.c_void_p(window.winfo_id()))), None, None, 0x181)     # 全部重画，马上就画
+            window.after(300, done)
+
+    def done():
+        if brushes and window.state() != "iconic":
+            paper(None)
+            gdi.DeleteObject(ctypes.c_void_p(brushes.pop()))
+    window.bind("<Unmap>", hidden, add="+")
+    window.bind("<Map>", shown, add="+")
