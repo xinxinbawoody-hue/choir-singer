@@ -6,18 +6,17 @@ import unittest
 import xml.etree.ElementTree as ET
 from dataclasses import replace
 from fractions import Fraction
-from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
-from PIL import Image, ImageChops
 import soundfile as sf
 
-from choir_singer import backup, draft, session, settings
+from choir_singer import backup, draft, heading, session, settings
 from choir_singer.app import Base, Row
 from choir_singer.document import Document, EditError, midi_of
+from choir_singer.drawing import paint, read_path, read_row
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
 from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, set_dynamic, set_strength, set_tempo, strength, stretch, tempos
@@ -360,8 +359,13 @@ class EngravingTest(unittest.TestCase):
         self.assertEqual(kind, "whole")
         self.assertEqual(set().union(*(p.spots for p in pages)), set(d.notes))
         self.assertEqual({(p.width, p.height) for p in pages}, {(1239, 1752)})        # 每一页都一样大
-        _, _, _, _, pictures = engraver.wait_for(engraver.ask_tile(first, (0, 0), 1.5))
-        self.assertTrue(all(data.startswith(b"\x89PNG") for data, *_ in pictures))
+        drawing, down = engraver.wait_for(engraver.ask_row(first, (0, 0)))[4:]
+        white = (None, None)
+        for scale in (1, 2.5):               # 画出来的线就在记下的位置上
+            top, _ = pages[0].systems[0].staves[0]
+            left, right = pages[0].systems[0].measures[0]
+            strip = paint((round((right - left) * scale), 9), "#FFFFFF", [], [(drawing, -left * scale, (down - top) * scale + 4.5, scale)], white)
+            self.assertLess(np.asarray(strip.convert("L")).min(axis=0).max(), 200)
         # 改一个音，只重排它那一行，位置不动
         row = [n for n, spot in pages[0].spots.items() if spot[2] == 1]
         bars = [d.place[n][1] for n in row]
@@ -369,28 +373,19 @@ class EngravingTest(unittest.TestCase):
         for r in range(2):                   # 什么都没改就单独重排，每个音都要在原处，不然改音时整行会抖一下
             here = [n for n, spot in pages[0].spots.items() if spot[2] == r]
             at = [d.place[n][1] for n in here]
-            alone = engraver.wait_for(engraver.ask_system(d.xml, look, first, (0, r), min(at), max(at), 1.5))[4]
-            self.assertLess(max(abs(alone.spots[n][0] - pages[0].spots[n][0]) for n in here), 4 if r else .5)
+            alone = engraver.wait_for(engraver.ask_system(d.xml, look, first, (0, r), min(at), max(at)))[4]
+            self.assertLess(max(abs(alone.spots[n][0] - pages[0].spots[n][0]) for n in here), .5)
         d.change(d.set_length, name, "eighth")
-        asked = engraver.ask_system(d.xml, look, first, (0, 1), min(bars), max(bars), 1.5)
-        kind, _, layout, place, page, entire, pictures = engraver.wait_for(asked)
+        asked = engraver.ask_system(d.xml, look, first, (0, 1), min(bars), max(bars))
+        kind, _, layout, place, page, drawing, down = engraver.wait_for(asked)
         self.assertEqual((kind, layout, place, len(page.systems)), ("system", first, (0, 1), 1))
         self.assertEqual(set(page.spots), set(row))
         self.assertAlmostEqual(page.spots[name][0], pages[0].spots[name][0], delta=2)
-        # 只改了强弱以外的一小节，别的小节没动，就只画那一小节
-        d.change(set_strength, d, [name], 90)
-        again = engraver.wait_for(engraver.ask_system(d.xml, look, first, (0, 1), min(bars), max(bars), 1.5))
-        self.assertFalse(again[5])
-        self.assertLess(len(again[6]), len(pictures) + 1)
-        # 只改了一个声部，从上到下也只画那一条，和整张图里的那一块一模一样
-        whole = engraver.wait_for(engraver.ask_tile(first, (0, 1), 1.5))[4]
-        open_ = lambda picture: (Image.open(BytesIO(picture[0])).convert("L"), *picture[1:3])
-        (strip, x, y), = map(open_, again[6])
-        self.assertLess(strip.height, open_(whole[0])[0].height * .6)
-        there = Image.new("L", strip.size)
-        for picture, left, top in map(open_, whole):
-            there.paste(picture, (left - x, top - y))
-        self.assertLess(ImageChops.difference(strip, there).getextrema()[1], 24)         # 线的边缘可以差一点点
+        # 单独重排的这一行，和以后再要这一行，画出来一模一样
+        kept, moved = engraver.wait_for(engraver.ask_row(first, (0, 1)))[4:]
+        top = pages[0].systems[1].top
+        made = [paint((1239, 300), "#FFFFFF", [], [(x, 0, y - top + 20, 1)], (None, None)).tobytes() for x, y in ((drawing, down), (kept, moved))]
+        self.assertEqual(*made)
 
     def test_chosen_fonts_change_the_picture(self):
         """英文换了字体，位置按它的字宽留；中文只换样子。"""
@@ -406,9 +401,58 @@ class EngravingTest(unittest.TestCase):
         for chosen in ((None, None), (None, (latin, tuple(fonts[1][latin])))):
             asked = engraver.ask(d.xml, (2, "#000000", "#FFFFFF", chosen))
             page = engraver.wait_for(asked)[2][0]
-            made.append((engraver.wait_for(engraver.ask_tile(asked, (0, 0), 1.0))[4], page.words))
+            drawing, down = engraver.wait_for(engraver.ask_row(asked, (0, 0)))[4:]
+            made.append((paint((1239, 600), "#FFFFFF", [], [(drawing, 0, down, 1)], chosen).tobytes(), page.words))
         self.assertNotEqual(made[0][0], made[1][0])
         self.assertNotEqual(made[0][1], made[1][1])
+
+    def test_heading_and_line_breaks(self):
+        """有谱头时五线谱往下挪；自己定的换行照做，单独重排一行也还在原处。"""
+        d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (2, "#000000", "#FFFFFF", (None, None))
+        self.addCleanup(engraver.close)
+        d.change(heading.write, d, dict.fromkeys(heading.FIELDS, ""))
+        rows = lambda pages: [sorted({d.place[n][1] for n, s in p.spots.items() if s[2] == r}) for p in pages for r in range(len(p.systems))]
+        plain = engraver.wait_for(engraver.ask(d.xml, look))[2]
+        self.assertAlmostEqual(plain[0].systems[0].top, heading.PLAIN, delta=1)
+        for lines in (1, 4):
+            d.change(heading.write, d, dict(heading.read(d.root), title="晚风", composer="\n".join("abcd"[:lines])))
+            top = engraver.wait_for(engraver.ask(d.xml, look))[2][0].systems[0].top
+            self.assertAlmostEqual(top, heading.staff_top(d.root), delta=2)
+        name = next(n for n, place in d.place.items() if place == (0, 1))
+        d.change(d.toggle_break, name)
+        first = engraver.ask(d.xml, look)
+        pages = engraver.wait_for(first)[2]
+        self.assertEqual(rows(pages)[0], [0, 1])
+        self.assertEqual(rows(pages)[1][0], 2)
+        for r, bars in enumerate(rows(pages[:1])):
+            alone = engraver.wait_for(engraver.ask_system(d.xml, look, first, (0, r), bars[0], bars[-1]))[4]
+            here = [n for n, s in pages[0].spots.items() if s[2] == r]
+            self.assertLess(max(abs(alone.spots[n][0] - pages[0].spots[n][0]) for n in here), .5)
+        again = Document(ET.fromstring(d.text().split("\n", 2)[2]))
+        self.assertEqual(again.xml.breaks(), {2})
+        self.assertEqual(heading.read(again.root), heading.read(d.root))
+        d.change(d.toggle_break, name)
+        self.assertEqual(d.xml.breaks(), set())
+        with self.assertRaises(EditError):
+            d.change(d.toggle_break, list(d.notes)[-1])
+
+    def test_paths_and_text_are_read(self):
+        """SVG 里各种写法的线都认得；字体里没有的字换别的字体写。"""
+        box = lambda text: [round(v, 1) for v in (lambda b: (b.left(), b.top(), b.right(), b.bottom()))(read_path(text).getBounds())]
+        self.assertEqual(box("M 1 2 L5 2 V 8 H1 Z"), [1, 2, 5, 8])
+        self.assertEqual(box("m1,2 l4,0 v6 h-4z"), [1, 2, 5, 8])
+        self.assertEqual(box("M0 0C0 0 4-4 8 0S12 4 16 0"), box("M0 0C0 0 4 -4 8 0C12 4 12 4 16 0"))
+        self.assertEqual(box("M0 0Q4 4 8 0T16 0"), box("M0 0Q4 4 8 0Q12 -4 16 0"))
+        row = ('<g id="s" class="system"><g class="tempo"><text x="50" y="50" text-anchor="{}" font-size="0px"><tspan font-size="30px">'
+               'a 晚♩</tspan></text></g><g class="placeholder"><rect x="0" y="0" width="100" height="100" /></g>')
+        head = '<defs /><svg width="100" viewBox="0 0 100 100"><g class="page-margin">'
+        ink = []
+        for anchor in ("start", "end"):
+            drawing = read_row(head, row.format(anchor) + "</g>", "#000000")
+            dark = np.asarray(paint((100, 100), "#FFFFFF", [], [(drawing, 0, 0, 1)], (None, None)).convert("L")) < 128
+            ink.append((dark[:, :49].sum(), dark[:, 51:].sum()))
+        self.assertEqual((ink[0][0], ink[1][1]), (0, 0))
+        self.assertGreater(min(ink[0][1], ink[1][0]), 100)
 
     def test_pedal_lines_do_not_touch(self):
         line = lambda *x: 'class="pedal"><polyline points="{},10 {},20 {},20 {},10 " /></g>'.format(x[0], x[0], x[1], x[1])

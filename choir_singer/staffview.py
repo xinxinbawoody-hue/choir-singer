@@ -4,7 +4,6 @@ import tkinter as tk
 from bisect import bisect_right
 from fractions import Fraction
 from functools import lru_cache
-from io import BytesIO
 from math import cos, pi, sin
 from tkinter import font as tkfont
 
@@ -12,8 +11,9 @@ import customtkinter as ctk
 import resvg_py
 from PIL import Image, ImageTk
 
-from . import fonts
+from . import fonts, heading
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of
+from .drawing import paint
 from .engraving import GAP, SCALE, SHEET
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength,
@@ -39,13 +39,16 @@ class StaffView:
         self.app, self.s = app, ctk.ScalingTracker.get_widget_scaling(parent)
         self.engraver, self.zoom = app.engraver, app.staff_zoom      # zoom 是 None 就跟着窗口的宽度走
         self.scale = self.drawn = self.s     # 现在该放大多少；画面上已经放大了多少
-        self.pages, self.tiles = [], {}      # 每一页的位置；(页, 行) -> [Tile]，后面的盖在前面的上面
-        self.asked, self.zooming = {}, None  # 正在等的图片：(页, 行) -> 大小；等着一起做的缩放
+        self.pages, self.rows = [], {}       # 每一页的位置；(页, 行) -> (怎么画, 按那个画法最上面一条线在哪里)
+        self.asked, self.zooming = set(), None           # 还没拿到画法的 (页, 行)；等着一起做的缩放
+        self.screen = self.photo = None      # 现在的画面，和画布上用的那一份
         self.layout = self.whole = self.latest = 0       # 画面上是第几次排的；最近一次排整份、排一行的号码
-        self.on_canvas, self.crowd, self.found_marks = None, {}, (None, {})
+        self.shown, self.crowd, self.found_marks = None, {}, (None, {})
         self.selected, self.anchor, self.typing = [], None, False
         self.writing = False                 # 正在用鼠标写音
         self.panel = None                    # 开着的“记号”面板
+        self.breaks = set()                  # 上次排版时，用户让哪些小节从新的一行开始
+        self.titles = None, []               # 谱头：(哪一版谱子, 每行字放在哪里)
         self.covers = []                     # 盖住旧符头的小图片，画布不会替我们留着
         self.lifted = {}                     # 挪了位置、图还没画好的音：(图上的符头在哪里, 符干)
         self.heights = {}                    # 第几次排版 -> 那时选中的音有多高
@@ -144,7 +147,7 @@ class StaffView:
             "<Control-Home>": lambda: self._scroll("moveto", 0), "<Control-End>": lambda: self._scroll("moveto", 1),
             "<Delete>": self.delete, "<BackSpace>": self.delete, "<period>": self.toggle_dot, "<Key-t>": self.tie, "<Key-s>": self.slur,
             "<Control-l>": self.write_words, "<Control-c>": self.copy, "<Control-x>": self.cut, "<Control-v>": self.paste,
-            "<Escape>": self._escape, "<Key-n>": self.toggle_writing, "<Key-N>": self.toggle_writing,
+            "<Return>": self.toggle_break, "<Escape>": self._escape, "<Key-n>": self.toggle_writing, "<Key-N>": self.toggle_writing,
         }.items():
             c.bind(keys, lambda e, action=action: (action(), "break")[1])
         for key, value in KEYS.items():
@@ -225,7 +228,9 @@ class StaffView:
             for at, x in sorted(found.items()):          # 装饰音之类可能让顺序乱掉
                 if not points or x > points[-1][1]:
                     points.append((at, x))
-            self.beats = {key: points + [(longest, max(right, points[-1][1] + 1))]}
+            if len(self.beats) > 60:         # 拖一条线时，一行里每个小节都要反复用到
+                self.beats = {}
+            self.beats[key] = points + [(longest, max(right, points[-1][1] + 1))]
         return self.beats[key]
 
     def _target(self, event):
@@ -266,7 +271,7 @@ class StaffView:
         c.delete("ghost")
         if not self.writing:
             picked = self._end_at(event)
-            c.configure(cursor="sb_h_double_arrow" if picked else "hand2" if self._mark_at(event) else "xterm" if self._word_at(event) else "")
+            c.configure(cursor="sb_h_double_arrow" if picked else "hand2" if self._mark_at(event) or "title" in c.gettags("current") else "xterm" if self._word_at(event) else "")
             return
         target = None if self.app.working else self._target(event)
         if target:
@@ -316,7 +321,10 @@ class StaffView:
             return
         end = self._end_at(event)
         if end:                              # 拖线的一头
-            self.pull = end, None
+            self.pull, self.reach = [end, None], limits(self.app.document, self.picked[0])
+            return
+        if "title" in self.canvas.gettags("current"):
+            self.canvas.after_idle(self.edit_heading)
             return
         name, *_ = self._spot_at(event)
         found = None if name else self._mark_at(event)
@@ -528,11 +536,12 @@ class StaffView:
         (i, row), g, c = place, self.gap, self.canvas
         page, tag = self.pages[i], f"cover-{name}"
         drawn, stem = self.lifted.get(name, (y, None))       # 图上的符头在哪里：连着按几下时还是最早那里
-        tiles = self.tiles.get(place, ())
-        staff, top = self._staff_of(page, row, drawn), page.strip(row)[0]
+        staff, screen = self._staff_of(page, row, drawn), self.screen
+        if screen is None:
+            return
         alone = len(self.app.document.event(name)[3].notes) == 1 if not self.app.document.is_grace(name) else False
         if name not in self.lifted:
-            stem = next(filter(None, (tile.stem(x, drawn, g, self.drawn, top) for tile in reversed(tiles))), None) if alone else None
+            stem = screen.stem(x, page.top + drawn, g) if alone else None
             self.lifted[name] = drawn, stem
         c.delete(tag)
         ends, outside = [drawn], staff and not staff[0] - .6 * g < drawn < staff[1] + .6 * g
@@ -543,18 +552,15 @@ class StaffView:
         left, right = (x - .42 * g, x + 1.62 * g) if outside else (x - .12 * g, x + 1.3 * g)
         left, wide, up = round(left), round(right - left), round(min(ends) - .56 * g)
         high = round(max(ends) + .56 * g) - up
-        for tile in reversed(tiles):         # 后来的盖在上面
-            at_x, at_y = tile.place(self.drawn, top)
-            picture = tile.clean(left - at_x, up - at_y, wide, high, round(1.2 * g), self.drawn)
-            if picture:
-                self.covers = self.covers[-40:] + [ImageTk.PhotoImage(picture, master=c)]
-                c.create_image(left, page.top + up, image=self.covers[-1], anchor="nw", tags=("cover", f"cover{i}-{row}", tag))
-                if stem:
-                    at, thick, below = stem         # 符干在符头的左下或右上
-                    far = max(drawn, now) + .7 * g if below else min(drawn, now) - .7 * g
-                    c.create_rectangle(at, page.top + min(now, far), at + thick, page.top + max(now, far), fill=shade(INK), width=0,
-                                       tags=("cover", f"cover{i}-{row}", tag))
-                return
+        picture = screen.clean(left, page.top + up, wide, high, round(1.2 * g))
+        if picture:
+            self.covers = self.covers[-40:] + [ImageTk.PhotoImage(picture, master=c)]
+            c.create_image(left, page.top + up, image=self.covers[-1], anchor="nw", tags=("cover", f"cover{i}-{row}", tag))
+            if stem:
+                at, thick, below = stem      # 符干在符头的左下或右上
+                far = max(drawn, now) + .7 * g if below else min(drawn, now) - .7 * g
+                c.create_rectangle(at, page.top + min(now, far), at + thick, page.top + max(now, far), fill=shade(INK), width=0,
+                                   tags=("cover", f"cover{i}-{row}", tag))
 
     def _uncover(self, place=None):
         """新图画好了（place 是哪一行，没有就是全部）：盖住旧符头的可以拿掉了。"""
@@ -849,14 +855,14 @@ class StaffView:
         return min(near)[1] if near else None
 
     def _pull_to(self, event):
-        """拖线的一头：停在离鼠标最近的音或拍子上。"""
-        end, mark, document = self.pull[0], self.picked[0], self.app.document
+        """拖线的一头：线跟着鼠标走，竖的虚线是松手以后停的地方，也就是最近的音或拍子。"""
+        end, (mark, was, drawn) = self.pull[0], self.picked
         x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
         i = self._page_at(y)
-        i = self.picked[1] if i is None else i
+        i = was if i is None else i
         page = self.pages[i]
         row = min(range(len(page.systems)), key=lambda r: max(page.systems[r].top - (y - page.top), y - page.top - page.systems[r].bottom - 6 * self.gap, 0))
-        low, high = limits(document, mark)
+        low, high = self.reach
         low, high = (low, mark.end) if end == "start" else (mark.start, high)
         places = []
         for m, place in zip(page.bars[row], page.systems[row].measures):
@@ -865,33 +871,53 @@ class StaffView:
             for beat in {at for at, _ in points} | {Fraction(k) for k in range(int(last) + 1)}:
                 at = m, beat
                 if (end == "end" or beat < last) and low <= at <= high and at != (mark.start if end == "end" else mark.end):
-                    places.append((abs(_x_of(points, beat) - x), at))
+                    places.append((_x_of(points, beat), at))
         if not places:
             return
-        at = min(places)[1]
-        self.pull = end, at
+        spot, at = min(places, key=lambda p: abs(p[0] - x))
+        self.pull[1] = at
         # 先画出松手以后的样子
         c, g, color, top = self.canvas, self.gap, shade(ACCENT), page.top
         c.delete("pull")
-        x = self._x_at(i, row, at)
-        _, was, (_, old, _, x0, y0, x1, y1) = self.picked
-        if (was, old) == (i, row):
-            level = top + (y1 if mark.kind == "pedal" else (y0 + y1) / 2)
-            c.create_line(x1 if end == "start" else x0, level, x, level, fill=color, width=3 * self.s, tags="pull")
-            c.create_oval(x - .6 * g, level - .6 * g, x + .6 * g, level + .6 * g, fill=color, outline="", tags="pull")
-        c.create_line(x, top + page.systems[row].top, x, top + page.systems[row].bottom + 4 * g, fill=color, dash=(4, 3), tags="pull")
+        if (was, drawn[1]) == (i, row):
+            self._sketch_line(end, min(max(x, min(places)[0]), max(places)[0]), color, "pull")
+        c.create_line(spot, top + page.systems[row].top, spot, top + page.systems[row].bottom + 4 * g, fill=color, dash=(4, 3), tags="pull")
+
+    def _sketch_line(self, end, x, color, tag):
+        """选中的线，一头挪到 x 的样子：盖掉图上原来的，再画新的。"""
+        c, g = self.canvas, self.gap
+        mark, i, (_, row, _, x0, y0, x1, y1) = self.picked
+        top, paper, thick = self.pages[i].top, shade(CARD), max(.13 * g, 1)
+        c.delete("mark")
+        c.create_rectangle(x0 - .15 * g, top + y0 - .15 * g, x1 + .15 * g, top + y1 + .15 * g, fill=paper, width=0, tags=tag)
+        x0, x1 = (min(x, x1 - g), x1) if end == "start" else (x0, max(x, x0 + g))
+        if mark.kind == "pedal":
+            points = [(x0, y0, x0, y1), (x0, y1, x1, y1), (x1, y1, x1, y0)]
+        else:
+            closed, open_ = (x0, x1) if mark.text == "crescendo" else (x1, x0)
+            points = [(closed, (y0 + y1) / 2, open_, y) for y in (y0, y1)]
+        for a, b, d, e in points:
+            c.create_line(a, top + b, d, top + e, fill=color, width=thick, capstyle="projecting", tags=tag)
+        return x0, x1
 
     def _let_go(self):
         (end, at), self.pull = self.pull, None
         self.canvas.delete("pull")
-        mark = self.picked[0]
+        mark, i, drawn = self.picked
         if at is None or at == getattr(mark, end):
+            self._mark()
             return
         start, until = (at, mark.end) if end == "start" else (mark.start, at)
         if self._edit([True], lambda d: stretch(d, mark, start, until), sound=False) is not None:
             new = next((m for m in marks(self.app.document, mark.part) if m.kind == mark.kind and m.staff == mark.staff
                         and m.start == start and m.end == until), None)
-            self.picked = (new, *self.picked[1:]) if new and self.picked else None
+            x = self._x_at(i, drawn[1], at) if at[0] in self.pages[i].bars[drawn[1]] else None
+            if x is not None and self.picked:            # 图还没画好，先画上新的样子
+                place = i, drawn[1]
+                x0, x1 = self._sketch_line(end, x, shade(INK), ("cover", "cover{}-{}".format(*place)))
+                drawn = *drawn[:3], x0, drawn[4], x1, drawn[6]
+            self.picked = (new, i, drawn) if new and self.picked else None
+            self._mark()
 
     def delete_picked(self):
         mark = self.picked[0]
@@ -929,6 +955,53 @@ class StaffView:
         self.force.delete(0, "end")
         self.force.insert(0, str(min(max((int(text) if text.isdigit() else 80) + step, 1), 127)))
         return "break"
+
+    # ---------- 谱头和换行 ----------
+    def edit_heading(self):
+        """打开窗口，改标题和作者。"""
+        self.close_entry()
+        document = self.app.document
+        values = None if self.app.working else heading.ask(self.app, document)
+        if values is not None and values != heading.read(document.root):
+            self._edit([True], lambda d: heading.write(d, values), sound=False)
+            self._draw_heading()             # 字先换上，五线谱要不要挪随后就到
+        self.canvas.focus_set()
+
+    def _draw_heading(self):
+        """在第一页最上面写标题和作者。"""
+        c, document = self.canvas, self.app.document
+        c.delete("title")
+        if not self.pages:
+            return
+        if self.titles[0] != document.version:
+            self.titles = document.version, heading.lines(document.root)
+        page, f = self.pages[0], self.drawn
+        for line in self.titles[1]:
+            x, anchor = {"left": (heading.EDGE_X * f, "w"), "center": (page.width / 2, "center"),
+                         "right": (page.width - heading.EDGE_X * f, "e")}[line.side]
+            c.create_text(x, page.top + line.y * f, text=line.text, anchor=anchor, fill=shade(INK), tags="title",
+                          font=(fonts.face(self.app.fonts, line.text), -max(round(line.size * f), 1)))
+
+    def toggle_break(self):
+        """选中的小节后面换到下一行，或者取消。"""
+        name = self._one()
+        if self._edit([name], lambda d: d.toggle_break(name), sound=False):
+            m = self.app.document.place[name][1] + 1
+            self.app.tell(t("第 {number} 小节从新的一行开始。再按一次回车就取消", number=self._number(m)) if m in self.app.document.xml.breaks()
+                          else t("第 {number} 小节前面的换行取消了", number=self._number(m)))
+
+    def _number(self, m):
+        return self.app.document.measure(0, m).get("number", str(m + 1))
+
+    def _draw_breaks(self):
+        """自己加的换行，在行尾画一个小记号。"""
+        c, g = self.canvas, self.gap
+        c.delete("break")
+        for page in self.pages if self.breaks else ():
+            for bars, system in zip(page.bars, page.systems):
+                if bars and bars[-1] + 1 in self.breaks:
+                    c.create_text(system.right + .3 * g, page.top + system.top - 1.6 * g, text="↵", anchor="e", fill=shade(ACCENT),
+                                  font=(FONT, -round(2.2 * g)), tags="break")
 
     # ---------- 小节、拍号和调号 ----------
     def add_measure(self):
@@ -1093,6 +1166,7 @@ class StaffView:
     def engrave(self):
         """重新排整份谱子。排好以前，画面上还是原来的样子。"""
         self.waiting = None
+        self.breaks = self.app.document.xml.breaks()
         self.whole = self.engraver.ask(self.app.document.xml, self.look)
         if not self.pages:
             self._message(t("正在排五线谱……"))
@@ -1106,9 +1180,9 @@ class StaffView:
             bars = set(range(min(bars), max(bars) + 1))      # 线拉长了，中间经过的几行也要画
         places = [((i, r), here) for i, page in enumerate(self.pages) for r, here in enumerate(page.bars) if bars and here and bars & set(here)]
         shown = {m for _, here in places for m in here}
-        quick = places and len(places) <= 4 and bars <= shown
+        quick = places and len(places) <= 4 and bars <= shown and document.xml.breaks() == self.breaks
         for place, here in reversed(places) if quick else ():        # 最后要的最先排
-            self.latest = self.engraver.ask_system(document.xml, self.look, self.layout, place, min(here), max(here), self.scale)
+            self.latest = self.engraver.ask_system(document.xml, self.look, self.layout, place, min(here), max(here))
             self.heights[self.latest] = self._heights()
             self.app.speed.asked(self.latest, began or time.time())
         self.heights = {k: v for k, v in self.heights.items() if k > self.latest - 40}
@@ -1124,7 +1198,7 @@ class StaffView:
         """收下排好的结果。"""
         if self.engraver.broken:
             self.engraver.close()
-            self.asked, self.heights = {}, {}
+            self.asked, self.heights = set(), {}
             if self.restarts < 2:            # 再试一次
                 self.restarts += 1
                 self.engrave_soon()
@@ -1144,9 +1218,9 @@ class StaffView:
             elif result[0] == self.layout:
                 if kind == "system":
                     self._put_system(*result[1:], self.heights.get(number, {}))
-                    self.app.speed.shown(number, self.engraver.steps.pop(number, ()), self.scale, result[3])
+                    self.app.speed.shown(number, self.engraver.steps.pop(number, ()), self.scale)
                 else:
-                    self._put_tile(*result[1:])
+                    self._put_row(*result[1:])
             self.heights = {k: v for k, v in self.heights.items() if k > number or kind != "system"}
 
     def _message(self, words):
@@ -1158,8 +1232,8 @@ class StaffView:
         """整份谱子排好了：一次全部换上，正在看的地方留在原处。"""
         c, place = self.canvas, self.app.document.place
         held = self._held()
-        kept = {tuple(bars): self.tiles.get((i, r)) for i, page in enumerate(self.pages) for r, bars in enumerate(page.bars)}
-        self.layout, self.tiles, self.asked, self.beats = number, {}, {}, {}
+        kept = {tuple(bars): self.rows.get((i, r)) for i, page in enumerate(self.pages) for r, bars in enumerate(page.bars)}
+        self.layout, self.rows, self.asked, self.beats = number, {}, set(), {}
         for i, page in enumerate(pages):
             page.resize(self.drawn)
             rows = [set() for _ in page.systems]
@@ -1168,8 +1242,8 @@ class StaffView:
                     rows[spot[2]].add(place[name][1])
             page.bars = [sorted(row) for row in rows]
             for r, bars in enumerate(page.bars):
-                if kept.get(tuple(bars)):    # 清楚的图片画好以前，先用原来的
-                    self.tiles[i, r] = [tile.old() for tile in kept[tuple(bars)]]
+                if kept.get(tuple(bars)):    # 新的画法拿到以前，先用原来的
+                    self.rows[i, r] = kept[tuple(bars)]
         if not self.pages:
             self.app.speed.note(f"score drawn, {len(pages)} pages")
         self.pages, self.crowd, self.picked = pages, {}, None
@@ -1181,7 +1255,17 @@ class StaffView:
             page = self.pages[i]
             self._look_at(y=page.top + page.spots[held[0]][1] - held[1])
         self._trace()
+        for i, page in enumerate(pages):     # 一次全要来，翻页时就不用等；看得见的先要
+            for r in range(len(page.systems)):
+                self.asked.add((i, r))
+        for place in sorted(self.asked, key=self._away):
+            self.engraver.ask_row(self.layout, place)
         self._show(fresh=True)
+
+    def _away(self, place):
+        """这一行离现在的画面有多远。"""
+        page, c = self.pages[place[0]], self.canvas
+        return abs(page.top + page.systems[place[1]].top - c.canvasy(c.winfo_height() / 3))
 
     def _held(self):
         """重排以后要留在原处的音：(编号, 它在画面里的高度)。先看选中的，再看画面中间的。"""
@@ -1209,7 +1293,7 @@ class StaffView:
             self.across.grid(row=2, column=0, sticky="ew", padx=(12, 0))
         else:
             self.across.grid_forget()
-        self.on_canvas = None
+        self.shown = None
 
     def _look_at(self, x=None, y=None):
         """让画布上的这个位置到画面的左上角。"""
@@ -1219,19 +1303,14 @@ class StaffView:
         if y is not None:
             self.canvas.yview_moveto(max(0, y - top) / max(bottom - top, 1))
 
-    def _put_system(self, place, new, entire, pictures, heights):
+    def _put_system(self, place, new, drawing, down, heights):
         """换上改过的那一行。"""
-        (i, r), page = place, self.pages[place[0]]
+        r, page = place[1], self.pages[place[0]]
         page.replace(r, new.resize(page.scale))
         self.beats = {}
         self._find_picked()
-        if entire:
-            self.tiles[place] = []
-        self.tiles.setdefault(place, []).extend(Tile(*picture) for picture in pictures)
-        scale = pictures[0][-1]
-        if self.asked.pop(place, None) or len(self.tiles[place]) > 12 or scale != self.scale:
-            self.asked[place] = self.scale
-            self.engraver.ask_tile(self.layout, place, self.scale)
+        self.rows[place] = drawing, page.systems[r].top / page.scale - down
+        self.asked.discard(place)
         self.canvas.delete("fresh")
         self._uncover(place)
         self._trace()
@@ -1240,60 +1319,54 @@ class StaffView:
         self._mark(self.drag[1] if self.drag else 0)
         # 这一行长高了压到下一行，或者音多了很多挤不下：再重排整份
         notes = sum(spot[2] == r for spot in page.spots.values())
-        if notes > 1.6 * self.crowd.setdefault(place, notes) or page.systems[r].bottom > page.strip(r)[1]:
+        if notes > 1.6 * self.crowd.setdefault(place, notes) or page.systems[r].bottom > page.floor(r):
             self.engrave_soon(1500)
 
-    def _put_tile(self, place, pictures):
-        """一行的图片画好了。"""
-        scale = pictures[0][-1]
-        if scale == self.asked.get(place):
-            del self.asked[place]
-        if scale == self.scale or place not in self.tiles:
-            self.tiles[place] = [Tile(*picture) for picture in pictures]
-            self._show(fresh=True)
+    def _put_row(self, place, drawing, down):
+        """知道一行怎么画了。"""
+        if place in self.asked:              # 不在的话，是这期间改过，已经有更新的了
+            self.asked.discard(place)
+            page = self.pages[place[0]]
+            self.rows[place] = drawing, page.systems[place[1]].top / page.scale - down
+            if self._in_sight(place[0]):
+                self._show(fresh=True)
 
-    def _show(self, fresh=False, beyond=1):
-        """只把看得见的几行（和上下 beyond 屏以内的）放上画布，省内存。没有清楚的图片就去要。"""
+    def _in_sight(self, i):
+        c, page = self.canvas, self.pages[i]
+        return page.top < c.canvasy(c.winfo_height()) and page.top + page.height > c.canvasy(0)
+
+    def _show(self, fresh=False):
+        """把看得见的那一块画出来。翻到别处、改了大小或者谱子变了（fresh）才要重画。"""
         c = self.canvas
         if self.zooming or not self.pages:
             return
-        height = c.winfo_height()
-        above, below = c.canvasy(0), c.canvasy(height)
-        near, wanted = [], []
-        for i, page in enumerate(self.pages):
-            if page.top > below + beyond * height or page.top + page.height < above - beyond * height:
-                continue
-            for r in range(len(page.systems)):
-                top, bottom = page.strip(r)
-                away = max(page.top + top - below, above - page.top - bottom, 0)
-                if away <= beyond * height:
-                    near.append((i, r))
-                    if not self.tiles.get((i, r)) or any(tile.scale != self.scale for tile in self.tiles[i, r]):
-                        wanted.append((away, abs(page.top + (top + bottom) / 2 - (above + below) / 2), (i, r)))
-        wanted = [place for *_, place in sorted(wanted)]
-        if any(place not in wanted for place in self.asked):         # 已经翻过去了，不用画了
-            self.engraver.forget_tiles()
-            self.asked = {}
-        for place in wanted:
-            if self.asked.get(place) != self.scale:
-                self.asked[place] = self.scale
-                self.engraver.ask_tile(self.layout, place, self.scale)
-        if fresh or self.on_canvas != near:
-            self.on_canvas = near
-            c.delete("sheet")
-            for i in sorted({i for i, _ in near}):
-                page = self.pages[i]
-                c.create_rectangle(0, page.top, page.width, page.top + page.height, fill=shade(CARD), outline=shade(EDGE), tags="sheet")
-                for r in [r for j, r in near if j == i]:
-                    top = page.strip(r)[0]
-                    for tile in self.tiles.get((i, r), ()):
-                        x, y = tile.place(self.drawn, top)
-                        c.create_image(x, page.top + y, image=tile.image(c, self.drawn), anchor="nw", tags="sheet")
-            for place, tiles in self.tiles.items():
-                if place not in near:
-                    for tile in tiles:
-                        tile.rest()
-            c.tag_lower("sheet")
+        wide, high = c.winfo_width(), c.winfo_height()
+        view = left, top, *_ = round(c.canvasx(0)), round(c.canvasy(0)), wide, high
+        if fresh or view != self.shown:
+            sheets, rows = [], []
+            for i, page in enumerate(self.pages):
+                if not self._in_sight(i):
+                    continue
+                y = page.top - top
+                sheets.append((round(-left), round(y), round(page.width - left), round(y + page.height), shade(CARD), shade(EDGE)))
+                for r, system in enumerate(page.systems):
+                    if (i, r) in self.rows and y + system.top - 90 * self.drawn < high and y + system.bottom + 150 * self.drawn > 0:
+                        drawing, begin = self.rows[i, r]
+                        rows.append((drawing, -left, y + system.top - begin * self.drawn, self.drawn))
+            picture = paint((wide, high), shade(PAGE), sheets, rows, self.app.fonts)
+            self.screen = Screen(picture, left, top)
+            if self.photo is None or (self.photo.width(), self.photo.height()) != picture.size:
+                self.photo = ImageTk.PhotoImage(picture, master=c)
+                c.delete("sheet")
+                c.create_image(left, top, image=self.photo, anchor="nw", tags="sheet")
+                c.tag_lower("sheet")
+            else:
+                self.photo.paste(picture)
+                c.coords("sheet", left, top)
+            self.shown = view
+        if fresh:
+            self._draw_heading()
+            self._draw_breaks()
             self._mark(self.drag[1] if self.drag else 0)
         self.move_to(self.app.timeline.position)
 
@@ -1343,7 +1416,7 @@ class StaffView:
             self._uncover()
         self._stack()
         self._look_at(x - at[0], self.pages[i].top + y - at[1])
-        self._show(fresh=True, beyond=0)     # 看不见的先不管，这样跟手
+        self._show(fresh=True)
 
     # ---------- 位置 ----------
     def _page_at(self, y):
@@ -1354,6 +1427,7 @@ class StaffView:
 
     def _scroll_across(self, *args):
         self.canvas.xview(*args)
+        self._show()
         self.following = False
 
     def _scroll(self, *args):
@@ -1400,6 +1474,7 @@ class StaffView:
         c, wide = self.canvas, self.canvas.winfo_width()
         if not c.canvasx(.04 * wide) <= x <= c.canvasx(.92 * wide):
             self._look_at(x=x - .15 * wide)
+            self._show()
 
     def _go_to_system(self, i, r):
         page = self.pages[i]
@@ -1488,75 +1563,40 @@ def _ellipse(x, y, a, b, tilt=-.35):
     return points
 
 
-class Tile:
-    """一行谱（或者它的一段）的图片。"""
+class Screen:
+    """现在的画面。改了谱子、新的还没排好时，从上面取一小块来盖住旧的音。位置都是画布上的。"""
 
-    def __init__(self, data, x, y, scale):
-        self.data, self.x, self.y, self.scale = data, x, y, scale
-        self.picture = self.ready = None
-        self.moved = None                    # 换了一版排版，先借来用
+    def __init__(self, picture, x, y):
+        self.picture, self.x, self.y = picture, x, y
 
-    def old(self):
-        self.moved, self.scale = True, self.scale if self.moved else -self.scale
-        return self
-
-    def place(self, scale, top):
-        """放大到 scale 时在这一页的哪里。top 是这一行现在的上边，借来的图片用它。"""
-        by = scale / abs(self.scale)
-        return round(self.x * by), round(top if self.moved else self.y * by)
-
-    def image(self, canvas, scale):
-        """画布上用的图片。大小不对就先拉一拉。"""
-        if self.ready is None or self.ready[0] != scale:
-            self.picture = picture = self.picture or Image.open(BytesIO(self.data)).convert("RGB")
-            by = scale / abs(self.scale)
-            if by != 1:                      # 按两边的位置算宽度，几段之间才不会露出缝
-                wide = round((self.x + picture.width) * by) - round(self.x * by)
-                picture = picture.resize((max(wide, 1), max(round(picture.height * by), 1)), Image.Resampling.BILINEAR, reducing_gap=1.5)
-            self.ready = scale, ImageTk.PhotoImage(picture, master=canvas)
-        return self.ready[1]
-
-    def clean(self, x, y, wide, high, room, scale):
-        """在符头左右 room 以内找一列最干净的（只有五线谱），拉成符头那么大。不在这张图上就是 None。"""
-        if self.picture is None:
+    def clean(self, x, y, wide, high, room):
+        """在符头左右 room 以内找一列最干净的（只有五线谱），拉成符头那么大。不在画面里就是 None。"""
+        x, y, wide, high = round(x - self.x), round(y - self.y), round(wide), round(high)
+        if x < room or y < 0 or x + wide + room > self.picture.width or y + high > self.picture.height:
             return None
-        by = abs(self.scale) / scale
-        if x < 0 or y < 0 or (x + wide) * by > self.picture.width or (y + high) * by > self.picture.height:
-            return None
-        columns = [*range(x - room, x), *range(x + wide, x + wide + room)]
-        cut = lambda left, width: self.picture.crop([round(v * by) for v in (left, y, left + width, y + high)])
-        near = cut(x - room, wide + 2 * room).convert("L").resize((wide + 2 * room, high), Image.Resampling.BILINEAR)
+        near = self.picture.crop((x - room, y, x + wide + room, y + high)).convert("L")
         ink = near.resize((near.width, 1), Image.Resampling.BOX).tobytes()
         paper = near.histogram()
-        dark = sum(paper[:128]) > sum(paper[128:])           # 深色界面：纸是黑的
-        inside = [k for k in columns if 0 <= k * by < self.picture.width - by]
-        best = (min if dark else max)(inside, key=lambda k: ink[k - x + room], default=None)
-        if best is None:
-            return None
-        return cut(best, 1).resize((1, high), Image.Resampling.BILINEAR).resize((wide, high))
+        dark = sum(paper[:128]) > sum(paper[128:])               # 深色界面：纸是黑的
+        best = (min if dark else max)((*range(room), *range(room + wide, wide + 2 * room)), key=lambda k: ink[k]) + x - room
+        return self.picture.crop((best, y, best + 1, y + high)).resize((wide, high))
 
-    def stem(self, x, y, g, scale, top):
-        """符头（左边在 x，中间在 y）的符干：(左边, 多粗, 是不是朝下)。没有或者不在这张图上就是 None。"""
-        if self.picture is None:
-            return None
-        at_x, at_y = self.place(scale, top)
-        by = abs(self.scale) / scale
+    def stem(self, x, y, g):
+        """符头（左边在 x，中间在 y）的符干：(左边, 多粗, 是不是朝下)。没有或者不在画面里就是 None。"""
         for left, up, below in ((x - .2 * g, y + .75 * g, True), (x + .95 * g, y - 1.65 * g, False)):
-            box = [round(v * by) for v in (left - at_x, up - at_y, left - at_x + .45 * g, up - at_y + .9 * g)]
+            box = [round(v) for v in (left - self.x, up - self.y, left - self.x + .45 * g, up - self.y + .9 * g)]
             if min(box) < 0 or box[2] > self.picture.width or box[3] > self.picture.height:
                 continue
             part = self.picture.crop(box).convert("L")
             wide, tall, ink = *part.size, part.tobytes()
+            if not ink:
+                continue
             paper = max(ink) if sum(ink) / len(ink) > 127 else min(ink)
             filled = [min(abs(ink[k * wide + n] - paper) for k in range(tall)) for n in range(wide)]      # 从上到下都有墨的一列
             if filled and max(filled) > 90:
                 n = [n for n, v in enumerate(filled) if v > 60]
-                return round(at_x + (box[0] + n[0]) / by), max(round((n[-1] - n[0] + 1) / by), 1), below
+                return self.x + box[0] + n[0], n[-1] - n[0] + 1, below
         return None
-
-    def rest(self):
-        """翻过去了，先不占内存。"""
-        self.picture = self.ready = None
 
 
 class NoteKey(tk.Label):

@@ -9,4 +9,5 @@ tinysoundfont
 pyaudio
 verovio
 resvg_py
+skia-python
 pillow

@@ -443,4 +443,23 @@ ENGLISH = {
         "Show or hide volume, mute, solo, number of singers and voices on the right",
     "点“音量控制”（或按 F10），右边会出现每个声部的音量、静音 M、独奏 S、人数和声音。再点一次收起来。":
         "Click Mixer (or press F10) to see the volume, mute M, solo S, number of singers and voice of each part on the right. Click again to hide it.",
+    "标题": "Title",
+    "副标题": "Subtitle",
+    "作词": "Lyrics",
+    "作曲": "Composer",
+    "编曲": "Arranger",
+    "标题和作者": "Title and credits",
+    "标题和作者…": "Title and credits…",
+    "不要的就空着。作者可以写好几行。": "Leave out what you don't need. Credits can have several lines.",
+    "好": "OK",
+    "回车": "Enter",
+    "后面没有小节了，不用换行": "There is no bar after this one, so no line break is needed",
+    "第 {number} 小节从新的一行开始。再按一次回车就取消": "Bar {number} now starts a new line. Press Enter again to undo",
+    "第 {number} 小节前面的换行取消了": "Removed the line break before bar {number}",
+    "在这个小节后面换行（再点一次取消）": "Line break after this bar (again to remove)",
+    "标题、作者和换行": "Title, credits and line breaks",
+    "点第一页最上面的标题或作者就能改。还没有的话，用“音符”菜单里的“标题和作者…”。":
+        "Click the title or credits at the top of the first page to change them. If there are none yet, use Title and credits… in the Notes menu.",
+    "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。":
+        "To start a new line after a bar, click a note in that bar and press Enter. A ↵ appears at the end of the line. Do the same again to remove it.",
 }
