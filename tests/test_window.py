@@ -1,0 +1,94 @@
+"""打开真的窗口，用鼠标和键盘的事件点一遍：点一下才打开的输入框，打得进字。要有屏幕才能测。"""
+import tempfile
+import time
+import tkinter as tk
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from choir_singer.app import App
+from choir_singer.headers import COUNT, LEVEL, NAME
+from choir_singer.timeline import ROW
+
+EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
+
+
+class WindowTest(unittest.TestCase):
+    clock = 0                                # 鼠标事件的时间，毫秒
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            tk.Tk().destroy()
+        except tk.TclError:
+            raise unittest.SkipTest("no screen")
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(folder.cleanup)
+        for variable in ("LOCALAPPDATA", "HOME", "XDG_DATA_HOME"):
+            patch = mock.patch.dict("os.environ", {variable: folder.name})
+            patch.start()
+            cls.addClassCleanup(patch.stop)
+        cls.app = App()
+        cls.addClassCleanup(cls.app.destroy)
+        cls.app.load_score(EXAMPLE)
+        cls.wait(lambda: cls.app.score and cls.app.staff.pages and cls.app.staff.pages[0].words, 60)
+        cls.wait(lambda: not cls.app.staff.zooming, 10)
+        cls.notes = list(cls.app.document.notes)
+
+    @classmethod
+    def wait(cls, ready, seconds=5):
+        until = time.time() + seconds
+        while time.time() < until:
+            cls.app.update()
+            if ready():
+                return True
+            time.sleep(.01)
+        return False
+
+    def click(self, canvas, x, y, twice=False):
+        """canvas 画面上的一点。"""
+        canvas.focus_force()
+        self.wait(lambda: False, .1)
+        type(self).clock += 5000             # 离上一次够久，不算双击
+        for again in range(1 + twice):
+            for kind in "<Button-1>", "<ButtonRelease-1>":
+                canvas.event_generate(kind, x=round(x), y=round(y), time=self.clock + 100 * again)
+        self.wait(lambda: False, .1)
+
+    def typed(self, words):
+        """在得到键盘的输入框里打字，按回车。"""
+        field = self.app.focus_get()
+        self.assertIsInstance(field, tk.Entry)
+        field.delete(0, "end")
+        field.insert(0, words)
+        field.event_generate("<Return>")
+        self.wait(lambda: False, .1)
+
+    def test_a_click_on_a_lyric_edits_it(self):
+        staff, name = self.app.staff, self.notes[1]
+        i = staff._page_of(name)
+        x, y = staff.pages[i].words[name]
+        self.click(staff.canvas, x + 2 - staff.canvas.canvasx(0), y - 3 + staff.pages[i].top - staff.canvas.canvasy(0))
+        self.assertTrue(staff.entry)
+        self.typed("zoo")
+        self.assertEqual(self.app.document.lyric(name)[0], "zoo")
+        staff.close_entry(save=False)
+
+    def test_numbers_and_names_in_the_mixer(self):
+        headers, row = self.app.headers, self.app.rows[1]
+
+        def at(box):
+            return [(box[0] + box[2]) / 2 * headers.s, (ROW + (box[1] + box[3]) / 2) * headers.s - headers.canvas.canvasy(0)]
+        self.click(headers.canvas, *at(COUNT))
+        self.typed("7")
+        self.assertEqual(row.people, 7)
+        self.click(headers.canvas, *at(LEVEL))
+        self.typed("-6")
+        self.assertAlmostEqual(row.volume, .501, 3)
+        self.click(headers.canvas, *at(NAME), twice=True)
+        self.typed("Low")
+        self.assertEqual(self.app.rows[1].line.name, "Low")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -74,7 +74,7 @@ def ask(app, rows, folder, name):
 
     def show(event=None):
         files = list(chosen())
-        text = t("会存成 {count} 个文件：{names}", count=len(files), names="、".join(p.name for p in files[:3]) +
+        text = t("会存成 {count} 个文件：\n{names}", count=len(files), names="、".join(p.name for p in files[:3]) +
                  ("……" if len(files) > 3 else "")) if files else t("请至少选一条轨道")
         summary.configure(text=text)
         go.configure(state="normal" if files else "disabled")

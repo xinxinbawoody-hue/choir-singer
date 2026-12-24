@@ -118,7 +118,7 @@ ENGLISH = {
     "选择文件夹": "Choose a folder",
     "请选择一个文件夹": "Choose a folder",
     "请至少选一条轨道": "Choose at least one track",
-    "会存成 {count} 个文件：{names}": "Files to save: {count} ({names})",
+    "会存成 {count} 个文件：\n{names}": "Files to save: {count} ({names})",
     "这些文件已经有了，要覆盖吗？": "These files already exist. Replace them?",
     "唱好了。按 ▶ 听，或者点“导出音频”保存": "Done. Press ▶ to listen, or “Export audio” to save",
     "正在导出……": "Exporting…",
