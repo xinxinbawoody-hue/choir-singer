@@ -17,12 +17,19 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python packaging/reveal_check.py examples/evening-wind.musicxml shots new
+      - run: |
+          git worktree add ../before c09ce34
+          $env:APP = "$pwd/../before"; python packaging/bar_check.py examples/evening-wind.musicxml before
+          $env:APP = "$pwd"; python packaging/bar_check.py examples/evening-wind.musicxml now
+        timeout-minutes: 6
+      - run: python packaging/expose_check.py examples/evening-wind.musicxml
         if: always()
         timeout-minutes: 3
       - uses: actions/upload-artifact@v4
