@@ -783,6 +783,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.player.pause()
         self.player.set_loop()
         popup.close(self)
+        if self.checking:                    # 里面说的是这一份谱子
+            self.checking.destroy()
+            self.checking = None
         if not self.score:
             self.page.destroy()
             if len(self.works) > 1:          # 没用上的空白页不留着
