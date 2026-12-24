@@ -8,10 +8,9 @@ def show_problem():
     words = traceback.format_exc()
     if sys.stderr:                           # 用 pythonw 打开时没有它
         sys.stderr.write(words)
-    if sys.platform == "win32" and "--render" not in sys.argv:
-        import ctypes
-        ctypes.windll.user32.MessageBoxW(None, "软件没有打开，请把下面的内容发给开发者。\nChoir Singer could not start.\n\n" + words[-1500:],
-                                         "合唱谱演唱 / Choir Singer", 0x10)
+    if not {"--render", "--check"} & set(sys.argv):
+        from choir_singer.system import tell_failure
+        tell_failure("软件没有打开，请把下面的内容发给开发者。\nChoir Singer could not start.\n\n" + words[-1500:])
     raise SystemExit(1)
 
 

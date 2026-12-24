@@ -10,6 +10,8 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from .system import certificates
+
 
 class DownloadError(Exception):
     """下载没有完成，消息可以直接给用户看。"""
@@ -51,6 +53,8 @@ def app_folder():
     """存放声音和设置的地方。"""
     if sys.platform == "win32":
         return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ChoirSinger"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "ChoirSinger"
     return Path.home() / ".local" / "share" / "choir-singer"
 
 
@@ -72,7 +76,7 @@ def install(voice_id, progress=lambda fraction: None, cancelled=lambda: False):
     try:
         for sub, url in info.urls.items():
             temp = folder / "download.tmp"
-            with urllib.request.urlopen(url, timeout=60) as source, open(temp, "wb") as target:
+            with urllib.request.urlopen(url, timeout=60, context=certificates()) as source, open(temp, "wb") as target:
                 expected, got = int(source.headers.get("Content-Length") or 0), 0
                 while chunk := source.read(1 << 20):
                     if cancelled():

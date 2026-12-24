@@ -26,7 +26,7 @@ class PlayerError(Exception):
 def _device():
     """现在默认用哪个设备出声。插拔耳机后会变。别的系统不管，返回 None。"""
     if sys.platform != "win32":
-        return None
+        return _mac_device() if sys.platform == "darwin" else None
 
     class Caps(ctypes.Structure):            # WAVEOUTCAPSW
         _fields_ = [("maker", ctypes.c_ushort), ("product", ctypes.c_ushort), ("version", ctypes.c_uint), ("name", ctypes.c_wchar * 32),
@@ -37,6 +37,39 @@ def _device():
         return winmm.waveOutGetNumDevs()
     winmm.waveOutGetDevCapsW(ctypes.c_size_t(number.value), ctypes.byref(caps), ctypes.sizeof(caps))
     return winmm.waveOutGetNumDevs(), caps.name
+
+
+def _mac_device():
+    """苹果电脑上默认出声设备的号码。"""
+    try:
+        audio = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
+    except OSError:
+        return None
+    code = lambda word: int.from_bytes(word, "big")
+    where = (ctypes.c_uint32 * 3)(code(b"dOut"), code(b"glob"), 0)       # kAudioHardwarePropertyDefaultOutputDevice
+    device, size = ctypes.c_uint32(0), ctypes.c_uint32(4)
+    failed = audio.AudioObjectGetPropertyData(ctypes.c_uint32(1), where, ctypes.c_uint32(0), None, ctypes.byref(size), ctypes.byref(device))
+    return None if failed else device.value
+
+
+class MacAudio:
+    """和 PyAudio 用法一样的播放。PyAudio 没有给苹果电脑做好的安装包，所以那边用 sounddevice。"""
+
+    def __init__(self):
+        import sounddevice
+        self.sound = sounddevice
+        sounddevice._terminate()             # 重新找一遍设备：耳机可能换过了
+        sounddevice._initialize()
+
+    def open(self, fill):
+        def callback(out, count, when, status):
+            out[:] = fill(None, count, None, None)[0]
+        stream = self.sound.RawOutputStream(samplerate=SR, channels=2, dtype="float32", blocksize=BLOCK, callback=callback)
+        stream.start()
+        return stream
+
+    def terminate(self):
+        pass
 
 
 class Player:
@@ -134,10 +167,14 @@ class Player:
             self._let_go()
         if self.stream is None:
             try:
-                import pyaudio
-                self.audio = self.audio or pyaudio.PyAudio()
-                self.stream = self.audio.open(rate=SR, channels=2, format=pyaudio.paFloat32, output=True,
-                                              frames_per_buffer=BLOCK, stream_callback=self._fill)
+                if sys.platform == "darwin":
+                    self.audio = MacAudio()
+                    self.stream = self.audio.open(self._fill)
+                else:
+                    import pyaudio
+                    self.audio = self.audio or pyaudio.PyAudio()
+                    self.stream = self.audio.open(rate=SR, channels=2, format=pyaudio.paFloat32, output=True,
+                                                  frames_per_buffer=BLOCK, stream_callback=self._fill)
             except Exception as e:
                 self._let_go()
                 raise PlayerError(Text("找不到音频设备，没法播放。导出的文件不受影响。")) from e

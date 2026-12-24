@@ -3,13 +3,14 @@ import time
 import tkinter as tk
 from bisect import bisect_right
 from fractions import Fraction
-from functools import lru_cache
+from functools import cached_property, lru_cache
+from io import BytesIO
 from math import cos, pi, sin
 from tkinter import font as tkfont
 
 import customtkinter as ctk
 import resvg_py
-from PIL import Image, ImageTk
+from PIL import Image
 
 from . import fonts, heading
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of
@@ -20,6 +21,7 @@ from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, del
                     strength, stretch)
 from .popup import Popup, ToolWindow, close as close_popup
 from .signdialog import ask_sign, ask_tempo
+from .system import CTRL, Picture, density, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, shade
 
 LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
@@ -127,28 +129,28 @@ class StaffView:
         c.bind("<Configure>", self._resized)
         c.bind("<Button-1>", self._press)
         c.bind("<Shift-Button-1>", lambda e: self._press(e, "between"))
-        c.bind("<Control-Button-1>", lambda e: self._press(e, "one more"))
+        c.bind(f"<{CTRL}-Button-1>", lambda e: self._press(e, "one more"))
         c.bind("<B1-Motion>", self._drag_note)
         c.bind("<ButtonRelease-1>", self._release)
         c.bind("<Double-Button-1>", self._double)
         c.bind("<Motion>", self._hover)
         c.bind("<Leave>", lambda e: c.delete("ghost"))
-        c.bind("<MouseWheel>", lambda e: self._scroll("scroll", round(-e.delta * .8), "units"))
-        c.bind("<Shift-MouseWheel>", lambda e: self._scroll_across("scroll", round(-e.delta * .8), "units"))
-        c.bind("<Control-MouseWheel>", lambda e: self.set_zoom(1.15 ** (e.delta / 120), (e.x, e.y)))
+        c.bind("<MouseWheel>", lambda e: self._scroll("scroll", round(-turned(e) * .8), "units"))
+        c.bind("<Shift-MouseWheel>", lambda e: self._scroll_across("scroll", round(-turned(e) * .8), "units"))
+        c.bind(f"<{CTRL}-MouseWheel>", lambda e: self.set_zoom(1.15 ** (turned(e) / 120), (e.x, e.y)))
         for button, step in ((4, -90), (5, 90)):
             c.bind(f"<Button-{button}>", lambda e, step=step: self._scroll("scroll", step, "units"))
-            c.bind(f"<Control-Button-{button}>", lambda e, step=step: self.set_zoom(1.15 if step < 0 else 1 / 1.15, (e.x, e.y)))
+            c.bind(f"<{CTRL}-Button-{button}>", lambda e, step=step: self.set_zoom(1.15 if step < 0 else 1 / 1.15, (e.x, e.y)))
         for keys, action in {
             "<Up>": lambda: self.move(semitones=1), "<Down>": lambda: self.move(semitones=-1),
-            "<Control-Up>": lambda: self.move(octaves=1), "<Control-Down>": lambda: self.move(octaves=-1),
+            f"<{CTRL}-Up>": lambda: self.move(octaves=1), f"<{CTRL}-Down>": lambda: self.move(octaves=-1),
             "<Left>": lambda: self.step(-1), "<Right>": lambda: self.step(1),
             "<Shift-Left>": lambda: self.step(-1, True), "<Shift-Right>": lambda: self.step(1, True),
             "<Prior>": lambda: self._scroll("scroll", -self.canvas.winfo_height() + 60, "units"),
             "<Next>": lambda: self._scroll("scroll", self.canvas.winfo_height() - 60, "units"),
-            "<Control-Home>": lambda: self._scroll("moveto", 0), "<Control-End>": lambda: self._scroll("moveto", 1),
+            f"<{CTRL}-Home>": lambda: self._scroll("moveto", 0), f"<{CTRL}-End>": lambda: self._scroll("moveto", 1),
             "<Delete>": self.delete, "<BackSpace>": self.delete, "<period>": self.toggle_dot, "<Key-t>": self.tie, "<Key-s>": self.slur, "<Key-x>": self.flip,
-            "<Control-l>": self.write_words, "<Control-c>": self.copy, "<Control-x>": self.cut, "<Control-v>": self.paste,
+            f"<{CTRL}-l>": self.write_words, f"<{CTRL}-c>": self.copy, f"<{CTRL}-x>": self.cut, f"<{CTRL}-v>": self.paste,
             "<Return>": self.toggle_break, "<Escape>": self._escape, "<Key-n>": self.toggle_writing, "<Key-N>": self.toggle_writing,
         }.items():
             c.bind(keys, lambda e, action=action: (action(), "break")[1])
@@ -572,7 +574,7 @@ class StaffView:
         high = round(max(ends) + .56 * g) - up
         picture = screen.clean(left, page.top + up, wide, high, round(1.2 * g))
         if picture:
-            self.covers = self.covers[-40:] + [ImageTk.PhotoImage(picture, master=c)]
+            self.covers = self.covers[-40:] + [Picture(picture.resize((wide * density(), high * density())), c)]
             c.create_image(left, page.top + up, image=self.covers[-1], anchor="nw", tags=("cover", f"cover{i}-{row}", tag))
             if stem:
                 at, thick, below = stem      # 符干在符头的左下或右上
@@ -1399,10 +1401,13 @@ class StaffView:
                     if (i, r) in self.rows and y + system.top - 90 * self.drawn < high and y + system.bottom + 150 * self.drawn > 0:
                         drawing, begin = self.rows[i, r]
                         rows.append((drawing, -left, y + system.top - begin * self.drawn, self.drawn))
-            picture = paint((wide, high), shade(PAGE), sheets, rows, self.app.fonts)
+            n = density()                    # 高清屏上，一个点要画 n 个像素
+            picture = paint((wide * n, high * n), shade(PAGE), [(*(v * n for v in box), *colors) for *box, colors in
+                                                               ((*sheet[:4], sheet[4:]) for sheet in sheets)],
+                            [(drawing, x * n, y * n, scale * n) for drawing, x, y, scale in rows], self.app.fonts)
             self.screen = Screen(picture, left, top)
-            if self.photo is None or (self.photo.width(), self.photo.height()) != picture.size:
-                self.photo = ImageTk.PhotoImage(picture, master=c)
+            if self.photo is None or self.photo.size != picture.size:
+                self.photo = Picture(picture, c)
                 c.delete("sheet")
                 c.create_image(left, top, image=self.photo, anchor="nw", tags="sheet")
                 c.tag_lower("sheet")
@@ -1613,7 +1618,12 @@ class Screen:
     """现在的画面。改了谱子、新的还没排好时，从上面取一小块来盖住旧的音。位置都是画布上的。"""
 
     def __init__(self, picture, x, y):
-        self.picture, self.x, self.y = picture, x, y
+        self.sharp, self.x, self.y = picture, x, y
+
+    @cached_property
+    def picture(self):
+        """一个点一个像素的画面，只有改音的时候才用得到。"""
+        return self.sharp.reduce(density()) if density() > 1 else self.sharp
 
     def clean(self, x, y, wide, high, room):
         """在符头左右 room 以内找一列最干净的（只有五线谱），拉成符头那么大。不在画面里就是 None。"""
@@ -1681,8 +1691,8 @@ class NoteKey(tk.Label):
     def redraw(self):
         ink = shade(CARD if self.pressed else INK if self.usable else EDGE)
         back = shade(ACCENT if self.pressed else QUIET_PRESSED if self.over and self.usable else QUIET)
-        size = round(self.size * self.s)
-        self.image = tk.PhotoImage(master=self, data=_draw_key(self.kind, ink, back, shade(self.paper), size))
+        size = round(self.size * self.s) * density()
+        self.image = Picture(_draw_key(self.kind, ink, back, shade(self.paper), size), self)
         self.configure(image=self.image, background=shade(self.paper))
 
 
@@ -1700,7 +1710,7 @@ SHAPES = {
 
 @lru_cache(256)
 def _draw_key(kind, ink, back, paper, size):
-    """按钮的图片（PNG）。"""
+    """按钮的图片。"""
     if kind in SHAPES:
         shape = f'<g fill="{ink}" stroke="{ink}" stroke-width="0">{SHAPES[kind]}</g>'
     elif kind == "tie":
@@ -1717,6 +1727,6 @@ def _draw_key(kind, ink, back, paper, size):
                          for k in range(flags))
         if kind == "dot":
             shape += f'<circle cx="{x + 11}" cy="{y}" r="2" fill="{ink}"/>'
-    return bytes(resvg_py.svg_to_bytes(
+    return Image.open(BytesIO(bytes(resvg_py.svg_to_bytes(
         svg_string=f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 36 36">'
-                   f'<rect width="36" height="36" rx="8" fill="{back}"/>{shape}</svg>', background=paper, skip_system_fonts=True))
+                   f'<rect width="36" height="36" rx="8" fill="{back}"/>{shape}</svg>', background=paper, skip_system_fonts=True)))).convert("RGB")

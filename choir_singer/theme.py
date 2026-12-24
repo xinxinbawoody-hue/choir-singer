@@ -3,7 +3,7 @@ import sys
 
 import customtkinter as ctk
 
-FONT = "Microsoft YaHei UI" if sys.platform == "win32" else "WenQuanYi Zen Hei"
+FONT = {"win32": "Microsoft YaHei UI", "darwin": "PingFang SC"}.get(sys.platform, "WenQuanYi Zen Hei")
 
 PAGE = ("#EEF1F5", "#171A21")
 CARD = ("#FFFFFF", "#212630")

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import customtkinter as ctk
 
 from .i18n import t
+from .system import CTRL
 from .theme import CARD, EDGE, INK, PAGE, SOFT
 
 FIELDS = {"title": "标题", "subtitle": "副标题", "lyricist": "作词", "composer": "作曲", "arranger": "编曲"}
@@ -179,7 +180,7 @@ def ask(app, document):
     app._button(buttons, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
     for kind in ("title", "subtitle"):
         fields[kind].bind("<Return>", lambda e: finish())
-    box.bind("<Control-Return>", lambda e: finish())
+    box.bind(f"<{CTRL}-Return>", lambda e: finish())
     box.bind("<Escape>", lambda e: box.destroy())
     box.wait_visibility()
     box.grab_set()

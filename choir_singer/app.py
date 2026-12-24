@@ -32,10 +32,11 @@ from .lyrics import has_latin
 from .mixer import Mixer
 from .player import Player
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
-from .score import ScoreError, balanced_people, load_tree, read_tree, seats
+from .score import ScoreError, _find_musescore, balanced_people, load_tree, read_tree, seats
 from .singer import Bank
 from .speedlog import SpeedLog
 from .staffview import SPACES, NoteKey, StaffView
+from .system import CTRL, MAC, turned
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, shade)
 from .timeline import ROW, RULER, Timeline
@@ -97,25 +98,36 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.bind("<Escape>", lambda e: popup.close(self))
         self.bind("<Configure>", self._moved, add="+")
         for keys, action in (("s", self.save_project), ("o", self.choose_score), ("e", self.export_audio), ("p", self.export_pdf)):
-            self.bind(f"<Control-{keys}>", lambda e, action=action: self.working or action())
+            self.bind(f"<{CTRL}-{keys}>", lambda e, action=action: self.working or action())
         self.bind("<F1>", lambda e: self.show_help())
         self.bind("<F10>", lambda e: (self.toggle_side(), "break")[1])
         self.bind("<Home>", lambda e: isinstance(self.focus_get(), tk.Entry) or self.play_from_start())
         self.protocol("WM_DELETE_WINDOW", self.leave)
         self.bind("<Button-1>", lambda e: self.score and self.headers.finish_typing(), add="+")
-        for keys, step in (("<Control-z>", -1), ("<Control-y>", 1), ("<Control-Shift-Z>", 1), ("<Control-Shift-z>", 1)):
+        for keys, step in ((f"<{CTRL}-z>", -1), (f"<{CTRL}-y>", 1), (f"<{CTRL}-Shift-Z>", 1), (f"<{CTRL}-Shift-z>", 1)):
             self.bind(keys, lambda e, step=step: self.undo(step))
         for keys, factor in (("plus", 1.5), ("equal", 1.5), ("KP_Add", 1.5), ("minus", 1 / 1.5), ("KP_Subtract", 1 / 1.5)):
             self.bind(f"<{keys}>", lambda e, factor=factor: self.zoom(factor))
         self.was = self.spot = None
         if sys.platform == "win32":
             self.bind("<Configure>", self._grown, add="+")
+        if MAC:
+            self._mac_menu()
         self.after(80, self._poll)
         self.after(200, self.engraver.warm_up)
         self.after(300, self.player.warm_up)
         self.after(33, self._follow)
         self.after(1500, self._watch)
         self.after(BACKUP * 1000, self._keep_backup)
+
+    def _mac_menu(self):
+        """苹果电脑屏幕最上面那一条：只留系统要的几项，别的菜单都在窗口里。"""
+        bar = tk.Menu(self)
+        bar.add_cascade(menu=tk.Menu(bar, name="apple", tearoff=False))
+        bar.add_cascade(label=t("窗口"), menu=tk.Menu(bar, name="window", tearoff=False))
+        self.configure(menu=bar)
+        self.createcommand("tk::mac::Quit", self.leave)      # ⌘Q，或者在程序坞里退出
+        self.createcommand("tk::mac::OpenDocument", lambda *files: files and not self.working and self.load_score(files[0]))
 
     def _moved(self, event):
         """窗口移动或者改了大小，菜单就收起来：它是单独的窗口，不会跟着走。"""
@@ -297,7 +309,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _wheel(self, canvas):
         canvas.configure(yscrollincrement=1)
-        canvas.bind("<MouseWheel>", lambda e: self._scroll_rows("scroll", round(-e.delta * .6), "units"))
+        canvas.bind("<MouseWheel>", lambda e: self._scroll_rows("scroll", round(-turned(e) * .6), "units"))
         for button, step in ((4, -70), (5, 70)):          # Linux 的滚轮
             canvas.bind(f"<Button-{button}>", lambda e, step=step: self._scroll_rows("scroll", step, "units"))
 
@@ -1742,6 +1754,23 @@ def sing_without_window(path, out):
     engraver.close()
 
 
+def check_parts():
+    """不下载声音，看打包好的软件里各个组件能不能用。自动检查苹果电脑版时使用。"""
+    import onnxruntime
+    import sounddevice
+    import tinysoundfont
+    from urllib.request import urlopen
+    from .system import certificates
+    try:
+        onnxruntime.InferenceSession(b"not a model", providers=["CPUExecutionProvider"])
+    except Exception as e:
+        print("onnxruntime", onnxruntime.__version__, type(e).__name__)
+    tinysoundfont.Synth(gain=0, samplerate=44100).generate(100)
+    print("sounddevice", sounddevice.get_portaudio_version()[1], [d["name"] for d in sounddevice.query_devices()])
+    print("https", urlopen("https://github.com", timeout=30, context=certificates()).status)
+    print("language", i18n.current, "musescore", _find_musescore(), "voices", voices.voices_folder())
+
+
 def smooth():
     """后台忙着算的时候，界面也要跟手。
 
@@ -1755,6 +1784,9 @@ def main():
     i18n.load()
     if sys.argv[1:2] == ["--render"]:
         sing_without_window(*sys.argv[2:4])
+        return
+    if sys.argv[1:] == ["--check"]:
+        check_parts()
         return
     hurry()
     smooth()

@@ -150,11 +150,13 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
 
 def _together(threads, memory):
     """同时唱几句。每句用两个核；处理器通常一个核算两个线程。memory 是空闲内存（GB），不知道就是 None。"""
-    cores = threads // 2
+    cores = threads if sys.platform == "darwin" else threads // 2             # 苹果的处理器，一个核只算一个线程
     return 4 if cores >= 8 and memory and memory >= 4 else min(3, cores + 1)
 
 
 def _free_memory():
+    if sys.platform == "darwin":             # 没有现成的办法问空闲多少，按装了多少的一半算
+        return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 31
     if sys.platform != "win32":
         return None
     import ctypes

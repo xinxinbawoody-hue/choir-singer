@@ -1,8 +1,10 @@
 """界面语言。代码里直接写中文，英文译文放在下面的表里。"""
 import locale
+import re
 import sys
 
 from . import settings
+from .system import keys
 
 LANGUAGES = {"zh": "中文", "en": "English"}
 current = "zh"
@@ -16,7 +18,7 @@ class Text:
 
     def __str__(self):
         words = self.key if current == "zh" else ENGLISH.get(self.key, self.key)
-        return words.format(**{k: str(v) if isinstance(v, Text) else v for k, v in self.values.items()})
+        return keys(words).format(**{k: str(v) if isinstance(v, Text) else v for k, v in self.values.items()})
 
 
 def t(key, **values):
@@ -43,11 +45,19 @@ def _system_language():
         import ctypes
         # 语言编号的低 10 位是主语言，4 表示中文
         return "zh" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 4 else "en"
+    if sys.platform == "darwin":             # 从访达打开的软件，没有 LANG 这些设置
+        import subprocess
+        try:
+            languages = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True, timeout=5).stdout
+            return "zh" if re.search(r"[A-Za-z]+", languages)[0] == "zh" else "en"
+        except (OSError, subprocess.TimeoutExpired, TypeError):
+            return "en"
     return "zh" if (locale.getlocale()[0] or "").startswith("zh") else "en"
 
 
 ENGLISH = {
     "合唱谱演唱": "Choir Singer",
+    "窗口": "Window",
     "把谱子拖到这里": "Drop your score here",
     "支持 MuseScore 文件（.mscz）、导出的 MusicXML 和保存过的工程（.choir）": "MuseScore files (.mscz), exported MusicXML and saved projects (.choir)",
     "选择文件": "Choose file",

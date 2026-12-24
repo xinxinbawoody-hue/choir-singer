@@ -22,6 +22,7 @@ NAMES = {
     "NSimSun": "新宋体", "SimHei": "黑体", "KaiTi": "楷体", "FangSong": "仿宋", "DengXian": "等线", "DengXian Light": "等线 细体",
     "Microsoft JhengHei": "微软正黑", "YouYuan": "幼圆", "LiSu": "隶书", "STKaiti": "华文楷体", "STSong": "华文宋体", "STXihei": "华文细黑",
     "STZhongsong": "华文中宋", "STFangsong": "华文仿宋", "STXingkai": "华文行楷", "STXinwei": "华文新魏", "STLiti": "华文隶书",
+    "PingFang SC": "苹方", "Songti SC": "宋体", "Heiti SC": "黑体", "Kaiti SC": "楷体", "Hiragino Sans GB": "冬青黑体", "Baoli SC": "报隶", "Yuanti SC": "圆体",
     "STCaiyun": "华文彩云", "STHupo": "华文琥珀", "FZShuTi": "方正舒体", "FZYaoTi": "方正姚体",
 }
 
@@ -30,6 +31,8 @@ def _folders():
     if sys.platform == "win32":
         return [Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts",
                 Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Windows" / "Fonts"]
+    if sys.platform == "darwin":
+        return [Path("/System/Library/Fonts"), Path("/Library/Fonts"), Path.home() / "Library/Fonts"]
     return [Path("/usr/share/fonts"), Path.home() / ".local/share/fonts"]
 
 
@@ -77,7 +80,7 @@ def face(fonts, words=""):
     chinese, english = fonts
     if chinese and CHINESE.search(words):
         return chinese[0]
-    return english[0] if english else "Times New Roman" if sys.platform == "win32" else "Liberation Serif"
+    return english[0] if english else "Times New Roman" if sys.platform in ("win32", "darwin") else "Liberation Serif"
 
 
 def single(file, family):
@@ -127,7 +130,7 @@ def ask_fonts(app, now):
         rows, shown, names = lists[k]
         picked = rows.curselection()
         name = names[picked[0]] if picked and names else None
-        default = "Microsoft YaHei" if not k else "Times New Roman"
+        default = ("PingFang SC" if sys.platform == "darwin" else "Microsoft YaHei") if not k else "Times New Roman"
         shown.configure(font=(name or default, -round(22 * s)))
 
     def fill():

@@ -6,7 +6,9 @@ pypinyin
 customtkinter
 tkinterdnd2
 tinysoundfont
-pyaudio
+pyaudio; sys_platform != "darwin"
+sounddevice; sys_platform == "darwin"
+certifi; sys_platform == "darwin"
 verovio
 resvg_py
 skia-python

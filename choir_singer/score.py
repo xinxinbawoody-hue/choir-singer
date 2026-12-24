@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
@@ -117,6 +118,10 @@ def _find_musescore():
     for name in ("MuseScore4", "mscore4", "mscore", "MuseScore3", "mscore3", "musescore3"):
         if shutil.which(name):
             return shutil.which(name)
+    for folder in (Path("/Applications"), Path.home() / "Applications") if sys.platform == "darwin" else ():
+        found = sorted(folder.glob("MuseScore*.app/Contents/MacOS/mscore"), reverse=True)
+        if found:
+            return str(found[0])
     for base in filter(None, (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"))):
         found = sorted(Path(base).glob("MuseScore*/bin/MuseScore*.exe"), reverse=True)
         if found:
