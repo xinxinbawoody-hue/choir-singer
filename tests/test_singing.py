@@ -335,8 +335,15 @@ class PlayingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "a.wav"
             self.mixer.export({path: how})
-            wanted = (voice.block(0, 1000) + piano_track.block(0, 1000) * .5) * self.mixer.master
+            wanted = (voice.block(0, 1000) + piano_track.block(0, 1000) * .5 * how.soft) * how.master
             np.testing.assert_allclose(sf.read(path)[0][:1000], wanted, atol=1e-3)
+        level = lambda track: float(np.sqrt((track.block(0, self.mixer.length) ** 2).mean())) * how.gain(track)
+        for volume in .1, 1, 3:              # 自己的声部本来很轻，也要盖过别的
+            voice.volume = volume
+            self.mixer.balance(how)
+            self.assertGreater(level(voice), 1.9 * level(piano_track))
+            loudest = max(np.abs(self.mixer._practice(how, at, SR)).max() for at in range(0, self.mixer.length, SR))
+            self.assertAlmostEqual(float(loudest), .89, places=3)
 
     def test_all_muted_export_is_silent(self):
         for track in self.mixer.tracks:
