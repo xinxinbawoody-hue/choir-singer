@@ -17,17 +17,33 @@ class Sound:
 
 
 PAUSE = .4                                   # 歇了这么多秒，前后的字就不算一个词
-SLANG = {"tryna": "t r ay n ax".split()}      # 歌词里常见、词典里没有的写法
+# 歌词里常见、词典里没有的写法
+SLANG = {"tryna": "t r ay n ax", "coulda": "k uh d ax", "shoulda": "sh uh d ax", "woulda": "w uh d ax", "musta": "m ah s t ax", "sorta": "s ao r t ax",
+         "imma": "ay m ax", "ima": "ay m ax", "finna": "f ih n ax", "cuz": "k ax z", "coz": "k ax z", "woah": "w ow", "whoah": "w ow", "ayy": "ey", "doot": "d uw t", "ooo": "uw", "im": "ay m",
+         "o'er": "ao r", "e'er": "eh r", "ne'er": "n eh r", "where'er": "w eh r eh r", "whene'er": "w eh n eh r", "howe'er": "hh aw eh r",
+         "'neath": "n iy th", "thro'": "th r uw", "hosanna": "hh ow z ae n ax", "lullay": "l ah l ey"}
+# 写法一样、读音不一样的词，歌词里通常是这样读的（词典里排第一的常常是另一个）
+SUNG = {"live": "l ih v", "lives": "l ih v z", "wind": "w ih n d", "tear": "t ih r", "tears": "t ih r z", "read": "r iy d", "lead": "l iy d",
+        "wound": "w uw n d", "wounds": "w uw n d z", "use": "y uw z", "close": "k l ow s", "bow": "b ow", "bass": "b ey s",
+        "content": "k ax n t eh n t", "cause": "k ao z", "excuse": "ih k s k y uw z"}
+THINGS = "me us it them you him my your our his her their the this that these those every"
+# 看前后的词换一种读法：(词, 前面是这些词, 后面是这些词, 读音)，空着就是不看
+SENSES = [(word, set(before.split()), set(after.split()), sound.split()) for word, before, after, sound in (
+    ("close", "", "my your our his her their the these those this that every it them", "k l ow z"),
+    ("read", "have had has was been were be i've you've we've they've i'd", "", "r eh d"),
+    ("lives", "our your their my two many these those all of whose both past other new", "", "l ay v z"),
+    ("use", "no the any what's a", "", "y uw s"), ("excuse", "no an any the my your another", "", "ih k s k y uw s"),
+    ("tear", "", THINGS + " up down apart away out", "t eh r"), ("tears", "", THINGS + " up down apart away out", "t eh r z"),
+    ("wind", "", "up", "w ay n d"))]
 
 
 @lru_cache(maxsize=1)
 def english_words():
-    """CMU 发音词典：约 13 万个英文单词的读音。"""
-    words = dict(SLANG)
+    """CMU 发音词典：约 13 万个英文单词，每个词有一种或者几种读音，常用的在前面。"""
+    words = {word: [sound.split()] for word, sound in (SLANG | SUNG).items()}
     for line in (Path(__file__).parent / "data" / "cmudict.dict").read_text("utf-8").splitlines():
         word, *phonemes = line.split(" #")[0].split()
-        if "(" not in word:                  # 一个词有几种读音时用第一种
-            words[word] = ["ax" if p == "AH0" else p.rstrip("012").lower() for p in phonemes]
+        words.setdefault(word.split("(")[0], []).append(["ax" if p == "AH0" else p.rstrip("012").lower() for p in phonemes])
     return words
 
 
@@ -80,6 +96,17 @@ def _given(notes):
     return plain, given
 
 
+def _around(notes, i, j):
+    """第 i 到 j 个音是一个词；它前面和后面的词。前面的词分在几个音上时，只要最后一段。"""
+    before = next((n.lyric for n in reversed(notes[:i]) if n.lyric), "")
+    after = [n.lyric for n in notes[j:j + 1]]
+    for n in notes[j + 1:]:
+        if n.lyric and not n.joined:
+            break
+        after.append(n.lyric or "")
+    return _letters(before), _letters("".join(after))
+
+
 def to_sounds(notes, bank, latin="english"):
     """给每个音符配上 Sound；None 表示延续上一个音。返回 (列表, 不认识的词)。
 
@@ -118,7 +145,7 @@ def to_sounds(notes, bank, latin="english"):
                 j += 1
             parts = [notes[k].lyric for k in where]
             for k, sound in zip(where, _spread(church("".join(parts)), len(parts), bank) if latin == "latin" else
-                                _syllables(parts, stutters, bank, unknown)):
+                                _syllables(parts, stutters, bank, unknown, _around(notes, i, j))):
                 sounds[k] = sound
             i = j
     return sounds, unknown
@@ -157,7 +184,7 @@ def _english_parts(notes):
 
 def _known(word, bank):
     key = _letters(word)
-    return bank.english.get(key) or english_words().get(key) or english_words().get(key.strip("'"))
+    return key in bank.english or key in english_words() or key.strip("'") in english_words()
 
 
 def _stutter(parts, bank):
@@ -174,8 +201,8 @@ def _stutter(parts, bank):
     return 0
 
 
-def _syllables(parts, stutters, bank, unknown):
-    """一个单词的每个音节怎么发音。"""
+def _syllables(parts, stutters, bank, unknown, around=("", "")):
+    """一个单词的每个音节怎么发音。around 是前一个和后一个词。"""
     count = _stutter(parts, bank)
     target = "".join(parts[count:])
     if not count and all(_letters(p) == _letters(parts[0]) for p in parts) and not _known("".join(parts), bank):
@@ -183,22 +210,42 @@ def _syllables(parts, stutters, bank, unknown):
         target = stutters.get(_letters(parts[0]))
         count = len(parts) if target else 0
     if not count:
-        return _word("".join(parts), len(parts), bank, unknown)
-    first = _word(target, 1, bank, unknown)[0]
+        return _word("".join(parts), len(parts), bank, unknown, around)
+    first = _word(target, 1, bank, unknown, around)[0]
     opening = Sound(first.before, first.body[:1])        # 只要开头的辅音和第一个元音
-    return [opening] * count + (_word(target, len(parts) - count, bank, unknown) if count < len(parts) else [])
+    return [opening] * count + (_word(target, len(parts) - count, bank, unknown, around) if count < len(parts) else [])
 
 
-def _word(word, count, bank, unknown):
-    """把一个英文单词分给 count 个音符。"""
+def _word(word, count, bank, unknown, around=("", "")):
+    """把一个英文单词分给 count 个音符。around 是前一个和后一个词，有些词要看它们才知道怎么读。"""
     key = _letters(word)
     words, bare = english_words(), key.strip("'")
-    phonemes = bank.english.get(key) or words.get(key) or words.get(bare)
-    if not phonemes:
+    if key not in bank.english:
+        key = next((x for x in _spellings(key) if x in words), key)
+    ways = ([SUNG[key].split()] if key in SUNG else [bank.english[key]] if key in bank.english else []) + words.get(key, [])
+    if not ways:
         if bare:
             unknown.append(word)
-        phonemes = guess(key)
+        ways = [guess(key)]
+    near = [sound for name, before, after, sound in SENSES if name == key and (around[0] in before or around[1] in after)]
+    beats = lambda way: sum(bank.english_symbol(p) in bank.vowels for p in way)
+    phonemes = near[0] if near else next((way for way in ways if beats(way) == count), ways[0]) if count > 1 else ways[0]
+    if beats(phonemes) == count - 1 and key.endswith("ed") and phonemes[-1] in ("t", "d", "dx"):
+        phonemes = phonemes[:-1] + ["ih", "d"]                   # bless-ed 这样分成两个音的，最后的 ed 要唱出来
+    if key == "the" and _opening(around[1]) in OPEN:
+        phonemes = ["dh", "iy"]                                  # the end：元音前面的 the
     return _spread(phonemes, count, bank)
+
+
+def _spellings(key):
+    """一个词别的写法：heav'n 是 heaven，mornin' 是 morning，saviour 是 savior，dont 是 don't，yeahh 是 yeah。"""
+    bare = key.strip("'")
+    return [key, bare, bare[:-1] + "'" + bare[-1:], bare[:-2] + "'" + bare[-2:], key.replace("'", "e"), re.sub("in'$", "ing", key), bare.replace("our", "or"), re.sub(r"(.)\1\1+", r"\1\1", bare), re.sub(r"(.)\1+", r"\1", bare)]
+
+
+def _opening(word):
+    """一个词的第一个音。"""
+    return english_words().get(word, [[""]])[0][0]
 
 
 def _spread(phonemes, count, bank):
@@ -238,6 +285,7 @@ def church(word):
     return found
 
 
+OPEN = set("aa ae ah ao aw ax ay eh er ey ih iy ow oy uh uw".split())
 RULES = [("tion", "sh ax n"), ("igh", "ay"), ("sch", "sh"), ("ch", "ch"), ("sh", "sh"), ("th", "th"), ("ph", "f"),
          ("ng", "ng"), ("ck", "k"), ("qu", "k w"), ("ee", "iy"), ("ea", "iy"), ("oo", "uw"), ("ou", "aw"),
          ("ow", "ow"), ("ai", "ey"), ("ay", "ey"), ("oy", "oy"), ("oi", "oy"), ("ae", "ey"), ("er", "er"),
