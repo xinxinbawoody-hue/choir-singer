@@ -470,7 +470,7 @@ def _tool(name, program):
     if VOICE.search(name) and not TOOL.search(name) and number not in range(32, 40):
         return None
     if TOOL.search(name) or other:
-        return number if other else 0 if number == 0 and re.search("keyboard|键盘", name, re.I) else TOOL_SOUND
+        return number if other else next((sound for rule, sound in SOUNDS if re.search(rule, name, re.I)), TOOL_SOUND)
     return 0 if 0 <= number < 8 else None
 
 
@@ -581,7 +581,11 @@ def _guess_pedal(notes, bars):
 
 SHORT = .125                                 # 颤音、波音里的一个音有几拍
 DRUMS = 128                                  # 打击乐没有自己的音色号，接在 127 后面
-TOOL_SOUND = 48                               # 不知道是什么音色的乐器，导出 MIDI 时写成弦乐
+TOOL_SOUND = 48                              # 不知道是什么音色的乐器，当作弦乐
+SOUNDS = (("keyboard|键盘", 0), ("bass guitar|electric bass|贝斯", 33), ("guitar|ukulele|banjo|mandolin|lute|吉他|琵琶|古筝", 24), ("organ|continuo|风琴", 19), ("harp|竖琴", 46),
+          ("piccolo|flute|recorder|笛|箫", 73), ("oboe|双簧", 68), ("bassoon", 70), ("clarinet|单簧", 71), ("sax|萨克斯", 65), ("trumpet|小号", 56),
+          ("trombone|长号", 57), ("tuba", 58), ("horn|圆号", 60), ("timpani|定音鼓", 47), ("violin|小提", 40), ("viola|中提", 41), ("cello|大提", 42),
+          ("bass|低音提", 43), ("vibraphone|marimba|xylophone|glockenspiel|celesta", 11), ("accordion", 21))      # 没写音色的，看名字
 ROLL = .08                                   # 琶音里一个音比前一个晚几拍
 STACCATO, ACCENT = {"staccato", "staccatissimo", "spiccato"}, {"accent", "strong-accent"}
 
@@ -912,13 +916,15 @@ def _bend(marks, bends, bars, end):
 
     后面什么都没写的，到下一小节末尾就回到原来的速度；离结尾只有几小节的，一直慢到结束。
     """
+    near = lambda a, b: a[1].kind == b[1].kind and b[0] - a[0] < 1      # 几个声部都写着，位置差一点点的只算一次
+    bends = [bend for k, bend in enumerate(bends) if not (k and near(bends[k - 1], bend))]
     out, now = list(marks), None             # now：上一个渐慢停在什么速度，后面紧接着再渐慢就从那里接着
     for k, (at, bend) in enumerate(bends):
         if bend.kind not in ("slower", "faster"):
             now = None
             continue
         home = [bpm for t, bpm in marks if t <= at + 1e-6][-1]
-        written = [t for t, _ in marks if t > at + 1e-6][:1]
+        written = dict([(t, bpm) for t, bpm in marks if t > at + 1e-6][:1])
         follow = bends[k + 1] if k + 1 < len(bends) else (float("inf"), None)
         later = [t for t in bars if t > at + 1e-6] + [end]
         stop = min([follow[0], *written])
@@ -926,6 +932,9 @@ def _bend(marks, bends, bars, end):
             stop = end if len(later) <= 4 else later[1]
         first = now or home
         last = first * (1 - .3 * bend.much if bend.kind == "slower" else 1 + .25 * bend.much)
+        last = min(max(last, home * .45), home * 1.6)        # 接连写了好几个，也不会慢到停下来
+        if stop in written and (written[stop] < first) == (bend.kind == "slower") and written[stop] != first:
+            last = written[stop]             # 后面自己写了慢到多少
         count = max(round((stop - at) * 2), 1)
         out = [(t, bpm) for t, bpm in out if abs(t - at) > 1e-6]
         out += [(at + (stop - at) * i / count, first + (last - first) * (i + .5) / count) for i in range(count)]
