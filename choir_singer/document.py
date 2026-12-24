@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 from .i18n import Text
-from .score import PIANO
+from .score import PIANO, Reader
 
 STEPS = "CDEFGAB"
 SEMITONES = dict(zip(STEPS, (0, 2, 4, 5, 7, 9, 11)))
@@ -227,6 +227,7 @@ class Document:
         self.kept = {}                       # 号码 -> Snapshot，撤回时用
         self.texts = {}                      # 小节内容的指纹 -> 它的文字
         self.numbers = itertools.count(1)
+        self.reader = Reader()
         self._index()
         self.write_head()
         self._keep()
@@ -490,6 +491,11 @@ class Document:
     def xml(self):
         """现在的谱子。"""
         return self.kept[self.version]
+
+    def score(self, xml=None):
+        """读出旋律，xml 是哪一版，不写就是现在的。没改过的小节不用重新读。"""
+        xml = xml or self.xml
+        return self.reader.read(xml.head, xml.parts)
 
     @property
     def unsaved(self):
