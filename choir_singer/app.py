@@ -20,7 +20,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup,
+from . import (about, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup,
                session, settings, voices)
 from .cache import Cache
 from .clicks import Clicks, count_in
@@ -30,11 +30,11 @@ from .engraving import Engraver, hurry
 from .headers import Headers
 from .history import History
 from .i18n import Text, t
-from .lyrics import has_latin
+from .lyrics import guess_reading, has_latin
 from .mixer import SR, safe_name
 from .player import BLOCK, Player
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
-from .score import ScoreError, _find_musescore, balanced_people, load_tree, seats
+from .score import OTHERS, ScoreError, _find_musescore, balanced_people, load_tree, seats
 from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
@@ -48,7 +48,7 @@ from .timeline import ROW, RULER, Timeline
 SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显示时再翻译
 # 每条线叠几层声音、声音细节计算几步、其中几层是真的分别唱的（最费时间）
 QUALITY = {"清晰（像一个人）": (1, 10, 1), "标准": (2, 10, 1), "厚实（像大合唱）": (3, 10, 1), "精细（慢一倍以上）": (2, 20, 2)}
-LATIN = {"英文": "english", "汉语拼音": "pinyin"}
+LATIN = {"英文": "english", "汉语拼音": "pinyin", "拉丁文": "latin"}
 TUNING = {"自然": 0, "更准": .8}             # 音准往谱上的音靠多少
 VIEWS = {"staff": "五线谱", "tracks": "音轨"}
 BACKUP = 15                                  # 隔多少秒看一次要不要备份
@@ -242,6 +242,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.tabs = None
         if self.tabs:
             self.tabs.refresh()
+
+    def report_callback_exception(self, kind, value, trace):
+        """界面里没料到的错：记下来，说一声，接着用。"""
+        about.remember(kind, value, trace)
+        try:
+            self.tell(t("刚才那一步出了错，已经记下来了。谱子还在，可以接着用；“帮助 → 关于”里能打开记录"))
+        except Exception:
+            pass                             # 窗口正在关，说不了话
 
     def show_help(self):
         menus.show_help(self)
@@ -536,14 +544,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         keys.pack(side="left", padx=(16, 0))
         scale = ctk.ScalingTracker.get_widget_scaling(keys)
         self.transport = {}
-        for kind, command, about in (
+        for kind, command, words in (
                 ("first", self.play_from_start, t("从头播放（快捷键 Home）")), ("back", lambda: self.skip_bar(-1), t("上一小节")),
                 ("play", self.toggle, t("播放或暂停（快捷键 空格）")), ("next", lambda: self.skip_bar(1), t("下一小节")),
                 ("find", self.find_playhead, t("回到光标：翻到播放到的地方")),
                 ("loop", self.toggle_loop, t("循环：先选中一段（点第一个音，按住 Shift 点最后一个音），再点这里")),
                 ("click", self.toggle_clicks, t("节拍器：播放时打拍子，导出的音频里没有"))):
             key = self.transport[kind] = NoteKey(keys, kind, command, scale, PAGE, 40)
-            key.bind("<Enter>", lambda e, about=about: self.tell(about), add="+")
+            key.bind("<Enter>", lambda e, words=words: self.tell(words), add="+")
             key.pack(side="left", padx=2)
         self.transport["click"].press(self.clicking)
         self.time = self._label(bottom, "", 13, width=170)
@@ -717,10 +725,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _dropped(self, event):
         self._highlight(False)
         paths = [Path(p) for p in self.tk.splitlist(event.data)]
-        scores = [p for p in paths if p.suffix.lower() in SCORES or p.suffix.lower() == ".pdf"]
+        scores = [p for p in paths if p.suffix.lower() in (*SCORES, *OTHERS, ".pdf")]
         if paths:
             if not scores:
-                self.status.configure(text=t("这不是谱子文件。请拖入 .choir、.mscz、.musicxml、.mxl 或 .xml。"))
+                self.status.configure(text=t("这个打不开。请拖入 .choir、.mscz 或 MusicXML；用别的软件写的谱子，请先在那里导出成 MusicXML。"))
             if scores:
                 self.after_idle(self.open_files, scores)     # 先让拖拽结束，不然资源管理器会等着
         return event.action
@@ -728,7 +736,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     # ---------- 操作 ----------
     def choose_score(self):
         self.open_files(filedialog.askopenfilenames(title=t("选择文件"), filetypes=[
-            (t("乐谱"), " ".join("*" + s for s in (*SCORES, *([".pdf"] if link.converter() else [])))), (t("所有文件"), "*.*")]))
+            (t("乐谱"), " ".join("*" + s for s in (*SCORES, *([".pdf"] if link.converter() else [])))),
+            (t("别的软件的谱子（要装有 MuseScore）"), " ".join("*" + s for s in OTHERS)), (t("所有文件"), "*.*")]))
 
     # ---------- 同时打开几份 ----------
     def open_page(self):
@@ -1051,6 +1060,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for name, table in (("quality", QUALITY), ("latin", LATIN), ("tuning", TUNING)):
             if isinstance(choices.get(name), int) and 0 <= choices[name] < len(table):
                 setattr(self, name + "_choice", choices[name])
+            elif name == "latin" and not again:
+                self.latin_choice = list(LATIN.values()).index(guess_reading(score.lines))
         before = dict(zip(session.names(old), old))
         for name, row in zip(session.names(self.rows), self.rows):
             if name in before:
@@ -1874,6 +1885,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             except OSError as e:
                 fail(str(e))
             except Exception:
+                about.remember(*sys.exc_info())
                 fail(t("出错了，请把下面的内容发给开发者：") + "\n\n" + traceback.format_exc()[-1500:])
         fail = lambda reason: self.messages.put((failed, (song, reason)) if failed != "error" else ("finished", (song, "error", reason)))
         threading.Thread(target=run, daemon=True).start()

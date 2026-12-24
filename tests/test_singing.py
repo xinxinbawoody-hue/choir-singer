@@ -12,7 +12,7 @@ from unittest import mock
 import numpy as np
 import soundfile as sf
 
-from choir_singer.lyrics import to_sounds
+from choir_singer.lyrics import church, guess_reading, to_sounds
 from choir_singer import piano
 from choir_singer.cache import Cache
 from choir_singer.exporting import file_names, practices
@@ -94,6 +94,19 @@ class SingerTest(unittest.TestCase):
         ns = notes("长", "-")
         ns[1].start, ns[1].end = 2, 3
         self.assertEqual(split_phrases(ns, to_sounds(ns, BANK)[0])[1][1][0].body, ["ang"])
+
+    def test_church_latin(self):
+        for word, wanted in (("Grátia", "g r aa t s iy aa"), ("cælum", "ch eh l uw m"), ("Agnus", "aa n y uw s"), ("mihi", "m iy k iy"), ("Jesu", "y eh s uw"),
+                             ("requiem", "r eh k w iy eh m"), ("excelsis", "eh k sh eh l s iy s"), ("Israel", "iy s r aa eh l"), ("hostia", "ao s t iy aa"),
+                             ("alleluia", "aa l eh l uw y aa"), ("poëta", "p ao eh t aa"), ("..", "")):
+            self.assertEqual(" ".join(church(word)), wanted)
+
+    def test_guessing_how_to_read_the_letters(self):
+        for words, wanted in (("Kyrie eleison Christe eleison", "latin"), ("Ave Maria gratia plena Dominus tecum benedicta tu", "latin"),
+                              ("wan feng qing qing chui guo chuang qian yue guang", "pinyin"), ("the moonlight rests upon your finger", "english"),
+                              ("Angels we have heard on high sweetly singing Gloria in excelsis Deo et", "english"), ("晚 风", "english"), ("la la", "english")):
+            line = SimpleNamespace(piano=False, notes=[SimpleNamespace(lyric=x, joined=False) for x in words.split()])
+            self.assertEqual(guess_reading([line]), wanted, words)
 
     def test_durations_fill_every_group(self):
         d = fit_durations(np.array([5., 4, 10, 3, 6]), [2, 2, 1], [40, 30, 20], np.array([False, False, True, False, True]))

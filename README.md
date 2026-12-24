@@ -99,13 +99,14 @@
 - 钢琴照谱子里的踏板记号踩踏板，点“踏板”可以关掉。谱子里没写踏板时默认关，打开后按和声自动换踏板。
 - 钢琴可以换成自己的音源：在钢琴那一行的菜单里点“选择 SF2 音源…”。软件会记住你的选择。
 
-打开 `.mscz` 需要电脑上装有 MuseScore。没有装的话，请在 MuseScore 里选“文件 → 导出 → MusicXML”。
+打开 `.mscz` 需要电脑上装有 MuseScore。没有装的话，请在 MuseScore 里选“文件 → 导出 → MusicXML”。装了 MuseScore 的话，MIDI、Guitar Pro、Overture（`.ove`）和 capella 的文件也能直接拖进来。
 
 ## 能做什么，不能做什么
 
 - 会照着谱子的速度、强弱记号、渐强渐弱、换气记号、连音和反复来唱，第二遍唱第二段歌词。D.C.、D.S.、Fine 和 Coda 也会照着跳；跳回去以后，中间的反复不再重复，只走最后一个结尾。
 - 名字里有“钢琴”或 Piano、又没有歌词的声部当作钢琴伴奏，会照着踏板、重音和跳音记号弹。
 - 没写歌词的其他声部，会借用其他声部同一时刻的字。
+- 字母写的歌词可以按英文、汉语拼音或者教会拉丁文来读，在窗口下面的“字母歌词按”里选。第一次打开时软件会自己猜。
 - 单词表里没有的英文词和拉丁文，读音是猜的。
 - 男声的歌手是美国人，唱中文会带一点口音。
 
@@ -176,6 +177,8 @@ Copyright (C) 2026 Woody (xinxinbawoody-hue)
 | `choir_singer/repeats.py` | 加上和去掉反复、跳转记号 |
 | `choir_singer/tabs.py` | 同时打开的几份谱子，和上面那一排标签 |
 | `choir_singer/pedal.py` | 自动加踏板 |
+| `choir_singer/about.py` | 版本号、检查新版本、出错记录 |
+| `choir_singer/download.py` | 下载声音，断了接着下 |
 | `choir_singer/link.py` | 让别的软件把谱子送进来打开 |
 | `choir_singer/headers.py` | 左边一栏：声音、音量、静音、独奏 |
 | `choir_singer/exporting.py` | 导出音频的窗口 |

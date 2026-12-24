@@ -55,6 +55,12 @@ class ScoreTest(unittest.TestCase):
                      ("B", note("C3") + note("D3")), ("钢琴", note("C4", 2)))
         self.assertEqual([(sung(l), l.piano) for l in score.lines], [("天地", False), ("天地", False), ("-", True)])
         self.assertEqual(len(score.warnings), 1)
+        # 别人在长音中间换的字，晚一点也要唱出来；休止里错过的不补
+        words = [note("C5", 1, x) for x in "春眠不觉晓"]
+        late = read(("S", *words), ("B", note("C3", 1.5) + note("D3", 1.5) + note("E3", 2)))
+        self.assertEqual(sung(late.lines[1]), "春眠觉")
+        rest = read(("S", *words), ("B", note("C3") + note(None, 2.5) + note("D3", 1.5)))
+        self.assertEqual(sung(rest.lines[1]), "春觉")
 
     def test_piano_keeps_both_hands_chords_and_pedal(self):
         pedal = lambda kind: f'<direction><direction-type><pedal type="{kind}"/></direction-type></direction>'
@@ -132,9 +138,21 @@ class ScoreTest(unittest.TestCase):
     def test_bad_file_gives_readable_error(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "a.musicxml"
-            path.write_text("不是乐谱", "utf-8")
-            with self.assertRaises(ScoreError):
-                read_score(path)
+            for words in "不是乐谱", "<html></html>", "<score-timewise/>":
+                path.write_text(words, "utf-8")
+                with self.assertRaises(ScoreError):
+                    read_score(path)
+
+    def test_bars_first_then_parts(self):
+        """MusicXML 少见的那种写法。"""
+        bar = lambda k: f'<measure number="{k}"><part id="A">{note("C5", 4, "啊")}</part><part id="B">{note("C4", 4, "哦")}</part></measure>'
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.musicxml"
+            path.write_text('<score-timewise><part-list><score-part id="A"><part-name>女</part-name></score-part><score-part id="B">'
+                            f'<part-name>男</part-name></score-part></part-list>{bar(1)}{bar(2)}</score-timewise>', "utf-8")
+            score = read_score(path)
+        self.assertEqual([(line.name, sung(line)) for line in score.lines], [("女", "啊啊"), ("男", "哦哦")])
+        self.assertEqual([number for _, number in score.bars], ["1", "2"])
 
 
 class CheckTest(unittest.TestCase):
@@ -157,6 +175,9 @@ class CheckTest(unittest.TestCase):
     def test_too_high_for_the_voice(self):
         self.assertEqual(self.found("Bass", note("C5", 4, "la")), [("1", "C5 太高了，一般唱到 E4")])
         self.assertEqual(self.found("Violin", note("C5", 4)), [])
+        high, fine = note("C5", 4, "la"), note("C4", 4, "la")
+        self.assertEqual([x for x in self.found("Bass", high, note("D5", 4, "la"), fine, note(None, 4), fine, fine, high) if "太高" in x[1]],
+                         [("1–2", "2 个音太高了，最高到 D5，一般唱到 E4"), ("7", "C5 太高了，一般唱到 E4")])
 
     def test_men_written_in_a_plain_treble_clef(self):
         def document(name, clef, step):

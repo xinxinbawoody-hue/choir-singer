@@ -62,8 +62,8 @@ ENGLISH = {
     "支持 MuseScore 文件（.mscz）、导出的 MusicXML 和保存过的工程（.choir）": "MuseScore files (.mscz), exported MusicXML and saved projects (.choir)",
     "选择文件": "Choose file",
     "{count} 个声部，{time}": "Parts: {count}, {time}",
-    "这不是谱子文件。请拖入 .choir、.mscz、.musicxml、.mxl 或 .xml。":
-        "This is not a score. Drop a .choir, .mscz, .musicxml, .mxl or .xml file.",
+    "这个打不开。请拖入 .choir、.mscz 或 MusicXML；用别的软件写的谱子，请先在那里导出成 MusicXML。":
+        "This cannot be opened. Drop a .choir, .mscz or MusicXML file. For scores from other programs, export MusicXML there first.",
     "效果": "Quality",
     "清晰（像一个人）": "Clear (like one singer)",
     "精细（慢一倍以上）": "Fine (more than twice as slow)",
@@ -89,6 +89,7 @@ ENGLISH = {
     "字母歌词按": "Read Latin letters as",
     "英文": "English",
     "汉语拼音": "Pinyin",
+    "拉丁文": "Latin (church)",
     "开始演唱": "Sing",
     "停止": "Stop",
     "打开文件夹": "Open folder",
@@ -186,8 +187,8 @@ ENGLISH = {
         "In MuseScore, choose File → Export → MusicXML, then open the exported file.",
     "没有找到 MuseScore。{hint}": "MuseScore was not found. {hint}",
     "自动导出没有成功。{hint}": "The automatic export did not work. {hint}",
-    "这个文件打不开，请确认它是 MuseScore 导出的 MusicXML。":
-        "This file cannot be opened. Please check that it is MusicXML exported from MuseScore.",
+    "这个文件打不开。请在打谱软件里导出成 MusicXML，再打开导出的文件。":
+        "This file cannot be opened. Export it as MusicXML from your notation program and open that file.",
     "谱子里写了 D.S.，但是没有找到 𝄋 记号，所以没有跳回去唱。":
         "The score says D.S., but there is no 𝄋 sign, so it is not sung again from there.",
     "这种 MusicXML 格式不支持，请用 MuseScore 重新导出。":
@@ -282,6 +283,22 @@ ENGLISH = {
     "后面没有音符可以写歌词了": "There are no more notes for lyrics",
     "歌词比音符多，还剩 {count} 个字没有地方放": "There are more syllables than notes: {count} left over",
     "给 {count} 个音写上了歌词，不对的话按 Ctrl+Z 撤回": "Wrote lyrics on {count} notes. Press Ctrl+Z to undo",
+    "关于、检查新版本…": "About and updates…",
+    "关于这个软件": "About",
+    "版本 {number}（测试版）": "Version {number} (test version)",
+    "可以免费使用，禁止商用。声音来自绮萱、CHiAKi、TIGER 和 FreePats，公开发布作品时请照他们的条款注明。":
+        "Free to use, not for commercial use. The voices are Qixuan, CHiAKi, TIGER and FreePats. Credit them as their terms ask when you publish.",
+    "软件的网页": "Web page",
+    "报告问题": "Report a problem",
+    "打开出错记录，报告问题时可以附上": "Open the error log, useful to attach to a report",
+    "检查新版本": "Check for updates",
+    "正在看有没有新版本……": "Looking for a newer version…",
+    "现在连不上网站，过一会儿再试。也可以直接看软件的网页。": "The site cannot be reached right now. Try again later, or look at the web page.",
+    "有新版本 {number}。": "Version {number} is available.",
+    "去下载": "Download",
+    "已经是最新的了。": "This is the latest version.",
+    "刚才那一步出了错，已经记下来了。谱子还在，可以接着用；“帮助 → 关于”里能打开记录":
+        "Something went wrong with that step. It was logged and your score is still here. Help → About opens the log",
     "都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。": "All in the “Score” menu at the top. For time and key signatures you can choose the first and last bar.",
     "空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。": "Space plays and pauses, Home plays from the start. Playback begins at the selected note. Select a passage and click loop to repeat just that.",
     "打开谱子…": "Open score…",
@@ -371,6 +388,9 @@ ENGLISH = {
     "没有发现问题：音都唱得到，有地方换气，歌词和小节也对得上。": "Nothing found: the notes are singable, there is room to breathe, and lyrics and bars fit.",
     "后面还有 {count} 处没有列出来，改好这些再检查一遍。": "{count} more are not listed. Fix these and check again.",
     "再检查一遍": "Check again",
+    "别的软件的谱子（要装有 MuseScore）": "Other scores (needs MuseScore)",
+    "{count} 个音太高了，最高到 {note}，一般唱到 {limit}": "{count} notes are high, up to {note}; this voice usually goes up to {limit}",
+    "{count} 个音太低了，最低到 {note}，一般唱到 {limit}": "{count} notes are low, down to {note}; this voice usually goes down to {limit}",
     "改成低八度": "Lower an octave",
     "点这里改成低八度": " Click here to lower it an octave.",
     "“{names}”用的是普通高音谱号，好多音高得唱不到。男声一般比这样写的低八度唱。":
