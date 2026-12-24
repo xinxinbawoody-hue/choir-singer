@@ -60,7 +60,7 @@ def _force(line, note):
 def _part(score, name, lines, channel):
     """一个声部一条轨。声部里有几条线的合在一起，齐唱的音只写一次。"""
     tick = lambda seconds: round(score.beat(seconds) * TICKS)
-    events = [(0, 0, _meta(3, name.encode("utf-8"))), (0, 1, bytes([192 | channel, 0 if lines[0].piano else AAHS]))]
+    events = [(0, 0, _meta(3, name.encode("utf-8"))), (0, 1, bytes([192 | channel, lines[0].tool or 0 if lines[0].piano else AAHS]))]
     notes, words = {}, {}
     for line in lines:
         for n in line.notes:

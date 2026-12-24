@@ -190,8 +190,8 @@ ENGLISH = {
     "自动导出没有成功。{hint}": "The automatic export did not work. {hint}",
     "这个文件打不开。请在打谱软件里导出成 MusicXML，再打开导出的文件。":
         "This file cannot be opened. Export it as MusicXML from your notation program and open that file.",
-    "谱子里写了 D.S.，但是没有找到 𝄋 记号，所以没有跳回去唱。":
-        "The score says D.S., but there is no 𝄋 sign, so it is not sung again from there.",
+    "谱子里写了 D.S.，但是没有找到 Segno 记号，所以没有跳回去唱。":
+        "The score says D.S., but there is no Segno sign, so it is not sung again from there.",
     "这种 MusicXML 格式不支持，请用 MuseScore 重新导出。":
         "This kind of MusicXML is not supported. Please export it again from MuseScore.",
     "谱子里没有声部。": "The score has no parts.",
@@ -548,12 +548,12 @@ ENGLISH = {
         "Repeats, endings and D.C.… in the Score menu: select some notes, then click the sign to add. Playing and singing follow them.",
     "反复、结尾和 D.C.…": "Repeats, endings and D.C.…",
     "反复和跳转": "Repeats and jumps",
-    "反复选中的小节  𝄆 𝄇": "Repeat bars  𝄆 𝄇",
+    "反复选中的小节  |: :|": "Repeat bars  |: :|",
     "第一结尾": "1st ending",
     "第二结尾": "2nd ending",
     "先选中一段音，再点。已经有了就去掉": "Select some notes, then click. Click again to remove",
     "D.C.（回到开头）": "D.C. (from the start)",
-    "D.S.（回到 𝄋）": "D.S. (from 𝄋)",
+    "D.S.（回到 Segno）": "D.S. (from Segno)",
     "跳转。跳回去以后，唱到 Fine 就结束，唱到 To Coda 就跳到 Coda": "Jumps. After jumping back, it ends at Fine, or goes on at Coda from To Coda",
     "去掉这几个小节里所有的反复和跳转": "Remove all repeats and jumps in these bars",
     "同时打开几份谱子": "Several scores at once",
@@ -589,8 +589,8 @@ ENGLISH = {
         "Accent",
     "换气":
         "Breath",
-    "延长记号  𝄐":
-        "Fermata  𝄐",
+    "延长记号":
+        "Fermata",
     "渐慢 rit.":
         "rit.",
     "渐快 accel.":
@@ -599,6 +599,8 @@ ENGLISH = {
         "a tempo",
     "速度变化，从选中的第一个音开始；再点一次就去掉":
         "Tempo changes, from the first selected note; choose again to remove",
+    "“{name}”是乐器，不唱，用钢琴的声音弹。要它唱就写上歌词。":
+        "“{name}” is an instrument: it is not sung but played with the piano sound. To have it sung, write lyrics for it.",
     "琶音（和弦）":
         "Roll chord",
     "琶音要加在和弦上：几个音叠在一起才能分开弹":

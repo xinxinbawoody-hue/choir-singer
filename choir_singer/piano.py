@@ -51,7 +51,9 @@ def play(line, soundfont, length, cancelled=lambda: False):
     try:
         sound = synth.sfload(_openable(str(soundfont)))
         # 大多数钢琴音源放在 0 号位置；不是的话用找到的第一个
-        bank, preset = next(((b, p) for b in (0, 1, 8, 128) for p in range(128) if synth.sfpreset_name(sound, b, p)), (0, 0))
+        # 乐器的声部，音源里正好有它的音色就用上
+        order = [line.tool, *range(128)] if line.tool else range(128)
+        bank, preset = next(((b, p) for b in (0, 1, 8, 128) for p in order if synth.sfpreset_name(sound, b, p)), (0, 0))
         synth.program_select(0, sound, bank, preset)
     except Exception as e:
         raise PianoError(Text("这个音源打不开：{name}", name=soundfont)) from e
