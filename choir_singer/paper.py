@@ -107,7 +107,7 @@ def ask(app, change):
         if now[0].name == OWN:
             put(width=values[0], height=values[1])
 
-    for k, (name, value) in enumerate((("宽", now[0].width), ("高", now[0].height))):
+    for k, (name, value) in enumerate((("宽度", now[0].width), ("高度", now[0].height))):
         app._label(own, t(name)).pack(side="left", padx=(0 if k == 0 else 12, 6))
         field = ctk.CTkEntry(own, width=70, height=32, corner_radius=8, border_width=1, font=app._font(), fg_color=CARD,
                              border_color=EDGE, text_color=INK)

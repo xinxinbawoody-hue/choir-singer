@@ -57,7 +57,7 @@ class StaffView:
         self.heights = {}                    # 第几次排版 -> 那时选中的音有多高
         self.restarts = 0                    # 排版的进程意外退出、重新启动过几次
         self.beats = {}                      # 小节里每个时间的位置，见 _beats
-        self.value, self.dots, self.clip = "quarter", 0, []
+        self.value, self.dots = "quarter", 0
         self.waiting = self.entry = self.drag = None
         self.picked = self.pull = None       # 选中的记号：(记号, 第几页, 画面上的位置)；正在拖它的哪一头
         self.shown_width, self.following = 0, True
@@ -646,8 +646,8 @@ class StaffView:
     def copy(self):
         if self.selected:
             try:
-                self.clip = self.app.document.copy(self.selected)
-                self.app.tell(t("复制了 {count} 个音，选好位置按 Ctrl+V 粘贴", count=len(self.clip)))
+                self.app.clip = self.app.document.copy(self.selected)
+                self.app.tell(t("复制了 {count} 个音，选好位置按 Ctrl+V 粘贴", count=len(self.app.clip)))
                 return True
             except EditError as e:
                 self.app.tell(t(str(e)))
@@ -658,9 +658,9 @@ class StaffView:
 
     def paste(self):
         self.typing = False
-        if self.clip and self.selected:
+        if self.app.clip and self.selected:
             name = self.selected[0]
-            self._edit([name], lambda d: d.paste(name, self.clip), sound=False)
+            self._edit([name], lambda d: d.paste(name, self.app.clip), sound=False)
 
     # ---------- 强弱、渐强渐弱、踏板和延长线 ----------
     def open_marks(self):
@@ -675,7 +675,7 @@ class StaffView:
         box.grid_of([(x, add(lambda d, x=x: set_dynamic(d, names(), x))) for x in DYNAMICS + MORE_DYNAMICS], 6, t("强弱，写在选中的第一个音那里"))
         line = lambda text: add(lambda d: add_line(d, names(), text))
         box.grid_of([(t("渐强  ＜"), line("crescendo")), (t("渐弱  ＞"), line("diminuendo")), (t("踏板线"), line("pedal")),
-                     (t("歌词延长线（加上或去掉）"), self.toggle_extend)], 3, t("线，画在选中的一段音下面"), plain=True)
+                     (t("自动加踏板"), self.app.auto_pedal), (t("歌词延长线（加上或去掉）"), self.toggle_extend)], 3, t("线，画在选中的一段音下面"), plain=True)
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
                      (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
@@ -1173,6 +1173,9 @@ class StaffView:
     def _resized(self, event):
         if event.width != self.shown_width:
             first, self.shown_width = not self.shown_width, event.width
+            if first and self.pages:
+                self._stand()
+                return
             if first:
                 self._fit()
                 self.drawn = self.scale
@@ -1226,6 +1229,34 @@ class StaffView:
         look = (self.look[0], "#000000", "#FFFFFF", *self.look[3:])
         self.printing = self.engraver.ask_print(self.app.document.xml, look), done
 
+    def _printed(self, pages):
+        (_, done), self.printing = self.printing, (None, None)
+        done(pages)
+
+    # ---------- 换到别的谱子，再换回来 ----------
+    def park(self):
+        """现在的样子，换回来时交给 unpark。"""
+        return dict(pages=self.pages, rows=self.rows, drawn=self.drawn, selected=list(self.selected), anchor=self.anchor,
+                    corner=(self.canvas.canvasx(0), self.canvas.canvasy(0)))
+
+    def unpark(self, view):
+        """先照原样摆出来，同时重新排一遍：这期间换过纸、字体或者深浅色，随后就对了。"""
+        if not view or not view["pages"]:
+            return
+        self.pages, self.rows, self.drawn, self.corner = view["pages"], view["rows"], view["drawn"], view["corner"]
+        self.layout, self.whole = -1, 0      # 不是现在这个排版进程编号的，改了谱子就排整份
+        self._trace()
+        self.select([n for n in view["selected"] if n in self.app.document.notes], anchor=view["anchor"])
+        if self.shown_width:                 # 窗口已经摆好了；没有的话，摆好的时候会来叫
+            self._stand()
+
+    def _stand(self):
+        """翻到离开时的地方。"""
+        self._stack()
+        self._look_at(*self.corner)
+        self._fit()
+        self.engrave_soon(200)
+
     @property
     def busy(self):
         """是不是在等排好的结果。"""
@@ -1247,10 +1278,10 @@ class StaffView:
                     self._put_pages(number, *result)
             elif kind == "print":
                 if number == self.printing[0]:
-                    self.printing[1](*result)
+                    self._printed(*result)
             elif kind == "failed":
                 if number == self.printing[0]:
-                    self.printing[1](None)
+                    self._printed(None)
                     continue
                 self.app.speed.note(f"engraving failed: {result[0]}")
                 self.heights.pop(number, None)

@@ -49,6 +49,7 @@ class Line:
     piano: bool = False
     pedal: list = field(default_factory=list)                     # 踩下踏板的时间段 (开始, 结束)
     pedalled: bool = True                                         # 用户可以关掉踏板
+    guessed: bool = False                                         # 谱子上没写踏板，pedal 是按和声猜的
     written: list = field(default_factory=list)                   # 谱子原来的 loudness，用户改了力度也留着
     part: object = None                                           # 同一个声部拆成几条线时，它们的这个值相同
     key: str = ""                                                 # 声部编号加上是第几条线：改了名字也不变
@@ -250,7 +251,7 @@ def read_tree(root):
     to_sec = _tempo_map(tempos)
     for line in lines:
         if line.piano and not line.pedal:    # 没写踏板：先不踩，用户打开时按和声换踏板
-            line.pedal, line.pedalled = _guess_pedal(line.notes, [at for at, _ in bars]), False
+            line.pedal, line.pedalled, line.guessed = _guess_pedal(line.notes, [at for at, _ in bars]), False, True
         if not line.piano:
             for n, after in zip(line.notes, line.notes[1:] + [None]):
                 if n.staccato and (after is None or after.lyric or after.start > n.end + 1e-6):      # 一字多音的中间不断开

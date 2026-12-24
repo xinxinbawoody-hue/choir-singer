@@ -6,6 +6,7 @@ import customtkinter as ctk
 from .i18n import t
 from .popup import Popup, close
 from .staffview import SPACES
+from .tabs import titles
 from .theme import CARD, FONT, INK, PAGE, QUIET, QUIET_PRESSED, SOFT, shade
 
 HELP = (
@@ -50,17 +51,20 @@ def _contents(app):
     editing = idle and app.score and app.view == "staff"
     only = lambda usable, items: [(x[0], x[1], x[2] if usable else None) if isinstance(x, tuple) else x for x in items]
     tick = lambda on, words: ("✓" if on else "") + words
-    files = [(t("打开谱子…"), "Ctrl+O", app.choose_score)]
+    files = [(t("打开谱子…"), "Ctrl+O", app.open_page)]
+    names = titles(app.works)
+    opened = [None, t("打开着的谱子"), *((tick(work is app.work, name), "", lambda work=work: app.switch_to(work)) for work, name in zip(app.works, names))
+              ] if len(app.works) > 1 else []
     if not app.score:
-        found = [(t("文件"), only(idle, files) + [None, (t("退出"), "", app.leave)])]
+        found = [(t("文件"), files + opened + [None, (t("退出"), "", app.leave)])]
     else:
         found = [
-            (t("文件"), only(idle, files + [
-                (t("重新读谱"), "", lambda: app.load_score(app.path)), None,
+            (t("文件"), files + [(t("关闭这份谱子"), "Ctrl+W", app.close_work)] + only(idle, [
+                (t("重新读谱"), "", app.reload), None,
                 (t("保存工程"), "Ctrl+S", app.save_project), (t("工程另存为…"), "", lambda: app.save_project(choose=True)), None,
                 (t("导出音频…"), "Ctrl+E", app.export_audio), (t("导出 PDF…"), "Ctrl+P", app.export_pdf),
-                (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), None, (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page), None,
-                (t("退出"), "", app.leave)])),
+                (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), None, (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)]) + opened + [
+                None, (t("退出"), "", app.leave)]),
             (t("编辑"), only(editing, [
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
                 (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste), None,
@@ -69,7 +73,8 @@ def _contents(app):
                 (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
                 (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), (t("延音线"), "T", staff.tie), None,
                 (t("连音线"), "S", staff.slur), (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
-                (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks), None,
+                (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks),
+                (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
                 (t("换速度…"), "", lambda: staff.change_sign("tempo")), None,
                 (t("标题和作者…"), "", staff.edit_heading), (t("改声部名称…"), "", app.rename_part), None,
