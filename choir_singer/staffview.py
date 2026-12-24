@@ -60,7 +60,7 @@ class StaffView:
         self.restarts = 0                    # 排版的进程意外退出、重新启动过几次
         self.beats = {}                      # 小节里每个时间的位置，见 _beats
         self.value, self.dots = "quarter", 0
-        self.waiting = self.entry = self.drag = None
+        self.waiting = self.entry = self.drag = self.ahead = None
         self.among = None                    # 按下的是选中的好几个音里的哪一个
         self.picked = self.pull = None       # 选中的记号：(记号, 第几页, 画面上的位置)；正在拖它的哪一头
         self.shown_width, self.following = 0, True
@@ -1320,6 +1320,12 @@ class StaffView:
                 self._fit()
                 self.drawn = self.scale
                 self.engrave_soon(1)
+        elif self.pages and not self.away and not self.zooming:       # 只是变高变矮：纸的大小没变，不用重画
+            c = self.canvas
+            left, _, right, _ = map(float, c.cget("scrollregion").split())
+            c.configure(scrollregion=(left, 0, right, max(self.pages[-1].top + self.pages[-1].height + MARGIN * self.s, event.height)))
+            self._show()
+            return
         self._fit((event.width / 2, 0))      # 窗口变大变小，画面最上面的一行不动
 
     def _fit(self, at=None):
@@ -1577,14 +1583,14 @@ class StaffView:
         c, page = self.canvas, self.pages[i]
         return page.top < c.canvasy(c.winfo_height()) and page.top + page.height > c.canvasy(0)
 
-    def _show(self, fresh=False):
-        """把看得见的那一块画出来。翻到别处、改了大小或者谱子变了（fresh）才要重画。"""
+    def _show(self, fresh=False, spare=0):
+        """把看得见的那一块画出来。翻到别处、改了大小或者谱子变了（fresh）才要重画。spare 是下面多画多高。"""
         c = self.canvas
         if self.zooming or not self.pages:
             return
-        wide, high = c.winfo_width(), c.winfo_height()
+        wide, high = c.winfo_width(), c.winfo_height() + spare
         view = left, top, *_ = round(c.canvasx(0)), round(c.canvasy(0)), wide, high
-        if fresh or view != self.shown:
+        if fresh or not self.shown or view[:3] != self.shown[:3] or high > self.shown[3]:
             sheets, rows = [], []
             for i, page in enumerate(self.pages):
                 if not self._in_sight(i):
@@ -1609,11 +1615,25 @@ class StaffView:
                 self.photo.paste(picture)
                 c.coords("sheet", left, top)
             self.shown = view
+            if not spare:
+                self._prepare()
         if fresh:
             self._draw_heading()
             self._draw_breaks()
             self._mark(self.drag[1] if self.drag else 0)
         self.move_to(self.app.timeline.position)
+
+    def _prepare(self):
+        """闲下来时，把底栏后面的那一段也先画好：藏起底栏的时候，谱子马上就在那里。"""
+        if self.ahead:
+            self.canvas.after_cancel(self.ahead)
+
+        def draw():
+            self.ahead = None
+            hidden = self.app.under_bottom()
+            if hidden and not self.away and not self.drag and not self.app.player.playing:
+                self._show(spare=hidden)
+        self.ahead = self.canvas.after(600, draw)
 
     def _recolor(self):
         self.canvas.configure(background=shade(PAGE))
