@@ -47,7 +47,7 @@ HELP = (
     ("保存", (
         "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
         "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。",
-        "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”。")),
+        "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”；要给 DAW 或者钢琴软件用，选“导出 MIDI”。")),
     ("音量", ("点“音量控制”（或按 F10），右边会出现每个声部的音量、静音 M、独奏 S、人数和声音。再点一次收起来。",)),
     ("播放", ("空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。",)),
 )
@@ -71,7 +71,9 @@ def _contents(app):
                 (t("重新读谱"), "", app.reload), None,
                 (t("保存工程"), "Ctrl+S", app.save_project), (t("工程另存为…"), "", lambda: app.save_project(choose=True)), None,
                 (t("导出音频…"), "Ctrl+E", app.export_audio), (t("导出 PDF…"), "Ctrl+P", app.export_pdf),
-                (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), None, (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)]) + opened + [
+                (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score),
+                (t("导出 MIDI（全部声部）…"), "", app.export_midi),
+                *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else []), None, (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)]) + opened + [
                 None, (t("退出"), "", app.leave)]),
             (t("编辑"), only(editing, [
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,

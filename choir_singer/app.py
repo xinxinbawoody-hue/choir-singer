@@ -20,7 +20,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import backup, blank, draft, exporting, fonts, heading, i18n, link, menus, paper, pedal, piano, popup, session, settings, voices
+from . import backup, blank, draft, exporting, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup, session, settings, voices
 from .cache import Cache
 from .document import Document, EditError, midi_of
 from .drawing import paint, save_pdf
@@ -1331,6 +1331,25 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if path == self.path:
             self.stamp = modified(path)
         self.tell(t("谱子已存成“{name}”，可以用 MuseScore 打开", name=path.name))
+
+    def export_midi(self, piano=False):
+        """把谱子存成 MIDI，给 DAW 或者钢琴软件用。piano 是只要钢琴。"""
+        if not self.score or self.working:
+            return
+        self.staff.close_entry()
+        self._settle()
+        path = filedialog.asksaveasfilename(title=t("导出 MIDI"), initialdir=str(self.path.parent),
+                                            initialfile=self.path.stem + ("_" + t("钢琴") if piano else "") + ".mid",
+                                            defaultextension=".mid", filetypes=[("MIDI", "*.mid")])
+        if not path:
+            return
+        path = Path(path) if path.lower().endswith((".mid", ".midi")) else Path(path + ".mid")
+        try:
+            path.write_bytes(midi.write(self.score, [row.line for row in self.rows if row.line.piano or not piano]))
+        except OSError as e:
+            messagebox.showerror(t("合唱谱演唱"), str(e))
+            return
+        self.tell(t("MIDI 存好了：{name}", name=path.name))
 
     def set_page(self):
         """页面设置：纸张、方向和谱子大小。"""

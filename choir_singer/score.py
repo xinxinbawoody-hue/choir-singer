@@ -86,6 +86,17 @@ class Score:
     warnings: list
     bars: list                 # [(开始的秒数, 小节号)]
     times: dict = field(default_factory=dict)                     # 音符和休止符的编号 -> 每一遍开始的秒数
+    tempos: list = field(default_factory=lambda: [(0.0, 90.0)])   # [(第几拍, 每分钟几拍)]
+    meters: list = field(default_factory=list)                    # 每个小节 (第几拍开始, 几拍长, 谱上的拍号或 None)
+
+    def beat(self, seconds):
+        """第几秒是第几拍。"""
+        now = 0.0
+        for (at, bpm), (after, _) in zip(self.tempos, self.tempos[1:] + [(float("inf"), 0)]):
+            if seconds <= now + (after - at) * 60 / bpm:
+                break
+            now += (after - at) * 60 / bpm
+        return at + (seconds - now) * bpm / 60
 
     @cached_property                         # 界面每画一个音符都要用到，不能每次都从头数一遍
     def end(self):
@@ -263,7 +274,7 @@ def read_tree(root):
     # MIDI 音色 1 到 8 是各种钢琴
     pianos = {p.get("id") for p in root.iter("score-part")
               if (p.findtext("midi-instrument/midi-program") or "").strip() in map(str, range(1, 9))}
-    warnings, tempos, lines, bars, times = [], [], [], [], {}
+    warnings, tempos, lines, bars, times, meters = [], [], [], [], {}, []
     parts = root.findall("part")
     if not parts:
         raise ScoreError(Text("谱子里没有声部。"))
@@ -272,17 +283,20 @@ def read_tree(root):
     for part in parts:
         name = " ".join(names.get(part.get("id"), part.get("id")).split()) or part.get("id")      # 有的软件把名字分成几行写
         measures = part.findall("measure")
-        units, d, fifths = [], 1, 0          # 每个小节里一拍分成几份、是几个升降号
+        units, d, fifths, signs, sign = [], 1, 0, [], None             # 每个小节里一拍分成几份、是几个升降号、什么拍号
         for m in measures:
             d, fifths = int(m.findtext("attributes/divisions") or d), int(m.findtext("attributes/key/fifths") or fifths)
             units.append((d, fifths))
-        voices, dyn, wedges, pedal, clock, starts = {}, {}, {}, [], 0.0, []
+            sign = _time_sign(m.find("attributes/time")) or sign
+            signs.append(sign)
+        voices, dyn, wedges, pedal, clock, starts, lengths = {}, {}, {}, [], 0.0, [], []
         for index, verse in order:
             if index < len(measures):
                 starts.append((clock, measures[index].get("number", str(index + 1))))
                 clock = _read_measure(measures[index], *units[index], clock, verse,
                                       voices, dyn, wedges, pedal, tempos, times)
-        bars = max(bars, starts, key=len)
+                lengths.append((starts[-1][0], clock - starts[-1][0], signs[index]))
+        bars, meters = max(bars, starts, key=len), max(meters, lengths, key=len)
         if not voices:
             continue
 
@@ -299,7 +313,8 @@ def read_tree(root):
                                   _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which))
 
     _fill_missing_lyrics([line for line in lines if not line.piano], warnings)
-    to_sec = _tempo_map(tempos)
+    marks = _tempo_marks(tempos)
+    to_sec = _tempo_map(marks)
     for line in lines:
         if line.piano and not line.pedal:    # 没写踏板：先不踩，用户打开时按和声换踏板
             line.pedal, line.pedalled, line.guessed = _guess_pedal(line.notes, [at for at, _ in bars]), False, True
@@ -314,7 +329,15 @@ def read_tree(root):
         line.written = list(line.loudness)
         line.pedal = [(to_sec(a), to_sec(b)) for a, b in line.pedal]
     return Score(lines, warnings, [(to_sec(t), number) for t, number in bars],
-                 {name: [to_sec(t) for t in starts] for name, starts in times.items()})
+                 {name: [to_sec(t) for t in starts] for name, starts in times.items()}, marks, meters)
+
+
+def _time_sign(time):
+    """拍号 (几, 几分音符)。没有或者写法特别的是 None。"""
+    try:
+        return int(time.findtext("beats")), int(time.findtext("beat-type"))
+    except (AttributeError, TypeError, ValueError):
+        return None
 
 
 def _expected(line, note):
@@ -568,10 +591,14 @@ def _fill_missing_lyrics(lines, warnings):
             line.notes[0].lyric = "啊"
 
 
-def _tempo_map(tempos):
+def _tempo_marks(tempos):
     marks = sorted(dict(tempos).items())
     if not marks or marks[0][0] > 0:
         marks.insert(0, (0.0, 90.0))
+    return marks
+
+
+def _tempo_map(marks):
     beats, secs = [marks[0][0]], [0.0]
     for (b0, bpm), (b1, _) in zip(marks, marks[1:]):
         secs.append(secs[-1] + (b1 - b0) * 60 / bpm)

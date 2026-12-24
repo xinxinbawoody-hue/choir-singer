@@ -314,10 +314,16 @@ ENGLISH = {
     "合唱工程": "Choir project",
     "工程已保存成“{name}”，下次打开它就能接着改": "Project saved as “{name}”. Open it next time to carry on",
     "导出 MusicXML": "Export MusicXML",
+    "导出 MIDI（全部声部）…": "Export MIDI (all parts)…",
+    "导出 MIDI（只有钢琴）…": "Export MIDI (piano only)…",
+    "导出 MIDI": "Export MIDI",
+    "钢琴": "piano",
+    "MIDI 存好了：{name}": "MIDI saved: {name}",
     "导出 MusicXML（给 MuseScore）…": "Export MusicXML (for MuseScore)…",
     "这个工程文件打不开，可能已经损坏。": "This project file cannot be opened. It may be damaged.",
     "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。": "Ctrl+S saves a project file (.choir) with the score, volumes, dynamics and singer counts, so you can carry on next time.",
-    "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”。": "To open the score in MuseScore, use “Export MusicXML” in the File menu.",
+    "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”；要给 DAW 或者钢琴软件用，选“导出 MIDI”。":
+        "To open the score in MuseScore, use “Export MusicXML” in the File menu. For a DAW or piano software, choose “Export MIDI”.",
     # 改谱子
     "请先点选一个音符": "Please select a note first",
     "请先点选一个音符或休止符": "Please select a note or rest first",

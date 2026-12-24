@@ -1,0 +1,97 @@
+"""把谱子存成 MIDI，给 DAW 或者别的钢琴软件用。速度、拍号、踏板、歌词和每个音的力度都带上。"""
+from .piano import touch
+from .score import level_at, velocity
+
+TICKS = 480                                  # 一拍分成几格
+AAHS = 52                                    # 通用 MIDI 里的人声“啊”
+LIFT = TICKS // 16                           # 换踏板时抬起这么久再踩
+
+
+def _number(value):
+    """MIDI 里不定长的数：每个字节放 7 位。"""
+    found = [value & 127]
+    while value := value >> 7:
+        found.insert(0, value & 127 | 128)
+    return bytes(found)
+
+
+def _track(events):
+    """events 是 [(第几格, 同一格里的先后, 内容)]。"""
+    data, now = b"", 0
+    for at, _, message in sorted(events, key=lambda e: e[:2]):
+        data += _number(at - now) + message
+        now = at
+    data += b"\0\xff\x2f\0"
+    return b"MTrk" + len(data).to_bytes(4, "big") + data
+
+
+def _meta(kind, data):
+    return bytes([255, kind]) + _number(len(data)) + data
+
+
+def _meter(length):
+    """一小节 length 拍，写成拍号 (几, 几分音符)。"""
+    for unit in (4, 8, 16, 32):
+        if abs(length * unit / 4 - round(length * unit / 4)) < 1e-6:
+            return round(length * unit / 4), unit
+    return max(round(length), 1), 4
+
+
+def _signs(score):
+    """[(第几格, 拍号)]，只在变的地方写。弱起这样不满的小节按实际长度写，后面的小节线才对得上。"""
+    found, last = [], None
+    for at, length, nominal in score.meters:
+        sign = nominal if nominal and abs(nominal[0] * 4 / nominal[1] - length) < 1e-6 else _meter(length)
+        if sign != last and length > 0 and 0 < sign[0] < 256:
+            found.append((round(at * TICKS), sign))
+            last = sign
+    return found
+
+
+def _force(line, note):
+    if line.piano:
+        return touch(line, note)
+    now = velocity(level_at(line.loudness, note.start), note.stressed)
+    if note.push is None:
+        return now
+    return min(max(round(note.push + now - velocity(level_at(line.written, note.start), note.stressed)), 1), 127)
+
+
+def _part(score, name, lines, channel):
+    """一个声部一条轨。声部里有几条线的合在一起，齐唱的音只写一次。"""
+    tick = lambda seconds: round(score.beat(seconds) * TICKS)
+    events = [(0, 0, _meta(3, name.encode("utf-8"))), (0, 1, bytes([192 | channel, 0 if lines[0].piano else AAHS]))]
+    notes, words = {}, {}
+    for line in lines:
+        for n in line.notes:
+            start = tick(n.start)
+            end, force = notes.get((n.midi, start), (0, 0))
+            notes[n.midi, start] = max(end, tick(n.end), start + 1), max(force, _force(line, n))
+            if n.lyric:
+                words.setdefault(start, n.lyric)
+        for down, up in line.pedal if line.pedalled else []:
+            down, up = tick(down), tick(up)
+            if up > down:
+                events.append((min(down + LIFT, up - 1) if down else 0, 4, bytes([176 | channel, 64, 127])))
+                events.append((up, 2, bytes([176 | channel, 64, 0])))
+    events += [(at, 3, _meta(5, word.encode("utf-8"))) for at, word in words.items()]
+    following = {}
+    for (key, start), (end, force) in sorted(notes.items(), reverse=True):
+        end = min(end, following.get(key, end))              # 同一个键再弹以前先松开
+        following[key] = start
+        events += [(start, 5, bytes([144 | channel, key, force])), (end, 2, bytes([128 | channel, key, 0]))]
+    return _track(events)
+
+
+def write(score, lines=None):
+    """返回 MIDI 文件的内容。lines 是要写进去的线，不写就是全部。"""
+    parts = {}
+    for line in score.lines if lines is None else lines:
+        parts.setdefault(line.key.split(" ")[0], []).append(line)
+    first = [(round(at * TICKS), 1, _meta(81, min(round(6e7 / bpm), 0xffffff).to_bytes(3, "big"))) for at, bpm in score.tempos]
+    first += [(at, 0, _meta(88, bytes([count, unit.bit_length() - 1, 24, 8]))) for at, (count, unit) in _signs(score)]
+    tracks = [_track(first)]
+    for i, group in enumerate(parts.values()):
+        channel = i % 15
+        tracks.append(_part(score, group[0].name.rsplit(" ", 1)[0] if len(group) > 1 else group[0].name, group, channel + (channel > 8)))
+    return b"MThd" + (6).to_bytes(4, "big") + b"".join(n.to_bytes(2, "big") for n in (1, len(tracks), TICKS)) + b"".join(tracks)
