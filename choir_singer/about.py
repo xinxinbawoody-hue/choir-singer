@@ -16,8 +16,9 @@ from pathlib import Path
 import customtkinter as ctk
 
 from .i18n import t
+from .popup import Dialog
 from .system import MAC, app_folder, certificates
-from .theme import ACCENT, CARD, PAGE, SOFT
+from .theme import ACCENT, CARD, SOFT
 
 VERSION = "0.4.0"                            # 每次发布以前改
 HOME = "https://github.com/xinxinbawoody-hue/choir-singer"
@@ -84,7 +85,7 @@ def _open(path):
 
 # ---------- 窗口 ----------
 def show(app):
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(t("关于这个软件"))
     box.transient(app)
     box.resizable(False, False)

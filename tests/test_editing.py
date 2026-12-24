@@ -19,7 +19,7 @@ from choir_singer.document import Document, EditError, midi_of, pitch_of, syllab
 from choir_singer.drawing import paint, read_path, read_row, save_pdf
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
-from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, set_dynamic, set_strength, set_tempo, strength, stretch, tempos
+from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, next_rehearsal, rehearsals, set_dynamic, set_rehearsal, set_strength, set_tempo, strength, stretch, tempos
 from choir_singer.mixer import SR, Mixer, Track
 from choir_singer.paper import OWN, Paper
 from choir_singer.player import Player
@@ -712,6 +712,20 @@ class MarksTest(unittest.TestCase):
         d.change(d.extend, name, False)
         self.assertEqual((d.lyric(name)[0], d.extended(name)), ("雨", False))
 
+    def test_rehearsal_marks(self):
+        d = document(*[note("C4") * 4] * 4)
+        self.assertEqual(next_rehearsal(d, 1), "A")
+        set_rehearsal(d, (1, 0), "A")
+        set_rehearsal(d, (2, 0), "副歌 9")
+        self.assertEqual((next_rehearsal(d, 2), next_rehearsal(d, 3)), ("B", "副歌 10"))
+        set_rehearsal(d, (1, 0), "E1")                       # 换字，不会多出一个
+        again = Document(ET.fromstring(d.text()[d.text().index("<score-partwise"):]))
+        self.assertEqual(rehearsals(again), {(1, 0): "E1", (2, 0): "副歌 9"})
+        tempo = ET.fromstring("<direction-type><words>Allegro</words></direction-type>")
+        [x for x in again.root.iter("direction") if x.find("direction-type/rehearsal") is not None][0].append(tempo)
+        set_rehearsal(again, (1, 0), None)                   # 和速度写在一起的，只去掉排练记号
+        self.assertEqual((rehearsals(again), len(list(again.root.iter("words")))), ({(2, 0): "副歌 9"}, 1))
+
 
 class SessionTest(unittest.TestCase):
     def test_settings_come_back(self):
@@ -723,12 +737,12 @@ class SessionTest(unittest.TestCase):
             row.volume, row.people, row.muted, row.line.loudness = .5, 7, True, [(0.0, 1.0)]
             session.save(path, [row], quality=2)
             fresh = make()
-            choices, lost = session.restore(path, [fresh])
+            choices, lost = session.restore(path, [fresh], None)
             self.assertEqual((fresh.volume, fresh.people, fresh.muted, fresh.line.loudness), (.5, 7, True, [(0.0, 1.0)]))
             self.assertEqual((choices["quality"], lost, session.recent()), (2, [], [path]))
             changed = make()
             changed.line.written = [(0.0, .4)]   # 谱子的强弱改过，旧曲线不能用了
-            self.assertEqual(session.restore(path, [changed])[1], ["S"])
+            self.assertEqual(session.restore(path, [changed], None)[1], ["S"])
 
     def test_backup_is_found_only_after_the_app_is_gone(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(settings, "app_folder", lambda: Path(folder)):
@@ -751,7 +765,7 @@ class SessionTest(unittest.TestCase):
             session.save_project(path, "<a>啊</a>", [row], quality=0)
             text, saved = session.open_project(path)
             fresh = Row(Line("S", [Note(0, 1, 60, "la")], written=[(0.0, .85)]), "#000000")
-            choices, _ = session.restore(path, [fresh], saved)
+            choices, _ = session.restore(path, [fresh], None, saved)
             self.assertEqual((text.decode(), choices["quality"], fresh.volume, fresh.people), ("<a>啊</a>", 0, .5, 7))
             self.assertEqual([p.name for p in Path(folder).iterdir()], ["歌.choir"])
             session.save_project(path, "啊" * 9 + "abcdefg" * 99, [row], quality=0)

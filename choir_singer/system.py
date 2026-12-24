@@ -227,7 +227,10 @@ def no_black(window, color):
     """
     if sys.platform != "win32":
         return
+<<<<<<< HEAD
     import ctypes
+=======
+>>>>>>> claude/divisi
     user, gdi = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
     user.GetParent.restype = gdi.CreateSolidBrush.restype = user.SetClassLongPtrW.restype = ctypes.c_void_p
     user.SetClassLongPtrW.argtypes = ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p
@@ -255,3 +258,18 @@ def no_black(window, color):
             gdi.DeleteObject(ctypes.c_void_p(brushes.pop()))
     window.bind("<Unmap>", hidden, add="+")
     window.bind("<Map>", shown, add="+")
+<<<<<<< HEAD
+=======
+
+
+def veil(window, wait=1):
+    """新窗口刚出来时，Windows 让里面的部件一个一个画，看着像一层一层叠上去。先让它透明，里面都画完了再一起露出来。
+
+    在窗口显示以前叫；wait 是至少等多少毫秒，里面的东西越多越久。
+    """
+    if sys.platform != "win32":
+        return
+    window.attributes("-alpha", 0.0)
+    reveal = lambda: window.winfo_exists() and window.attributes("-alpha", 1.0)
+    window.after(wait, lambda: window.after_idle(reveal))        # 空下来才轮到它，那时该画的都画完了
+>>>>>>> claude/divisi

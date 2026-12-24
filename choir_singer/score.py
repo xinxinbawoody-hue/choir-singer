@@ -400,6 +400,7 @@ def read_tree(root, known=None):
         if tools.get(part.get("id")) is None and words and part not in words and not VOICE.search(names.get(part.get("id")) or "") \
                 and int(part.findtext("measure/attributes/staves") or 1) > 1:
             tools[part.get("id")] = 0
+    whole = _lengths([p.findall("measure") for p in parts], known)
     keys = {x.get("id"): int(x.findtext("midi-unpitched") or 0) - 1 for x in root.iterfind("part-list/score-part/midi-instrument")}
     for part in parts:
         drums = [n for n in part.iterfind("measure/note") if n.find("unpitched") is not None]
@@ -424,8 +425,9 @@ def read_tree(root, known=None):
         for index, verse in order:
             if index < len(measures):
                 starts.append((clock, measures[index].get("number", str(index + 1))))
-                clock = _read_again(measures[index], known, *units[index], clock, verse,
-                                      voices, dyn, wedges, pedal, tempos, times)
+                _read_again(measures[index], known, *units[index], clock, verse,
+                            voices, dyn, wedges, pedal, tempos, times)
+                clock += whole[index]
                 seen = {} if known is None else known[id(measures[index])]
                 if "printed" not in seen:
                     seen["printed"] = _printed(measures[index])
@@ -740,13 +742,35 @@ def _strength(note):
     return float(note.get("dynamics")) * .9 if note.get("dynamics") else None
 
 
+def _lengths(parts, known):
+    """每个小节几拍。各声部写的拍数不一样时按最长的算：小节线是大家一起过的，一个声部写错了，后面也不会错开。"""
+    whole = []
+    for measures in parts:
+        divisions = 1
+        for i, m in enumerate(measures):
+            divisions = int(m.findtext("attributes/divisions") or divisions)
+            seen = {} if known is None else known[id(m)]
+            if ("length", divisions) not in seen:
+                now = longest = 0.0
+                for el in m:
+                    if el.tag in ("backup", "forward") or el.tag == "note" and el.find("chord") is None and el.find("grace") is None:
+                        now += float(el.findtext("duration") or 0) / divisions * (-1 if el.tag == "backup" else 1)
+                        longest = max(longest, now)
+                seen["length", divisions] = longest
+            if i == len(whole):
+                whole.append(0.0)
+            whole[i] = max(whole[i], seen["length", divisions])
+    return whole
+
+
 def _read_again(measure, known, divisions, fifths, shift, begin, verse, voices, dyn, wedges, pedal, tempos, times):
-    """读一个小节，记到后面这几样里，返回小节结束的时间。读过的就用上次的，只挪一下时间。"""
+    """读一个小节，记到后面这几样里。读过的就用上次的，只挪一下时间。"""
     seen, how = {} if known is None else known[id(measure)], (divisions, fifths, shift, verse)
     if how not in seen:
         fresh = {}, {}, {}, [], [], {}
-        seen[how] = _read_measure(measure, divisions, fifths, shift, 0.0, verse, *fresh), fresh
-    length, found = seen[how]
+        _read_measure(measure, divisions, fifths, shift, 0.0, verse, *fresh)
+        seen[how] = fresh
+    found = seen[how]
     for key, chords in found[0].items():
         mine = voices.setdefault(key, {})
         for at, chord in chords.items():
@@ -758,11 +782,10 @@ def _read_again(measure, known, divisions, fifths, shift, begin, verse, voices, 
         old.extend([(begin + at, what) for at, what in new])
     for name, starts in found[5].items():
         times.setdefault(name, []).extend([begin + at for at in starts])
-    return begin + length
 
 
 def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, wedges, pedal, tempos, times):
-    now = longest = last_start = begin
+    now = last_start = begin
     roll = tremolo = None
     signs, waiting, graces = set(), {}, []           # waiting 是还没等到主音的倚音
     for el in measure:
@@ -798,7 +821,9 @@ def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, 
                     group.append([])
                 group[-1].append(dict(id=el.get("id"), midi=_midi(el.find("pitch")) + shift, short=el.find("grace").get("slash") == "yes",
                                       strength=_strength(el)))
-        elif el.tag == "note" and el.find("cue") is None:
+        elif el.tag == "note" and el.find("cue") is not None:        # 提示音不唱，但占着拍子
+            now += float(el.findtext("duration") or 0) / divisions if el.find("chord") is None else 0
+        elif el.tag == "note":
             length = float(el.findtext("duration") or 0) / divisions
             if el.find("chord") is not None:
                 start = last_start
@@ -848,8 +873,6 @@ def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, 
                 if roll and len(pieces) == 1 and not graces:
                     for n in chords[start]:
                         n["roll"] = roll
-        longest = max(longest, now)
-    return longest
 
 
 def _pick_line(chords, i):

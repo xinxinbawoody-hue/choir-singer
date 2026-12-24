@@ -13,6 +13,7 @@ from PIL import ImageFont
 
 from . import settings
 from .i18n import t
+from .popup import Dialog
 from .theme import ACCENT, CARD, EDGE, INK, ON_ACCENT, PAGE, SOFT, shade
 
 CHINESE = re.compile("[\u2e80-\u303f\u3040-\u9fff\uf900-\ufaff\uff00-\uffef]+")
@@ -102,7 +103,7 @@ def single(file, family):
 
 def ask_fonts(app, now):
     """打开选字体的窗口。返回 (中文字体, 英文字体)，格式和 saved 一样；取消就返回 None。"""
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(t("谱子上的字体"))
     box.transient(app)
     box.resizable(False, False)
