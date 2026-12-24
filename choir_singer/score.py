@@ -399,7 +399,9 @@ def read_tree(root, known=None):
                                   _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which))
 
     _fill_missing_lyrics([line for line in lines if not line.piano], warnings)
-    marks = _tempo_marks([(at, what) for at, what in tempos if not isinstance(what, Hold)])
+    marks = _tempo_marks([(at, what) for at, what in tempos if isinstance(what, float)])
+    marks = _bend(marks, sorted({at: what for at, what in sorted(((at, what) for at, what in tempos if isinstance(what, Bend)), key=lambda x: x[1].kind != "end")}.items()), [at for at, _ in bars],
+                  max((at + length for at, length, _ in meters), default=0))
     marks = _hold(marks, [(at, at + what.length) for at, what in tempos if isinstance(what, Hold) and what.length])
     to_sec = _tempo_map(marks)
     for line in lines:
@@ -529,6 +531,34 @@ ROLL = .08                                   # 琶音里一个音比前一个晚
 STACCATO, ACCENT = {"staccato", "staccatissimo", "spiccato"}, {"accent", "strong-accent"}
 
 
+MORE = r"(?:^|\b(?:e|and|et|&) )(?:(?:poco|molto|un|a|e|sempre|piu|più) )*"
+BENDS = [("back", re.compile(r"^(a tempo|tempo primo|tempo i\b|tempo 1|原速|回原速)|\ba tempo$", re.I)),
+         ("slower", re.compile(MORE + r"(rit\b|ritard|riten|rall|allarg|slargando|slowing)|^(渐慢|漸慢)", re.I)),
+         ("faster", re.compile(MORE + r"(accel|string\.|stringendo|affrett)|^(渐快|漸快)", re.I))]
+SWELLS = [("crescendo", re.compile(MORE + r"cresc|^(渐强|漸強)", re.I)), ("diminuendo", re.compile(MORE + r"(dim\b|dimin|decresc|morendo)|^(渐弱|漸弱)", re.I))]
+
+
+@dataclass(frozen=True)
+class Bend:
+    """谱上写的字：rit.、accel.、a tempo。和速度记号记在一起。end 是后面虚线的结尾。"""
+    kind: str
+    much: float = 1.0                        # molto 多一些，poco 少一些
+
+
+def words_of(direction):
+    return " ".join("".join(w.text or "" for w in direction.findall("direction-type/words")).split())
+
+
+def bend_of(direction):
+    """这个记号写的是 rit.、accel. 或者 a tempo 吗？自己带着速度的，照它的速度，不算。"""
+    words = words_of(direction)
+    if not words or direction.find("sound[@tempo]") is not None:
+        return None
+    kind = next((kind for kind, rule in BENDS if rule.search(words)), None)
+    much = 1.6 if "molto" in words.lower() else .5 if words.lower().startswith(("poco ", "un poco ")) else 1.0
+    return kind and Bend(kind, much)
+
+
 @dataclass(frozen=True)
 class Hold:
     """延长记号：这么多拍要拉长。和速度记号记在一起。"""
@@ -631,6 +661,15 @@ def _read_measure(measure, divisions, fifths, begin, verse, voices, dyn, wedges,
                     dyn.setdefault(staff, []).append((at, DYNAMICS[d.tag]))
             for w in el.findall("direction-type/wedge"):
                 wedges.setdefault(staff, []).append((at, w.get("type")))
+            words = words_of(el)
+            if bend := bend_of(el):
+                tempos.append((at, bend))
+            for kind, rule in SWELLS:
+                if rule.search(words):
+                    wedges.setdefault(staff, []).append((at, kind + " text"))
+            if el.find("direction-type/dashes[@type='stop']") is not None:
+                wedges.setdefault(staff, []).append((at, "text end"))
+                tempos.append((at, Bend("end")))
             for p in el.findall("direction-type/pedal"):
                 pedal.append((at, p.get("type")))
         elif el.tag == "note" and el.find("grace") is not None and el.find("cue") is None:
@@ -723,6 +762,16 @@ def _split_hanzi(note):
                  note.breath and k == len(chars) - 1, ref=note.ref, push=note.push) for k, c in enumerate(chars)]
 
 
+def _written_swells(marks, wedges):
+    """写成字的 cresc. 和 dim.：到虚线的结尾、下一个强弱记号或者下一个渐强渐弱为止，最多 16 拍。"""
+    found = []
+    for t, kind in wedges:
+        if kind.endswith(" text"):
+            stop = min([s for s, _ in marks if s > t] + [s for s, other in wedges if s > t and other != "stop"] + [t + 16])
+            found += [(t, kind[:-5]), (stop, "stop")]
+    return found
+
+
 def _loudness(marks, wedges):
     """把 p、f 和渐强渐弱变成音量曲线上的点。"""
     marks = sorted(marks)
@@ -730,7 +779,8 @@ def _loudness(marks, wedges):
     level_at = lambda t: next((v for s, v in reversed(marks) if s <= t), points[0][1])
     events = [(t, "mark", v) for t, v in marks]
     opened = None
-    for t, kind in wedges:
+    wedges = [(t, kind) for t, kind in wedges if not kind.startswith("text") and not kind.endswith("text")] + _written_swells(marks, wedges)
+    for t, kind in sorted(wedges, key=lambda x: (x[0], x[1] != "stop")):
         if kind in ("crescendo", "diminuendo"):
             opened = (t, kind)
         elif kind == "stop" and opened:
@@ -777,6 +827,35 @@ def _tempo_marks(tempos):
     if not marks or marks[0][0] > 0:
         marks.insert(0, (0.0, 90.0))
     return marks
+
+
+def _bend(marks, bends, bars, end):
+    """rit. 和 accel. 从写着的地方开始慢慢变，到 a tempo 或者下一个速度记号为止。
+
+    后面什么都没写的，到下一小节末尾就回到原来的速度；离结尾只有几小节的，一直慢到结束。
+    """
+    out, now = list(marks), None             # now：上一个渐慢停在什么速度，后面紧接着再渐慢就从那里接着
+    for k, (at, bend) in enumerate(bends):
+        if bend.kind not in ("slower", "faster"):
+            now = None
+            continue
+        home = [bpm for t, bpm in marks if t <= at + 1e-6][-1]
+        written = [t for t, _ in marks if t > at + 1e-6][:1]
+        follow = bends[k + 1] if k + 1 < len(bends) else (float("inf"), None)
+        later = [t for t in bars if t > at + 1e-6] + [end]
+        stop = min([follow[0], *written])
+        if stop > later[min(4, len(later) - 1)] + 1e-6:
+            stop = end if len(later) <= 4 else later[1]
+        first = now or home
+        last = first * (1 - .3 * bend.much if bend.kind == "slower" else 1 + .25 * bend.much)
+        count = max(round((stop - at) * 2), 1)
+        out = [(t, bpm) for t, bpm in out if abs(t - at) > 1e-6]
+        out += [(at + (stop - at) * i / count, first + (last - first) * (i + .5) / count) for i in range(count)]
+        chained = follow[0] == stop and follow[1].kind in ("slower", "faster")
+        now = last if chained else None
+        if not chained and stop < end - 1e-6 and stop not in written:
+            out.append((stop, home))
+    return sorted(out)
 
 
 def _hold(marks, holds):

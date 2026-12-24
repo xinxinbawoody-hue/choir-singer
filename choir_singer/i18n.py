@@ -591,6 +591,14 @@ ENGLISH = {
         "Breath",
     "延长记号  𝄐":
         "Fermata  𝄐",
+    "渐慢 rit.":
+        "rit.",
+    "渐快 accel.":
+        "accel.",
+    "回原速 a tempo":
+        "a tempo",
+    "速度变化，从选中的第一个音开始；再点一次就去掉":
+        "Tempo changes, from the first selected note; choose again to remove",
     "琶音（和弦）":
         "Roll chord",
     "琶音要加在和弦上：几个音叠在一起才能分开弹":
