@@ -5,7 +5,7 @@ from fractions import Fraction
 
 from .document import EditError, staff_of
 from .i18n import Text
-from .score import bend_of, words_of
+from .score import Rough, bend_of, tempo_of, words_of
 
 DYNAMICS = ["pp", "p", "mp", "mf", "f", "ff"]
 MORE_DYNAMICS = ["ppp", "fff", "fp", "sf", "sfz"]
@@ -222,9 +222,10 @@ def tempos(document):
     found = {}
     for p in range(len(document.parts)):
         for m, beat, _, direction in _timed(document, p):
-            for sound in direction.findall("sound[@tempo]"):
-                found.setdefault((m, beat), round(float(sound.get("tempo")), 2))         # MuseScore 会写成 76.0002
-    return dict(sorted(found.items()))
+            bpm = tempo_of(direction)
+            if bpm and ((m, beat) not in found or isinstance(found[m, beat], Rough)):
+                found[m, beat] = bpm
+    return {at: round(float(bpm), 2) for at, bpm in sorted(found.items())}         # MuseScore 会写成 76.0002
 
 
 def tempo_at(document, at):
@@ -234,7 +235,7 @@ def tempo_at(document, at):
 def set_tempo(document, at, bpm):
     """从某个时间起换成新的速度；bpm 是 None 就去掉那里的速度记号。"""
     for p in range(len(document.parts)):
-        _remove(document, p, [x for m, beat, _, x in _timed(document, p) if (m, beat) == at and x.find("sound[@tempo]") is not None])
+        _remove(document, p, [x for m, beat, _, x in _timed(document, p) if (m, beat) == at and tempo_of(x)])
     if bpm is not None:
         item = ET.Element("metronome")
         ET.SubElement(item, "beat-unit").text = "quarter"
