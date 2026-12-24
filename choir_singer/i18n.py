@@ -93,6 +93,7 @@ ENGLISH = {
     "{count} 条提醒": "Notes: {count}",
     "{count} 个词的读音是猜的": "Guessed words: {count}",
     "有声部分开又合起来": "Some parts divide and join",
+    "▾ 收起底栏": "▾ Hide bottom bar",
     "▴ 显示底栏": "▴ Show bottom bar",
     "底栏": "Bottom bar",
     "底栏（演唱和播放）": "Bottom bar (sing and play)",
