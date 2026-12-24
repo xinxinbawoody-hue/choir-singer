@@ -44,6 +44,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - `Enter` starts a new line after the selected bar.
 - `Ctrl` + `Z` undoes and `Ctrl` + `Y` redoes. `Ctrl` + `S` saves a project file (`.choir`) with the score and the mix. Unsaved changes are backed up automatically.
 - To print one part, choose File → Extract parts into a new score. The new score opens in its own tab with tempo and rehearsal marks; export it as a PDF.
+- Edit → Check the score lists notes outside a voice's usual range, phrases with no place to breathe, missing lyrics and bars of the wrong length; click one to go there. `Ctrl` + `G` jumps to a bar.
 - For practice, turn on the metronome next to the play buttons, choose Play → Count in one bar before playing, or slow playback down to 50–90% at the same pitch. None of this changes exported audio.
 - `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore, and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
 

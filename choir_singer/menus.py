@@ -22,7 +22,8 @@ HELP = (
     ("改音", (
         "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符；选中一段再按，零碎的休止符会合成一个。",
         "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。按 X 让符干朝上或者朝下。",
-        "连音线、断音、重音、换气、三连音和装饰音都在“记号”里。再点一次就去掉；倚音要点它再按 Delete。")),
+        "连音线、断音、重音、换气、三连音和装饰音都在“记号”里。再点一次就去掉；倚音要点它再按 Delete。",
+        "写好以后，“编辑 → 检查谱子”会找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。")),
     ("改歌词", (
         "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。",
         "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。",
@@ -81,7 +82,8 @@ def _contents(app):
             (t("编辑"), only(editing, [
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
                 (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste), None,
-                (t("删除选中的音或记号"), "Delete", staff.delete)])),
+                (t("删除选中的音或记号"), "Delete", staff.delete)]) + [
+                    None, (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar), (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check)]),
             (t("音符"), only(editing, [
                 (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
                 (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), (t("延音线"), "T", staff.tie), None,

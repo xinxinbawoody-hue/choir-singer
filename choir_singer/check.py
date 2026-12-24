@@ -1,0 +1,139 @@
+"""检查谱子：找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节，点一下就翻到那里。"""
+import re
+from bisect import bisect_right
+
+import customtkinter as ctk
+
+from .document import pitch_name
+from .i18n import t
+from .theme import CARD, EDGE, INK, PAGE, QUIET, SOFT
+
+# 合唱里一般唱得到的最低和最高的音。名字里写着哪个声部就按哪个
+RANGES = [(r"mezzo|女中", 57, 77), (r"soprano|女高|\bS\d?\b", 59, 81), (r"alto|女低|\bA\d?\b", 53, 74), (r"tenor|男高|\bT\d?\b", 47, 69),
+          (r"baritone|男中", 43, 67), (r"bass|男低|\bB\d?\b", 39, 64)]
+BREATH = 14                                  # 一口气最多唱几秒
+MOST = 200                                   # 最多列出几条
+
+
+def _range(name):
+    return next(((low, high) for words, low, high in RANGES if re.search(words, name, re.I)), None)
+
+
+def problems(score, document):
+    """[(第几秒, 小节号, 哪个声部, 说明, 音符的编号或 None)]，按先后排好。"""
+    starts, found, seen = [at for at, _ in score.bars], [], set()
+
+    def add(at, name, words, ref=None):
+        bar = score.bars[max(bisect_right(starts, at + .01) - 1, 0)][1]
+        key = bar, name, words               # 反复的地方只说一次，几条线唱的一样也只说一次
+        if key not in seen:
+            seen.add(key)
+            found.append((at, bar, name, words, ref))
+
+    sung = {part.get("id") for part in document.parts if part.find("measure/note/lyric") is not None}
+    held = {name for name, note in document.notes.items() if note.find("notations/fermata") is not None}
+    pause = lambda n: n.breath or n.ref in held              # 延长记号的地方也能换气
+    for line in score.lines:
+        if line.piano or not line.notes:
+            continue
+        name = line.name.rsplit(" ", 1)[0] if " " in line.key else line.name        # 去掉拆成几条线时加的编号
+        limits, phrase = _range(name), line.notes[0].start
+        for before, n, after in zip([None, *line.notes], line.notes, [*line.notes[1:], None]):
+            if limits and not limits[0] <= n.midi <= limits[1]:
+                high = n.midi > limits[1]
+                add(n.start, name, t("{note} 太高了，一般唱到 {limit}" if high else "{note} 太低了，一般唱到 {limit}",
+                                          note=pitch_name(n.midi), limit=pitch_name(limits[high])), n.ref)
+            if before is None or n.start - before.end > .12 or pause(before):
+                phrase = n.start
+            if (before is None or n.start - before.end > .3) and not n.lyric and line.key.split(" ")[0] in sung:
+                add(n.start, name, t("休止以后的第一个音没有歌词"), n.ref)
+            if (after is None or after.start - n.end > .12 or pause(n)) and n.end - phrase > BREATH:
+                first = next(x for x in line.notes if x.start >= phrase)
+                add(phrase, name, t("连着唱 {seconds} 秒没有地方换气，可以加换气记号", seconds=round(n.end - phrase)), first.ref)
+    last = len(score.meters) - 1
+    for k, (at, length, sign) in enumerate(score.meters):
+        if not sign:
+            continue
+        full, now = sign[0] * 4 / sign[1], score.seconds(at)
+        if length > full + 1e-6:
+            add(now, "", t("这一小节比拍号长，多了 {beats} 拍", beats=f"{length - full:g}"))
+        elif length < full - 1e-6 and 0 < k < last and not _split(score.meters, k, full):
+            add(now, "", t("这一小节比拍号短，少了 {beats} 拍", beats=f"{full - length:g}"))
+    return sorted(found, key=lambda x: x[0])
+
+
+def _split(meters, k, full):
+    """一小节可能拆成两半写（弱起的反复就是这样）：和前一个或后一个加起来正好就不算错。
+    最后常常少掉弱起的那几拍，所以也和第一小节加起来看。"""
+    return any(0 <= i < len(meters) and abs(meters[i][1] + meters[k][1] - full) < 1e-6 for i in (k - 1, k + 1, 0))
+
+
+def show(app):
+    """检查结果的窗口。它不挡着谱子，可以一条一条点过去。返回这个窗口。"""
+    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box.title(t("检查谱子"))
+    box.transient(app)
+    box.geometry(f"+{app.winfo_rootx() + max(app.winfo_width() - 520, 40)}+{app.winfo_rooty() + 90}")
+    page = ctk.CTkFrame(box, fg_color="transparent")
+    page.pack(fill="both", expand=True, padx=18, pady=16)
+    words = app._label(page, size=13, wraplength=430, justify="left")
+    words.pack(anchor="w", pady=(0, 10))
+    holder = ctk.CTkFrame(page, fg_color="transparent")
+    holder.pack(fill="both", expand=True)
+
+    def look():
+        for old in holder.winfo_children():
+            old.destroy()
+        app._settle()
+        found = problems(app.score, app.document) if app.score else []
+        words.configure(text=t("找到 {count} 处可能要看一下的地方，点一下翻到那里：", count=len(found)) if found else
+                        t("没有发现问题：音都唱得到，有地方换气，歌词和小节也对得上。"))
+        if not found:
+            return
+        card = ctk.CTkScrollableFrame(holder, width=430, height=min(48 * len(found), 380), fg_color=CARD, corner_radius=10)
+        card.pack(fill="both", expand=True)
+        for at, bar, name, what, ref in found[:MOST]:
+            line = ctk.CTkLabel(card, text=t("第 {number} 小节", number=bar) + (f" · {name}" if name else "") + "\n" + what, justify="left", anchor="w",
+                                font=app._font(13), text_color=INK, corner_radius=6, wraplength=400)
+            line.pack(fill="x", padx=4, pady=2, ipady=3)
+            line.bind("<Enter>", lambda e, line=line: line.configure(fg_color=QUIET))
+            line.bind("<Leave>", lambda e, line=line: line.configure(fg_color="transparent"))
+            line.bind("<Button-1>", lambda e, at=at, ref=ref: app.go_to(at, ref))
+        if len(found) > MOST:
+            app._label(card, t("后面还有 {count} 处没有列出来，改好这些再检查一遍。", count=len(found) - MOST), 12, color=SOFT).pack(anchor="w", padx=8, pady=6)
+
+    row = ctk.CTkFrame(page, fg_color="transparent")
+    row.pack(fill="x", pady=(12, 0))
+    app._button(row, t("知道了"), box.destroy, main=True, width=100).pack(side="right")
+    app._button(row, t("再检查一遍"), look, width=120).pack(side="right", padx=10)
+    box.bind("<Escape>", lambda e: box.destroy())
+    look()
+    box.after(150, box.focus_set)
+    return box
+
+
+def ask_bar(app):
+    """问要去第几小节，返回写的字；取消是空的。"""
+    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box.title(t("跳到小节"))
+    box.transient(app)
+    box.resizable(False, False)
+    box.geometry(f"+{app.winfo_rootx() + app.winfo_width() // 2 - 150}+{app.winfo_rooty() + 160}")
+    page, answer = ctk.CTkFrame(box, fg_color="transparent"), []
+    page.pack(padx=22, pady=18)
+    app._label(page, t("要去第几小节？")).pack(side="left", padx=(0, 10))
+    field = ctk.CTkEntry(page, width=80, height=34, corner_radius=8, border_width=1, font=app._font(), fg_color=CARD, border_color=EDGE,
+                         text_color=INK)
+    field.pack(side="left", padx=(0, 10))
+
+    def finish(event=None):
+        answer.append(field.get().strip())
+        box.destroy()
+    app._button(page, t("去"), finish, main=True, width=60).pack(side="left")
+    box.bind("<Return>", finish)
+    box.bind("<Escape>", lambda e: box.destroy())
+    box.wait_visibility()
+    box.grab_set()
+    field.focus_set()
+    app.wait_window(box)
+    return answer[0] if answer else ""

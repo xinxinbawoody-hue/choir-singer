@@ -8,6 +8,7 @@
 - 可以导出练唱音轨：每个声部一份，自己的声部响，别的轻。
 - 播放时可以打开节拍器，也可以先数一小节再开始，或者放慢到 50% 到 90% 跟着练，音高不变。
 - 可以抽出一个或几个声部，做成单独的分谱，再导出 PDF。
+- 检查谱子：找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。
 - 可以导出 MIDI（全部声部，或者只有钢琴），拿去 DAW 或钢琴软件用。
 - 整首移调：所有声部、钢琴和调号一起移高或移低。
 - 自动加踏板：按和声给钢琴加上踏板线，加完可以自己改。
@@ -50,6 +51,7 @@
 - Practice tracks: export one mix per part, with that part loud and the others soft.
 - A metronome and an optional one-bar count-in for playback, and slower playback (50–90%) at the same pitch for practice.
 - Extract one or more parts into a separate score, ready to print.
+- Check the score: finds notes out of range, phrases with no place to breathe, missing lyrics and bars of the wrong length.
 - Export MIDI, all parts or just the piano, for a DAW or piano software.
 - Transpose the whole score, with the key signature, up or down.
 - Automatic pedal: adds pedal lines to the piano by following the harmony. You can edit them afterwards.
