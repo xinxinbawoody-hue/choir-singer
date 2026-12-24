@@ -15,10 +15,10 @@ import numpy as np
 from PIL import Image, ImageChops
 import soundfile as sf
 
-from choir_singer import backup, draft, session, settings
+from choir_singer import backup, draft, heading, session, settings
 from choir_singer.app import Base, Row
 from choir_singer.document import Document, EditError, midi_of
-from choir_singer.engraving import Engraver, _part_pedals
+from choir_singer.engraving import Engraver, _along_wedges, _part_pedals
 from choir_singer.fonts import installed, single
 from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, set_dynamic, set_strength, set_tempo, strength, stretch, tempos
 from choir_singer.mixer import SR, Mixer, Track
@@ -370,7 +370,7 @@ class EngravingTest(unittest.TestCase):
             here = [n for n, spot in pages[0].spots.items() if spot[2] == r]
             at = [d.place[n][1] for n in here]
             alone = engraver.wait_for(engraver.ask_system(d.xml, look, first, (0, r), min(at), max(at), 1.5))[4]
-            self.assertLess(max(abs(alone.spots[n][0] - pages[0].spots[n][0]) for n in here), 4 if r else .5)
+            self.assertLess(max(abs(alone.spots[n][0] - pages[0].spots[n][0]) for n in here), .5)
         d.change(d.set_length, name, "eighth")
         asked = engraver.ask_system(d.xml, look, first, (0, 1), min(bars), max(bars), 1.5)
         kind, _, layout, place, page, entire, pictures = engraver.wait_for(asked)
@@ -409,6 +409,42 @@ class EngravingTest(unittest.TestCase):
             made.append((engraver.wait_for(engraver.ask_tile(asked, (0, 0), 1.0))[4], page.words))
         self.assertNotEqual(made[0][0], made[1][0])
         self.assertNotEqual(made[0][1], made[1][1])
+
+    def test_heading_and_line_breaks(self):
+        """有谱头时五线谱往下挪；自己定的换行照做，单独重排一行也还在原处。"""
+        d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (2, "#000000", "#FFFFFF", (None, None))
+        self.addCleanup(engraver.close)
+        d.change(heading.write, d, dict.fromkeys(heading.FIELDS, ""))
+        rows = lambda pages: [sorted({d.place[n][1] for n, s in p.spots.items() if s[2] == r}) for p in pages for r in range(len(p.systems))]
+        plain = engraver.wait_for(engraver.ask(d.xml, look))[2]
+        self.assertAlmostEqual(plain[0].systems[0].top, heading.PLAIN, delta=1)
+        for lines in (1, 4):
+            d.change(heading.write, d, dict(heading.read(d.root), title="晚风", composer="\n".join("abcd"[:lines])))
+            top = engraver.wait_for(engraver.ask(d.xml, look))[2][0].systems[0].top
+            self.assertAlmostEqual(top, heading.staff_top(d.root), delta=2)
+        name = next(n for n, place in d.place.items() if place == (0, 1))
+        d.change(d.toggle_break, name)
+        first = engraver.ask(d.xml, look)
+        pages = engraver.wait_for(first)[2]
+        self.assertEqual(rows(pages)[0], [0, 1])
+        self.assertEqual(rows(pages)[1][0], 2)
+        for r, bars in enumerate(rows(pages[:1])):
+            alone = engraver.wait_for(engraver.ask_system(d.xml, look, first, (0, r), bars[0], bars[-1], 1.0))[4]
+            here = [n for n, s in pages[0].spots.items() if s[2] == r]
+            self.assertLess(max(abs(alone.spots[n][0] - pages[0].spots[n][0]) for n in here), .5)
+        again = Document(ET.fromstring(d.text().split("\n", 2)[2]))
+        self.assertEqual(again.xml.breaks(), {2})
+        self.assertEqual(heading.read(again.root), heading.read(d.root))
+        d.change(d.toggle_break, name)
+        self.assertEqual(d.xml.breaks(), set())
+        with self.assertRaises(EditError):
+            d.change(d.toggle_break, list(d.notes)[-1])
+
+    def test_a_changed_hairpin_repaints_only_its_bars(self):
+        start, stop = '<wedge type="crescendo" />', '<wedge type="stop" />'
+        self.assertEqual(_along_wedges([["", start, stop, "", ""]], [["", start, "", stop, ""]], [2, 3]), [1, 2, 3])
+        self.assertEqual(_along_wedges([["", "", stop, ""]], [["", stop, "", ""]], [1, 2]), [0, 1, 2])
+        self.assertEqual(_along_wedges([["a", start, stop]], [["b", start, stop]], [0]), [0])
 
     def test_pedal_lines_do_not_touch(self):
         line = lambda *x: 'class="pedal"><polyline points="{},10 {},20 {},20 {},10 " /></g>'.format(x[0], x[0], x[1], x[1])

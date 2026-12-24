@@ -26,6 +26,9 @@ HELP = (
         "点谱上的 p、f 可以换成别的。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。",
         "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。")),
     ("小节、拍号、调号和速度", ("都在最上面的“音符”菜单里。拍号和调号可以选从第几小节换到第几小节。",)),
+    ("标题、作者和换行", (
+        "点第一页最上面的标题或作者就能改。还没有的话，用“音符”菜单里的“标题和作者…”。",
+        "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。")),
     ("保存", (
         "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
         "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。",
@@ -62,7 +65,8 @@ def _contents(app):
                 (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
                 (t("换速度…"), "", lambda: staff.change_sign("tempo")), None,
-                (t("改声部名称…"), "", app.rename_part),
+                (t("标题和作者…"), "", staff.edit_heading), (t("改声部名称…"), "", app.rename_part), None,
+                (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break),
                 (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure)])),
             (t("视图"), [
                 (tick(app.view == "staff", t("五线谱")), "", lambda: app.show_view("staff")),

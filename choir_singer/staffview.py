@@ -12,7 +12,7 @@ import customtkinter as ctk
 import resvg_py
 from PIL import Image, ImageTk
 
-from . import fonts
+from . import fonts, heading
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of
 from .engraving import GAP, SCALE, SHEET
 from .i18n import Text, t
@@ -46,6 +46,8 @@ class StaffView:
         self.selected, self.anchor, self.typing = [], None, False
         self.writing = False                 # 正在用鼠标写音
         self.panel = None                    # 开着的“记号”面板
+        self.breaks = set()                  # 上次排版时，用户让哪些小节从新的一行开始
+        self.titles = None, []               # 谱头：(哪一版谱子, 每行字放在哪里)
         self.covers = []                     # 盖住旧符头的小图片，画布不会替我们留着
         self.lifted = {}                     # 挪了位置、图还没画好的音：(图上的符头在哪里, 符干)
         self.heights = {}                    # 第几次排版 -> 那时选中的音有多高
@@ -144,7 +146,7 @@ class StaffView:
             "<Control-Home>": lambda: self._scroll("moveto", 0), "<Control-End>": lambda: self._scroll("moveto", 1),
             "<Delete>": self.delete, "<BackSpace>": self.delete, "<period>": self.toggle_dot, "<Key-t>": self.tie, "<Key-s>": self.slur,
             "<Control-l>": self.write_words, "<Control-c>": self.copy, "<Control-x>": self.cut, "<Control-v>": self.paste,
-            "<Escape>": self._escape, "<Key-n>": self.toggle_writing, "<Key-N>": self.toggle_writing,
+            "<Return>": self.toggle_break, "<Escape>": self._escape, "<Key-n>": self.toggle_writing, "<Key-N>": self.toggle_writing,
         }.items():
             c.bind(keys, lambda e, action=action: (action(), "break")[1])
         for key, value in KEYS.items():
@@ -225,7 +227,9 @@ class StaffView:
             for at, x in sorted(found.items()):          # 装饰音之类可能让顺序乱掉
                 if not points or x > points[-1][1]:
                     points.append((at, x))
-            self.beats = {key: points + [(longest, max(right, points[-1][1] + 1))]}
+            if len(self.beats) > 60:         # 拖一条线时，一行里每个小节都要反复用到
+                self.beats = {}
+            self.beats[key] = points + [(longest, max(right, points[-1][1] + 1))]
         return self.beats[key]
 
     def _target(self, event):
@@ -266,7 +270,7 @@ class StaffView:
         c.delete("ghost")
         if not self.writing:
             picked = self._end_at(event)
-            c.configure(cursor="sb_h_double_arrow" if picked else "hand2" if self._mark_at(event) else "xterm" if self._word_at(event) else "")
+            c.configure(cursor="sb_h_double_arrow" if picked else "hand2" if self._mark_at(event) or "title" in c.gettags("current") else "xterm" if self._word_at(event) else "")
             return
         target = None if self.app.working else self._target(event)
         if target:
@@ -316,7 +320,10 @@ class StaffView:
             return
         end = self._end_at(event)
         if end:                              # 拖线的一头
-            self.pull = end, None
+            self.pull, self.reach = [end, None], limits(self.app.document, self.picked[0])
+            return
+        if "title" in self.canvas.gettags("current"):
+            self.canvas.after_idle(self.edit_heading)
             return
         name, *_ = self._spot_at(event)
         found = None if name else self._mark_at(event)
@@ -849,14 +856,14 @@ class StaffView:
         return min(near)[1] if near else None
 
     def _pull_to(self, event):
-        """拖线的一头：停在离鼠标最近的音或拍子上。"""
-        end, mark, document = self.pull[0], self.picked[0], self.app.document
+        """拖线的一头：线跟着鼠标走，竖的虚线是松手以后停的地方，也就是最近的音或拍子。"""
+        end, (mark, was, drawn) = self.pull[0], self.picked
         x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
         i = self._page_at(y)
-        i = self.picked[1] if i is None else i
+        i = was if i is None else i
         page = self.pages[i]
         row = min(range(len(page.systems)), key=lambda r: max(page.systems[r].top - (y - page.top), y - page.top - page.systems[r].bottom - 6 * self.gap, 0))
-        low, high = limits(document, mark)
+        low, high = self.reach
         low, high = (low, mark.end) if end == "start" else (mark.start, high)
         places = []
         for m, place in zip(page.bars[row], page.systems[row].measures):
@@ -865,33 +872,53 @@ class StaffView:
             for beat in {at for at, _ in points} | {Fraction(k) for k in range(int(last) + 1)}:
                 at = m, beat
                 if (end == "end" or beat < last) and low <= at <= high and at != (mark.start if end == "end" else mark.end):
-                    places.append((abs(_x_of(points, beat) - x), at))
+                    places.append((_x_of(points, beat), at))
         if not places:
             return
-        at = min(places)[1]
-        self.pull = end, at
+        spot, at = min(places, key=lambda p: abs(p[0] - x))
+        self.pull[1] = at
         # 先画出松手以后的样子
         c, g, color, top = self.canvas, self.gap, shade(ACCENT), page.top
         c.delete("pull")
-        x = self._x_at(i, row, at)
-        _, was, (_, old, _, x0, y0, x1, y1) = self.picked
-        if (was, old) == (i, row):
-            level = top + (y1 if mark.kind == "pedal" else (y0 + y1) / 2)
-            c.create_line(x1 if end == "start" else x0, level, x, level, fill=color, width=3 * self.s, tags="pull")
-            c.create_oval(x - .6 * g, level - .6 * g, x + .6 * g, level + .6 * g, fill=color, outline="", tags="pull")
-        c.create_line(x, top + page.systems[row].top, x, top + page.systems[row].bottom + 4 * g, fill=color, dash=(4, 3), tags="pull")
+        if (was, drawn[1]) == (i, row):
+            self._sketch_line(end, min(max(x, min(places)[0]), max(places)[0]), color, "pull")
+        c.create_line(spot, top + page.systems[row].top, spot, top + page.systems[row].bottom + 4 * g, fill=color, dash=(4, 3), tags="pull")
+
+    def _sketch_line(self, end, x, color, tag):
+        """选中的线，一头挪到 x 的样子：盖掉图上原来的，再画新的。"""
+        c, g = self.canvas, self.gap
+        mark, i, (_, row, _, x0, y0, x1, y1) = self.picked
+        top, paper, thick = self.pages[i].top, shade(CARD), max(.13 * g, 1)
+        c.delete("mark")
+        c.create_rectangle(x0 - .15 * g, top + y0 - .15 * g, x1 + .15 * g, top + y1 + .15 * g, fill=paper, width=0, tags=tag)
+        x0, x1 = (min(x, x1 - g), x1) if end == "start" else (x0, max(x, x0 + g))
+        if mark.kind == "pedal":
+            points = [(x0, y0, x0, y1), (x0, y1, x1, y1), (x1, y1, x1, y0)]
+        else:
+            closed, open_ = (x0, x1) if mark.text == "crescendo" else (x1, x0)
+            points = [(closed, (y0 + y1) / 2, open_, y) for y in (y0, y1)]
+        for a, b, d, e in points:
+            c.create_line(a, top + b, d, top + e, fill=color, width=thick, capstyle="projecting", tags=tag)
+        return x0, x1
 
     def _let_go(self):
         (end, at), self.pull = self.pull, None
         self.canvas.delete("pull")
-        mark = self.picked[0]
+        mark, i, drawn = self.picked
         if at is None or at == getattr(mark, end):
+            self._mark()
             return
         start, until = (at, mark.end) if end == "start" else (mark.start, at)
         if self._edit([True], lambda d: stretch(d, mark, start, until), sound=False) is not None:
             new = next((m for m in marks(self.app.document, mark.part) if m.kind == mark.kind and m.staff == mark.staff
                         and m.start == start and m.end == until), None)
-            self.picked = (new, *self.picked[1:]) if new and self.picked else None
+            x = self._x_at(i, drawn[1], at) if at[0] in self.pages[i].bars[drawn[1]] else None
+            if x is not None and self.picked:            # 图还没画好，先画上新的样子
+                place = i, drawn[1]
+                x0, x1 = self._sketch_line(end, x, shade(INK), ("cover", "cover{}-{}".format(*place)))
+                drawn = *drawn[:3], x0, drawn[4], x1, drawn[6]
+            self.picked = (new, i, drawn) if new and self.picked else None
+            self._mark()
 
     def delete_picked(self):
         mark = self.picked[0]
@@ -929,6 +956,53 @@ class StaffView:
         self.force.delete(0, "end")
         self.force.insert(0, str(min(max((int(text) if text.isdigit() else 80) + step, 1), 127)))
         return "break"
+
+    # ---------- 谱头和换行 ----------
+    def edit_heading(self):
+        """打开窗口，改标题和作者。"""
+        self.close_entry()
+        document = self.app.document
+        values = None if self.app.working else heading.ask(self.app, document)
+        if values is not None and values != heading.read(document.root):
+            self._edit([True], lambda d: heading.write(d, values), sound=False)
+            self._draw_heading()             # 字先换上，五线谱要不要挪随后就到
+        self.canvas.focus_set()
+
+    def _draw_heading(self):
+        """在第一页最上面写标题和作者。"""
+        c, document = self.canvas, self.app.document
+        c.delete("title")
+        if not self.pages or self.on_canvas and self.on_canvas[0][0] > 0:
+            return
+        if self.titles[0] != document.version:
+            self.titles = document.version, heading.lines(document.root)
+        page, f = self.pages[0], self.drawn
+        for line in self.titles[1]:
+            x, anchor = {"left": (heading.EDGE_X * f, "w"), "center": (page.width / 2, "center"),
+                         "right": (page.width - heading.EDGE_X * f, "e")}[line.side]
+            c.create_text(x, page.top + line.y * f, text=line.text, anchor=anchor, fill=shade(INK), tags="title",
+                          font=(fonts.face(self.app.fonts, line.text), -max(round(line.size * f), 1)))
+
+    def toggle_break(self):
+        """选中的小节后面换到下一行，或者取消。"""
+        name = self._one()
+        if self._edit([name], lambda d: d.toggle_break(name), sound=False):
+            m = self.app.document.place[name][1] + 1
+            self.app.tell(t("第 {number} 小节从新的一行开始。再按一次回车就取消", number=self._number(m)) if m in self.app.document.xml.breaks()
+                          else t("第 {number} 小节前面的换行取消了", number=self._number(m)))
+
+    def _number(self, m):
+        return self.app.document.measure(0, m).get("number", str(m + 1))
+
+    def _draw_breaks(self, near):
+        """自己加的换行，在行尾画一个小记号。"""
+        c, g = self.canvas, self.gap
+        for i, r in near:
+            page = self.pages[i]
+            if page.bars[r] and page.bars[r][-1] + 1 in self.breaks:
+                system = page.systems[r]
+                c.create_text(system.right + .3 * g, page.top + system.top - 1.6 * g, text="↵", anchor="e", fill=shade(ACCENT),
+                              font=(FONT, -round(2.2 * g)), tags="sheet")
 
     # ---------- 小节、拍号和调号 ----------
     def add_measure(self):
@@ -1093,6 +1167,7 @@ class StaffView:
     def engrave(self):
         """重新排整份谱子。排好以前，画面上还是原来的样子。"""
         self.waiting = None
+        self.breaks = self.app.document.xml.breaks()
         self.whole = self.engraver.ask(self.app.document.xml, self.look)
         if not self.pages:
             self._message(t("正在排五线谱……"))
@@ -1106,7 +1181,7 @@ class StaffView:
             bars = set(range(min(bars), max(bars) + 1))      # 线拉长了，中间经过的几行也要画
         places = [((i, r), here) for i, page in enumerate(self.pages) for r, here in enumerate(page.bars) if bars and here and bars & set(here)]
         shown = {m for _, here in places for m in here}
-        quick = places and len(places) <= 4 and bars <= shown
+        quick = places and len(places) <= 4 and bars <= shown and document.xml.breaks() == self.breaks
         for place, here in reversed(places) if quick else ():        # 最后要的最先排
             self.latest = self.engraver.ask_system(document.xml, self.look, self.layout, place, min(here), max(here), self.scale)
             self.heights[self.latest] = self._heights()
@@ -1294,6 +1369,8 @@ class StaffView:
                     for tile in tiles:
                         tile.rest()
             c.tag_lower("sheet")
+            self._draw_heading()
+            self._draw_breaks(near)
             self._mark(self.drag[1] if self.drag else 0)
         self.move_to(self.app.timeline.position)
 

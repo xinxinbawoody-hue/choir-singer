@@ -16,6 +16,8 @@ from math import ceil, floor
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from . import heading
+from .document import own_break
 from .fonts import CHINESE, single
 
 LINK = "{http://www.w3.org/1999/xlink}href"
@@ -101,7 +103,9 @@ class Page:
 
 
 def tidy(root):
-    """去掉原来的分页和坐标，改正 Verovio 不认识的写法。"""
+    """去掉原来的分页和坐标，只留下用户自己加的换行；改正 Verovio 不认识的写法。"""
+    for credit in root.findall("credit"):    # 谱头由界面自己写
+        root.remove(credit)
     marked = set()
     for part in root.findall("part"):        # 有的谱子同一个速度写了好几遍，只留一个
         for i, measure in enumerate(part.findall("measure")):
@@ -112,12 +116,30 @@ def tidy(root):
                 marked.add(mark)
     for measure in root.iter("measure"):
         for item in measure.findall("print"):
-            measure.remove(item)
+            if not own_break(item):
+                measure.remove(item)
         for item in measure.iter():
             for name in ("default-x", "default-y", "relative-x", "relative-y"):
                 item.attrib.pop(name, None)
             if item.tag == "pedal" and item.get("type") == "resume":
                 item.set("type", "start")
+    return root
+
+
+def _room(top):
+    """要让第一条线在 top 那里，得放几行占位置的字、下面再空多少。"""
+    count, start = (1, 93.9) if top <= 176 else (3, 120.7)
+    return count, min(max((top - start) / 3.42, 0), 24)
+
+
+def _make_room(root, top):
+    """给谱头留位置。Verovio 只能用字把第一页往下推，所以放几个占位置的字，画的时候再去掉。"""
+    before = next(i for i, x in enumerate(root) if x.tag == "part-list")
+    for k in range(_room(top)[0] if top else 0):
+        credit = ET.Element("credit", page="1")
+        ET.SubElement(credit, "credit-words", {
+            "default-x": "600", "default-y": str(1500 - 100 * k), "justify": "center", "valign": ("top", "middle", "bottom")[k]}).text = "x"
+        root.insert(before, credit)
     return root
 
 
@@ -183,6 +205,9 @@ def excerpt(root, first, last, before=None):
             measures[begin].insert(0, attributes)
         for line in lines if begin < len(measures) else ():        # 从更前面连过来的渐强线和踏板线
             measures[begin].insert(1, line)
+        for measure in measures:             # 从哪里换行，下面重新写
+            for item in measure.findall("print"):
+                measure.remove(item)
         for at in breaks:
             if begin < at < len(measures):
                 measures[at].insert(0, ET.Element("print", {"new-system": "yes"}))
@@ -509,6 +534,26 @@ def _moved(old, r, new, changed):
         abs(old.words[n][1] - w[1] - down) > .4 for n, w in new.words.items() if n in old.words and n in after)
 
 
+def _along_wedges(before, after, changed):
+    """渐强线改了长短，张开的角度整条都会变，所以这条线经过的小节都算改过。"""
+    changed = set(changed)
+    for bars in (part for pair in zip(before, after) for part in pair if pair[0] != pair[1]):
+        opened, spans = None, []
+        for k, bar in enumerate(bars):
+            for kind in re.findall(r'<wedge[^>]*?type="([^"]+)"', bar):
+                if kind == "stop":
+                    spans.append((opened or 0, k))       # 没有开头的，是从上一行连过来的
+                    opened = None
+                elif kind != "continue" and opened is None:
+                    opened = k
+        if opened is not None:
+            spans.append((opened, len(bars) - 1))
+        for a, b in spans:
+            if any(a <= k <= b for k in changed):
+                changed |= set(range(a, b + 1))
+    return sorted(changed)
+
+
 def _narrow(old, r, new, changed, before, after, xml, top, bottom):
     """只改了一两个声部，别的声部都在原处时，图片从上到下也只画那几条谱，又快几倍。返回 (上边, 下边)。"""
     staves, down = old.systems[r].staves, old.systems[r].top - new.systems[0].top
@@ -588,10 +633,13 @@ def _work(asked, paint, done, oldest):
         root = tidy(xml.tree())
         (i, r), before, own = place, None, 1 if first else 0         # 前面垫了一行
         breaks = "line"                      # 排出来和整份谱子一样宽
-        if last + 1 >= max(len(bars) for _, bars in xml.parts):      # 最后一行多宽，要看前面完整的一行；一共才两行时只能用 encoded
+        if last + 1 >= max(len(bars) for _, bars in xml.parts):      # 最后一行多宽，要看前面完整的一行
             above = first - len((pages[i].systems[r - 1] if r else pages[i - 1].systems[-1]).measures) if i or r else 0
-            before, own, breaks = (above, 2, "line") if 0 < above > first - xml.ROW else (None, own, "encoded")
-        load(excerpt(root, first, last, before), look, breaks=breaks, pageHeight=12000, adjustPageHeight=True, pageMarginTop=400)
+            if above > first - xml.ROW:
+                before, own, breaks = (above, 2, "line") if above else (0, own, "smart")
+            else:
+                breaks = "encoded"
+        load(excerpt(root, first, last, before), look, breaks=breaks, breaksSmartSb=0, pageHeight=12000, adjustPageHeight=True, pageMarginTop=400)
         sheet = Sheet(tools.renderToSVG(1), look)
         new = sheet.page
         new.systems, new.marks = [new.systems[own]], [(m[0], 0, *m[2:]) for m in new.marks if m[1] == own]
@@ -600,8 +648,8 @@ def _work(asked, paint, done, oldest):
         page = pages[i]
         bars = [bars[first:last + 1] for _, bars in xml.parts]
         changed = sorted({k for a, b in zip(texts.get(place, ()), bars) for k, (x, y) in enumerate(zip(a, b)) if x != y})
-        # 渐强线改了长短，张开的角度整条都会变
-        small = place in texts and changed and not _moved(page, r, new, changed) and not any("<wedge" in part[k] for part in bars for k in changed)
+        changed = _along_wedges(texts.get(place, ()), bars, changed)
+        small = place in texts and changed and not _moved(page, r, new, changed)
         top, bottom = page.strip(r)
         if small:
             top, bottom = _narrow(page, r, new, changed, texts[place], bars, xml, top, bottom)
@@ -612,13 +660,17 @@ def _work(asked, paint, done, oldest):
         draw("system", number, (layout, place, new, not small), sheet.cut(own, top, bottom, scale, down, *span), look)
 
     def whole(number, xml, look):
-        load(tidy(xml.tree()), look)
+        root = xml.tree()
+        top = heading.staff_top(root)
+        load(_make_room(tidy(root), top), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none",
+             bottomMarginHeader=_room(top)[1] if top else 0)
         pages, sheets, texts = [], {}, {}
         for i in range(tools.getPageCount()):
             collect()                        # 排到一半又改了谱子：先管新的
             if any(key[0] in ("system", "whole") for key in waiting):
                 return
-            sheet = Sheet(tools.renderToSVG(i + 1), look)
+            svg = re.sub(r'<g [^>]*class="pgHead.*?</g>', "", tools.renderToSVG(i + 1), count=1, flags=re.S)
+            sheet = Sheet(svg, look)
             pages.append(sheet.page)
             sheets |= {(i, r): (sheet, r, down) for r, down in enumerate(sheet.page.spread(last=i + 1 == tools.getPageCount()))}
         # 哪一行有哪些小节，用来看以后改了哪几个
