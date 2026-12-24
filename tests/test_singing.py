@@ -22,7 +22,7 @@ from choir_singer.mixer import Mixer, Track
 from choir_singer.player import Player
 from choir_singer.render import Cancelled, Job, default_voice, positions, render
 from choir_singer.score import Line, Note, balanced_people, seats
-from choir_singer.singer import LAYOUTS, SR, fit_durations, split_long, split_phrases
+from choir_singer.singer import FRAME, LAYOUTS, SR, fit_durations, split_long, split_phrases, tune
 from choir_singer.timeline import clip, drag, grab
 from choir_singer.voices import VOICES, parse_dictionary
 
@@ -103,6 +103,20 @@ class SingerTest(unittest.TestCase):
         parts, pieces = split_long([43, 689, 26])
         self.assertEqual((parts.tolist(), pieces[0], pieces[-1], pieces.sum()), ([1, 2, 1], 43, 26, 43 + 689 + 26))
         self.assertEqual(split_long([43, 300, 26])[1].tolist(), [43, 300, 26])
+
+    def test_tuning_keeps_vibrato_and_slides(self):
+        t = np.arange(200) * FRAME
+        vibrato = .3 * np.sin(2 * np.pi * 5.5 * t)
+        pitch = 60 + vibrato - .5            # 一直低半个半音，带颤音
+        pitch[100:] += 4                     # 后一个音高四个半音
+        vowel = np.ones(200, bool)
+        vowel[90:100] = False                # 中间是辅音
+        tuned = tune(pitch, [(0, 100, 60), (100, 200, 64)], vowel, 1)
+        self.assertLess(abs(np.mean(tuned[20:70]) - 60), .05)
+        self.assertGreater(np.ptp(tuned[20:70]), .45)                     # 颤音还在
+        self.assertLess(abs(np.mean(tuned[120:180]) - 64), .05)
+        self.assertGreaterEqual(tuned[90:100].min(), 59.4 - 1e-9)         # 辅音那里不会掉得太低
+        self.assertLess(np.abs(np.diff(tuned[:90])).max(), .3)            # 没有突然跳一下
 
     def test_both_dictionary_styles(self):
         table, types = parse_dictionary('- {symbol: a, type: vowel}\n- symbol: zh/b\n  type: stop\n'

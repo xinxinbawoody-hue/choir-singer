@@ -22,7 +22,7 @@ class Work:
         self.history = self.saved_state = None
         self.export_choice = None            # 上次导出到哪里、叫什么名字
         self.stamp, self.changed = None, False       # 谱子文件的修改时间、是不是在别处改过了
-        self.quality_choice, self.latin_choice = 1, 0
+        self.quality_choice, self.latin_choice, self.tuning_choice = 1, 0, 0
         self.backup, self.backed = Backup(), None    # 自动备份，和上次备份时的样子
         self.mixer = Mixer()
         self.stop = threading.Event()        # 让正在进行的演唱停下来
@@ -32,6 +32,11 @@ class Work:
         self.looping = False
         self.widgets = None                  # 收起来的界面
         self.position, self.zoom, self.view = 0, 1, None     # 离开时播放到哪里、音轨放大多少、五线谱的样子
+
+    @property
+    def choices(self):
+        """演唱的几个选项，和每个声部的设置一起记住。"""
+        return dict(quality=self.quality_choice, latin=self.latin_choice, tuning=self.tuning_choice)
 
     @property
     def name(self):
