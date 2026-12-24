@@ -174,6 +174,12 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(([n.midi for n in score.lines[0].notes], score.lines[0].tool), ([35, 38], DRUMS))
         self.assertIn(bytes([0x99, 35]), midi.write(score))
 
+    def test_two_staves_without_words_are_the_accompaniment(self):
+        staves = "<attributes><staves>2</staves></attributes>" + note("C4", 2)
+        score = read(("S", note("C5", 2, "天")), ("Part 2", staves), ("Accomp.", note("C4", 2)))
+        self.assertEqual([line.piano for line in score.lines], [False, True, True])
+        self.assertEqual([line.piano for line in read_lines(("Part 1", staves), ("Women", staves))], [False, False])
+
     def test_transposing_instruments_sound_where_they_should(self):
         shift = "<attributes><transpose><chromatic>-2</chromatic><octave-change>-1</octave-change></transpose></attributes>"
         clarinet, piano = read_lines(("Clarinet", note("C5"), shift + note("C5")), ("Piano", note("C5"), note("C5")))

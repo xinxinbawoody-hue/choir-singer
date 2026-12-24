@@ -16,7 +16,7 @@ from .i18n import Text
 
 STEP = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 DYNAMICS = {"ppp": .30, "pp": .40, "p": .55, "mp": .70, "mf": .85, "f": 1.0, "ff": 1.15, "fff": 1.3}
-PIANO = re.compile(r"piano|\bpno\b|klavier|cembalo|harpsichord|钢琴|鋼琴|伴奏", re.I)
+PIANO = re.compile(r"piano|\bpno\b|accomp|reduction|klavier|cembalo|harpsichord|钢琴|鋼琴|伴奏", re.I)
 VOICE = re.compile(r"sopran|mezzo|\balto?s?\b|contralto|tenor|bariton|\bbass(us|o)?\b|voice|vocal|choir|chorus|cantus|\blead\b|^(s|a|t|b)\.? ?\d?$|[女男童]|合唱|独唱|领唱|主唱|人声|[高中低]音部", re.I)
 TOOL = re.compile(r"violin|viola|cello|(contra|double|string|electric|acoustic) ?bass\b|guitar|flute|piccolo|oboe|clarinet|bassoon|\bhorn|trumpet|trombone|tuba|sax|"
                   r"\bharp|organ\b|continuo|\bstrings?\b|recorder|ukulele|banjo|mandolin|\blute|accordion|celesta|vibraphone|marimba|xylophone|glockenspiel|"
@@ -377,6 +377,11 @@ def read_tree(root, known=None):
         raise ScoreError(Text("谱子里没有声部。"))
     order = _play_order([p.findall("measure") for p in parts], warnings)
 
+    words = [part for part in parts if part.find("measure/note/lyric") is not None]
+    for part in parts:                       # 别的声部写着歌词，这个两行的没写，名字也不像人声：是伴奏
+        if tools.get(part.get("id")) is None and words and part not in words and not VOICE.search(names.get(part.get("id")) or "") \
+                and int(part.findtext("measure/attributes/staves") or 1) > 1:
+            tools[part.get("id")] = 0
     keys = {x.get("id"): int(x.findtext("midi-unpitched") or 0) - 1 for x in root.iterfind("part-list/score-part/midi-instrument")}
     for part in parts:
         drums = [n for n in part.iterfind("measure/note") if n.find("unpitched") is not None]
