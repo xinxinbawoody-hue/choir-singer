@@ -46,6 +46,10 @@ class Headers:
     def redraw(self):
         self.canvas.delete("all")
         self.canvas.configure(background=shade(CARD), scrollregion=(0, 0, WIDTH * self.s, ROW * len(self.rows) * self.s))
+        if not self.rows:
+            words = t("写了音以后，每个声部的声音、音量和人数在这里调。")
+            self.canvas.create_text(10 * self.s, 14 * self.s, text=words, anchor="nw", width=(WIDTH - 20) * self.s, fill=shade(SOFT),
+                                    font=(FONT, -round(12 * self.s)))
         for row in self.rows:
             self.refresh(row)
 
@@ -175,6 +179,7 @@ class Headers:
         field.bind("<FocusOut>", lambda e: close())
         # 输入时，空格、加减号、Ctrl+Z 是在改数字，不是在操作整个窗口
         field.bindtags((str(field), "Entry", "all"))
+        self.canvas.update_idletasks()               # 放上去了才接得住键盘
         field.focus_set()
 
     def type_name(self, row):

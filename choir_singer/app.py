@@ -27,7 +27,7 @@ from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
 from .drawing import paint, save_pdf
 from .engraving import Engraver, hurry
-from .headers import Headers
+from .headers import WIDTH, Headers
 from .history import History
 from .i18n import Text, t
 from .lyrics import guess_reading, has_latin
@@ -308,6 +308,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
         self.side = ctk.CTkFrame(self.drop, fg_color="transparent")         # 五线谱右边的音量控制
         self.side.rowconfigure(1, weight=1)
+        self.side.columnconfigure(0, minsize=round(WIDTH * ctk.ScalingTracker.get_widget_scaling(self.drop)))     # 换声部时不塌下去
         self.side_top = self._side_header(self.side, out=False)
         self.side_top.grid(row=0, column=0, columnspan=2, sticky="ew", padx=(0, 6), pady=(0, 4))
         self.side_bar = ctk.CTkScrollbar(self.side, width=14, command=self._scroll_rows, button_color=EDGE, button_hover_color=SOFT)
@@ -1221,7 +1222,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.clicking:
             self.player.set_clicks(Clicks(score))
         self._show_title()
-        self._show_notice()
+        if self.notice.cget("text"):         # 本来没有的，写着写着冒出来会把谱子往下推
+            self._show_notice()
         self._show_time()
         self._sketch()
         self._sing_soon()
