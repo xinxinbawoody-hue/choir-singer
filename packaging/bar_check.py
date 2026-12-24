@@ -63,9 +63,10 @@ def main(score, name):
             w.join()
             last = shots[-1][1].astype(np.int16)
             wrong = [t for t, s in shots if (np.abs(s.astype(np.int16) - last).max(2) > 12).mean() > .0005]
-            took.append(round((max(wrong, default=began) - began) * 1000))
+            took.append(round((max(wrong, default=began) - began) * 1000) if shots else -1)
         print(name, "busy" if busy else "idle", "hide", took[::2], "show", took[1::2], flush=True)
     os._exit(0)
 
 
-main(*sys.argv[1:])
+if __name__ == "__main__":
+    main(*sys.argv[1:])
