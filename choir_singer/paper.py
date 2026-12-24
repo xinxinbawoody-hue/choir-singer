@@ -5,7 +5,8 @@ import customtkinter as ctk
 
 from . import settings
 from .i18n import t
-from .theme import CARD, EDGE, INK, PAGE, PICKED, QUIET, QUIET_PRESSED, SOFT
+from .popup import Dialog
+from .theme import CARD, EDGE, INK, PICKED, QUIET, QUIET_PRESSED, SOFT
 
 PAPERS = {                                   # 竖着放时的宽和高（毫米）
     "A4": (210, 297), "A3": (297, 420), "A5": (148, 210), "B4": (250, 353), "B5": (176, 250),
@@ -56,7 +57,7 @@ def save(paper):
 
 def ask(app, change):
     """页面设置的窗口。每选一样就调用 change(Paper)，后面的谱子马上跟着变。点了“导出 PDF”就返回 True。"""
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(t("页面设置"))
     box.transient(app)
     box.resizable(False, False)

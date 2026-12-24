@@ -33,6 +33,7 @@ from .i18n import Text, t
 from .lyrics import guess_reading, has_latin
 from .mixer import SR, safe_name
 from .player import BLOCK, Player
+from .popup import Dialog
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
 from .score import DRUMS, OTHERS, ScoreError, _find_musescore, band, load_tree, seats
 from .singer import Bank
@@ -54,8 +55,8 @@ VIEWS = {"staff": "五线谱", "tracks": "音轨"}
 BACKUP = 15                                  # 隔多少秒看一次要不要备份
 # 每份谱子各有一套的界面，换到别的谱子时收起来，换回来马上就能用
 WIDGETS = ("page", "language", "switch", "drop", "drop_text", "open_button", "reload_button", "undo_button", "redo_button", "title_label",
-           "summary", "notice", "side", "side_top", "side_bar", "side_window", "tracks", "headers", "timeline", "staff", "quality", "latin", "tuning",
-           "go", "transport", "time", "folder_button", "save_button", "slider", "status", "bar")
+           "summary", "hint", "notes", "notice", "octave", "side", "side_top", "side_bar", "side_window", "tracks", "headers", "timeline", "staff", "quality", "latin", "tuning",
+           "go", "transport", "strips", "handle", "time", "folder_button", "save_button", "slider", "status", "bar")
 PROJECT = ".choir"                           # 工程文件：谱子和所有设置
 SCORES = (PROJECT, ".musicxml", ".mxl", ".xml", ".mscz", ".mscx")
 
@@ -86,13 +87,15 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.checking = None                 # 检查结果的窗口
         self.view = settings.get("view") if settings.get("view") in VIEWS else "staff"
         self.side_open = settings.get("side") is not False
+        self.shown = {k: settings.get(f"show_{k}") is not False for k in ("bottom", "effects", "words")}      # 整个底栏、效果那一行、最底下的说明
+        self.flashing = None
         self.side_out, self.side_window = settings.get("side_out") is True, None         # 音量控制是不是单独一个小窗口
         self.live = self.live_wait = None    # 后台重唱：停止它的开关、排着队的下一次
         self.banks, self.bank_lock, self.bank_used = {}, threading.Lock(), 0
         self.sketches, self.patches = Errands(), Errands()
         self.player = Player(self.mixer)
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
-        self.was_playing = False
+        self.was_playing = self.notice_open = False
         self._build()
         self.drop_target_register(DND_FILES)
         self.dnd_bind("<<DropEnter>>", lambda e: self._highlight(True) or e.action)
@@ -115,6 +118,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             except tk.TclError:              # 最后一个只有 Linux 有
                 pass
         self.bind("<F1>", lambda e: self.show_help())
+        self.bind("<F9>", lambda e: (self.toggle_shown("bottom"), "break")[1])
         self.bind("<F10>", lambda e: (self.toggle_side(), "break")[1])
         self.bind("<Home>", lambda e: isinstance(self.focus_get(), tk.Entry) or self.play_from_start())
         self.protocol("WM_DELETE_WINDOW", self.leave)
@@ -305,11 +309,18 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.undo_button.pack(side="right", padx=(0, 8))
         self.title_label = self._label(top, "", 16, True)
         self.title_label.pack(anchor="w")
-        self.summary = self._label(top, "", color=SOFT, height=20)
-        self.summary.pack(anchor="w")
+        line = ctk.CTkFrame(top, fg_color="transparent")
+        line.pack(anchor="w")
+        self.summary = self._label(line, "", color=SOFT, height=20)
+        self.summary.pack(side="left")
+        self.hint = self._label(line, "", 12, color=ACCENT, height=20, cursor="hand2")
+        self.hint.pack(side="left", padx=(16, 0))
+        self.hint.bind("<Button-1>", lambda e: self._fold_notice())
         self._show_title()
-        self.notice = self._label(self.drop, size=12, color=SOFT, justify="left", height=0, wraplength=980)
-        self.notice.bind("<Button-1>", lambda e: self.lower(check.too_high(self.document)))
+        self.notes = ctk.CTkFrame(self.drop, fg_color="transparent")
+        self.notice = self._label(self.notes, size=12, color=SOFT, justify="left", height=0, wraplength=980)
+        self.octave = self._label(self.notes, size=12, color=ACCENT, justify="left", height=0, wraplength=980, cursor="hand2")
+        self.octave.bind("<Button-1>", lambda e: self.lower(check.too_high(self.document)))
         self._show_notice()
 
         self.side = ctk.CTkFrame(self.drop, fg_color="transparent")         # 五线谱右边的音量控制
@@ -558,7 +569,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 ("loop", self.toggle_loop, t("循环：先选中一段（点第一个音，按住 Shift 点最后一个音），再点这里")),
                 ("click", self.toggle_clicks, t("节拍器：播放时打拍子，导出的音频里没有"))):
             key = self.transport[kind] = NoteKey(keys, kind, command, scale, PAGE, 40)
-            key.bind("<Enter>", lambda e, words=words: self.tell(words), add="+")
+            key.bind("<Enter>", lambda e, words=words: self.shown["words"] and self.tell(words), add="+")
             key.pack(side="left", padx=2)
         self.transport["click"].press(self.clicking)
         self.time = self._label(bottom, "", 13, width=170)
@@ -576,8 +587,61 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.status.pack(fill="x")
         self.bar = ctk.CTkProgressBar(middle, height=6, progress_color=ACCENT, fg_color=QUIET)
         self.bar.set(0)
+        self.strips = options, bottom, middle
+        self.handle = self._label(self.page, t("▴ 显示底栏") + ("" if MAC else "  F9"), 12, color=ACCENT, height=20, cursor="hand2")
+        self.handle.bind("<Button-1>", lambda e: self.toggle_shown("bottom"))
+        plain = self.status.configure
+
+        def said(**kw):
+            plain(**kw)
+            if kw.get("text"):
+                self._flash()
+        self.status.configure = said
         self._show_time()
         self._busy(self.working)
+        self._show_bottom()
+
+    def toggle_shown(self, what):
+        """显示或藏起底栏的一部分：bottom 是整个底栏，effects 是效果那一行，words 是最底下的说明。"""
+        if not self.score:
+            return
+        if what != "bottom" and not self.shown["bottom"]:        # 底栏藏着，点它就是想看见
+            self.shown[what] = False
+            self.toggle_shown("bottom")
+        self.shown[what] = not self.shown[what]
+        settings.put(f"show_{what}", self.shown[what])
+        self._show_bottom()
+
+    def _show_bottom(self):
+        """按选好的样子摆底栏。正在演唱时，进度总要看得见。"""
+        on = self.shown["bottom"]
+        for row, (strip, show) in enumerate(zip(self.strips, (on and self.shown["effects"], on, on and self.shown["words"] or self.working)), 2):
+            if show:
+                strip.place_forget()
+                strip.grid(row=row, sticky="ew", pady=(10 if row == 4 else 14, 0))
+            else:
+                strip.grid_forget()
+        if on:
+            self.handle.grid_forget()
+        else:
+            self.handle.grid(row=5, sticky="e", padx=6, pady=(4, 0))
+
+    def _flash(self):
+        """说明那一行藏着的时候，有话要说就在下面露出来几秒。"""
+        strip = self.strips[2]
+        if strip.winfo_manager() == "grid":
+            return
+        under = sum(w.winfo_reqheight() + 14 for w in self.strips[:2] if w.winfo_manager()) or 24
+        strip.place(x=14, y=-under - 14, rely=1, anchor="sw")
+        strip.lift()
+        if self.flashing:
+            self.after_cancel(self.flashing)
+
+        def over():
+            self.flashing = None
+            if strip.winfo_exists() and strip.winfo_manager() == "place":
+                strip.place_forget()
+        self.flashing = self.after(5000, over)
 
     def _scroll_rows(self, *args):
         """左右两块画布一起上下滚动。"""
@@ -689,24 +753,34 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._keep_settings()
 
     def _show_notice(self):
-        texts = list(map(str, self.score.warnings))
+        """谱子有什么要注意的：平时只在标题下面写一行简短的，点开才看全部，不占谱子的地方。"""
+        texts, short = list(map(str, self.score.warnings)), []
         if self.lost:
             texts.append(t("谱子的强弱记号改过了，这些声部用回谱子上的力度：{names}", names=", ".join(self.lost)))
-        if self.unknown:
-            texts.append(t("这些歌词不认识，读音是猜的：{words}。唱错了就在歌词后面写上读音，例如 read=red、地=de", words=", ".join(self.unknown[:20])))
-        together = teams.together(self.rows)
-        if together:
-            texts.append(t("同一批人在唱，分开时平分、合起来时一起唱：{names}。不对的话，在“谱子 → 分开又合起来的声部”里改", names=together))
-        high = check.too_high(self.document)
-        if high:
-            texts.append(check.high_words(self.document, high) + t("点这里改成低八度"))
-        if "\n".join(texts) == self.notice.cget("text"):
-            return
-        self.notice.configure(text="\n".join(texts), cursor="hand2" if high else "", text_color=ACCENT if high else SOFT)
         if texts:
-            self.notice.grid(row=1, columnspan=2, sticky="w", padx=20)
+            short.append(t("{count} 条提醒", count=len(texts)))
+        if self.unknown:
+            texts.append(t("这些歌词不认识，读音是猜的：{words}。唱错了就在歌词后面写上读音，例如 read=red、地=de", words=", ".join(self.unknown[:20]) + ("……" if len(self.unknown) > 20 else "")))
+            short.append(t("{count} 个词的读音是猜的", count=len(self.unknown)))
+        same, near = teams.together(self.rows)
+        if same or near:
+            texts.append((t("同一批人，分开时平分：{names}。", names=same) if same else "") + (t("只印一行时一起唱：{names}。", names=near) if near else "")
+                         + t("不对的话，在“谱子 → 分开又合起来的声部”里改"))
+            short.append(t("有声部分开又合起来"))
+        self.hint.configure(text=("▾  " if self.notice_open else "▸  ") + " · ".join(short) if short else "")
+        high = check.too_high(self.document)
+        for label, words in ((self.notice, "\n".join(texts) if self.notice_open else ""), (self.octave, check.high_words(self.document, high) + t("点这里改成低八度") if high else "")):
+            if words != label.cget("text"):
+                label.configure(text=words)
+                label.pack(anchor="w") if words else label.pack_forget()
+        if self.notice.cget("text") or high:
+            self.notes.grid(row=1, columnspan=2, sticky="w", padx=20, pady=(0, 4))
         else:
-            self.notice.grid_forget()
+            self.notes.grid_forget()
+
+    def _fold_notice(self):
+        self.notice_open = not self.notice_open
+        self._show_notice()
 
     def _switch_language(self, name):
         """换语言：重新画一遍界面，保留已经打开的谱子和做过的选择。"""
@@ -975,12 +1049,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def choose_teams(self):
         """哪些行是同一批人在唱。"""
         self._settle()
-        chosen = teams.ask(self, self.score, self.rows)
-        if chosen and any(row.team != chosen[teams.own(row.line)] for row in self.rows if not row.line.piano):
+        chosen = teams.ask(self, self.rows)
+        if chosen and chosen != tuple({teams.own(row.line): getattr(row, level) for row in self.rows if not row.line.piano} for level in ("team", "section")):
             before = {row.team: teams.mates(row, self.rows) for row in self.rows if not row.line.piano}
             for row in self.rows:
                 if not row.line.piano:
-                    row.team = chosen[teams.own(row.line)]
+                    row.team, row.section = (x[teams.own(row.line)] for x in chosen)
             counts = teams.people(self.rows, self.score)
             for row in self.rows:            # 没有变的那几批，人数留着用户定的
                 if teams.mates(row, self.rows) not in before.values():
@@ -1092,7 +1166,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.result = self.export_choice = None
             self.player.mixer = self.mixer
         self._use_rows(score, {})
-        choices, self.lost = session.restore(path, self.rows, saved)
+        choices, self.lost = session.restore(path, self.rows, self.score, saved)
         for name, table in (("quality", QUALITY), ("latin", LATIN), ("tuning", TUNING)):
             if isinstance(choices.get(name), int) and 0 <= choices[name] < len(table):
                 setattr(self, name + "_choice", choices[name])
@@ -1122,13 +1196,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """给新读出来的谱子安排每一行；old 里同一条线的行接着用，设置都还在。"""
         singers = [line for line in score.lines if not line.piano]
         rows = []
-        guessed = teams.guess(score)
-        for line, pan, seat in zip(score.lines, positions(score.lines), seats(score.lines, guessed)):
+        team, section = teams.guess(score)
+        for line, pan, seat in zip(score.lines, positions(score.lines), seats(score.lines, section)):
             row = Row(line, PIANO if line.piano else PARTS[singers.index(line) % len(PARTS)])
             rows.append(row)
             row.pan, row.seat = pan, seat
             if not line.piano:
-                row.team = teams.own(line) if old else guessed[teams.own(line)]
+                row.team, row.section = (teams.own(line) if old else x[teams.own(line)] for x in (team, section))
         counts = teams.people(rows, score)
         for row in rows:
             row.people = counts.get(row.team, teams.PEOPLE)
@@ -1150,7 +1224,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             gone = [row for row in old.values() if row.line.part == part and row.line.key not in known]
             if not gone:
                 continue
-            people, team = gone[0].people, gone[0].team
+            people, team, section = gone[0].people, gone[0].team, gone[0].section
             for n, i in enumerate(places):
                 fresh, first = rows[i], gone[min(n, len(gone) - 1)]
                 if n < len(gone):            # 原来的行接着用
@@ -1160,7 +1234,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 else:
                     fresh.follow(first)
             for i in places:
-                rows[i].people, rows[i].team = people, team
+                rows[i].people, rows[i].team, rows[i].section = people, team, section
 
     # ---------- 改谱子 ----------
     def edit(self, action, quick=True):
@@ -1264,7 +1338,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.clicking:
             self.player.set_clicks(Clicks(score))
         self._show_title()
-        if self.notice.cget("text"):         # 本来没有的，写着写着冒出来会把谱子往下推
+        if self.hint.cget("text") or self.octave.cget("text"):         # 本来没有的，写着写着冒出来会把谱子往下推
             self._show_notice()
         self._show_time()
         self._sketch()
@@ -1571,6 +1645,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._work(work)
 
     def _working_look(self):
+        self.working = True
+        self._show_bottom()
         self.bar.set(0)
         self.bar.pack(fill="x", pady=(6, 0))
         if self.tabs:
@@ -1886,7 +1962,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _agree(self, missing):
         """第一次用某个声库时，说明使用条款并征得同意。"""
-        box = ctk.CTkToplevel(self, fg_color=PAGE)
+        box = Dialog(self)
         box.title(t("下载声音"))
         box.transient(self)
         box.resizable(False, False)
@@ -1940,6 +2016,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         state = "disabled" if busy else "normal"
         self.language.configure(state=state)
         if self.score:
+            self._show_bottom()
             for w in (self.quality, self.latin, self.tuning, self.go):
                 w.configure(state=state)
             for row in self.rows:
@@ -2139,7 +2216,8 @@ class Row:
     def __init__(self, line, color):
         self.line, self.color, self.original = line, color, list(line.loudness)
         self.volume, self.muted, self.solo, self.hushed, self.locked = 1.0, False, False, False, False
-        self.people, self.team = 4, teams.own(line)          # 这一批一共几个人，和哪些行是同一批。只影响音量，不用重新唱
+        self.people = 4                      # 这一批一共几个人。只影响音量，不用重新唱
+        self.team = self.section = teams.own(line)           # 和哪些行是同一批人、同一个大声部
         self.share = [(0.0, 1.0)]            # 每个时刻占这一批人的几分之几，由 teams.share 算
         self.base, self.pan, self.seat = None, 0.0, 0
         self.track = self.recipe = None      # recipe 记录这条音轨是用什么声音和效果合成的；修补过的是 None
@@ -2192,11 +2270,11 @@ class Row:
     def state(self):
         """可以撤回的设置。"""
         # 力度曲线没动过就记成 None：跟着谱子上的强弱记号走
-        return self.voice, tuple(self.line.loudness) if self.edited else None, self.line.pedalled, self.volume, self.people, self.muted, self.solo, self.team
+        return self.voice, tuple(self.line.loudness) if self.edited else None, self.line.pedalled, self.volume, self.people, self.muted, self.solo, self.team, self.section
 
     @state.setter
     def state(self, state):
-        self.voice, loudness, self.line.pedalled, self.volume, self.people, self.muted, self.solo, self.team = state
+        self.voice, loudness, self.line.pedalled, self.volume, self.people, self.muted, self.solo, self.team, self.section = state
         self.line.loudness = list(self.original if loudness is None else loudness)
         self.apply()
 
@@ -2318,12 +2396,12 @@ def sing_without_window(path, out):
         if not voices.is_installed(k):
             voices.install(k)
     jobs = [Job(line, sound_file("piano", line) if line.piano else default_voice(line), pan, seat)
-            for line, pan, seat in zip(score.lines, positions(score.lines), seats(score.lines, teams.guess(score)))]
+            for line, pan, seat in zip(score.lines, positions(score.lines), seats(score.lines, teams.guess(score)[1]))]
     mixer = Work().mixer
     mixer.tracks, _ = render(jobs, score.end, singers=1, steps=4)
-    guessed, rows = teams.guess(score), [Row(line, "") for line in score.lines]
+    (team, section), rows = teams.guess(score), [Row(line, "") for line in score.lines]
     for row, track in zip(rows, mixer.tracks):
-        row.track, row.team = track, guessed.get(teams.own(row.line), row.team)
+        row.track, row.team, row.section = track, *(x.get(teams.own(row.line), row.team) for x in (team, section))
     counts = teams.people(rows, score)
     for row in rows:
         row.people = counts.get(row.team, row.people)

@@ -21,11 +21,12 @@ PAUSE = .4                                   # 歇了这么多秒，前后的字
 SLANG = {"tryna": "t r ay n ax", "coulda": "k uh d ax", "shoulda": "sh uh d ax", "woulda": "w uh d ax", "musta": "m ah s t ax", "sorta": "s ao r t ax",
          "imma": "ay m ax", "ima": "ay m ax", "finna": "f ih n ax", "cuz": "k ax z", "coz": "k ax z", "woah": "w ow", "whoah": "w ow", "ayy": "ey", "doot": "d uw t", "ooo": "uw", "im": "ay m",
          "o'er": "ao r", "e'er": "eh r", "ne'er": "n eh r", "where'er": "w eh r eh r", "whene'er": "w eh n eh r", "howe'er": "hh aw eh r",
+         "canst": "k ae n s t", "hadst": "hh ae d s t", "didst": "d ih d s t", "wouldst": "w uh d s t", "couldst": "k uh d s t", "shouldst": "sh uh d s t",
          "'neath": "n iy th", "thro'": "th r uw", "hosanna": "hh ow z ae n ax", "lullay": "l ah l ey"}
 # 写法一样、读音不一样的词，歌词里通常是这样读的（词典里排第一的常常是另一个）
 SUNG = {"live": "l ih v", "lives": "l ih v z", "wind": "w ih n d", "tear": "t ih r", "tears": "t ih r z", "read": "r iy d", "lead": "l iy d",
         "wound": "w uw n d", "wounds": "w uw n d z", "use": "y uw z", "close": "k l ow s", "bow": "b ow", "bass": "b ey s",
-        "content": "k ax n t eh n t", "cause": "k ao z", "excuse": "ih k s k y uw z"}
+        "dost": "d ah s t", "doth": "d ah th", "content": "k ax n t eh n t", "cause": "k ao z", "excuse": "ih k s k y uw z"}
 THINGS = "me us it them you him my your our his her their the this that these those every"
 # 看前后的词换一种读法：(词, 前面是这些词, 后面是这些词, 读音)，空着就是不看
 SENSES = [(word, set(before.split()), set(after.split()), sound.split()) for word, before, after, sound in (
@@ -114,6 +115,8 @@ def to_sounds(notes, bank, latin="english"):
     """
     sounds, unknown = [None] * len(notes), []
     notes, given = _given(notes)
+    if latin == "english":
+        notes = _mended(notes)
     pinyin = iter(read(_sentences(notes)))
     stutters = {}                            # 重复的音节属于哪个单词，比如 ri 属于 rise
     if latin == "english":
@@ -148,7 +151,25 @@ def to_sounds(notes, bank, latin="english"):
                                 _syllables(parts, stutters, bank, unknown, _around(notes, i, j))):
                 sounds[k] = sound
             i = j
-    return sounds, unknown
+    listed = {}                              # 同一个词只说一次，不带标点
+    for word in unknown:
+        listed.setdefault(_letters(word) or word, word if HANZI.search(word) else word.strip(" ,.;:!?…\"“”()-_"))
+    return sounds, list(listed.values())
+
+
+def _mended(notes):
+    """漏了连字符的词接起来：Con sumed 是 consumed。后一半单独不是词、接上前面才是的，才这样做。"""
+    notes, last = list(notes), None
+    for i, n in enumerate(notes):
+        if not n.lyric:
+            continue
+        before = notes[last] if last is not None else None
+        words, after = english_words(), next((x for x in notes[i + 1:] if x.lyric), None)
+        if (before and before.lyric and not n.joined and not before.joined and not (after and after.joined) and re.fullmatch("[A-Za-z]+", before.lyric) and n.start - notes[i - 1].end < PAUSE
+                and not (key := _letters(n.lyric)) in words and not _derived(key) and _letters(before.lyric) + key in words):
+            notes[i] = replace(n, joined=True)
+        last = i
+    return notes
 
 
 def _letters(text):
@@ -218,11 +239,23 @@ def _syllables(parts, stutters, bank, unknown, around=("", "")):
 
 def _word(word, count, bank, unknown, around=("", "")):
     """把一个英文单词分给 count 个音符。around 是前一个和后一个词，有些词要看它们才知道怎么读。"""
+    pieces = [x for x in re.split(r"[\s,;:.!?]+", word) if _letters(x)]
+    if len(pieces) > 1 and count == 1:       # 一个音上写了两个词，例如 take,Death’s：连着唱
+        return _spread([p for piece in pieces for p in _phonemes(piece, 1, bank, unknown, ("", ""))], 1, bank)
+    return _spread(_phonemes(word, count, bank, unknown, around), count, bank)
+
+
+def _phonemes(word, count, bank, unknown, around):
+    """一个英文单词的音素。"""
     key = _letters(word)
     words, bare = english_words(), key.strip("'")
     if key not in bank.english:
         key = next((x for x in _spellings(key) if x in words), key)
     ways = ([SUNG[key].split()] if key in SUNG else [bank.english[key]] if key in bank.english else []) + words.get(key, [])
+    if not ways:
+        ways = _derived(bare)
+        if count == 1:                       # 只有一个音：seest 唱成 see'st
+            ways.sort(key=lambda way: sum(p in OPEN for p in way))
     if not ways:
         if bare:
             unknown.append(word)
@@ -234,7 +267,35 @@ def _word(word, count, bank, unknown, around=("", "")):
         phonemes = phonemes[:-1] + ["ih", "d"]                   # bless-ed 这样分成两个音的，最后的 ed 要唱出来
     if key == "the" and _opening(around[1]) in OPEN:
         phonemes = ["dh", "iy"]                                  # the end：元音前面的 the
-    return _spread(phonemes, count, bank)
+    return phonemes
+
+
+AFTER = "in on of to by with at from unto upon for fore after soever".split()
+
+
+@lru_cache(maxsize=4096)
+def _derived(key):
+    """老式英文和合起来的词，词典里没有，但是照着词典里的词就能读：fadeth 是 fade + eth，perceiv'st 是 perceive + st，whereon 是 where + on。"""
+    words, found = english_words(), []
+    for tail in ("est", "st", "eth"):
+        cut = key.removesuffix(tail)
+        stem = cut.rstrip("'")
+        if stem == key or len(stem) < 2:
+            continue
+        bases = [stem, stem + "e", re.sub(r"(.)\1$", r"\1", stem), re.sub("i$", "y", stem)]
+        if tail != "st" or cut != stem:      # see 加 st 是 seest；fad 也是词，可是 fadeth 是 fade 来的
+            if stem.endswith("e") or re.search("(^|[^aeiou])[aeiou][^aeiouwxy]$", stem):
+                bases[:2] = bases[1::-1]
+        base = next((words[b][0] for b in bases if b in words), None)
+        if base:
+            found += [base + ["ih", "th"]] if tail == "eth" else [base + ["ih", "s", "t"], base + ["s", "t"]] if tail == "est" else [base + ["s", "t"], base + ["ih", "s", "t"]]
+            break
+    if not found:
+        for i in range(len(key) - 2, 2, -1):
+            first, second = key[:i], key[i:]
+            if first in words and second in words and (first in ("where", "there", "here") and second in AFTER or min(len(first), len(second)) >= 4):
+                return [words[first][0] + words[second][0]]
+    return found
 
 
 def _spellings(key):

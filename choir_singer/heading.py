@@ -5,8 +5,9 @@ from dataclasses import dataclass
 import customtkinter as ctk
 
 from .i18n import t
+from .popup import Dialog
 from .system import CTRL
-from .theme import CARD, EDGE, INK, PAGE, SOFT
+from .theme import CARD, EDGE, INK, SOFT
 
 FIELDS = {"title": "标题", "subtitle": "副标题", "lyricist": "作词", "composer": "作曲", "arranger": "编曲"}
 SIDES = {"title": "center", "subtitle": "center", "lyricist": "left", "composer": "right", "arranger": "right"}
@@ -145,7 +146,7 @@ def staff_top(root):
 def ask(app, document):
     """修改谱头的窗口。返回新的 {种类: 文字}；取消就返回 None。"""
     now, answer, fields = read(document.root), [], {}
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(t("标题和作者"))
     box.transient(app)
     box.resizable(False, False)

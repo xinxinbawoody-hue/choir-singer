@@ -6,7 +6,7 @@ import customtkinter as ctk
 
 from . import about, i18n
 from .i18n import t
-from .popup import Popup, close
+from .popup import Dialog, Popup, close
 from .staffview import SPACES
 from .system import MAC
 from .tabs import titles
@@ -56,6 +56,7 @@ HELP = (
         "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
         "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。",
         "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”；要给 DAW 或者钢琴软件用，选“导出 MIDI”。")),
+    ("底栏", ("“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。",)),
     ("音量", ("点“音量控制”（或按 F10），右边会出现每个声部的音量、静音 M、独奏 S、人数和声音。再点一次收起来。",)),
     ("播放", ("空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。",
             "点节拍器，播放时会打拍子。“播放”菜单里还可以选“播放以前先数一小节”。这些声音不会进导出的音频。")),
@@ -115,11 +116,14 @@ def _contents(app):
                 (tick(app.view == "tracks", t("音轨")), "", lambda: app.show_view("tracks")), None,
                 (tick(app.view == "staff" and app.side_open, t("音量控制")), "F10", app.toggle_side),
                 (tick(app.side_out, t("音量控制单独放")), "", lambda: app.move_side(not app.side_out)), None,
+                (tick(app.shown["bottom"], t("底栏（演唱和播放）")), "F9", lambda: app.toggle_shown("bottom")),
+                (tick(app.shown["bottom"] and app.shown["effects"], t("底栏里的效果和音准")), "", lambda: app.toggle_shown("effects")),
+                (tick(app.shown["bottom"] and app.shown["words"], t("最底下的说明文字")), "", lambda: app.toggle_shown("words")), None,
                 (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
                 (t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
                 (t("谱子上的字体…"), "", app.choose_fonts if editing else None), None, t("歌词间距"),
                 *((tick(i == app.space_choice, t(name)), "", lambda i=i: app.choose_space(i)) for i, name in enumerate(SPACES))]),
-            (t("播放"), only(idle, [
+            (t("播放"), [(t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(idle, [
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,
                 (t("上一小节"), "", lambda: app.skip_bar(-1)), (t("下一小节"), "", lambda: app.skip_bar(1)),
                 (t("回到光标"), "", app.find_playhead),
@@ -186,7 +190,7 @@ def show_help(app):
         opened.lift()
         opened.focus_set()
         return opened
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.is_help = True
     box.title(t("怎么写谱"))
     box.transient(app)

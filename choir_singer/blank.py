@@ -8,9 +8,10 @@ import customtkinter as ctk
 from . import heading, marks, settings
 from .document import Document
 from .i18n import t
+from .popup import Dialog
 from .signatures import KEY_NAMES, METERS
 from .signdialog import key_words, read_meter
-from .theme import CARD, EDGE, INK, PAGE, SOFT
+from .theme import CARD, EDGE, INK, SOFT
 
 HIGH, TENOR, LOW = ("G", 2, 0), ("G", 2, -1), ("F", 4, 0)    # 谱号、写在第几线、移几个八度
 PIANO = "钢琴"
@@ -97,7 +98,7 @@ def _number(field, low, high):
 
 def ask(app):
     """新建谱子的窗口。返回 (标题, MusicXML)；取消就返回 None。"""
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(t("新建谱子"))
     box.transient(app)
     box.resizable(False, False)

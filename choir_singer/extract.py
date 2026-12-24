@@ -8,8 +8,9 @@ from . import heading
 from .document import Document
 from .i18n import t
 from .marks import place, timed
+from .popup import Dialog
 from .score import bend_of, signposts, tempo_of
-from .theme import ACCENT, CARD, INK, PAGE, PRESSED, SOFT
+from .theme import ACCENT, CARD, INK, PRESSED, SOFT
 
 
 def names(root):
@@ -91,7 +92,7 @@ def take(root, picked):
 
 def ask(app, root):
     """挑声部的窗口。返回 [第几个声部]；取消就是空的。"""
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(t("抽出声部"))
     box.transient(app)
     box.resizable(False, False)
