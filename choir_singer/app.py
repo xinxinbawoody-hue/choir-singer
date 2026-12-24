@@ -116,7 +116,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.bind("<Home>", lambda e: isinstance(self.focus_get(), tk.Entry) or self.play_from_start())
         self.protocol("WM_DELETE_WINDOW", self.leave)
         keep_input_method_out(self)
-        self.bind("<Button-1>", lambda e: self.score and self.headers.finish_typing(), add="+")
+        self.bind("<Button-1>", lambda e: self.score and e.widget is not self.headers.canvas and self.headers.finish_typing(), add="+")
         for keys, step in ((f"<{CTRL}-z>", -1), (f"<{CTRL}-Z>", -1), (f"<{CTRL}-y>", 1), (f"<{CTRL}-Y>", 1), (f"<{CTRL}-Shift-Z>", 1), (f"<{CTRL}-Shift-z>", 1)):
             self.bind(keys, lambda e, step=step: self.undo(step))
         for keys, factor in (("plus", 1.5), ("equal", 1.5), ("KP_Add", 1.5), ("minus", 1 / 1.5), ("KP_Subtract", 1 / 1.5)):
