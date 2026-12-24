@@ -13,13 +13,14 @@ import resvg_py
 from PIL import Image
 
 from . import fonts, heading, repeats
-from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of
+from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of, syllables
 from .drawing import paint
 from .engraving import GAP, SCALE
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength,
                     strength, stretch)
 from .popup import Popup, ToolWindow, close as close_popup
+from .score import HANZI
 from .signdialog import ask_sign, ask_tempo, ask_transpose
 from .system import CTRL, Picture, density, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
@@ -1133,10 +1134,20 @@ class StaffView:
             whole = entry.selection_present() and entry.index("sel.first") == 0 and entry.index("sel.last") == entry.index("end")
             if whole or not entry.selection_present() and entry.index("insert") == (entry.index("end") if step > 0 else 0):
                 return go(step, None)
+
+        def pasted(event):
+            """粘贴一整段歌词：一个音一个字。只有一个字就照常粘贴。"""
+            try:
+                if len(syllables(self.canvas.clipboard_get())) > 1:
+                    self.paste_words()
+                    return "break"
+            except tk.TclError:
+                return "break"
         entry.bind("<Right>", lambda e: arrow(1))
         entry.bind("<Left>", lambda e: arrow(-1))
         entry.bind("<Down>", lambda e: (self._other_verse(1), "break")[1])
         entry.bind("<Up>", lambda e: (self._other_verse(-1), "break")[1])
+        entry.bind("<<Paste>>", pasted)
         entry.bind("<Escape>", lambda e: (self.close_entry(save=False), "break")[1])
         entry.bind("<FocusOut>", lambda e: self.close_entry())
         self.app.tell(t("空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 取消") if verse == 1 else
@@ -1163,8 +1174,39 @@ class StaffView:
         size = max(round(LYRIC * self.drawn), 8)
         return x, page.top + y - .335 * size, size
 
+    def paste_words(self):
+        """把剪贴板里的一段歌词从选中的音开始，一个音一个字地写上。"""
+        verse, name = self.entry[4] if self.entry else 1, self.entry[1] if self.entry else self._one()
+        try:
+            text = self.canvas.clipboard_get()
+        except tk.TclError:
+            text = ""
+        if not syllables(text):
+            self.app.tell(t("先复制一段歌词，再回来粘贴"))
+        elif name:
+            self.close_entry(save=False)
+            self._fill_words(name, text, verse)
+        else:
+            self.app.tell(t("请先点选一个音符"))
+
+    def _fill_words(self, name, text, verse):
+        """依次写上，返回写到了哪个音。"""
+        result = []
+
+        def fill(document):
+            result[:] = document.fill_lyrics(name, text, verse)
+            if not result[0]:
+                raise EditError(Text("后面没有音符可以写歌词了"))
+            return result[0][-1:]
+        if not self._edit([name], fill, sound=False):
+            return None
+        filled, left = result
+        self.app.tell(t("歌词比音符多，还剩 {count} 个字没有地方放", count=left) if left else
+                      t("给 {count} 个音写上了歌词，不对的话按 Ctrl+Z 撤回", count=len(filled)))
+        return filled[-1]
+
     def close_entry(self, save=True, joined=None):
-        """收起输入框，歌词有变化就写进谱子。"""
+        """收起输入框，歌词有变化就写进谱子。一次写了好几个汉字，就分给后面的音。"""
         if not self.entry:
             return
         (entry, name, words, was_joined, verse), self.entry = self.entry, None
@@ -1173,6 +1215,8 @@ class StaffView:
         entry.destroy()
         self.canvas.focus_set()
         joined = was_joined if joined is None else joined
+        if save and name in self.app.document.notes and len(HANZI.findall(text)) > 1 >= len(HANZI.findall(words)):
+            return self._fill_words(name, text, verse)
         extend, text = text.endswith("_"), text.rstrip("_")
         if save and name in self.app.document.notes and (text + "_" * extend, joined and bool(text)) != (words, was_joined):
             if self._edit([name], lambda d: d.set_lyric(name, text, joined, extend, verse), sound=False):
@@ -1191,7 +1235,7 @@ class StaffView:
 
     def _next_word(self, step, joined):
         name, verse = self.entry[1], self.entry[4]
-        self.close_entry(joined=joined)
+        name = self.close_entry(joined=joined) or name       # 一次写了好几个字，就从最后一个接着写
         document = self.app.document
         while name := document.around(name, step):
             note = document.notes[name]

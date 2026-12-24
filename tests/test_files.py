@@ -54,9 +54,9 @@ class BlankTest(unittest.TestCase):
         self.assertEqual(blank.file_name("..."), "新谱子")
 
     def test_voices_follow_the_names(self):
-        low = lambda name: SimpleNamespace(name=name, piano=False, middle=50)
-        self.assertEqual([default_voice(low(name)) for name in ("女低", "Alto 2", "男高", "Voice")], ["qixuan", "qixuan", "tiger", "tiger"])
-        self.assertEqual(default_voice(SimpleNamespace(name="Tenor", piano=False, middle=72)), "tiger")
+        low = lambda name: SimpleNamespace(whole=name, piano=False, middle=50)
+        self.assertEqual([default_voice(low(name)) for name in ("女低", "Alto 2", "男高", "Voice", "T", "S")], ["qixuan", "qixuan", "tiger", "tiger", "tiger", "qixuan"])
+        self.assertEqual(default_voice(SimpleNamespace(whole="Tenor", piano=False, middle=72)), "tiger")
 
 
 class PedalTest(unittest.TestCase):

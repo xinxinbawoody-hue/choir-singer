@@ -2,7 +2,7 @@
 import os
 import time
 
-from .voices import app_folder
+from .system import app_folder
 
 SLOW = .25                                   # 界面停了这么久（秒）就记下来
 

@@ -44,6 +44,7 @@ LAYOUTS = {
         embeds={"dur": "dsdur/embeds/{}.emb", "pitch": "dspitch/embeds/{}.emb", "var": "dsvariance/embeds/{}.emb",
                 "acoustic": "embeds/{}.emb"}),
 }
+CONSONANT = 50                               # 一个辅音最多多少帧，大约 0.6 秒
 LONG = 480                                   # 一个音素最多连着唱多少帧，大约 5.5 秒
 
 
@@ -124,7 +125,8 @@ class Bank:
                               word_div=[len(g[1]) for g in groups], word_dur=np.diff(starts))
         predicted = self._run("dur", encoder_out=enc, x_masks=mask, spk_embed=spk("dur", len(seq)),
                               ph_midi=[g[2] + shift for g in groups for _ in g[1]])[0][0]
-        durations = fit_durations(np.maximum(predicted, .1), [len(g[1]) for g in groups], np.diff(starts))
+        durations = fit_durations(np.maximum(predicted, .1), [len(g[1]) for g in groups], np.diff(starts),
+                                  np.array([p in self.vowels for p in seq]))
 
         enc, _ = self._run("pitch_ling", tokens=tokens("pitch"), languages=lang, ph_dur=durations)
         pitch = self._run(
@@ -183,8 +185,11 @@ def tune(pitch, notes, vowel, amount):
     return pitch
 
 
-def fit_durations(predicted, sizes, rooms):
-    """把预测的音素长度缩放到每组的实际时间里，返回整数帧数。"""
+def fit_durations(predicted, sizes, rooms, vowel):
+    """把预测的音素长度缩放到每组的实际时间里，返回整数帧数。
+
+    vowel 是每个音素是不是元音。很长的音常常估得太短：多出来的时间都给元音，后面的辅音不能跟着拉长，不然最后一两秒听起来像没声了。
+    """
     result, i = [], 0
     for k, (size, room) in enumerate(zip(sizes, rooms)):
         d = predicted[i:i + size].astype(float)
@@ -192,6 +197,11 @@ def fit_durations(predicted, sizes, rooms):
         if k == 0:                           # 开头的空白吃掉多余时间，辅音保持自然长度
             d[1:] *= min(1, room * .8 / max(d[1:].sum(), .1))
             d[0] = room - d[1:].sum()
+        elif size > 1:
+            held = np.r_[True, vowel[i - size + 1:i]]                  # 开头的总是元音
+            short = np.minimum(np.minimum(d * room / d.sum(), d * 1.3), CONSONANT)[~held]
+            d[held] *= (room - short.sum()) / d[held].sum()
+            d[~held] = short
         edges = np.round(np.cumsum(np.r_[0, d]) / d.sum() * room).astype(int)
         result += list(np.diff(edges))
     return np.array(result)

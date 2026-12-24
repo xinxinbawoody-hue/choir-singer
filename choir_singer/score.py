@@ -55,6 +55,11 @@ class Line:
     key: str = ""                                                 # 声部编号加上是第几条线：改了名字也不变
 
     @property
+    def whole(self):
+        """所在声部的名字：去掉拆成几条线时加的编号。"""
+        return self.name.rsplit(" ", 1)[0] if " " in self.key else self.name
+
+    @property
     def end(self):
         return max(n.end for n in self.notes)
 
@@ -330,11 +335,13 @@ def read_tree(root, known=None):
             lines.append(_read_piano(name, voices, dyn, wedges, pedal, clock))
             lines[-1].key = part.get("id")
             continue
+        split = 0
         for (staff, voice), chords in sorted(voices.items()):
             size = max(len(c) for c in chords.values())
             for i in range(size):          # 同一声部里的和弦，从高到低拆成几条线
                 which = f" {staff}-{voice}" + (f"-{i + 1}" if size > 1 else "") if len(voices) > 1 or size > 1 else ""
-                lines.append(Line(name + which, _pick_line(chords, i),
+                split += 1
+                lines.append(Line(name + (f" {split}" if which else ""), _pick_line(chords, i),
                                   _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which))
 
     _fill_missing_lyrics([line for line in lines if not line.piano], warnings)

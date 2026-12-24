@@ -161,3 +161,12 @@ def tell_failure(words):
 
 for kind in tkinter.font.Font, tk.Variable, tk.Image, ImageTk.PhotoImage, Picture:
     _delete_on_main(kind)
+
+
+def app_folder():
+    """存放声音和设置的地方。"""
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ChoirSinger"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "ChoirSinger"
+    return Path.home() / ".local" / "share" / "choir-singer"

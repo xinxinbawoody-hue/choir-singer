@@ -41,6 +41,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - To write notes, press `N`, choose a length and click on the staff. Click above or below an existing note to make a chord.
 - `Shift` + click selects a range and `Ctrl` + click adds or removes one note. `Ctrl` + `C`, `X`, `V` copy, cut and paste.
 - Click a lyric to change it, or double-click a note to write one. Space goes to the next note, `-` continues the word on the next note and `_` at the end adds an extender line. The down arrow goes to the next verse.
+- Paste a whole passage of lyrics on a note and it is spread over the following notes, one syllable each. Split words with hyphens (`eve-ning`); more hyphens hold a syllable longer (`ah--`).
 - Marks opens a small window with dynamics, hairpins, pedal lines, slurs, articulations, triplets, ornaments and breath marks.
 - The Score menu has transposing the whole score, key and time signatures, tempo, bars, repeats and jumps (D.C., D.S., Fine, Coda), part names, page setup, and the title and composer. Automatic pedal for the piano is in the Notes menu.
 - `Enter` starts a new line after the selected bar.

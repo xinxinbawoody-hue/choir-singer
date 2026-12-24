@@ -15,7 +15,7 @@ import soundfile as sf
 
 from choir_singer import backup, draft, heading, session, settings
 from choir_singer.app import Base, Row
-from choir_singer.document import Document, EditError, midi_of, pitch_of
+from choir_singer.document import Document, EditError, midi_of, pitch_of, syllables
 from choir_singer.drawing import paint, read_path, read_row, save_pdf
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
@@ -838,6 +838,18 @@ class RenameTest(unittest.TestCase):
         d.change(d.rename, p, "Keys")
         line = read_tree(d.root).lines[-1]
         self.assertEqual((line.name, line.piano), ("Keys", True))
+
+    def test_a_whole_line_of_lyrics(self):
+        for text, wanted in (("晚风，轻轻", ["晚", "风，", "轻", "轻"]), ("“我说：好！”", ["“我", "说：", "好！”"]), ("啊--我们", ["啊", "", "", "我", "们"]),
+                             ("Eve-ning wind, don't stop", ["Eve+", "ning", "wind,", "don't", "stop"]), ("a--men la_", ["a+", "", "men", "la", ""]),
+                             ("好。Love 你", ["好。", "Love", "你"]), ("…… --", [])):
+            self.assertEqual([word + "+" * joined for word, joined in syllables(text)], wanted)
+        d = Document(load_tree(EXAMPLE))
+        names = [n for n in d.notes if d.place[n][0] == 0 and d.notes[n].find("pitch") is not None]
+        filled, left = d.fill_lyrics(names[2], "eve-ning 我--")
+        self.assertEqual((filled, left), (names[2:7], 0))
+        self.assertEqual([d.lyric(n) for n in filled], [("eve", True), ("ning", False), ("我", False), ("", False), ("", False)])
+        self.assertEqual(d.fill_lyrics(names[-1], "一二三"), ([names[-1]], 2))
 
     def test_reading_only_what_changed(self):
         """改过以后只重读改过的小节，读出来的要和从头读的一样。"""

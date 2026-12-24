@@ -175,7 +175,13 @@ ENGLISH = {
     "仅限非商业用途，请注明声库“TIGER”（作者 tigermeat）。商用需要向作者购买授权。":
         "Non-commercial use only. Please credit the voice “TIGER” by tigermeat. "
         "Commercial use requires a licence from the author.",
-    "下载中断了，请重试。": "The download was interrupted. Please try again.",
+    "下载地址打不开了（{code}）。可能是软件太旧，请看看有没有新版本。": "The download address no longer works ({code}). Please look for a newer version of the app.",
+    "存不下来，可能是硬盘满了。腾出一些空间，再点“开始演唱”会接着下载。\n（{reason}）":
+        "Could not save the download. The disk may be full. Free some space, then click Sing to continue.\n({reason})",
+    "网络断了，或者连不上下载的网站。下好的部分已经留着，网好了再点“开始演唱”会接着下载。\n（{reason}）":
+        "The connection was lost, or the download site cannot be reached. What was downloaded is kept: click Sing to continue once you are back online.\n({reason})",
+    "硬盘空间不够：装“{name}”要空出 {need} GB，现在只剩 {free} GB。": "Not enough disk space: “{name}” needs {need} GB free, but only {free} GB is left.",
+    "下载的文件坏了，已经删掉。请再点一次“开始演唱”重新下载。": "The downloaded file was damaged and has been deleted. Click Sing to download it again.",
     "请在 MuseScore 里选“文件 → 导出 → MusicXML”，再打开导出的文件。":
         "In MuseScore, choose File → Export → MusicXML, then open the exported file.",
     "没有找到 MuseScore。{hint}": "MuseScore was not found. {hint}",
@@ -268,6 +274,14 @@ ENGLISH = {
     "翻转符干（朝上或朝下）": "Flip stem (up or down)",
     "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。": "Click any lyric to edit it. For a note without lyrics, double-click it, or select it and press Ctrl+L.",
     "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。": "Press Space or the right arrow for the next note, the left arrow for the previous one. To split a word over several notes, press the hyphen, as in fu-ture.",
+    "一整段歌词可以先复制，再粘贴到第一个音上：一个音一个字地往后放。一个字要唱几个音，后面多写几个减号，例如 啊--。":
+        "Copy a whole passage of lyrics and paste it on the first note: it is spread over the notes, one syllable each. Split words with hyphens (fu-ture). "
+        "To hold a syllable over more notes, add more hyphens, as in ah--.",
+    "粘贴一段歌词，一个音一个字": "Paste lyrics, one syllable per note",
+    "先复制一段歌词，再回来粘贴": "Copy some lyrics first, then paste them here",
+    "后面没有音符可以写歌词了": "There are no more notes for lyrics",
+    "歌词比音符多，还剩 {count} 个字没有地方放": "There are more syllables than notes: {count} left over",
+    "给 {count} 个音写上了歌词，不对的话按 Ctrl+Z 撤回": "Wrote lyrics on {count} notes. Press Ctrl+Z to undo",
     "都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。": "All in the “Score” menu at the top. For time and key signatures you can choose the first and last bar.",
     "空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。": "Space plays and pauses, Home plays from the start. Playback begins at the selected note. Select a passage and click loop to repeat just that.",
     "打开谱子…": "Open score…",
@@ -357,6 +371,11 @@ ENGLISH = {
     "没有发现问题：音都唱得到，有地方换气，歌词和小节也对得上。": "Nothing found: the notes are singable, there is room to breathe, and lyrics and bars fit.",
     "后面还有 {count} 处没有列出来，改好这些再检查一遍。": "{count} more are not listed. Fix these and check again.",
     "再检查一遍": "Check again",
+    "改成低八度": "Lower an octave",
+    "点这里改成低八度": " Click here to lower it an octave.",
+    "“{names}”用的是普通高音谱号，好多音高得唱不到。男声一般比这样写的低八度唱。":
+        "“{names}” is in a plain treble clef and many notes are too high to sing. Men usually sing such parts an octave lower.",
+    "改好了，谱号下面多了一个小 8。不对的话按 Ctrl+Z 撤回": "Done. The clef now has a small 8 below it. Ctrl+Z takes it back",
     "导出 MIDI（全部声部）…": "Export MIDI (all parts)…",
     "导出 MIDI（只有钢琴）…": "Export MIDI (piano only)…",
     "导出 MIDI": "Export MIDI",

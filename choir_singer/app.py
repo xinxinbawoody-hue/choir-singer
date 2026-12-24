@@ -295,6 +295,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.summary.pack(anchor="w")
         self._show_title()
         self.notice = self._label(self.drop, size=12, color=SOFT, justify="left", height=0, wraplength=980)
+        self.notice.bind("<Button-1>", lambda e: self.lower(check.too_high(self.document)))
         self._show_notice()
 
         self.side = ctk.CTkFrame(self.drop, fg_color="transparent")         # 五线谱右边的音量控制
@@ -676,7 +677,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             texts.append(t("谱子的强弱记号改过了，这些声部用回谱子上的力度：{names}", names=", ".join(self.lost)))
         if self.unknown:
             texts.append(t("这些歌词不认识，读音是猜的：{words}", words=", ".join(self.unknown[:20])))
-        self.notice.configure(text="\n".join(texts))
+        high = check.too_high(self.document)
+        if high:
+            texts.append(check.high_words(self.document, high) + t("点这里改成低八度"))
+        if "\n".join(texts) == self.notice.cget("text"):
+            return
+        self.notice.configure(text="\n".join(texts), cursor="hand2" if high else "", text_color=ACCENT if high else SOFT)
         if texts:
             self.notice.grid(row=1, columnspan=2, sticky="w", padx=20)
         else:
@@ -1204,6 +1210,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.clicking:
             self.player.set_clicks(Clicks(score))
         self._show_title()
+        self._show_notice()
         self._show_time()
         self._sketch()
         self._sing_soon()
@@ -1496,8 +1503,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
         def work():
             for k in missing:
-                name = t(voices.VOICES[k].name)
-                voices.install(k, lambda f: progress(f, t("正在下载 {name}：{percent}", name=name, percent=f"{f:.0%}")),
+                name, left = t(voices.VOICES[k].name), Countdown()
+                voices.install(k, lambda f: progress(f, t("正在下载 {name}：{percent}", name=name, percent=f"{f:.0%}") + left.left(f)),
                                stop.is_set)
             countdown = Countdown()
             singing_progress = lambda fraction, text: progress(fraction, text + countdown.left(fraction))
@@ -1663,6 +1670,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if number:
             place = next((at for at, name in self.score.bars if name == number), None)
             self.go_to(place) if place is not None else self.tell(t("没有第 {number} 小节", number=number))
+
+    def lower(self, parts):
+        """这几个声部改成低八度唱。"""
+        if parts and self.edit(lambda document: check.lower(document, parts), quick=False) is not None:
+            self.tell(t("改好了，谱号下面多了一个小 8。不对的话按 Ctrl+Z 撤回"))
 
     def check(self):
         """检查谱子。结果的窗口只开一个。"""

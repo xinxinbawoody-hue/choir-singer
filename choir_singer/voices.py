@@ -3,18 +3,15 @@ import json
 import os
 import re
 import shutil
-import sys
 import tarfile
-import urllib.request
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
-from .system import certificates
-
-
-class DownloadError(Exception):
-    """下载没有完成，消息可以直接给用户看。"""
+from .download import DownloadError, fetch
+from .i18n import Text, t
+from .system import app_folder
 
 
 @dataclass(frozen=True)
@@ -49,15 +46,6 @@ VOICES = {v.id: v for v in (
 )}
 
 
-def app_folder():
-    """存放声音和设置的地方。"""
-    if sys.platform == "win32":
-        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ChoirSinger"
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "ChoirSinger"
-    return Path.home() / ".local" / "share" / "choir-singer"
-
-
 def voices_folder():
     return Path(os.environ.get("CHOIR_SINGER_VOICES") or app_folder() / "voices")
 
@@ -67,33 +55,30 @@ def is_installed(voice_id):
 
 
 def install(voice_id, progress=lambda fraction: None, cancelled=lambda: False):
-    """下载并解压。中途失败或取消时不会留下半个声库。"""
+    """下载并解压。中途断了或者取消了，下好的部分留着，再来一次就接着下。"""
     info, folder = VOICES[voice_id], voices_folder() / voice_id
-    if folder.exists():
-        shutil.rmtree(folder)
-    folder.mkdir(parents=True)
-    done, total = 0, info.size_mb * 1_000_000
-    try:
-        for sub, url in info.urls.items():
-            temp = folder / "download.tmp"
-            with urllib.request.urlopen(url, timeout=60, context=certificates()) as source, open(temp, "wb") as target:
-                expected, got = int(source.headers.get("Content-Length") or 0), 0
-                while chunk := source.read(1 << 20):
-                    if cancelled():
-                        raise InterruptedError
-                    target.write(chunk)
-                    got += len(chunk)
-                    done += len(chunk)
-                    progress(min(.95, done / total * .95))
-            if expected and got != expected:
-                raise DownloadError("下载中断了，请重试。")
-            _unzip(temp, folder / sub)
-            temp.unlink()
-        (folder / "ready").write_text("ok")
-        progress(1.0)
-    except BaseException:
-        shutil.rmtree(folder, ignore_errors=True)
-        raise
+    folder.mkdir(parents=True, exist_ok=True)
+    need, free = info.size_mb * 3e6, shutil.disk_usage(folder).free          # 压缩包和解压出来的要同时放得下
+    if free < need:
+        raise DownloadError(Text("硬盘空间不够：装“{name}”要空出 {need} GB，现在只剩 {free} GB。", name=t(info.name),
+                                 need=f"{need / 1e9:.1f}", free=f"{free / 1e9:.1f}"))
+    whole, before = info.size_mb * 1_000_000, 0
+    for sub, url in info.urls.items():
+        archive, done = folder / f"{sub}.download", folder / f"{sub}.done"
+        if not done.exists():
+            if not archive.exists():
+                fetch(url, archive, lambda got, total: progress(min(.95, (before + got) / whole * .95)), cancelled)
+            shutil.rmtree(folder / sub, ignore_errors=True)
+            try:
+                _unzip(archive, folder / sub)
+            except (zipfile.BadZipFile, tarfile.TarError, zlib.error, EOFError) as e:
+                archive.unlink()
+                raise DownloadError(Text("下载的文件坏了，已经删掉。请再点一次“开始演唱”重新下载。")) from e
+            done.write_text(str(archive.stat().st_size))
+            archive.unlink()
+        before += int(done.read_text() or 0)
+    (folder / "ready").write_text("ok")
+    progress(1.0)
 
 
 def _unzip(archive, folder):
