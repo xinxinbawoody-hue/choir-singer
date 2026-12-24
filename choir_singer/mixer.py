@@ -99,10 +99,15 @@ def _reverb(sound, piano):
 class Practice:
     """练唱用的混音：own 这几条音轨和平时一样响，别的人声和钢琴都轻一些，跟着唱时听得清自己的声部。"""
     own: list
+    soft: float = 1                          # 别的再轻多少，由 Mixer.balance 算
+    master: float = 1
     others, piano = .3, .5
 
+    def mine(self, track):
+        return any(track is x for x in self.own)
+
     def gain(self, track):
-        return 1 if any(track is x for x in self.own) else self.piano if track.line.piano else self.others
+        return 1 if self.mine(track) else self.soft * (self.piano if track.line.piano else self.others)
 
 
 class Mixer:
@@ -122,8 +127,22 @@ class Mixer:
         return self._sum(self.audible(), start, count) * self.master
 
     def _practice(self, how, start, count):
-        tracks = [track for track in self.tracks if not track.muted or any(track is x for x in how.own)]
-        return self._sum(tracks, start, count, how.gain) * self.master
+        tracks = [track for track in self.tracks if not track.muted or how.mine(track)]
+        return self._sum(tracks, start, count, how.gain) * how.master
+
+    def balance(self, how):
+        """自己的声部在唱的时候，至少是别的加起来的两倍（6 分贝）；整份再调到刚好不破音。"""
+        others = [track for track in self.tracks if not track.muted and not how.mine(track)]
+        how.soft = how.master = 1
+        mine = rest = 0.0
+        for at in range(0, self.length, SR):
+            power = float((self._sum(how.own, at, SR) ** 2).mean())
+            if power > 1e-6:
+                mine, rest = mine + power, rest + float((self._sum(others, at, SR, how.gain) ** 2).mean())
+        if rest:
+            how.soft = min(1, (mine / rest) ** .5 / 2)
+        peak = max((float(np.abs(self._practice(how, at, SR)).max()) for at in range(0, self.length, SR)), default=0)
+        how.master = .89 / peak if peak else 1
 
     @staticmethod
     def _sum(tracks, start, count, gain=lambda track: 1):
@@ -152,6 +171,8 @@ class Mixer:
         for k, (path, track) in enumerate(files.items()):
             progress(k / len(files))
             path.parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(track, Practice):
+                self.balance(track)
             _write(path, (lambda at: self.block(at, SR)) if track is None else
                    (lambda at, track=track: self._practice(track, at, SR)) if isinstance(track, Practice) else
                    (lambda at, track=track: track.block(at, SR) * self.master), length)

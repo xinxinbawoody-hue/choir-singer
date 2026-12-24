@@ -98,7 +98,7 @@ class SingerTest(unittest.TestCase):
     def test_church_latin(self):
         for word, wanted in (("Grátia", "g r aa t s iy aa"), ("cælum", "ch eh l uw m"), ("Agnus", "aa n y uw s"), ("mihi", "m iy k iy"), ("Jesu", "y eh s uw"),
                              ("requiem", "r eh k w iy eh m"), ("excelsis", "eh k sh eh l s iy s"), ("Israel", "iy s r aa eh l"), ("hostia", "ao s t iy aa"),
-                             ("alleluia", "aa l eh l uw y aa"), ("poëta", "p ao eh t aa"), ("..", "")):
+                             ("alleluia", "aa l eh l uw y aa"), ("exsultate", "eh k s uw l t aa t eh"), ("noel", "n ao eh l"), ("poëta", "p ao eh t aa"), ("..", "")):
             self.assertEqual(" ".join(church(word)), wanted)
 
     def test_guessing_how_to_read_the_letters(self):
@@ -335,8 +335,15 @@ class PlayingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "a.wav"
             self.mixer.export({path: how})
-            wanted = (voice.block(0, 1000) + piano_track.block(0, 1000) * .5) * self.mixer.master
+            wanted = (voice.block(0, 1000) + piano_track.block(0, 1000) * .5 * how.soft) * how.master
             np.testing.assert_allclose(sf.read(path)[0][:1000], wanted, atol=1e-3)
+        level = lambda track: float(np.sqrt((track.block(0, self.mixer.length) ** 2).mean())) * how.gain(track)
+        for volume in .1, 1, 3:              # 自己的声部本来很轻，也要盖过别的
+            voice.volume = volume
+            self.mixer.balance(how)
+            self.assertGreater(level(voice), 1.9 * level(piano_track))
+            loudest = max(np.abs(self.mixer._practice(how, at, SR)).max() for at in range(0, self.mixer.length, SR))
+            self.assertAlmostEqual(float(loudest), .89, places=3)
 
     def test_all_muted_export_is_silent(self):
         for track in self.mixer.tracks:

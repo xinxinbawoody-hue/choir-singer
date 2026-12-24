@@ -197,11 +197,11 @@ def _spread(phonemes, count, bank):
 # 教会拉丁文的读法很规则：从左往右，用第一条对得上的。前面加 ^ 的只在词头，(?=…) 是看后面，(?<=…) 是看前面
 SOFT = "(?=[eiy]|ae|oe)"                     # 这些元音前面的 c、g、sc 要变软
 CHURCH = [(re.compile(rule), sounds.split()) for rule, sounds in (
-    (r"(?<=^mi)h(?=i)|(?<=^ni)h(?=il)", "k"), (r"(?<=[^stx])ti(?=[aeiouy])", "t s iy"), ("ae(?=l$)", "aa eh"), ("ae|oe", "eh"), ("au", "aw"),
+    (r"(?<=^mi)h(?=i)|(?<=^ni)h(?=il)", "k"), (r"(?<=[^stx])ti(?=[aeiouy])", "t s iy"), ("ae(?=l$)", "aa eh"), ("(?<=^n)oe(?=l$)", "ao eh"), ("ae|oe", "eh"), ("au", "aw"),
     ("xc" + SOFT, "k sh"), ("sc" + SOFT, "sh"), ("cc" + SOFT, "t ch"), ("c" + SOFT, "ch"), ("g+" + SOFT, "jh"), ("gn", "n y"),
     ("ch", "k"), ("ph", "f"), ("th", "t"), ("(?<=n)gu(?=[aeiou])", "g w"), ("qu", "k w"), ("ck|c+|q|k+", "k"),
     ("j|(?:^|(?<=[aeo])|(?<=[^q]u))[iy](?=[aeou])", "y"), ("a", "aa"), ("e", "eh"), ("i|y", "iy"), ("o", "ao"), ("u", "uw"),
-    ("x", "k s"), ("z+", "d z"), ("h|'", ""), ("w", "v"), *((f"{x}+", x) for x in "bdfglmnprstv"))]
+    ("xs?", "k s"), ("z+", "d z"), ("h|'", ""), ("w", "v"), *((f"{x}+", x) for x in "bdfglmnprstv"))]
 
 
 def church(word):
