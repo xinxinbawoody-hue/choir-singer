@@ -10,6 +10,9 @@ from .signatures import KEY_NAMES, METERS, set_key, set_time, shift, signs, tran
 from .theme import ACCENT, CARD, EDGE, INK, PAGE, PRESSED, SOFT
 
 
+INTERVALS = "小二度", "大二度", "小三度", "大三度", "纯四度", "增四度", "纯五度", "小六度", "大六度", "小七度", "大七度", "八度"
+
+
 def key_words(fifths):
     """调号的名字，例如“A♭ 大调 / f 小调（4 个降号）”。"""
     major, minor = KEY_NAMES.get(fifths, ("?", "?"))
@@ -185,7 +188,8 @@ def ask_transpose(app, document):
         result.configure(text=t("移完是：{what}", what=key_words(after(n))))
         ranges.configure(text="\n".join(f"{row.line.name}   {low_high(row.line, n)}" for row in singers))
 
-    names = [t("升高 {count} 个半音", count=n) if n > 0 else t("降低 {count} 个半音", count=-n) for n in steps]
+    names = [t("升高 {count} 个半音（{interval}）" if n > 0 else "降低 {count} 个半音（{interval}）", count=abs(n), interval=t(INTERVALS[abs(n) - 1]))
+             for n in steps]
     app._menu(page, names, picked[0], 240, lambda i: (picked.__setitem__(0, i), show())).pack(anchor="w")
     result = app._label(page)
     result.pack(anchor="w", pady=(12, 6))

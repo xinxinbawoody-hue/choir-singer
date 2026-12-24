@@ -3,6 +3,7 @@ import tkinter as tk
 
 import customtkinter as ctk
 
+from . import i18n
 from .i18n import t
 from .popup import Popup, close
 from .staffview import SPACES
@@ -170,20 +171,25 @@ def show_help(app):
     box.title(t("怎么写谱"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 120}+{app.winfo_rooty() + 40}")
+    box.geometry(f"+{app.winfo_rootx() + 120}+{min(app.winfo_rooty() + 40, 60)}")
     page = ctk.CTkFrame(box, fg_color="transparent")
-    page.pack(padx=24, pady=20)
-    sides = [ctk.CTkFrame(page, fg_color="transparent") for _ in range(2)]      # 分成两栏，矮的屏幕也放得下
+    page.pack(padx=20, pady=16)
+    tall = box.winfo_screenheight() / ctk.ScalingTracker.get_widget_scaling(app) - 240
+    inside = ctk.CTkScrollableFrame(page, width=890, height=min(max(tall, 300), 760), fg_color="transparent")
+    inside.grid(row=0, column=0)
+    sides, filled = [ctk.CTkFrame(inside, fg_color="transparent") for _ in range(2)], [0, 0]       # 分成两栏，差不多一样高
     for k, side in enumerate(sides):
         side.grid(row=0, column=k, sticky="n", padx=(0, 12) if not k else 0)
-    for k, (title, lines) in enumerate(HELP):
-        card = ctk.CTkFrame(sides[k > 2], fg_color=CARD, corner_radius=10)
+    for title, lines in HELP:
+        k = int(filled[0] > filled[1])
+        filled[k] += 60 + sum(20 + 18 * (len(t(words)) // (32 if i18n.current == "zh" else 68)) for words in lines)
+        card = ctk.CTkFrame(sides[k], fg_color=CARD, corner_radius=10)
         card.pack(fill="x", pady=5)
         app._label(card, t(title), 14, True).pack(anchor="w", padx=16, pady=(10, 2))
         for i, words in enumerate(lines):
-            app._label(card, t(words), color=SOFT, wraplength=400, justify="left").pack(
+            app._label(card, t(words), color=SOFT, wraplength=400, justify="left", height=0).pack(
                 anchor="w", padx=16, pady=(0, 10 if i + 1 == len(lines) else 4))
-    app._button(page, t("知道了"), box.destroy, main=True, width=120).grid(row=1, column=1, sticky="e", pady=(12, 0))
+    app._button(page, t("知道了"), box.destroy, main=True, width=120).grid(row=1, column=0, sticky="e", pady=(12, 0))
     box.bind("<Escape>", lambda e: box.destroy())
     box.after(150, box.focus_set)
     return box

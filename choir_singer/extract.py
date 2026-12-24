@@ -102,6 +102,7 @@ def ask(app, root):
     app._label(page, t("会在新的标签里打开，可以导出 PDF 印给一个声部看。原来的谱子不变。"), 12, color=SOFT, wraplength=380,
                justify="left").pack(anchor="w", pady=(4, 12))
     card = ctk.CTkScrollableFrame(page, width=380, height=min(34 * len(called), 300), fg_color=CARD, corner_radius=10)
+    card._scrollbar.configure(height=0)      # 不然它自己至少有 200 高
     card.pack(fill="x")
 
     def chosen():
