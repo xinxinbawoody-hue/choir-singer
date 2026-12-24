@@ -14,6 +14,10 @@
 - 自动加踏板：按和声给钢琴加上踏板线，加完可以自己改。
 - 会照着 D.C.、D.S.、Fine 和 Coda 跳着唱；反复记号、结尾和这些跳转记号可以在软件里加。
 - 可以写第二段、第三段歌词，反复到第几遍就唱第几段。
+- 可以粘贴一整段歌词，自动一个音一个字地放好。
+- 第一次下载声音时断网了，会从断的地方接着下。
+- 男高音写成普通高音谱号的谱子，会提示，点一下就改成低八度唱。
+- 很长的音唱到最后声音变没的问题修好了；几百小节的长谱子，改起来快了很多。
 - “音准”可以选“更准”：偏掉的音会往谱上的音靠，颤音还在。
 - 三连音里的音能改长短，三连音能复制粘贴。
 - 修好了一些写谱的毛病，例如加小节、删小节、换拍号以后留下半截延音线或踏板线。
@@ -57,6 +61,10 @@
 - Automatic pedal: adds pedal lines to the piano by following the harmony. You can edit them afterwards.
 - D.C., D.S., Fine and Coda are followed. Repeats, endings and these jumps can be added in the app.
 - Second and third verses of lyrics, sung the second and third time through a repeat.
+- Paste a whole passage of lyrics: it is spread over the notes, one syllable each.
+- If the connection is lost while the voices download, the download continues where it stopped.
+- Tenor parts written in a plain treble clef are pointed out, and one click lowers them an octave.
+- Very long notes no longer fade out at the end, and editing scores with hundreds of bars is much faster.
 - Tuning: an option that pulls notes that are slightly off towards the written pitch and keeps the vibrato.
 - Notes inside a triplet can change length, and triplets can be copied and pasted.
 - Fixed several editing problems, such as half a tie or pedal line left behind after adding or deleting a bar or changing the time signature.

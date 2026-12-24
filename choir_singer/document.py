@@ -115,6 +115,35 @@ def pitch_name(midi):
     return ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")[midi % 12] + str(midi // 12 - 1)
 
 
+PIECES = re.compile(r"(?P<gap>\s+)|(?P<hold>[-_\u2010-\u2015]+)|"
+                    r"(?P<word>[\u3400-\u9fff]|[^\W_\u3400-\u9fff][^\s\-_\u2010-\u2015\u3400-\u9fff]*)|(?P<mark>.)")
+
+
+def syllables(text):
+    """把一段歌词拆成一个音唱一个的：[(字, 后面是不是同一个词)]。字是空的，表示接着唱前一个字。
+
+    汉字一个一个拆，标点跟着前面的字；字母按空格拆，同一个词的音节之间写减号（eve-ning）。
+    多写的减号和下划线，每个多唱一个音：啊--、a--men。
+    """
+    pieces, result, ahead = [(m.lastgroup, m[0]) for m in PIECES.finditer(text)], [], ""
+    for i, (kind, piece) in enumerate(pieces):
+        if kind == "word":
+            result.append((ahead + piece, False))
+            ahead = ""
+        elif kind == "mark":                 # 标点跟着前面的字；前引号和空格后面的，跟着后面的字
+            if piece[0] in "“‘「『（([《" or ahead or not result or pieces[i - 1][0] == "gap":
+                ahead += piece
+            else:
+                result[-1] = result[-1][0] + piece, False
+        elif kind == "hold" and result:
+            inside = "-" in piece and i + 1 < len(pieces) and pieces[i + 1][0] == "word" and pieces[i - 1][0] == "word" and all(
+                word[-1] < "\u3400" for word in (pieces[i - 1][1], pieces[i + 1][1]))
+            if inside:
+                result[-1] = result[-1][0], True
+            result += [("", False)] * (len(piece) - inside)
+    return result
+
+
 @dataclass(frozen=True)
 class Snapshot:
     """谱子某一刻的样子，按小节存成文字。没改过的小节各版共用同一份文字，所以存得快，也占不了多少内存。"""
@@ -1509,6 +1538,18 @@ class Document:
         if extend:
             found.insert(2, ET.Element("extend"))
         return [name]
+
+    def fill_lyrics(self, name, text, verse=1):
+        """从这个音开始，一个音一个音节地写上一整段歌词。返回 (写到了哪些音, 剩下几个音节没有音可以放)。"""
+        words, filled = syllables(text), []
+        while words and name:
+            note = self.event(name)[3].notes[0]
+            if note.find("pitch") is not None and not any(x.get("type") == "stop" for x in note.findall("tie")):
+                word, joined = words.pop(0)
+                self.set_lyric(name, word, joined, False, verse)
+                filled.append(name)
+            name = self.around(name, 1)
+        return filled, sum(bool(word) for word, _ in words)
 
     # ---------- 小节 ----------
     def add_measure(self, name):

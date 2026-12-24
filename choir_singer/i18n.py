@@ -274,6 +274,14 @@ ENGLISH = {
     "翻转符干（朝上或朝下）": "Flip stem (up or down)",
     "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。": "Click any lyric to edit it. For a note without lyrics, double-click it, or select it and press Ctrl+L.",
     "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。": "Press Space or the right arrow for the next note, the left arrow for the previous one. To split a word over several notes, press the hyphen, as in fu-ture.",
+    "一整段歌词可以先复制，再粘贴到第一个音上：一个音一个字地往后放。一个字要唱几个音，后面多写几个减号，例如 啊--。":
+        "Copy a whole passage of lyrics and paste it on the first note: it is spread over the notes, one syllable each. Split words with hyphens (fu-ture). "
+        "To hold a syllable over more notes, add more hyphens, as in ah--.",
+    "粘贴一段歌词，一个音一个字": "Paste lyrics, one syllable per note",
+    "先复制一段歌词，再回来粘贴": "Copy some lyrics first, then paste them here",
+    "后面没有音符可以写歌词了": "There are no more notes for lyrics",
+    "歌词比音符多，还剩 {count} 个字没有地方放": "There are more syllables than notes: {count} left over",
+    "给 {count} 个音写上了歌词，不对的话按 Ctrl+Z 撤回": "Wrote lyrics on {count} notes. Press Ctrl+Z to undo",
     "都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。": "All in the “Score” menu at the top. For time and key signatures you can choose the first and last bar.",
     "空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。": "Space plays and pauses, Home plays from the start. Playback begins at the selected note. Select a passage and click loop to repeat just that.",
     "打开谱子…": "Open score…",
