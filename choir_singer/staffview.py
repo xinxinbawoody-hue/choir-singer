@@ -12,7 +12,7 @@ import customtkinter as ctk
 import resvg_py
 from PIL import Image
 
-from . import fonts, heading
+from . import fonts, heading, repeats
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of
 from .drawing import paint
 from .engraving import GAP, SCALE
@@ -665,7 +665,7 @@ class StaffView:
     # ---------- 强弱、渐强渐弱、踏板和延长线 ----------
     def open_marks(self):
         """“记号”面板：给选中的音加记号。它一直开着，可以一边选音一边加；再点一下按钮就收起来。"""
-        if self.close_marks():
+        if self.close_marks() == "marks":
             return
         close_popup(self.app)
         window = self.panel = ToolWindow(self.app, t("记号"), "marks", self.close_marks)
@@ -684,16 +684,36 @@ class StaffView:
         box.grid_of([(t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
                      (t("上波音"), sign("inverted-mordent")), (t("下波音"), sign("mordent")), (t("回音"), sign("turn"))], 3,
                     t("装饰音。倚音加在选中的音前面，点它可以改音高，按 Delete 删掉"), plain=True)
-        # 一开始放在窗口最右边：音量控制开着时，挡住的是它，不是五线谱
-        window.show(self.app.winfo_width() - round(22 * self.s), self.canvas.winfo_rooty() - self.app.winfo_rooty() + 8)
+        self._show_panel()
+
+    def open_repeats(self):
+        """“反复”面板：反复记号、一二结尾和 D.C. 这些跳转记号。和“记号”面板一样一直开着。"""
+        if self.close_marks() == "repeats":
+            return
+        close_popup(self.app)
+        window = self.panel = ToolWindow(self.app, t("反复和跳转"), "repeats", self.close_marks)
+        window.name = "repeats"
+        do = lambda action, *more: lambda: self._edit(list(self.selected), lambda d, names=list(self.selected): action(d, names, *more), False, False)
+        sign = lambda text, kind: (text, do(repeats.jump, kind))
+        window.inside.grid_of([(t("反复选中的小节  𝄆 𝄇"), do(repeats.repeat)), (t("第一结尾"), do(repeats.ending, 1)), (t("第二结尾"), do(repeats.ending, 2))],
+                              3, t("先选中一段音，再点。已经有了就去掉"), plain=True)
+        window.inside.grid_of([sign(t("D.C.（回到开头）"), "dacapo"), sign(t("D.S.（回到 𝄋）"), "dalsegno"), sign("𝄋 Segno", "segno"),
+                               sign("Fine", "fine"), sign("To Coda", "tocoda"), sign("𝄌 Coda", "coda")],
+                              3, t("跳转。跳回去以后，唱到 Fine 就结束，唱到 To Coda 就跳到 Coda"), plain=True)
+        window.inside.grid_of([(t("去掉这几个小节里所有的反复和跳转"), do(repeats.clear))], 1, plain=True)
+        self._show_panel()
+
+    def _show_panel(self):
+        """面板一开始放在窗口最右边：音量控制开着时，挡住的是它，不是五线谱。"""
+        self.panel.show(self.app.winfo_width() - round(22 * self.s), self.canvas.winfo_rooty() - self.app.winfo_rooty() + 8)
 
     def close_marks(self):
-        """收起“记号”面板。返回刚才是不是开着。"""
+        """收起“记号”或者“反复”面板。返回刚才开着的是哪一个。"""
         window, self.panel = self.panel, None
         if window is None or not window.winfo_exists():
             return False
         window.destroy()
-        return True
+        return getattr(window, "name", "marks")
 
     def flip(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.flip(names), sound=False)
@@ -1403,6 +1423,10 @@ class StaffView:
     def _put_system(self, place, new, drawing, down, heights):
         """换上改过的那一行。"""
         r, page = place[1], self.pages[place[0]]
+        placed = self.app.document.place
+        if {placed[n][1] for n in new.spots if n in placed} - set(page.bars[r]):         # 挤进了旁边一行的小节：要整份重排
+            self.engrave_soon()
+            return
         page.replace(r, new.resize(page.scale))
         self.beats = {}
         self._find_picked()

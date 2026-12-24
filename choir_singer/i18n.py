@@ -364,7 +364,7 @@ ENGLISH = {
     "后面的音不一样高，连不起来": "The next note has a different pitch, so they cannot be tied",
     "休止符上不能写歌词": "Rests cannot have lyrics",
     "只剩一个小节了": "This is the only bar left",
-    "这个小节有反复记号，请先在 MuseScore 里去掉再删": "This bar has a repeat sign. Please remove it in MuseScore first",
+    "这个小节有反复记号，请先用“音符”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节": "This bar has a repeat sign. Remove it first with “Repeats, endings and D.C.…” in the Notes menu",
     "正在忙，等一下或者先点“停止”再改": "Busy right now. Wait a moment, or press Stop before editing",
     "正在后台重唱改过的句子，可以继续改、继续听": "Singing the changed phrases in the background. You can keep editing and listening",
     "改过的句子唱好了": "The changed phrases are ready",
@@ -435,6 +435,19 @@ ENGLISH = {
         "Change tempo",
     "换速度…":
         "Change tempo…",
+    "反复": "Repeats",
+    "“音符”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。":
+        "Repeats, endings and D.C.… in the Notes menu: select some notes, then click the sign to add. Playing and singing follow them.",
+    "反复、结尾和 D.C.…": "Repeats, endings and D.C.…",
+    "反复和跳转": "Repeats and jumps",
+    "反复选中的小节  𝄆 𝄇": "Repeat bars  𝄆 𝄇",
+    "第一结尾": "1st ending",
+    "第二结尾": "2nd ending",
+    "先选中一段音，再点。已经有了就去掉": "Select some notes, then click. Click again to remove",
+    "D.C.（回到开头）": "D.C. (from the start)",
+    "D.S.（回到 𝄋）": "D.S. (from 𝄋)",
+    "跳转。跳回去以后，唱到 Fine 就结束，唱到 To Coda 就跳到 Coda": "Jumps. After jumping back, it ends at Fine, or goes on at Coda from To Coda",
+    "去掉这几个小节里所有的反复和跳转": "Remove all repeats and jumps in these bars",
     "同时打开几份谱子": "Several scores at once",
     "“文件 → 打开谱子”、最右边的“＋”，或者把一份或几份谱子拖进窗口，都可以再打开。每份一个标签，点标签换过去，点 × 关掉，Ctrl+Tab 换到下一份。":
         "Use File → Open, the + at the far right, or drop one or more scores onto the window. Each gets a tab: click it to switch, × to close, Ctrl+Tab for the next one.",

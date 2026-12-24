@@ -1428,7 +1428,7 @@ class Document:
                 continue
             old, beside = measures[at], measures[at + 1] if at + 1 < len(measures) else measures[at - 1]
             if old.find("barline/repeat") is not None or old.find("barline/ending") is not None:
-                raise EditError(Text("这个小节有反复记号，请先在 MuseScore 里去掉再删"))
+                raise EditError(Text("这个小节有反复记号，请先用“音符”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节"))
             for voice in {voice_of(n) for n in old.findall("note")}:
                 events = self.events(old, voice)
                 for note in events[0].notes if events else ():

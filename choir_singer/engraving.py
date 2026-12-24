@@ -111,6 +111,8 @@ def tidy(root):
                 if mark in marked:
                     measure.remove(item)
                 marked.add(mark)
+    for part in root.findall("part"):
+        _closing_words(part)
     for measure in root.iter("measure"):
         for item in measure.findall("print"):
             if not own_break(item):
@@ -121,6 +123,21 @@ def tidy(root):
             if item.tag == "pedal" and item.get("type") == "resume":
                 item.set("type", "start")
     return root
+
+
+def _closing_words(part):
+    """写在小节末尾的字（Fine、D.C. 这些），往前挪到最后一拍上。不然 Verovio 把它画到小节线外面，还多出一截空的五线谱。"""
+    beat = 1
+    for measure in part.findall("measure"):
+        beat = int(measure.findtext("attributes/divisions") or beat)
+        for item in reversed(measure):
+            if item.tag in ("note", "backup", "forward"):
+                break
+            if item.tag == "direction" and item.find("direction-type/words") is not None and item.find("offset") is None:
+                offset = ET.Element("offset")
+                offset.text = str(-beat)
+                kinds = item.findall("direction-type")
+                item.insert(list(item).index(kinds[-1]) + 1, offset)
 
 
 def _room(top):
