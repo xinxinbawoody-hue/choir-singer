@@ -377,6 +377,14 @@ class DraftTest(unittest.TestCase):
         self.assertEqual(draft.compare(a, self.line((0, 1, 60), (3, 4, 62), (4, 5, 64)).notes)[3], 2)
         self.assertEqual(draft.compare(a, self.line((0, 1, 60), (2, 3, 64)).notes), (1, 2, 2, 0))
 
+    def test_patch_far_past_the_old_end(self):
+        """在很后面写了新的音：原来的声音没有这么长，也要听得到。"""
+        line, new = self.line((0, 1, 60)), self.line((0, 1, 60), (12, 13, 64))
+        made = draft.patch(draft.track(line, 3), new, draft.compare(line.notes, new.notes))
+        self.assertGreater(abs(made.sound[12 * SR:13 * SR]).max(), 100)
+        self.assertGreater(abs(made.sound[:SR]).max(), 100)
+        self.assertEqual(abs(made.sound[4 * SR:11 * SR]).max(), 0)
+
     def test_only_the_changed_part_gets_new_sound(self):
         line = self.line((0, 1, 60), (1, 2, 62), (2, 3, 64))
         base = Track(line, np.random.default_rng(1).normal(0, .1, 5 * SR).astype(np.float32))
