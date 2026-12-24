@@ -1311,21 +1311,26 @@ class Document:
         return measure
 
     # ---------- 歌词 ----------
-    def lyric(self, name):
-        """(歌词, 是否和后一个音节连成一个词)。"""
-        note = self.event(name)[3].notes[0]
-        found = self._first_lyric(note)
+    def lyric(self, name, verse=1):
+        """第 verse 段的 (歌词, 是否和后一个音节连成一个词)。"""
+        found = self._verse(self.event(name)[3].notes[0], verse)
         if found is None:
             return "", False
         return "".join(x.text or "" for x in found.findall("text")), found.findtext("syllabic") in ("begin", "middle")
 
     @staticmethod
-    def _first_lyric(note):
-        return min(note.findall("lyric"), key=lambda x: x.get("number") or "1", default=None)
+    def _verse(note, verse):
+        """第几段歌词。编号写得不是数字的，当作第一段。"""
+        number = lambda x: int(x.get("number")) if (x.get("number") or "").isdigit() else 1
+        return next((x for x in note.findall("lyric") if number(x) == verse), None)
 
-    def extended(self, name):
+    def verses(self, name):
+        """这个音有哪几段歌词。"""
+        return [k for k in range(1, 10) if self._verse(self.event(name)[3].notes[0], k) is not None]
+
+    def extended(self, name, verse=1):
         """歌词后面有没有延长线。"""
-        found = self._first_lyric(self.event(name)[3].notes[0])
+        found = self._verse(self.event(name)[3].notes[0], verse)
         return found is not None and found.find("extend") is not None
 
     def sung_at(self, name):
@@ -1336,7 +1341,7 @@ class Document:
 
     def extend(self, name, on):
         """加上或去掉歌词后面的延长线。"""
-        found = self._first_lyric(self.event(name)[3].notes[0])
+        found = self._verse(self.event(name)[3].notes[0], 1)
         if found is None:
             raise EditError(Text("这个音没有歌词"))
         for item in found.findall("extend"):
@@ -1345,25 +1350,29 @@ class Document:
             ET.SubElement(found, "extend")
         return [name]
 
-    def set_lyric(self, name, text, joined=False, extend=None):
-        """extend 是要不要延长线；不说就和原来一样。"""
+    def set_lyric(self, name, text, joined=False, extend=None, verse=1):
+        """写第 verse 段歌词。extend 是要不要延长线；不说就和原来一样。"""
         note = self.event(name)[3].notes[0]
         if note.find("pitch") is None:
             raise EditError(Text("休止符上不能写歌词"))
-        found = self._first_lyric(note)
+        found = self._verse(note, verse)
         if not text:
             if found is not None:
                 note.remove(found)
             return [name]
-        extend = self.extended(name) if extend is None else extend
+        extend = self.extended(name, verse) if extend is None else extend
         before, inside = name, False
         while before := self.around(before, -1):     # 前一个有歌词的音是不是还没唱完一个词
-            last = self._first_lyric(self.event(before)[3].notes[0])
+            last = self._verse(self.event(before)[3].notes[0], verse)
             if last is not None:
                 inside = last.findtext("syllabic") in ("begin", "middle")
                 break
         if found is None:
-            found = put(note, "lyric", number="1")
+            found = put(note, "lyric", number=str(verse))
+            later = next((x for x in note.findall("lyric") if x is not found and (x.get("number") or "1") > str(verse)), None)
+            if later is not None:            # 第一段排在第二段前面
+                note.remove(found)
+                note.insert(list(note).index(later), found)
         for item in [x for x in found if x.tag in ("syllabic", "text", "elision", "extend")]:
             found.remove(item)
         kind = {(False, False): "single", (False, True): "begin", (True, True): "middle", (True, False): "end"}[inside, joined]
@@ -1428,7 +1437,7 @@ class Document:
                 continue
             old, beside = measures[at], measures[at + 1] if at + 1 < len(measures) else measures[at - 1]
             if old.find("barline/repeat") is not None or old.find("barline/ending") is not None:
-                raise EditError(Text("这个小节有反复记号，请先在 MuseScore 里去掉再删"))
+                raise EditError(Text("这个小节有反复记号，请先用“音符”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节"))
             for voice in {voice_of(n) for n in old.findall("note")}:
                 events = self.events(old, voice)
                 for note in events[0].notes if events else ():

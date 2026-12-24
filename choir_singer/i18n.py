@@ -180,8 +180,8 @@ ENGLISH = {
     "自动导出没有成功。{hint}": "The automatic export did not work. {hint}",
     "这个文件打不开，请确认它是 MuseScore 导出的 MusicXML。":
         "This file cannot be opened. Please check that it is MusicXML exported from MuseScore.",
-    "谱子里有 D.C. 或 D.S. 记号，目前不会跳回去唱。":
-        "The score has D.C. or D.S. marks. These jumps are not supported yet.",
+    "谱子里写了 D.S.，但是没有找到 𝄋 记号，所以没有跳回去唱。":
+        "The score says D.S., but there is no 𝄋 sign, so it is not sung again from there.",
     "这种 MusicXML 格式不支持，请用 MuseScore 重新导出。":
         "This kind of MusicXML is not supported. Please export it again from MuseScore.",
     "谱子里没有声部。": "The score has no parts.",
@@ -364,7 +364,7 @@ ENGLISH = {
     "后面的音不一样高，连不起来": "The next note has a different pitch, so they cannot be tied",
     "休止符上不能写歌词": "Rests cannot have lyrics",
     "只剩一个小节了": "This is the only bar left",
-    "这个小节有反复记号，请先在 MuseScore 里去掉再删": "This bar has a repeat sign. Please remove it in MuseScore first",
+    "这个小节有反复记号，请先用“音符”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节": "This bar has a repeat sign. Remove it first with “Repeats, endings and D.C.…” in the Notes menu",
     "正在忙，等一下或者先点“停止”再改": "Busy right now. Wait a moment, or press Stop before editing",
     "正在后台重唱改过的句子，可以继续改、继续听": "Singing the changed phrases in the background. You can keep editing and listening",
     "改过的句子唱好了": "The changed phrases are ready",
@@ -392,8 +392,10 @@ ENGLISH = {
     "渐强  ＜": "Crescendo  ＜",
     "点谱上的 p、f 可以换成别的。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。":
         "Click a p or f in the score to change it. Click a hairpin or pedal line and drag the dots at its ends to change the length. Delete removes it.",
-    "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，Esc 取消":
-        "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Esc: cancel",
+    "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 取消":
+        "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Down arrow: second verse. Esc: cancel",
+    "正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 取消":
+        "Writing verse {number}, sung the {number}. time through. Space: next note. Up arrow: previous verse. Esc: cancel",
     "线，画在选中的一段音下面": "Lines, over the selected notes",
     "自动": "Auto",
     "记号": "Marks",
@@ -435,6 +437,21 @@ ENGLISH = {
         "Change tempo",
     "换速度…":
         "Change tempo…",
+    "反复的段落有第二段歌词：写歌词时按下箭头，就写第二段，再按写第三段，上箭头回到上一段。":
+        "Second verse for repeated bars: while writing lyrics press the down arrow for the second verse, again for the third, and the up arrow to go back.",
+    "反复": "Repeats",
+    "“音符”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。":
+        "Repeats, endings and D.C.… in the Notes menu: select some notes, then click the sign to add. Playing and singing follow them.",
+    "反复、结尾和 D.C.…": "Repeats, endings and D.C.…",
+    "反复和跳转": "Repeats and jumps",
+    "反复选中的小节  𝄆 𝄇": "Repeat bars  𝄆 𝄇",
+    "第一结尾": "1st ending",
+    "第二结尾": "2nd ending",
+    "先选中一段音，再点。已经有了就去掉": "Select some notes, then click. Click again to remove",
+    "D.C.（回到开头）": "D.C. (from the start)",
+    "D.S.（回到 𝄋）": "D.S. (from 𝄋)",
+    "跳转。跳回去以后，唱到 Fine 就结束，唱到 To Coda 就跳到 Coda": "Jumps. After jumping back, it ends at Fine, or goes on at Coda from To Coda",
+    "去掉这几个小节里所有的反复和跳转": "Remove all repeats and jumps in these bars",
     "同时打开几份谱子": "Several scores at once",
     "“文件 → 打开谱子”、最右边的“＋”，或者把一份或几份谱子拖进窗口，都可以再打开。每份一个标签，点标签换过去，点 × 关掉，Ctrl+Tab 换到下一份。":
         "Use File → Open, the + at the far right, or drop one or more scores onto the window. Each gets a tab: click it to switch, × to close, Ctrl+Tab for the next one.",

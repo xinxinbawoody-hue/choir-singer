@@ -457,7 +457,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         canvas = self.headers.canvas
         canvas.grid_forget()
         if beside:
-            self.side.grid(row=2, column=1, sticky="ns", pady=(0, 12))
+            self.side.grid(row=2, column=1, sticky="ns", padx=(0, 3), pady=(0, 12))
             canvas.grid(in_=self.side, row=1, column=0, sticky="ns")
         else:
             self.side.grid_forget()

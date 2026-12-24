@@ -55,6 +55,9 @@ jobs:
         run: |
           $p = Start-Process dist/ChoirSinger/ChoirSinger.exe -ArgumentList 'examples/evening-wind.musicxml' -PassThru
           Start-Sleep 25
+          $q = Start-Process dist/ChoirSinger/ChoirSinger.exe -ArgumentList 'examples/wanfeng-zh.musicxml' -PassThru
+          if (-not $q.WaitForExit(20000)) { throw "第二份谱子又开了一个软件" }
+          Start-Sleep 5
           $p.Refresh()
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds

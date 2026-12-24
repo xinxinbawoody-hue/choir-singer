@@ -106,6 +106,26 @@ class ScoreTest(unittest.TestCase):
                          ending(2, "start") + note("E5", 1, "二") + ending(2, "stop"), note("F5", 1, "尾")))
         self.assertEqual(sung(lines[0]), "头一头二尾")
 
+    def test_jumps(self):
+        sign = lambda **k: "<direction><sound " + " ".join(f'{a}="{b}"' for a, b in k.items()) + "/></direction>"
+        words = lambda text: f"<direction><direction-type><words>{text}</words></direction-type></direction>"
+        mark = lambda kind: f"<direction><direction-type><{kind}/></direction-type></direction>"
+        repeat = lambda way: f'<barline><repeat direction="{way}"/></barline>'
+        ending = lambda number: f'<barline><ending number="{number}" type="start"/><ending number="{number}" type="stop"/></barline>'
+        a, b, c, d, e = (note("C5", 1, x) for x in "甲乙丙丁戊")
+        play = lambda *bars: sung(read_lines(("女声", *bars))[0])
+        self.assertEqual(play(a, b + sign(fine="yes"), c + sign(dacapo="yes"), d), "甲乙丙甲乙")
+        self.assertEqual(play(a, b + words("Fine"), c + words("D.C. al Fine")), "甲乙丙甲乙")
+        self.assertEqual(play(a, sign(segno="x") + b + sign(tocoda="y"), c + sign(dalsegno="x"), sign(coda="y") + d), "甲乙丙乙丁")
+        self.assertEqual(play(a, mark("segno") + b, c + mark("coda"), d + words("D.S. al Coda"), mark("coda") + words("Coda") + e), "甲乙丙丁乙丙戊")
+        # 跳回去以后不再反复，只走最后一个结尾
+        self.assertEqual(play(a, b + ending(1) + repeat("backward"), c + ending(2), d + sign(dacapo="yes")), "甲乙甲丙丁甲丙丁")
+        # 第二遍换第二段歌词
+        two = note("C5", 1, "春").replace("</lyric>", '</lyric><lyric number="2"><text>秋</text></lyric>')
+        self.assertEqual(play(two + sign(fine="yes"), a + sign(dacapo="yes")), "春甲秋")
+        lost = read(("女声", a, b + sign(dalsegno="x")))
+        self.assertEqual((sung(lost.lines[0]), len(lost.warnings)), ("甲乙", 1))
+
     def test_bad_file_gives_readable_error(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "a.musicxml"

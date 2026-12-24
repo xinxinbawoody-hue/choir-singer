@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from choir_singer import link, pedal, settings
+from choir_singer import link, pedal, repeats, settings
 from choir_singer.document import Document, EditError
 from choir_singer.score import load_tree, read_tree
 from choir_singer.tabs import same_file, shorten, titles
@@ -70,6 +70,57 @@ class PedalTest(unittest.TestCase):
         notes = [note(at, midi) for at in range(4) for midi in c]
         self.assertEqual(len(pedal.plan(notes, [0])), 1)
         self.assertEqual(pedal.plan([(*n[:4], True, *n[5:]) for n in notes], [0]), [])        # 断音不踩
+
+
+class RepeatsTest(unittest.TestCase):
+    def setUp(self):
+        self.document = Document(load_tree(EXAMPLE))
+        self.end = read_tree(self.document.root).end
+        self.bar = self.end / 8
+
+    def note(self, m):
+        return next(n for n, place in self.document.place.items() if place == (0, m))
+
+    def bars(self):
+        return "".join(number for _, number in read_tree(self.document.root).bars)
+
+    def change(self, action, first, last, *more):
+        self.document.change(lambda d: action(d, [self.note(first), self.note(last)], *more), self.document)
+        return self.bars()
+
+    def test_repeat_on_and_off(self):
+        plain = self.document.text()
+        self.assertEqual(self.change(repeats.repeat, 1, 2), "1232345678")
+        self.assertEqual(self.change(repeats.repeat, 1, 2), "12345678")
+        self.assertEqual(self.document.text(), plain)
+
+    def test_two_endings(self):
+        self.change(repeats.ending, 1, 1, 1)
+        self.assertEqual(self.change(repeats.ending, 2, 2, 2), "1213" + "45678")
+        self.assertEqual(self.change(repeats.clear, 0, 7), "12345678")
+
+    def test_second_verse_is_sung_the_second_time(self):
+        self.change(repeats.repeat, 0, 0)
+        name = self.note(0)
+        self.document.change(lambda d: d.set_lyric(name, "third", verse=3), self.document)
+        self.document.change(lambda d: d.set_lyric(name, "Mor", True, verse=2), self.document)
+        self.assertEqual([self.document.lyric(name, k) for k in (1, 2, 3, 4)], [("Eve", True), ("Mor", True), ("third", False), ("", False)])
+        self.assertEqual(self.document.verses(name), [1, 2, 3])
+        self.assertEqual([x.get("number") for x in self.document.notes[name].findall("lyric")], ["1", "2", "3"])
+        notes = read_tree(self.document.root).lines[0].notes
+        self.assertEqual([n.lyric for n in notes if n.ref == name], ["Eve", "Mor"])
+        self.document.change(lambda d: d.set_lyric(name, "", verse=2), self.document)
+        self.assertEqual(self.document.verses(name), [1, 3])
+
+    def test_jumps(self):
+        self.change(repeats.jump, 1, 1, "fine")
+        self.assertEqual(self.change(repeats.jump, 3, 3, "dacapo"), "123412")
+        self.assertIn("D.C. al Fine", self.document.text())
+        self.assertEqual(self.change(repeats.jump, 3, 3, "dacapo"), "12345678")
+        self.change(repeats.clear, 0, 7)
+        for m, kind in ((1, "segno"), (2, "tocoda"), (5, "coda"), (4, "dalsegno")):
+            order = self.change(repeats.jump, m, m, kind)
+        self.assertEqual(order, "1234523678")
 
 
 class LinkTest(unittest.TestCase):
