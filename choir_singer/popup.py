@@ -116,6 +116,9 @@ class Popup(Choices, tk.Toplevel):
         self.lift()
         self.update_idletasks()
         if self.before:
+            if sys.platform == "win32":      # 等新的真的出现在屏幕上，旧的才收：中间不会空一下，也不会两个都在
+                import ctypes
+                ctypes.windll.dwmapi.DwmFlush()
             self.before.destroy()
 
 
