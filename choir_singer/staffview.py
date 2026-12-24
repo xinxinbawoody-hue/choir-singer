@@ -24,6 +24,7 @@ from .signdialog import ask_sign, ask_tempo
 from .system import CTRL, Picture, density, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, shade
 
+VERSE = 2.2                                  # 每段歌词之间隔多少，是五线谱两条线距离的几倍
 LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
 MARGIN = 18                                  # 纸和纸之间、纸和窗口边之间留多少空
 SPACES = {"紧凑": 1.2, "适中": 2.2, "宽": 3.5, "很宽": 5.0}      # 歌词间距：名字 -> Verovio 的 lyricWordSpace
@@ -306,15 +307,20 @@ class StaffView:
             self._describe_length()
 
     def _word_at(self, event):
-        """鼠标下面的歌词属于哪个音。"""
+        """鼠标下面的歌词属于哪个音、是第几段：(音, 段)。"""
         x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
         i = self._page_at(y)
         if i is None:
             return None
         page, g = self.pages[i], self.gap
-        near = [(abs(wx + g - x), name) for name, (wx, wy) in page.words.items()
-                if -1.2 * g < y - page.top - wy < .5 * g and -.8 * g < x - wx < 4 * g and name in self.app.document.notes]
-        return min(near)[1] if near else None
+        document, near = self.app.document, []
+        for name, (wx, wy) in page.words.items():
+            down = round((y - page.top - wy + .35 * g) / (VERSE * g))        # 往下第几行
+            if -.8 * g < x - wx < 4 * g and 0 <= down < 9 and -1.2 * g < y - page.top - wy - down * VERSE * g < .5 * g and name in document.notes:
+                verses = document.verses(name)
+                if verses and verses[0] + down in verses:
+                    near.append((abs(wx + g - x), name, verses[0] + down))
+        return min(near)[1:] if near else None
 
     def _press(self, event, more=None):
         """按下鼠标。more 是 between（按着 Shift，选到这里）或 one more（按着 Ctrl，多选一个或少选一个）。"""
@@ -342,8 +348,8 @@ class StaffView:
         self._unpick()
         word = self._word_at(event)
         if word:                             # 点歌词就改歌词
-            self.select([word])
-            self.write_words()
+            self.select([word[0]])
+            self.write_words(word[1])
             return
         name, i, row = self._spot_at(event)
         self.typing = False
@@ -1072,8 +1078,8 @@ class StaffView:
                      if page.top + system.top >= top - self.gap and page.bars[r]), 0)
 
     # ---------- 歌词 ----------
-    def write_words(self):
-        """直接在谱子上写选中的音的歌词。"""
+    def write_words(self, verse=1):
+        """直接在谱子上写选中的音的第 verse 段歌词。"""
         self.close_entry()
         document, name = self.app.document, self._one()
         if not name or document.notes[name].find("pitch") is None:
@@ -1081,7 +1087,7 @@ class StaffView:
             return
         try:
             name = document.event(name)[3].notes[0].get("id")      # 和弦的歌词写在第一个音上
-            words, joined = document.lyric(name)
+            words, joined = document.lyric(name, verse)
         except EditError as e:
             self.app.tell(t(str(e)))
             return
@@ -1090,8 +1096,8 @@ class StaffView:
             return
         self.typing = False
         self.select([name], show=True)
-        x, y, size = self._word_place(i, name)
-        words += "_" * document.extended(name)
+        x, y, size = self._word_place(i, name, verse)
+        words += "_" * document.extended(name, verse)
         face, paper = (fonts.face(self.app.fonts, words), -size), blend(shade(ACCENT), shade(CARD), .86)
         measure = tkfont.Font(self.canvas, face).measure
         typed = tk.StringVar(self.canvas, words)
@@ -1113,7 +1119,7 @@ class StaffView:
         entry.typed = typed
         fit()
         entry.focus_set()
-        self.entry = entry, name, words, joined
+        self.entry = entry, name, words, joined, verse
         go = lambda step, joined=False: (self._next_word(step, joined), "break")[1]
         entry.bind("<Return>", lambda e: go(1))
         entry.bind("<Tab>", lambda e: go(1))
@@ -1128,18 +1134,31 @@ class StaffView:
                 return go(step, None)
         entry.bind("<Right>", lambda e: arrow(1))
         entry.bind("<Left>", lambda e: arrow(-1))
+        entry.bind("<Down>", lambda e: (self._other_verse(1), "break")[1])
+        entry.bind("<Up>", lambda e: (self._other_verse(-1), "break")[1])
         entry.bind("<Escape>", lambda e: (self.close_entry(save=False), "break")[1])
         entry.bind("<FocusOut>", lambda e: self.close_entry())
-        self.app.tell(t("空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，Esc 取消"))
+        self.app.tell(t("空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 取消") if verse == 1 else
+                      t("正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 取消", number=verse))
 
-    def _word_place(self, i, name):
+    def _other_verse(self, step):
+        """写同一个音的下一段或者上一段歌词。"""
+        name, verse = self.entry[1], self.entry[4] + step
+        if 1 <= verse <= 9:
+            self.close_entry()
+            self.select([name])
+            self.write_words(verse)
+
+    def _word_place(self, i, name, verse=1):
         """一个音的歌词写在哪里：(左边, 中间的高度, 字的大小)，单位是画布上的像素。"""
         page = self.pages[i]
         x, y, row = page.spots[name]
         staff = self._staff_of(page, row, y)
         beside = [wy for other, (_, wy) in page.words.items() if other in page.spots and page.spots[other][2] == row
                   and staff and staff[1] < wy < staff[1] + 9 * self.gap]
+        first = (self.app.document.verses(name) or [1])[0] if name in page.words else 1
         x, y = page.words.get(name) or (x, min(beside) if beside else (staff[1] if staff else y) + 4 * self.gap)
+        y += (verse - first) * VERSE * self.gap
         size = max(round(LYRIC * self.drawn), 8)
         return x, page.top + y - .335 * size, size
 
@@ -1147,7 +1166,7 @@ class StaffView:
         """收起输入框，歌词有变化就写进谱子。"""
         if not self.entry:
             return
-        (entry, name, words, was_joined), self.entry = self.entry, None
+        (entry, name, words, was_joined, verse), self.entry = self.entry, None
         text = entry.get().strip()
         self.canvas.delete("entry")
         entry.destroy()
@@ -1155,29 +1174,29 @@ class StaffView:
         joined = was_joined if joined is None else joined
         extend, text = text.endswith("_"), text.rstrip("_")
         if save and name in self.app.document.notes and (text + "_" * extend, joined and bool(text)) != (words, was_joined):
-            if self._edit([name], lambda d: d.set_lyric(name, text, joined, extend), sound=False):
-                self._write_over(name, words, text)
+            if self._edit([name], lambda d: d.set_lyric(name, text, joined, extend, verse), sound=False):
+                self._write_over(name, words, text, verse)
 
-    def _write_over(self, name, old, new):
+    def _write_over(self, name, old, new, verse):
         """谱子重画要一小会儿，新的歌词先直接写上去。"""
         i = self._page_of(name)
         if i is None:
             return
-        c, (x, y, size) = self.canvas, self._word_place(i, name)
+        c, (x, y, size) = self.canvas, self._word_place(i, name, verse)
         face = fonts.face(self.app.fonts, new), -size
         wide = tkfont.Font(c, face).measure(old)
         c.create_rectangle(x - 1, y - .6 * size, x + wide + 1, y + .6 * size, fill=shade(CARD), width=0, tags="fresh")
         c.create_text(x, y, text=new, anchor="w", font=face, fill=shade(INK), tags="fresh")
 
     def _next_word(self, step, joined):
-        name = self.entry[1]
+        name, verse = self.entry[1], self.entry[4]
         self.close_entry(joined=joined)
         document = self.app.document
         while name := document.around(name, step):
             note = document.notes[name]
             if note.find("pitch") is not None and not any(x.get("type") == "stop" for x in note.findall("tie")):
                 self.select([name], show=True)
-                self.write_words()
+                self.write_words(verse)
                 return
 
     # ---------- 排版 ----------

@@ -392,8 +392,10 @@ ENGLISH = {
     "渐强  ＜": "Crescendo  ＜",
     "点谱上的 p、f 可以换成别的。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。":
         "Click a p or f in the score to change it. Click a hairpin or pedal line and drag the dots at its ends to change the length. Delete removes it.",
-    "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，Esc 取消":
-        "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Esc: cancel",
+    "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 取消":
+        "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Down arrow: second verse. Esc: cancel",
+    "正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 取消":
+        "Writing verse {number}, sung the {number}. time through. Space: next note. Up arrow: previous verse. Esc: cancel",
     "线，画在选中的一段音下面": "Lines, over the selected notes",
     "自动": "Auto",
     "记号": "Marks",
@@ -435,6 +437,8 @@ ENGLISH = {
         "Change tempo",
     "换速度…":
         "Change tempo…",
+    "反复的段落有第二段歌词：写歌词时按下箭头，就写第二段，再按写第三段，上箭头回到上一段。":
+        "Second verse for repeated bars: while writing lyrics press the down arrow for the second verse, again for the third, and the up arrow to go back.",
     "反复": "Repeats",
     "“音符”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。":
         "Repeats, endings and D.C.… in the Notes menu: select some notes, then click the sign to add. Playing and singing follow them.",
