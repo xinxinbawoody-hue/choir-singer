@@ -14,11 +14,12 @@ for name in ("customtkinter", "tkinterdnd2", "onnxruntime", "soundfile", "soundd
 a = Analysis([str(ROOT / "main.py")], pathex=[str(ROOT)], datas=datas, binaries=binaries, hiddenimports=hidden)
 exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name="ChoirSinger", console=False)
 app = BUNDLE(COLLECT(exe, a.binaries, a.datas, name="ChoirSinger"), name="ChoirSinger.app", icon=str(ROOT / "choir_singer/data/icon.ico"),
-             bundle_identifier="io.github.xinxinbawoody-hue.choir-singer", version="0.3.0", info_plist={
+             bundle_identifier="io.github.xinxinbawoody-hue.choir-singer", version="0.4.0", info_plist={
     "NSHighResolutionCapable": True,
     "LSAppNapIsDisabled": True,              # 窗口被挡住时也要接着唱，不要为了省电停下来
     "LSMinimumSystemVersion": "14.0",
-    "CFBundleDevelopmentRegion": "zh_CN",
+    "CFBundleDevelopmentRegion": "en",
+    "CFBundleLocalizations": ["en", "zh_CN"],              # 系统自己的窗口（存储、打开）跟着电脑的语言
     "CFBundleDocumentTypes": [
         {"CFBundleTypeName": "Choir Singer", "CFBundleTypeRole": "Editor", "LSHandlerRank": "Owner", "CFBundleTypeExtensions": ["choir"]},
         {"CFBundleTypeName": "Score", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate",

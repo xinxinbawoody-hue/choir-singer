@@ -51,6 +51,12 @@ jobs:
           $p = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | Select-Object -First 1
           if (-not $p) { throw "窗口没有打开" }
           "::notice::打开后占内存 $([math]::Round(((Get-Process pythonw | Measure-Object WorkingSet64 -Sum).Sum) / 1MB)) MB，$((Get-Process pythonw).Count) 个进程"
+          # 再打开一份：应该在原来的窗口里多一个标签，不多开一个软件
+          $before = (Get-Process pythonw).Count
+          Start-Process "$env:RUNNER_TEMP/我的 软件/start.bat" -ArgumentList "`"$PWD/examples/wanfeng-zh.musicxml`""
+          Start-Sleep 12
+          if ((Get-Process pythonw).Count -ne $before) { throw "第二份谱子又开了一个软件" }
+          if (Get-ChildItem "$env:LOCALAPPDATA/ChoirSinger/open" -Filter *.json) { throw "第二份谱子没有送进来" }
           $p.Refresh()
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds

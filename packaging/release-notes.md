@@ -1,13 +1,12 @@
 *English version below.*
 
-**第二个测试版，新增 Mac 版。** 打开 MuseScore 的合唱谱，软件会把每个声部连歌词一起唱出来，钢琴伴奏也一起弹。支持中文和英文，可以直接在五线谱上改谱子，边改边听。
+**第三个测试版，支持 Windows 和 Mac。** 打开 MuseScore 的合唱谱，软件会把每个声部连歌词一起唱出来，钢琴伴奏也一起弹。支持中文和英文，可以直接在五线谱上改谱子，边改边听。
 
 ## 这一版有什么新的
-- 有 Mac 版了（苹果芯片）。
-- 同一拍能写几个音（和弦），能按 Shift 或 Ctrl 选多个音，能翻转符干。
-- 可以写标题和作者、手动换行、设置纸张大小，导出 PDF。
-- 放大缩小、翻页、移动音符快了很多。“记号”和“音量控制”可以拖成小窗口。
-- 两个声部唱同样的旋律时不再跑调；很长的一个元音不会唱着唱着没有声音。
+- 可以同时打开几份谱子，每份一个标签；已经开着谱子时，也能把文件拖进来打开。一份在演唱时，可以去改另一份。
+- 自动加踏板：按和声给钢琴加上踏板线，加完可以自己改。
+- 会照着 D.C.、D.S.、Fine 和 Coda 跳着唱；反复记号、结尾和这些跳转记号可以在软件里加。
+- 可以写第二段、第三段歌词，反复到第几遍就唱第几段。
 
 ## Windows 怎么使用
 1. 在下面的 Assets 里下载 **`ChoirSinger-Windows.zip`**。需要 64 位 Windows 10 或 11，不用安装 Python。
@@ -34,14 +33,13 @@
 
 # English
 
-**Second test version, now also for Mac.** Choir Singer opens a MuseScore choir score, sings every part with its lyrics (English and Chinese) and plays the piano part. You can edit the score and listen as you go.
+**Third test version, for Windows and Mac.** Choir Singer opens a MuseScore choir score, sings every part with its lyrics (English and Chinese) and plays the piano part. You can edit the score and listen as you go.
 
 ## What's new
-- A Mac version (Apple silicon).
-- Chords in one part, selecting several notes with Shift or Ctrl, flipping stems.
-- Title and credits, manual line breaks, page setup and PDF export.
-- Much faster zooming, scrolling and note moving. Marks and the mixer can be separate small windows.
-- Two parts singing the same melody are better in tune, and very long vowels no longer fall silent.
+- Several scores can be open at once, one tab each. You can also drop a file onto the window while another score is open, and edit one score while another is being sung.
+- Automatic pedal: adds pedal lines to the piano by following the harmony. You can edit them afterwards.
+- D.C., D.S., Fine and Coda are followed. Repeats, endings and these jumps can be added in the app.
+- Second and third verses of lyrics, sung the second and third time through a repeat.
 
 ## Windows
 1. Download **`ChoirSinger-Windows.zip`** below. It needs 64-bit Windows 10 or 11; Python is not required.
