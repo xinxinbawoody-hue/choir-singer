@@ -1,5 +1,5 @@
 """把谱子存成 MIDI，给 DAW 或者别的钢琴软件用。速度、拍号、踏板、歌词和每个音的力度都带上。"""
-from .piano import touch
+from .piano import performed, touch
 from .score import DRUMS, level_at, velocity
 
 TICKS = 480                                  # 一拍分成几格
@@ -49,8 +49,6 @@ def _signs(score):
 
 
 def _force(line, note):
-    if line.piano:
-        return touch(line, note)
     now = velocity(level_at(line.loudness, note.start), note.stressed)
     if note.push is None:
         return now
@@ -63,10 +61,12 @@ def _part(score, name, lines, channel):
     events = [(0, 0, _meta(3, name.encode("utf-8"))), (0, 1, bytes([192 | channel, (lines[0].tool or 0) % DRUMS if lines[0].piano else AAHS]))]
     notes, words = {}, {}
     for line in lines:
-        for n in line.notes:
-            start = tick(n.start)
-            end, force = notes.get((n.midi, start), (0, 0))
-            notes[n.midi, start] = max(end, tick(n.end), start + 1), max(force, _force(line, n))
+        # 钢琴像真人那样弹时，快慢和轻重都写进去；踏板另外写，所以这里不延长
+        for n, begin, until, force in [(n, a, b, touch(line, n, more)) for n, a, b, more in performed(line, held=False)] if line.piano else \
+                [(n, n.start, n.end, _force(line, n)) for n in line.notes]:
+            start = tick(begin)
+            end, before = notes.get((n.midi, start), (0, 0))
+            notes[n.midi, start] = max(end, tick(until), start + 1), max(before, force)
             if n.lyric:
                 words.setdefault(start, n.lyric.partition("=")[0])
         for down, up in line.pedal if line.pedalled else []:

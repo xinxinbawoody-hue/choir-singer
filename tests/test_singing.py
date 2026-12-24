@@ -120,6 +120,12 @@ class SingerTest(unittest.TestCase):
             line = SimpleNamespace(piano=False, notes=[SimpleNamespace(lyric=x, joined=False) for x in words.split()])
             self.assertEqual(guess_reading([line]), wanted, words)
 
+    def test_a_short_glide_leaves_the_time_to_the_open_vowel(self):
+        """CHiAKi 的 ian：iE 只是带过，长出来的时间给后面更开的元音。"""
+        d = fit_durations(np.array([5., 4, 10, 30, 6]), [2, 3], [40, 200], np.array([False, False, False, True, False]))
+        self.assertLessEqual(d[2], 13)
+        self.assertGreater(d[3], 170)
+
     def test_durations_fill_every_group(self):
         d = fit_durations(np.array([5., 4, 10, 3, 6]), [2, 2, 1], [40, 30, 20], np.array([False, False, True, False, True]))
         self.assertEqual([d[:2].sum(), d[2:4].sum(), d[4]], [40, 30, 20])
@@ -372,6 +378,42 @@ class PianoTest(unittest.TestCase):
     def test_chord_ending_at_a_pedal_change_does_not_ring_into_the_next(self):
         ns = [Note(0, 1, 60), Note(1, 1.4, 62), Note(1.5, 2, 64)]
         self.assertEqual(piano.hold_with_pedal(ns, [(0, 1), (1, 2)]), [1, 2, 2])
+
+    def test_soft_notes_are_as_soft_as_in_musescore(self):
+        """力度小一半，声音轻 12 分贝，音源格式就是这样规定的。"""
+        loud = []
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.sf2"
+            path.write_bytes(tiny_soundfont())
+            for strength in (40, 80):
+                line = Line("P", [Note(0, 1, 60, strength=strength)], [(0, .85)], piano=True, written=[(0, .85)])
+                loud.append(piano.play(line, path, SR // 2).std())
+        self.assertAlmostEqual(20 * np.log10(loud[1] / loud[0]), 12, delta=.5)
+
+    def test_piano_alone_is_not_thinned_for_the_singers(self):
+        """只听钢琴时是音源本来的声音，和人声一起时把中低音让出来。"""
+        at = np.arange(SR * 2) / SR
+        low = Track(Line("P", [], piano=True), np.stack([.2 * np.sin(2 * np.pi * 350 * at)] * 2, 1).astype(np.float32))
+        voice = Track(Line("S", [], [(0, .85)]), np.zeros(SR * 2, np.float32))
+        mixer = Mixer()
+        mixer.tracks = [low, voice]
+        together = mixer.block(SR // 2, SR).std()
+        low.solo = True
+        self.assertGreater(mixer.block(SR // 2, SR).std(), together * 1.3)
+
+    def test_lively_piano_moves_a_little_and_keeps_written_strengths(self):
+        chords = [Note(at / 2, at / 2 + .4, midi, hand=hand, strength=50 if at == 3 else None)
+                  for at in range(32) for midi, hand in ((45, "2"), (60, "1"), (64, "1"), (69 + at % 3, "1"))]
+        line = Line("P", chords, piano=True, written=[(0, .85)], grid=[(at, at * 2, 4) for at in range(0, 16, 2)])
+        plain = piano.performed(line)
+        self.assertTrue(all(begin == n.start and not more for n, begin, _, more in plain))
+        line.lively = True
+        made = piano.performed(line)
+        self.assertEqual(made, piano.performed(line))
+        self.assertTrue(all(abs(begin - n.start) < .03 and begin < end for n, begin, end, _ in made))
+        self.assertTrue(all(piano.touch(line, n, more) == 50 for n, _, _, more in made if n.strength))
+        self.assertGreater(np.std([more for *_, more in made]), 5)
+        self.assertLess(abs(np.mean([more for *_, more in made])), 1.5)
 
     def test_written_strength_is_kept_and_the_curve_still_works(self):
         line = Line("P", [], [(0, .85)], True, written=[(0, .85)])
