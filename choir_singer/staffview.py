@@ -1173,6 +1173,8 @@ class StaffView:
     def _resized(self, event):
         if event.width != self.shown_width:
             first, self.shown_width = not self.shown_width, event.width
+            if self.away:
+                return
             if first and self.pages:
                 self._stand()
                 return
@@ -1193,6 +1195,11 @@ class StaffView:
         """宽 width 的纸放大多少，正好和窗口一样宽。窗口很宽时，也不会比 A4 纸的 1.3 倍还大。"""
         return min(self.shown_width - 2 * MARGIN * self.s, 1.3 * self.s * max(width, 1239)) / width
 
+    @property
+    def away(self):
+        """收起来了，眼前是别的谱子：这时不能排，拿到的会是那一份。"""
+        return self.app.staff is not self or not self.app.score
+
     def engrave_soon(self, wait=1):
         if self.waiting:
             self.canvas.after_cancel(self.waiting)
@@ -1201,6 +1208,8 @@ class StaffView:
     def engrave(self):
         """重新排整份谱子。排好以前，画面上还是原来的样子。"""
         self.waiting = None
+        if self.away:                        # 换回来时会重新排
+            return
         self.breaks = self.app.document.xml.breaks()
         self.whole = self.engraver.ask(self.app.document.xml, self.look)
         if not self.pages:
@@ -1245,13 +1254,15 @@ class StaffView:
 
     def unpark(self, view):
         """先照原样摆出来，同时重新排一遍：这期间换过纸、字体或者深浅色，随后就对了。"""
-        self.asked, self.heights, self.zoom = set(), {}, self.app.staff_zoom
+        self.asked, self.heights, self.zoom, self.whole = set(), {}, self.app.staff_zoom, 0
         if not view or not view["pages"]:    # 上次还没排好就换走了
             if self.shown_width:
+                self._fit()
+                self.drawn = self.scale
                 self.engrave_soon()
             return
         self.pages, self.rows, self.drawn, self.corner = view["pages"], view["rows"], view["drawn"], view["corner"]
-        self.layout, self.whole = -1, 0      # 不是现在这个排版进程编号的，改了谱子就排整份
+        self.layout = -1                     # 不是现在这个排版进程编号的，改了谱子就排整份
         self._trace()
         self.select([n for n in view["selected"] if n in self.app.document.notes], anchor=view["anchor"])
         if self.shown_width:                 # 窗口已经摆好了；没有的话，摆好的时候会来叫
