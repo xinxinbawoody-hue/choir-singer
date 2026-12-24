@@ -6,7 +6,7 @@ from fractions import Fraction
 
 from .document import EditError, staff_of
 from .i18n import Text
-from .score import Rough, bend_of, tempo_of, words_of
+from .score import TEMPO_WORDS, Rough, bend_of, tempo_of, words_of
 
 DYNAMICS = ["pp", "p", "mp", "mf", "f", "ff"]
 MORE_DYNAMICS = ["ppp", "fff", "fp", "sf", "sfz"]
@@ -16,7 +16,7 @@ LINES = ("crescendo", "diminuendo", "pedal")
 @dataclass(frozen=True)
 class Mark:
     """谱子上的一个记号。时间是 (第几小节, 第几拍)，都从 0 数起。"""
-    kind: str                                # dynamics、wedge、pedal 或 rehearsal
+    kind: str                                # dynamics、wedge、pedal、rehearsal 或 words（表情、速度这些字）
     text: str                                # mf 之类；线是 crescendo、diminuendo 或 pedal
     part: int
     staff: str
@@ -49,6 +49,8 @@ def _scan(document, p):
     found, opened = [], {}
     for m, beat, _, direction in _timed(document, p):
         staff, at = direction.findtext("staff") or "1", (m, beat)
+        if words_of(direction):
+            found.append((Mark("words", words_of(direction), p, staff, at), [direction]))
         for item in direction.findall("direction-type/*"):
             if item.tag == "dynamics" and len(item):
                 text = "".join(x.text or "" if x.tag == "other-dynamics" else x.tag for x in item)
@@ -288,6 +290,37 @@ def set_rehearsal(document, at, text):
         item.text = text
         _put(document, 0, "1", at, item, "above")
     return []
+
+
+def set_words(document, mark, text):
+    """谱子上的一处文字换成 text；text 是空的就去掉。和它写在一起的速度、强弱记号不动。"""
+    direction, = _find(document, mark)
+    first = True
+    for kind in direction.findall("direction-type"):
+        for item in kind.findall("words"):
+            if text and first:
+                item.text, first = text, False
+            else:
+                kind.remove(item)
+        if not len(kind):
+            direction.remove(kind)
+    if direction.find("direction-type") is None:
+        _remove(document, mark.part, [direction])
+    elif direction.find("direction-type/metronome") is None:
+        old, new = (re.match(r"[a-z]*", words.lower())[0] for words in (mark.text, text))
+        if old in TEMPO_WORDS and new != old:            # Andante 自己带着播放的速度，字换了就不能再照它
+            for sound in direction.findall("sound"):
+                sound.attrib.pop("tempo", None)
+    return []
+
+
+def add_words(document, names, text):
+    """在选中的第一个音那里、它那条谱的上面写一段文字。"""
+    p, staff, at, _ = _span(document, names)
+    item = ET.Element("words", {"font-style": "italic", "font-weight": "bold"})
+    item.text = text
+    _put(document, p, staff, at, item, "above")
+    return names
 
 
 def tempo_word(document, names, text):

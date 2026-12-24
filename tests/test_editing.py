@@ -19,7 +19,7 @@ from choir_singer.document import Document, EditError, midi_of, pitch_of, syllab
 from choir_singer.drawing import paint, read_path, read_row, save_pdf
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
-from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, next_rehearsal, rehearsals, set_dynamic, set_rehearsal, set_strength, set_tempo, strength, stretch, tempos
+from choir_singer.marks import add_line, add_words, change_dynamic, delete_mark, marks, next_rehearsal, rehearsals, set_dynamic, set_rehearsal, set_strength, set_tempo, set_words, strength, stretch, tempos
 from choir_singer.mixer import SR, Mixer, Track
 from choir_singer.paper import OWN, Paper
 from choir_singer.player import Player
@@ -711,6 +711,22 @@ class MarksTest(unittest.TestCase):
         self.assertTrue(d.extended(name))
         d.change(d.extend, name, False)
         self.assertEqual((d.lyric(name)[0], d.extended(name)), ("雨", False))
+
+    def test_words_on_the_score(self):
+        d = Document(load_tree(EXAMPLE))
+        words = lambda d: [m for m in marks(d, 0) if m.kind == "words"]
+        before, name = len(words(d)), next(n for n, (p, m) in d.place.items() if (p, m) == (0, 1))
+        add_words(d, [name], "More intense")
+        mark = next(m for m in words(d) if m.text == "More intense")
+        self.assertEqual((mark.start, len(words(d))), ((1, 0), before + 1))
+        set_words(d, mark, "Andante")
+        mark = next(m for m in words(d) if m.text == "Andante")
+        direction = next(x for x in d.root.iter("direction") if x.findtext("direction-type/words") == "Andante")
+        direction.append(ET.Element("sound", tempo="80"))
+        set_words(d, mark, "dolce")                          # 不再是速度了，也不能再照原来的速度唱
+        self.assertEqual((direction.find("sound").get("tempo"), direction.findtext("direction-type/words")), (None, "dolce"))
+        set_words(d, next(m for m in words(d) if m.text == "dolce"), "")
+        self.assertEqual(len(words(d)), before)
 
     def test_rehearsal_marks(self):
         d = document(*[note("C4") * 4] * 4)

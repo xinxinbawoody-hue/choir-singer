@@ -297,6 +297,15 @@ def read_svg(text):
                 if points:
                     x, y = zip(*points)
                     page.marks.append((MARKS[kind[0]], row, len(measures) - 1, min(x), min(y), max(x), max(y)))
+            if kind in (["dir"], ["tempo"]):  # 表情、速度这些字。第三项记的是字，点的时候好对上
+                text = g.find(SVG + "text")
+                runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip() and x.get("font-family") != "Leipzig"] if text is not None and text.get("x") else []
+                said = " ".join("".join(x.text for x in runs).split())
+                if re.search(r"[^\W\d_]", said):
+                    size = float(re.sub("[^0-9.]", "", runs[0].get("font-size") or "") or 405)
+                    x, y = at(text.get("x"), text.get("y"))
+                    wide = sum(1 if ord(c) > 0x2E80 else .5 for c in said) * size * scale
+                    page.marks.append(("words", row, said, x, y - .8 * size * scale, x + wide, y + .2 * size * scale))
             if kind == ["note"]:
                 words = next((x for x in g.iter(SVG + "text")), None)
                 if words is not None and words.get("x"):

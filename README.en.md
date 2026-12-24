@@ -49,6 +49,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - `Ctrl` + `Z` undoes and `Ctrl` + `Y` redoes. `Ctrl` + `S` saves a project file (`.choir`) with the score and the mix. Unsaved changes are backed up automatically.
 - To print one part, choose Score → Extract parts into a new score. The new score opens in its own tab with tempo and rehearsal marks; export it as a PDF.
 - Score → Check the score lists notes outside a voice's usual range, phrases with no place to breathe, missing lyrics and bars of the wrong length; click one to go there. `Ctrl` + `G` jumps to a bar.
+- Click text on the score, such as dolce, to change or remove it. To add text, click a note and choose Notes → Add text. The singers follow rit., cresc., Andante and the like.
 - For practice, turn on the metronome next to the play buttons, choose Play → Count in one bar before playing, or slow playback down to 50–90% at the same pitch. None of this changes exported audio.
 - `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore, and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
 
@@ -58,7 +59,7 @@ Changes are played at once with a simple sound. A second or two after you stop, 
 
 - Every part has volume, mute, solo and a number of singers. The number only changes the loudness, so nothing has to be sung again.
 - When a part divides into several staves and joins again later, the same people sing it throughout: Tenor 1 keeps its total while it is spread over several staves, and when only one tenor staff is left, all the tenors sing it. This is recognised when a score is opened; Score → Parts that divide and join lets you choose which staves share their people.
-- `F9` hides the bottom bar to show more of the score, and brings it back. The View menu can also hide just the quality row or the hint line. Meanwhile Space still plays, and Sing is in the Play menu.
+- Bottom bar in the toolbar (or `F9`) hides the bottom bar to show more of the score, and brings it back. The View menu can also hide just the quality row or the hint line. Meanwhile Space still plays, and Sing is in the Play menu.
 - The curve under each part is its loudness: click to add a point, drag it, right-click to delete it.
 - The piano follows the pedal marks in the score. You can load your own SF2 piano sound.
 
