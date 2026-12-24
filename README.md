@@ -19,7 +19,15 @@
 
 声音、音量、人数、力度这些设置，每份谱子各记各的，下次打开还在。
 
-### 在五线谱上改谱子
+## 使用（Mac）
+
+需要 M1、M2、M3 等苹果芯片的 Mac，macOS 14 或以上。Intel 芯片的 Mac 用不了。
+
+1. 在 [Releases](../../releases) 下载 `ChoirSinger-Mac.zip`，双击解压，把 `ChoirSinger` 拖到“应用程序”文件夹，再双击打开。
+2. 第一次会提示无法验证，点“完成”，然后打开“系统设置 → 隐私与安全性”，往下找到“仍要打开”并点击，再次提示时点“打开”。这是因为软件没有经过苹果的付费认证。如果提示的是“包含恶意软件”，请不要继续，在 [Issues](../../issues) 告诉作者。
+3. 之后和 Windows 一样用，快捷键里的 `Ctrl` 换成 `⌘`。
+
+## 改谱子
 
 - 点一个音符选中它，上下拖动或按 `↑` `↓` 改音高（按键是半音，加 `Ctrl` 是八度）；也可以直接按 `A` 到 `G`。
 - 按 `3` 到 `7` 或点上面的音符按钮改长短，`.` 是附点，`T` 是延音线，`Delete` 删除。这些和 MuseScore 一样。
@@ -145,6 +153,7 @@ Copyright (C) 2026 Woody (xinxinbawoody-hue)
 | `choir_singer/timeline.py` | 时间轴和力度曲线 |
 | `choir_singer/theme.py` | 颜色和字体 |
 | `choir_singer/i18n.py` | 界面的中英文对照 |
+| `choir_singer/system.py` | Mac 和 Windows 不一样的地方 |
 | `choir_singer/settings.py` | 记住语言和钢琴音源 |
 
 从代码运行（Python 3.10 以上）：
@@ -156,4 +165,4 @@ python main.py
 
 运行测试：`python -m unittest discover -s tests`
 
-每次把代码推到 GitHub，都会自动测试并打包 Windows 软件（`packaging/build_portable.py`）。打包好的文件夹里是官方签名的 Python 和本项目的代码，没有自制的 exe，因为没有签名的 exe 常被杀毒软件误删。发布到 Releases 由作者手动完成。
+每次把代码推到 GitHub，都会自动测试并打包 Windows 软件（`packaging/build_portable.py`）和 Mac 软件（`packaging/mac.spec`）。Windows 的文件夹里是官方签名的 Python 和本项目的代码，没有自制的 exe，因为没有签名的 exe 常被杀毒软件误删。发布到 Releases 由作者手动完成。
