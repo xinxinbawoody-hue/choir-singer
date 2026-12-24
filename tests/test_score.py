@@ -89,7 +89,7 @@ class ScoreTest(unittest.TestCase):
 
     def test_pedal_is_guessed_but_off_when_the_score_has_none(self):
         piano, = read_lines(("Piano", note("C2") + note("E4") + note("G2") + note("C4"), note("G2", 2) + note("B4", 2)))
-        self.assertEqual((piano.pedal, piano.pedalled), ([(0, 2), (2, 4), (4, 8)], False))
+        self.assertEqual((piano.pedal, piano.pedalled), ([(0, 4), (4, 8)], False))          # 低音换了，和声没换，就不用换踏板
 
     def test_bar_numbers_and_length(self):
         score = read(("S", note("C5", 2, "天"), note("D5", 3, "地")))

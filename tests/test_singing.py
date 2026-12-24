@@ -14,7 +14,7 @@ import numpy as np
 import soundfile as sf
 
 from choir_singer.lyrics import church, guess_reading, to_sounds
-from choir_singer import piano, teams
+from choir_singer import draft, piano, teams
 from choir_singer.app import Row
 from choir_singer.document import Document
 from choir_singer.cache import Cache
@@ -400,6 +400,8 @@ class PianoTest(unittest.TestCase):
         together = mixer.block(SR // 2, SR).std()
         low.solo = True
         self.assertGreater(mixer.block(SR // 2, SR).std(), together * 1.3)
+        rough = draft.track(Line("P", [Note(0, 1, 60)], piano=True), 2)       # 刚打开谱子时的简单音色是单声道的
+        self.assertEqual(rough.block(0, SR, alone=True).shape, (SR, 2))
 
     def test_lively_piano_moves_a_little_and_keeps_written_strengths(self):
         chords = [Note(at / 2, at / 2 + .4, midi, hand=hand, strength=50 if at == 3 else None)
