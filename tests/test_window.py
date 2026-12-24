@@ -115,10 +115,9 @@ class WindowTest(unittest.TestCase):
 
     def press(self, panel, words):
         words = {words, *[zh for zh, en in i18n.ENGLISH.items() if en.lower() == words]}
-        cells = [panel]
-        for cell in cells:
-            cells += cell.winfo_children()
-        next(c for c in cells if c.winfo_class() == "Label" and c.cget("text").lower() in words).event_generate("<ButtonRelease-1>")
+        board = panel.inside.board
+        box = next(spot[0] for spot in panel.inside.spots if spot[4].lower() in words)
+        board.event_generate("<ButtonRelease-1>", x=(box[0] + box[2]) // 2, y=(box[1] + box[3]) // 2)
 
 
 if __name__ == "__main__":
