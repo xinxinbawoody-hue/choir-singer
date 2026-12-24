@@ -89,6 +89,7 @@ ENGLISH = {
     "字母歌词按": "Read Latin letters as",
     "英文": "English",
     "汉语拼音": "Pinyin",
+    "拉丁文": "Latin (church)",
     "开始演唱": "Sing",
     "停止": "Stop",
     "打开文件夹": "Open folder",

@@ -30,7 +30,7 @@ from .engraving import Engraver, hurry
 from .headers import Headers
 from .history import History
 from .i18n import Text, t
-from .lyrics import has_latin
+from .lyrics import guess_reading, has_latin
 from .mixer import SR, safe_name
 from .player import BLOCK, Player
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
@@ -48,7 +48,7 @@ from .timeline import ROW, RULER, Timeline
 SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显示时再翻译
 # 每条线叠几层声音、声音细节计算几步、其中几层是真的分别唱的（最费时间）
 QUALITY = {"清晰（像一个人）": (1, 10, 1), "标准": (2, 10, 1), "厚实（像大合唱）": (3, 10, 1), "精细（慢一倍以上）": (2, 20, 2)}
-LATIN = {"英文": "english", "汉语拼音": "pinyin"}
+LATIN = {"英文": "english", "汉语拼音": "pinyin", "拉丁文": "latin"}
 TUNING = {"自然": 0, "更准": .8}             # 音准往谱上的音靠多少
 VIEWS = {"staff": "五线谱", "tracks": "音轨"}
 BACKUP = 15                                  # 隔多少秒看一次要不要备份
@@ -1060,6 +1060,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for name, table in (("quality", QUALITY), ("latin", LATIN), ("tuning", TUNING)):
             if isinstance(choices.get(name), int) and 0 <= choices[name] < len(table):
                 setattr(self, name + "_choice", choices[name])
+            elif name == "latin" and not again:
+                self.latin_choice = list(LATIN.values()).index(guess_reading(score.lines))
         before = dict(zip(session.names(old), old))
         for name, row in zip(session.names(self.rows), self.rows):
             if name in before:

@@ -1,5 +1,6 @@
 """歌词变发音：汉字先转拼音，英文查单词表，再拆成音素（最小的发音单位）。"""
 import re
+import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -34,10 +35,33 @@ def has_latin(lines):
     return any(re.search(r"[A-Za-z]", n.lyric or "") for line in lines for n in line.notes)
 
 
+MASS = set("""agnus alleluia amen angelicus aeternam ave benedicta benedictus caeli christe christum coeli corpus cum dei deo deum deus domine domini
+    dominum dominus dona ecce eis eius eleison est et excelsis filius gloria gratia hosanna iesu jesu kyrie laudamus laudate lux maria mater
+    miserere mortis mundi nobis noster nostra omnes ora pacem panis pater patris peccata perpetua plena pro quam qui quia regina requiem
+    salve sancta sancti sancto sanctus sicut spiritu spiritus sunt te tecum terra tibi tollis tu tua tuum verum virgo vobis""".split())
+PINYIN = re.compile(r"([bpmfdtnlgkhjqxryw]|[zcs]h?)?([aeo]|ai|an|ang|ao|ei|eng?|er|ia?|iang?|iao|ie|ing?|iong|iu|ong|ou|u[aeio]?|uai|uang?|un|[vü]e?)")
+
+
+def guess_reading(lines):
+    """第一次打开时，猜字母歌词该怎么读："english"、"pinyin" 还是 "latin"。没有把握就是英文。"""
+    words, pieces = set(), set()
+    for line in lines:
+        if not line.piano:
+            words |= {_letters("".join(parts)) for parts in _english_parts(line.notes)} - {""}
+            pieces |= {_letters(n.lyric) for n in line.notes if n.lyric} - {""}
+    church_words = len(words & MASS)
+    if len(words) >= 2 and church_words == len(words) or church_words >= 4 and (
+            sum(word in MASS or word not in english_words() for word in words) > .6 * len(words)):
+        return "latin"
+    if len(pieces) >= 8 and sum(bool(PINYIN.fullmatch(piece)) for piece in pieces) > .95 * len(pieces):
+        return "pinyin"
+    return "english"
+
+
 def to_sounds(notes, bank, latin="english"):
     """给每个音符配上 Sound；None 表示延续上一个音。返回 (列表, 不认识的词)。
 
-    latin：拉丁字母按 "english"（英文单词）还是 "pinyin"（拼音）来读。
+    latin：拉丁字母按 "english"（英文单词）、"pinyin"（拼音）还是 "latin"（教会拉丁文）来读。
     """
     sounds, unknown = [None] * len(notes), []
     pinyin = iter(lazy_pinyin("".join(HANZI.findall("".join(n.lyric or "" for n in notes))), v_to_u=False))
@@ -70,7 +94,8 @@ def to_sounds(notes, bank, latin="english"):
                     where.append(j)
                 j += 1
             parts = [notes[k].lyric for k in where]
-            for k, sound in zip(where, _syllables(parts, stutters, bank, unknown)):
+            for k, sound in zip(where, _spread(church("".join(parts)), len(parts), bank) if latin == "latin" else
+                                _syllables(parts, stutters, bank, unknown)):
                 sounds[k] = sound
             i = j
     return sounds, unknown
@@ -150,6 +175,11 @@ def _word(word, count, bank, unknown):
         if bare:
             unknown.append(word)
         phonemes = guess(key)
+    return _spread(phonemes, count, bank)
+
+
+def _spread(phonemes, count, bank):
+    """把一个词的音素分给 count 个音符，每个音符一个元音。"""
     phonemes = [bank.english_symbol(p) for p in phonemes]
     vowels = [i for i, p in enumerate(phonemes) if p in bank.vowels]
     if not vowels:
@@ -162,6 +192,27 @@ def _word(word, count, bank, unknown):
         result.append(Sound(phonemes[begin:v], phonemes[v:end]))
         begin = end
     return result + [None] * (count - len(result))
+
+
+# 教会拉丁文的读法很规则：从左往右，用第一条对得上的。前面加 ^ 的只在词头，(?=…) 是看后面，(?<=…) 是看前面
+SOFT = "(?=[eiy]|ae|oe)"                     # 这些元音前面的 c、g、sc 要变软
+CHURCH = [(re.compile(rule), sounds.split()) for rule, sounds in (
+    (r"(?<=^mi)h(?=i)|(?<=^ni)h(?=il)", "k"), (r"(?<=[^stx])ti(?=[aeiouy])", "t s iy"), ("ae(?=l$)", "aa eh"), ("ae|oe", "eh"), ("au", "aw"),
+    ("xc" + SOFT, "k sh"), ("sc" + SOFT, "sh"), ("cc" + SOFT, "t ch"), ("c" + SOFT, "ch"), ("g+" + SOFT, "jh"), ("gn", "n y"),
+    ("ch", "k"), ("ph", "f"), ("th", "t"), ("(?<=n)gu(?=[aeiou])", "g w"), ("qu", "k w"), ("ck|c+|q|k+", "k"),
+    ("j|(?:^|(?<=[aeo])|(?<=[^q]u))[iy](?=[aeou])", "y"), ("a", "aa"), ("e", "eh"), ("i|y", "iy"), ("o", "ao"), ("u", "uw"),
+    ("x", "k s"), ("z+", "d z"), ("h|'", ""), ("w", "v"), *((f"{x}+", x) for x in "bdfglmnprstv"))]
+
+
+def church(word):
+    """教会拉丁文的一个词怎么读。"""
+    word = unicodedata.normalize("NFD", word.lower().replace("ë", "'e").replace("æ", "ae").replace("œ", "oe"))
+    word, found, i = re.sub("[^a-z']", "", word), [], 0
+    while i < len(word):
+        rule, sounds = next((r, s) for r, s in CHURCH if r.match(word, i))
+        found += sounds
+        i = rule.match(word, i).end()
+    return found
 
 
 RULES = [("tion", "sh ax n"), ("igh", "ay"), ("sch", "sh"), ("ch", "ch"), ("sh", "sh"), ("th", "th"), ("ph", "f"),

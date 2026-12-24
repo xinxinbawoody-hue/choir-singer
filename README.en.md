@@ -64,6 +64,7 @@ Changes are played at once with a simple sound. A second or two after you stop, 
 - Opening `.mscz` files needs MuseScore on your computer. Without it, choose File → Export → MusicXML in MuseScore first. With MuseScore installed, MIDI, Guitar Pro, Overture and capella files open as well.
 - Repeats, endings, D.C., D.S., Fine and Coda are followed, and each time through a repeat uses its own verse.
 - A part named Piano that has no lyrics is played as the accompaniment. Any other part without lyrics borrows the words sung by the other parts at the same time.
+- Words in Latin letters can be read as English, as pinyin or as church Latin (“Read Latin letters as” at the bottom of the window). The app guesses the first time you open a score.
 - The pronunciation of English words missing from the dictionary, and of Latin, is a guess. The male singer is American and has a slight accent in Chinese.
 
 ## Voices and their terms
