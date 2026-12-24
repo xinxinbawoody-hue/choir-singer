@@ -16,7 +16,14 @@ from PIL import Image, ImageTk
 
 MAC = sys.platform == "darwin"
 CTRL = "Command" if MAC else "Control"       # 快捷键用的那个键，写在 bind 里
+COMMAND_BIT = 0x8 if MAC else 0x4            # 按键事件里，这个键按着时 state 的那一位
 RIGHT = ("<Button-2>", "<Control-Button-1>") if MAC else ("<Button-3>",)      # 点右键
+
+
+def alone(action):
+    """给单个字母的快捷键用：同时按着 Ctrl（苹果是 Command）就不算，留给 Ctrl+S 这样的快捷键。
+    Tk 里绑了 s，按 Ctrl+S 也会当成 s。"""
+    return lambda event: None if event.state & COMMAND_BIT else (action(), "break")[1]
 
 
 def _register(self, func, subst=None, needcleanup=1, numbers=itertools.count()):
