@@ -1235,13 +1235,20 @@ class StaffView:
 
     # ---------- 换到别的谱子，再换回来 ----------
     def park(self):
-        """现在的样子，换回来时交给 unpark。"""
+        """收起来。返回现在的样子，换回来时交给 unpark。"""
+        self.close_marks()
+        if self.waiting:
+            self.canvas.after_cancel(self.waiting)
+            self.waiting = None
         return dict(pages=self.pages, rows=self.rows, drawn=self.drawn, selected=list(self.selected), anchor=self.anchor,
                     corner=(self.canvas.canvasx(0), self.canvas.canvasy(0)))
 
     def unpark(self, view):
         """先照原样摆出来，同时重新排一遍：这期间换过纸、字体或者深浅色，随后就对了。"""
-        if not view or not view["pages"]:
+        self.asked, self.heights, self.zoom = set(), {}, self.app.staff_zoom
+        if not view or not view["pages"]:    # 上次还没排好就换走了
+            if self.shown_width:
+                self.engrave_soon()
             return
         self.pages, self.rows, self.drawn, self.corner = view["pages"], view["rows"], view["drawn"], view["corner"]
         self.layout, self.whole = -1, 0      # 不是现在这个排版进程编号的，改了谱子就排整份

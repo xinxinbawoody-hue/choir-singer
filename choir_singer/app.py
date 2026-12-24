@@ -47,6 +47,10 @@ QUALITY = {"清晰（像一个人）": (1, 10, 1), "标准": (2, 10, 1), "厚实
 LATIN = {"英文": "english", "汉语拼音": "pinyin"}
 VIEWS = {"staff": "五线谱", "tracks": "音轨"}
 BACKUP = 15                                  # 隔多少秒看一次要不要备份
+# 每份谱子各有一套的界面，换到别的谱子时收起来，换回来马上就能用
+WIDGETS = ("page", "language", "switch", "drop", "drop_text", "open_button", "reload_button", "undo_button", "redo_button", "title_label",
+           "summary", "notice", "side", "side_top", "side_bar", "side_window", "tracks", "headers", "timeline", "staff", "quality", "latin",
+           "go", "transport", "time", "folder_button", "save_button", "slider", "status", "bar")
 PROJECT = ".choir"                           # 工程文件：谱子和所有设置
 SCORES = (PROJECT, ".musicxml", ".mxl", ".xml", ".mscz", ".mscx")
 
@@ -188,18 +192,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     # ---------- 界面 ----------
     def _build(self):
         self.title(t("合唱谱演唱"))
+        self._place_tabs()
         self.page = ctk.CTkFrame(self, fg_color="transparent")
         self.page.pack(fill="both", expand=True, padx=20, pady=(10, 16))
         self.page.columnconfigure(0, weight=1)
         self.page.rowconfigure(1, weight=1)
-        self.tabs = None
         header = ctk.CTkFrame(self.page, fg_color="transparent")
         header.grid(sticky="ew", pady=(0, 10))
-        if len(self.works) > 1:              # 只开着一份时不占地方
-            strip = ctk.CTkFrame(header, fg_color="transparent")
-            strip.pack(side="bottom", fill="x", pady=(8, 0))
-            self.tabs = Tabs(self, strip)
-            self.tabs.pack(fill="x")
         menus.build(self, header).pack(side="left")
         self.language = ctk.CTkSegmentedButton(
             header, values=list(i18n.LANGUAGES.values()), command=self._switch_language, font=self._font(12), height=30,
@@ -218,6 +217,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._build_score()
         else:
             self._build_welcome()
+
+    def _place_tabs(self):
+        """一排标签在窗口最上面。只开着一份谱子时不占地方。"""
+        many = len(self.works) > 1
+        if many and not self.tabs:
+            self.tabs = Tabs(self, self)
+            first = next((w for w in self.pack_slaves() if w is not self.tabs), None)
+            self.tabs.pack(side="top", fill="x", padx=20, pady=(10, 0), **(dict(before=first) if first else {}))
+        elif not many and self.tabs:
+            self.tabs.destroy()
+            self.tabs = None
+        if self.tabs:
+            self.tabs.refresh()
 
     def show_help(self):
         menus.show_help(self)
@@ -651,6 +663,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.staff.close_entry()
         i18n.use(chosen)
         i18n.save()
+        for work in self.works:              # 别的谱子也要重新画一遍界面
+            if work.widgets:
+                work.widgets["page"].destroy()
+                work.widgets = None
+        if self.tabs:
+            self.tabs.refresh(True)
         self.page.destroy()
         self._build()
 
@@ -715,10 +733,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if work is self.work or work not in self.works or not self._may_switch():
             return
         self._park()
+        self._show_work(work)
+
+    def _show_work(self, work):
+        """把一份谱子摆出来。看过的，界面还留着，马上就能换上。"""
         self.work = work
         self.player.mixer = self.mixer
-        self.page.destroy()
-        self._build()
+        kept, work.widgets = work.widgets, None
+        if kept:
+            self.__dict__.update(kept)
+            self._place_tabs()
+            self.page.pack(fill="both", expand=True, padx=20, pady=(10, 16))
+        else:
+            self._build()
         self._resume()
 
     def next_work(self, step=1):
@@ -729,7 +756,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """离开现在这一份：改动都读好、记好，播放停下来。"""
         self.player.pause()
         self.player.set_loop()
+        popup.close(self)
         if not self.score:
+            self.page.destroy()
             if len(self.works) > 1:          # 没用上的空白页不留着
                 self.works.remove(self.work)
             return
@@ -741,6 +770,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._stop_live()
         self._write_settings()
         self.work.position, self.work.zoom, self.work.view = self.timeline.position, self.timeline.zoom, self.staff.park()
+        if self.side_window:                 # 单独放的音量控制跟着关掉，回来时重新画
+            self._close_side_window()
+            self.page.destroy()
+        else:
+            self.page.pack_forget()
+            self.work.widgets = {name: self.__dict__[name] for name in WIDGETS if name in self.__dict__}
 
     def _resume(self):
         """回到一份打开过的谱子：接着上次的样子。"""
@@ -748,6 +783,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         work, news = self.work, self.work.news
         work.news = None
+        self.show_view(self.view)
         self.staff.unpark(work.view)
         self._show_mix()
         self.timeline.set_zoom(work.zoom)
@@ -759,9 +795,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._working_look()
             self._show_progress()
         else:
+            self.bar.pack_forget()
+            self._busy(False)
             for row in self.rows:
                 row.fit(self._patch_soon)
                 self.timeline.paint(row)
+            self._show_notice()
             self._refresh_mixer()
             self._sketch()
             self._sing_soon()
@@ -792,15 +831,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 return
             self._park()
             work.backup.drop()
+            if work.widgets:
+                work.widgets["page"].destroy()
+        elif work is self.work:
+            self.page.destroy()
         work.stop.set()
         i = self.works.index(work)
         self.works.remove(work)
         if work is self.work:
-            self.work = self.works[min(i, len(self.works) - 1)] if self.works else self._new_work()
-        self.player.mixer = self.mixer
-        self.page.destroy()
-        self._build()
-        self._resume()
+            self._show_work(self.works[min(i, len(self.works) - 1)] if self.works else self._new_work())
+        else:
+            self._place_tabs()
         gc.collect()                         # 唱好的声音很占内存
 
     # ---------- 自动备份 ----------
@@ -911,7 +952,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _open(self, path, document, score, stamp, saved=None, lost=None, again=None):
         """换上读好的谱子，放回上次的设置。重新读同一份谱子时，没变的句子不用重唱。"""
         self.loading = False
-        if not again and self.score:         # 读好的时候正忙着：等一下再换过去
+        fresh = not self.score or again
+        if not fresh:                        # 读好的时候正忙着：等一下再换过去
             if self.working and not self.work.singing or self.staff.printing[1]:
                 self.loading = True
                 self.after(200, self._open, path, document, score, stamp, saved, lost)
@@ -940,7 +982,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if lost:                             # 找回来的还没保存过；新的备份存好了才删旧的
             document.saved = None
             self._back_up(lambda: backup.remove(lost))
-        self.page.destroy()
+        if fresh:
+            self.page.destroy()
         self._build()
         self._show_mix()
         self.timeline.set_zoom(zoom)
