@@ -10,6 +10,8 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -17,7 +19,9 @@ jobs:
       - run: pip install -r requirements.txt
       - shell: pwsh
         run: |
-          python probe/shot.py base | Tee-Object out.txt
+          git fetch -q --depth 1 origin d479fa5a 2>$null; git worktree add -f old origin/claude/exe-build
+          Copy-Item probe old/probe -Recurse -Force
+          python probe/menu.py 2>&1 | Tee-Object out.txt
           Write-Host ("::notice::" + ((Get-Content out.txt | Where-Object { $_ -notmatch " back " }) -join "%0A"))
       - uses: actions/upload-artifact@v4
         if: always()
