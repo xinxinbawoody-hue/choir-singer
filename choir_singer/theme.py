@@ -30,3 +30,10 @@ def blend(a, b, amount):
     """把颜色 a 往 b 混合，amount 是 b 占的比例。"""
     channels = lambda c: [int(c[i:i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(x + (y - x) * amount):02x}" for x, y in zip(channels(a), channels(b)))
+
+
+def on_recolor(widget, draw):
+    """换成深色或浅色时叫 draw。控件关掉以后就不叫了，它占的内存也能还回去。"""
+    recolor = lambda mode: draw()
+    ctk.AppearanceModeTracker.add(recolor, widget)
+    widget.bind("<Destroy>", lambda e: e.widget is widget and ctk.AppearanceModeTracker.remove(recolor), add="+")

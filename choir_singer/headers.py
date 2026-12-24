@@ -9,7 +9,7 @@ import customtkinter as ctk
 from customtkinter.windows.widgets.core_widget_classes import DropdownMenu
 
 from .i18n import t
-from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, QUIET, QUIET_PRESSED, SOFT, blend, shade
+from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 from .timeline import ROW
 
 WIDTH = 286
@@ -39,7 +39,7 @@ class Headers:
         self.canvas.bind("<Double-Button-1>", self._double)
         self.canvas.bind("<Motion>", self._hover)
         self.canvas.bind("<Leave>", lambda e: self._point_at(None))
-        ctk.AppearanceModeTracker.add(lambda mode: self.canvas.winfo_exists() and self.redraw(), self.canvas)
+        on_recolor(self.canvas, self.redraw)
         self.redraw()
 
     # ---------- 画图 ----------

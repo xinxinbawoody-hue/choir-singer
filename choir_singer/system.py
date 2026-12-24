@@ -5,7 +5,10 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import tkinter as tk
+import tkinter.font
+from collections import deque
 from functools import lru_cache
 from pathlib import Path
 
@@ -28,7 +31,33 @@ def _register(self, func, subst=None, needcleanup=1, numbers=itertools.count()):
     return name
 
 
-tk.Misc._register = _register
+tk.Misc._register = tk.Misc.register = _register
+
+
+left = deque()                               # 别的线程里收到的，等界面线程来扔
+
+
+def _delete_on_main(kind):
+    """字体、图片这些东西没人用了，Python 会在碰巧轮到的线程里扔掉它们，可是只有界面线程能和界面说话，
+    在别的线程里扔会一直卡住。所以先存着，由 sweep 来扔。"""
+    delete = kind.__del__
+
+    def __del__(self):
+        if threading.current_thread() is threading.main_thread():
+            delete(self)
+        else:
+            left.append((delete, self))
+    kind.__del__ = __del__
+
+
+def sweep():
+    """界面线程隔一会儿叫一次。"""
+    while left:
+        delete, thing = left.popleft()
+        try:
+            delete(thing)
+        except tk.TclError:
+            pass
 
 
 def keys(words):
@@ -128,3 +157,7 @@ def tell_failure(words):
     elif MAC:
         import subprocess
         subprocess.run(["osascript", "-e", "on run words", "-e", 'display alert "合唱谱演唱 / Choir Singer" message (item 1 of words)', "-e", "end run", words])
+
+
+for kind in tkinter.font.Font, tk.Variable, tk.Image, ImageTk.PhotoImage, Picture:
+    _delete_on_main(kind)
