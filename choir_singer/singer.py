@@ -44,6 +44,8 @@ LAYOUTS = {
         embeds={"dur": "dsdur/embeds/{}.emb", "pitch": "dspitch/embeds/{}.emb", "var": "dsvariance/embeds/{}.emb",
                 "acoustic": "embeds/{}.emb"}),
 }
+OPEN = "en/ae"
+GLIDE = 10                                   # 后面跟着 OPEN 时，前面的 iE 只是带过，最多多少帧
 CONSONANT = 50                               # 一个辅音最多多少帧，大约 0.6 秒
 LONG = 480                                   # 一个音素最多连着唱多少帧，大约 5.5 秒
 
@@ -71,6 +73,8 @@ class Bank:
         self.depth, self.var_steps, self.min_steps = (layout[k] for k in ("depth", "var_steps", "min_steps"))
 
         self.chinese, types = parse_dictionary((root / "dsdur/dsdict-zh.yaml").read_text("utf-8"))
+        if voice_id == "chiaki":             # 她唱 ian 嘴张得太小，“天”像“tie”加个 n。中间加一个更开的元音
+            self.chinese = {k: [*ps[:-1], OPEN, ps[-1]] if ps[-2:] == ["zh/iE", "zh/N"] else ps for k, ps in self.chinese.items()}
         self.english, more = parse_dictionary(find(layout["english"]).read_text("utf-8"))
         types |= more
         # TIGER 的英文字典按这位歌手的口音调过，优先使用；其他声库用通用词典就够了。
@@ -125,8 +129,10 @@ class Bank:
                               word_div=[len(g[1]) for g in groups], word_dur=np.diff(starts))
         predicted = self._run("dur", encoder_out=enc, x_masks=mask, spk_embed=spk("dur", len(seq)),
                               ph_midi=[g[2] + shift for g in groups for _ in g[1]])[0][0]
-        durations = fit_durations(np.maximum(predicted, .1), [len(g[1]) for g in groups], np.diff(starts),
-                                  np.array([p in self.vowels for p in seq]))
+        vowel = np.array([p in self.vowels for p in seq])
+        gliding = [i for i, p in enumerate(seq[1:]) if p == OPEN and seq[i] == "zh/iE"]
+        predicted[gliding], vowel[gliding] = np.minimum(predicted[gliding], GLIDE), False
+        durations = fit_durations(np.maximum(predicted, .1), [len(g[1]) for g in groups], np.diff(starts), vowel)
 
         enc, _ = self._run("pitch_ling", tokens=tokens("pitch"), languages=lang, ph_dur=durations)
         pitch = self._run(
@@ -139,6 +145,7 @@ class Bank:
         if steady:
             first = np.zeros(len(seq), bool)             # 每组第一个是元音
             first[np.cumsum([0] + [len(g[1]) for g in groups[:-1]])[1:-1]] = True
+            first[np.array(gliding, int) + 1] = True
             pitch = tune(pitch, [(frame(n.start), frame(n.end), n.midi + shift) for n in notes], np.repeat(first, durations), steady)
 
         check()                              # 唱到一半不要了，就在这里停下
@@ -198,7 +205,8 @@ def fit_durations(predicted, sizes, rooms, vowel):
             d[1:] *= min(1, room * .8 / max(d[1:].sum(), .1))
             d[0] = room - d[1:].sum()
         elif size > 1:
-            held = np.r_[True, vowel[i - size + 1:i]]                  # 开头的总是元音
+            held = np.array(vowel[i - size:i], bool)
+            held[0] |= not held.any()
             short = np.minimum(np.minimum(d * room / d.sum(), d * 1.3), CONSONANT)[~held]
             d[held] *= (room - short.sum()) / d[held].sum()
             d[~held] = short
@@ -221,7 +229,7 @@ def split_phrases(notes, sounds, shortest_rest=0.12, breath=0.25):
         if sound is None and not phrases[-1][0]:
             sound = Sound([], [vowel])       # 新乐句开头没有新字：接着唱上一个元音
         if sound:
-            vowel = sound.body[0]
+            vowel = OPEN if OPEN in sound.body[1:] else sound.body[0]
         phrases[-1][0].append(note)
         phrases[-1][1].append(sound)
         if following is None:

@@ -120,6 +120,12 @@ class SingerTest(unittest.TestCase):
             line = SimpleNamespace(piano=False, notes=[SimpleNamespace(lyric=x, joined=False) for x in words.split()])
             self.assertEqual(guess_reading([line]), wanted, words)
 
+    def test_a_short_glide_leaves_the_time_to_the_open_vowel(self):
+        """CHiAKi 的 ian：iE 只是带过，长出来的时间给后面更开的元音。"""
+        d = fit_durations(np.array([5., 4, 10, 30, 6]), [2, 3], [40, 200], np.array([False, False, False, True, False]))
+        self.assertLessEqual(d[2], 13)
+        self.assertGreater(d[3], 170)
+
     def test_durations_fill_every_group(self):
         d = fit_durations(np.array([5., 4, 10, 3, 6]), [2, 2, 1], [40, 30, 20], np.array([False, False, True, False, True]))
         self.assertEqual([d[:2].sum(), d[2:4].sum(), d[4]], [40, 30, 20])
@@ -372,6 +378,20 @@ class PianoTest(unittest.TestCase):
     def test_chord_ending_at_a_pedal_change_does_not_ring_into_the_next(self):
         ns = [Note(0, 1, 60), Note(1, 1.4, 62), Note(1.5, 2, 64)]
         self.assertEqual(piano.hold_with_pedal(ns, [(0, 1), (1, 2)]), [1, 2, 2])
+
+    def test_lively_piano_moves_a_little_and_keeps_written_strengths(self):
+        chords = [Note(at / 2, at / 2 + .4, midi, hand=hand, strength=50 if at == 3 else None)
+                  for at in range(32) for midi, hand in ((45, "2"), (60, "1"), (64, "1"), (69 + at % 3, "1"))]
+        line = Line("P", chords, piano=True, written=[(0, .85)], grid=[(at, at * 2, 4) for at in range(0, 16, 2)])
+        plain = piano.performed(line)
+        self.assertTrue(all(begin == n.start and not more for n, begin, _, more in plain))
+        line.lively = True
+        made = piano.performed(line)
+        self.assertEqual(made, piano.performed(line))
+        self.assertTrue(all(abs(begin - n.start) < .03 and begin < end for n, begin, end, _ in made))
+        self.assertTrue(all(piano.touch(line, n, more) == 50 for n, _, _, more in made if n.strength))
+        self.assertGreater(np.std([more for *_, more in made]), 5)
+        self.assertLess(abs(np.mean([more for *_, more in made])), 1.5)
 
     def test_written_strength_is_kept_and_the_curve_still_works(self):
         line = Line("P", [], [(0, .85)], True, written=[(0, .85)])
