@@ -658,7 +658,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if version != before:
             self.document.go_to(version)
             self.staff.changed(self._bars_since(before))
-            self.staff.select(self.staff.selected)
+            self.document.chosen[before] = self.staff.selected
+            self.staff.select(self.document.chosen.get(version, self.staff.selected))        # 选回当时选着的音，可以接着用键盘改
             if states == self._state()[1]:   # 只是谱子变了：先画，停手再读旋律
                 self._settle_soon()
             else:
@@ -1141,6 +1142,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.document.go_to(before)
             self.tell(t(str(e)))
             return None
+        self.document.chosen[before] = self.staff.selected
         changed = self._bars_since(before)
         self.staff.changed(changed, began)   # 排版在别的进程里，和下面的读谱同时进行
         try:

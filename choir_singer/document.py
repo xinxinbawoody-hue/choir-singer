@@ -254,6 +254,7 @@ class Document:
         self.version = 0                     # 每改一次就换一个新号码
         self.saved = 0                       # 上次保存时的号码
         self.kept = {}                       # 号码 -> Snapshot，撤回时用
+        self.chosen = {}                     # 号码 -> 那时选着的音
         self.texts = {}                      # 小节内容的指纹 -> 它的文字
         self.numbers = itertools.count(1)
         self.reader = Reader()
@@ -515,6 +516,7 @@ class Document:
     def forget(self, versions):
         """只留下还能撤回到的那些。"""
         self.kept = {v: x for v, x in self.kept.items() if v in versions or v == self.version}
+        self.chosen = {v: x for v, x in self.chosen.items() if v in self.kept}
 
     @property
     def xml(self):
