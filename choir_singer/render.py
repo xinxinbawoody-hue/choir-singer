@@ -17,7 +17,7 @@ from .cache import Cache
 from .i18n import t
 from .lyrics import to_sounds
 from .mixer import Track
-from .singer import FRAME, LONG, SR, Bank, split_phrases
+from .singer import SR, Bank, split_phrases
 from .voices import VOICES
 
 
@@ -340,9 +340,9 @@ def _same(job, notes, sounds):
     """两句的这个值相等，唱出来就一样。最后一项是这一句的长度（秒）。"""
     start, low = notes[0].start, job.line.middle < 58
     begins = [n.start for n, s in zip(notes, sounds) if s] + [notes[-1].end]
-    held = max(b - a for a, b in zip(begins, begins[1:])) > (LONG - 40) * FRAME      # 以前这样的长音会没有声音，记住的不能再用
+    held = max(b - a for a, b in zip(begins, begins[1:])) > 2.5         # 以前长音的末尾会没有声音，记住的不能再用
     return (job.voice, low, tuple((round(n.start - start, 3), round(n.end - start, 3), n.midi) for n in notes),
-            tuple(s and (tuple(s.before), tuple(s.body)) for s in sounds), *(["long"] if held else []), round(notes[-1].end - start, 3))
+            tuple(s and (tuple(s.before), tuple(s.body)) for s in sounds), *(["held"] if held else []), round(notes[-1].end - start, 3))
 
 
 def _add(track, wave, at):

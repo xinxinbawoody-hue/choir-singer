@@ -164,6 +164,11 @@ def safe_name(name):
 
 def _write(path, block, length):
     extra = dict(compression_level=.1) if path.suffix == ".mp3" else {}      # 0 是音质最好，1 是文件最小
-    with sf.SoundFile(path, "w", SR, 2, **extra) as f:
-        for at in range(0, length, SR):
-            f.write(np.clip(block(at)[:length - at], -1, 1))
+    half = path.with_name(f"{path.stem}.part{path.suffix}")          # 写完再改名，中途关掉也不会留下坏文件
+    try:
+        with sf.SoundFile(half, "w", SR, 2, **extra) as f:
+            for at in range(0, length, SR):
+                f.write(np.clip(block(at)[:length - at], -1, 1))
+        half.replace(path)
+    finally:
+        half.unlink(missing_ok=True)

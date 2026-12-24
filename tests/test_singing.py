@@ -96,8 +96,14 @@ class SingerTest(unittest.TestCase):
         self.assertEqual(split_phrases(ns, to_sounds(ns, BANK)[0])[1][1][0].body, ["ang"])
 
     def test_durations_fill_every_group(self):
-        d = fit_durations(np.array([5., 4, 10, 3, 6]), [2, 2, 1], [40, 30, 20])
+        d = fit_durations(np.array([5., 4, 10, 3, 6]), [2, 2, 1], [40, 30, 20], np.array([False, False, True, False, True]))
         self.assertEqual([d[:2].sum(), d[2:4].sum(), d[4]], [40, 30, 20])
+
+    def test_a_long_note_does_not_stretch_consonants(self):
+        """长音估短了，多的时间给元音；一个音上唱两个音节的，两个元音一起变长。"""
+        fit = lambda *kinds: fit_durations(np.array([5., 20, 10, 20, 10]), [1, 4], [5, 600], np.array([False, *kinds]))[1:].tolist()
+        self.assertEqual(fit(True, False, False, False), [548, 13, 26, 13])
+        self.assertEqual(fit(True, False, True, False), [287, 13, 287, 13])
 
     def test_a_very_long_vowel_is_sung_in_pieces(self):
         parts, pieces = split_long([43, 689, 26])
