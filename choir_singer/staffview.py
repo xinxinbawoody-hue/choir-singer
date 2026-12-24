@@ -1329,6 +1329,9 @@ class StaffView:
     # ---------- 换到别的谱子，再换回来 ----------
     def park(self):
         """收起来。返回现在的样子，换回来时交给 unpark。"""
+        if self.zooming:                     # 排着队的缩放现在做完，不然轮到它时看的已经是别的谱子
+            self.canvas.after_cancel(self.zooming)
+            self._rescale(self.zoom_at)
         self.close_marks()
         if self.waiting:
             self.canvas.after_cancel(self.waiting)
@@ -1581,11 +1584,15 @@ class StaffView:
         self.scale = scale
         if self.zooming:                     # 滚轮转得很快时，几步合成一步
             self.canvas.after_cancel(self.zooming)
-        self.zooming = self.canvas.after(1, lambda: self._rescale(at or (self.canvas.winfo_width() / 2, self.canvas.winfo_height() / 2)))
+        at = at or (self.canvas.winfo_width() / 2, self.canvas.winfo_height() / 2)
+        self.zooming, self.zoom_at = self.canvas.after(1, lambda: self._rescale(at)), at
 
     def _rescale(self, at):
         """缩放只是把同一张纸拿近或拿远：先把现有的图片拉大或缩小，清楚的随后就到。"""
         self.zooming, c = None, self.canvas
+        if self.app.staff is not self or not self.app.document:      # 刚刚换到别的谱子了，回来时会重新算大小
+            self.scale = self.drawn
+            return
         factor, self.drawn = self.scale / self.drawn, self.scale
         if not self.pages:
             return
