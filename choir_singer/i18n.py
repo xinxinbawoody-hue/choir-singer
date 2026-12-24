@@ -155,6 +155,8 @@ ENGLISH = {
     "已停止": "Stopped",
     "没有完成": "Not finished",
     "“{name}”没有打开": "“{name}” was not opened",
+    "已经交给 PDF 转谱软件。转好以后，在它的窗口里点一下就能用本软件打开":
+        "Handed to the PDF to Score program. When it is done, one click in its window opens the score here",
     "PDF 不能直接打开。请先把它转成 MusicXML，再拖进来": "A PDF cannot be opened directly. Convert it to MusicXML first, then drop it here",
     "找不到这个文件，可能已经移走或者删掉了。": "This file cannot be found. It may have been moved or deleted.",
     "正在准备声音……": "Preparing the voices…",

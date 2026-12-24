@@ -1,7 +1,9 @@
 """同时打开几份谱子、自动加踏板、别的软件送谱子来打开。"""
 import json
+import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -178,6 +180,21 @@ class LinkTest(unittest.TestCase):
         while other.is_alive():
             found += link.take()
         self.assertEqual((done, found), ([True], [EXAMPLE.absolute(), Path("谱子.musicxml").absolute()]))
+
+    def test_a_pdf_goes_to_the_other_program(self):
+        with mock.patch.object(settings, "app_folder", lambda: self.folder / "ChoirSinger"):
+            self.assertFalse(link.convert("谱子.pdf"))
+            other = self.folder / "PdfToMusicXML"
+            other.mkdir()
+            got = self.folder / "got.txt"
+            (other / "main.py").write_text("import sys; open(sys.argv[1], 'w', encoding='utf-8').write(sys.argv[2])", "utf-8")
+            for command, there in ([str(self.folder / "没有"), "x"], False), ([sys.executable, str(other / "main.py"), str(got)], True):
+                (other / "program.json").write_text(json.dumps(dict(command=command)), "utf-8")
+                self.assertEqual(link.convert("谱子.pdf"), there)
+            until = time.monotonic() + 10
+            while not (got.exists() and got.read_text("utf-8")) and time.monotonic() < until:
+                time.sleep(.05)
+            self.assertEqual(got.read_text("utf-8"), str(Path("谱子.pdf").absolute()))
 
     def test_a_window_that_does_not_answer(self):
         link.announce()
