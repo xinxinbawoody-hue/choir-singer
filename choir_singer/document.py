@@ -242,14 +242,26 @@ class Document:
     def _index(self):
         """给每个音符一个编号，并记下它在哪个声部、哪个小节。"""
         self.parts, self.notes, self.place = self.root.findall("part"), {}, {}
+        self.within = {}                     # (声部, 小节) -> 里面的音符
         used = {n.get("id") for n in self.root.iter("note")}
-        fresh = (f"n{i}" for i in itertools.count() if f"n{i}" not in used)
+        self.fresh = fresh = (f"n{i}" for i in itertools.count() if f"n{i}" not in used)
         for p, part in enumerate(self.parts):
             for m, measure in enumerate(part.findall("measure")):
                 for note in measure.findall("note"):
                     if not note.get("id") or note.get("id") in self.notes:
                         note.set("id", next(fresh))
                     self.notes[note.get("id")], self.place[note.get("id")] = note, (p, m)
+                    self.within.setdefault((p, m), {})[note.get("id")] = note
+
+    def _index_bar(self, p, m):
+        """只有这一小节变了：重新记它就够了。一次改几百个音时，每改一个都从头记一遍会很慢。"""
+        for name in [name for name, note in self.within.pop((p, m), {}).items() if self.notes.get(name) is note]:
+            del self.notes[name], self.place[name]
+        for note in self.measure(p, m).findall("note"):
+            if not note.get("id") or note.get("id") in self.notes:
+                note.set("id", next(self.fresh))
+            self.notes[note.get("id")], self.place[note.get("id")] = note, (p, m)
+            self.within.setdefault((p, m), {})[note.get("id")] = note
 
     def measure(self, p, m):
         measures = self.parts[p].findall("measure")
@@ -762,7 +774,7 @@ class Document:
             measure.insert(first + i, note)
         for x in lonely:
             measure.remove(x)
-        self._index()
+        self._index_bar(p, m)
         self._beam(p, m, voice)
         self._write_accidentals(p, m)
 
@@ -900,14 +912,14 @@ class Document:
                     self._bequeath(note, heir)
                 self.measure(p, m).remove(note)
                 left = event.notes[1 if note is event.notes[0] else 0].get("id")
-                self._index()
+                self._index_bar(p, m)
             elif event.tuplet:
                 self._quiet(note)
             else:
                 self._write(p, m, voice, event.start, event.length, None)
                 rest = next(e for e in self.events(self.measure(p, m), voice) if e.start == event.start)
                 rest.notes[0].set("id", name)        # 选中的还是它
-                self._index()
+                self._index_bar(p, m)
         for place, chosen in spans.items():
             if len(chosen) > 1:
                 self._join_rests(*place, chosen)
@@ -942,7 +954,7 @@ class Document:
             if len(self._pieces(start, length, self.divisions(p, m), False)) < len(run):
                 self._write(p, m, voice, start, length, None)
                 next(e for e in self.events(self.measure(p, m), voice) if e.start == start).notes[0].set("id", name)
-                self._index()
+                self._index_bar(p, m)
 
     def _quiet(self, note):
         """三连音里的音：原地变成休止符，长短不动。"""
@@ -1408,7 +1420,7 @@ class Document:
                 put(note, "duration", str(self._cells(p, m, beats)))
                 measure.insert(at, note)
                 at += 1
-        self._index()
+        self._index_bar(p, m)
         self._beam(p, m, voice)
         self._write_accidentals(p, m)
 

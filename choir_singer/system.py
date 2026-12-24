@@ -1,5 +1,6 @@
 """苹果电脑和 Windows 不一样的地方：快捷键、滚轮、清晰的屏幕、证书。"""
 import ctypes
+import itertools
 import os
 import shutil
 import sys
@@ -13,6 +14,21 @@ from PIL import Image, ImageTk
 MAC = sys.platform == "darwin"
 CTRL = "Command" if MAC else "Control"       # 快捷键用的那个键，写在 bind 里
 RIGHT = ("<Button-2>", "<Control-Button-1>") if MAC else ("<Button-3>",)      # 点右键
+
+
+def _register(self, func, subst=None, needcleanup=1, numbers=itertools.count()):
+    """tkinter 用内存地址给回调起名字，地址会重复用：控件关掉以后，它还没到点的 after 会叫到后来别人的回调。
+    这里给每个回调一个不重复的名字。"""
+    name = f"call{next(numbers)}{getattr(func, '__name__', '')}"
+    self.tk.createcommand(name, tk.CallWrapper(func, subst, self).__call__)
+    if needcleanup:
+        if self._tclCommands is None:
+            self._tclCommands = []
+        self._tclCommands.append(name)
+    return name
+
+
+tk.Misc._register = _register
 
 
 def keys(words):

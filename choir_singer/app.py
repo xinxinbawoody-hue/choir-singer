@@ -672,6 +672,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         if self.score:
             self.staff.close_entry()
+            self.headers.finish_typing()
+            self._settle()                   # 刚改的先读好，画到一半时控件还没有齐
         i18n.use(chosen)
         i18n.save()
         for work in self.works:              # 别的谱子也要重新画一遍界面
