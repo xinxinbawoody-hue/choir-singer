@@ -39,7 +39,27 @@ def main(score):
         took = time.time() - t
         until(lambda: False, .7)
         print(name, f"{took * 1000:.0f} ms", len(seen), "widgets", sum(seen.values()), "exposes", dict(Counter(kind(w) for w in seen)), flush=True)
+        first = grab()                       # 有没有漏画的：叫 Windows 全部重画一遍，应该一模一样
+        user.RedrawWindow(ctypes.c_void_p(user.GetParent(ctypes.c_void_p(a.winfo_id()))), None, None, 0x185)
+        until(lambda: False, .7)
+        print("   left over", f"{(np.abs(first - grab()).max(2) > 12).mean() * 100:.3f}%", flush=True)
+    import ctypes
+    import numpy as np
+    from PIL import ImageGrab
+    user = ctypes.WinDLL("user32")
+    user.GetParent.restype = ctypes.c_void_p
+    a.lift()
+
+    def grab():
+        return np.asarray(ImageGrab.grab((a.winfo_rootx(), a.winfo_rooty(), a.winfo_rootx() + a.winfo_width(), a.winfo_rooty() + a.winfo_height()))).astype(np.int16)
     for k in range(2):
+        run("bigger window", lambda: a.geometry("1500x940+10+10"))
+        run("smaller window", lambda: a.geometry("1400x860+10+10"))
+        run("hide mixer", a.toggle_side)
+        run("show mixer", a.toggle_side)
+        run("tracks", lambda: a.show_view("tracks"))
+        run("smaller tracks", lambda: a.geometry("1300x800+10+10"))
+        run("staff", lambda: a.show_view("staff"))
         run("hide bottom", lambda: a.toggle_shown("bottom"))
         run("show bottom", lambda: a.toggle_shown("bottom"))
         run("open notice", a._fold_notice)
@@ -49,4 +69,5 @@ def main(score):
     os._exit(0)
 
 
-main(sys.argv[1])
+if __name__ == "__main__":
+    main(sys.argv[1])
