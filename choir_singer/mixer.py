@@ -23,6 +23,7 @@ class Track:
     def __init__(self, line, sound, pan=0.0, balance=None):
         self.line, self.draft = line, False  # draft：还不是真唱，只是简单的音色
         self.volume, self.people, self.muted, self.solo = 1.0, PEOPLE, False, False
+        self.share = [(0.0, 1.0)]            # 这一行在每个时刻占这一批人的几分之几：[(秒, 比例)]
         if line.piano:
             sound = _make_room(sound)
         self.balance = balance or _balance(sound, .08 if line.piano else .1)
@@ -48,6 +49,7 @@ class Track:
         if not self.line.piano:              # 钢琴的强弱已经弹在声音里了
             times, levels = zip(*self.line.loudness)
             now = (start + np.arange(len(part))) / SR
+            gain *= np.sqrt(np.interp(now, *zip(*self.share))).astype(np.float32)
             gain *= np.interp(now, times, levels).astype(np.float32)
             if self.line.pushes:
                 gain *= np.interp(now, *zip(*self.line.pushes)).astype(np.float32)

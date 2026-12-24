@@ -5,9 +5,10 @@ import os
 import sys
 import time
 import zipfile
+import zlib
 from pathlib import Path
 
-from . import i18n, settings
+from . import i18n, settings, teams
 from .system import put
 
 KEPT = 200                                   # 最多记多少份谱子
@@ -30,7 +31,7 @@ def names(rows):
 
 def pack(rows, **choices):
     """所有设置，写成能存进 JSON 的样子。"""
-    parts = {name: dict(voice=row.voice, volume=row.volume, people=row.people, muted=row.muted, solo=row.solo,
+    parts = {name: dict(voice=row.voice, volume=row.volume, people=row.people, team=row.team, muted=row.muted, solo=row.solo,
                         pedalled=row.line.pedalled, guessed=row.line.guessed, written=row.line.written, loudness=row.line.loudness if row.edited else None)
              for name, row in zip(names(rows), rows)}
     return dict(parts=parts, **choices)
@@ -57,6 +58,7 @@ def _read(file):
 def restore(path, rows, given=None):
     """把上次的设置放回各行；given 是工程文件里存着的设置，有就用它。返回 (其他选择, 力度没法恢复的声部)：谱子的强弱记号改过，旧的力度曲线就对不上了。"""
     data, lost = given or _read(_file(path)), []
+    _people(rows, data.get("parts", {}))
     for name, row in zip(names(rows), rows):
         saved = data.get("parts", {}).get(name)
         if not saved:
@@ -65,7 +67,7 @@ def restore(path, rows, given=None):
             voice = saved["voice"]
             if voice.startswith("sf2:") and row.line.piano and Path(voice[4:]).exists() or voice in dict(row.choices()):
                 row.voice = voice
-            row.volume, row.people = float(saved["volume"]), int(saved["people"])
+            row.volume = float(saved["volume"])
             row.muted, row.solo = bool(saved["muted"]), bool(saved["solo"])
             if row.line.pedal and saved.get("guessed", row.line.guessed) == row.line.guessed:         # 刚写上踏板线，就按写的来
                 row.line.pedalled = bool(saved["pedalled"])
@@ -77,6 +79,28 @@ def restore(path, rows, given=None):
         except (KeyError, TypeError, ValueError, AttributeError):
             continue                         # 这一行存坏了就用默认的
     return data, lost
+
+
+def _people(rows, parts):
+    """人数和哪些行是同一批。以前存的没有分批，人数是每一行各记各的：没改过就用现在的办法分，改过的照旧。"""
+    old, now = {}, {}
+    for name, row in zip(names(rows), rows):
+        saved = parts.get(name)
+        try:
+            if saved and not row.line.piano:
+                now[id(row)] = max(1, int(saved["people"]))
+                if isinstance(saved.get("team"), str):
+                    row.team, row.people = saved["team"], now[id(row)]
+                else:
+                    old.setdefault(teams.own(row.line), []).append(row)
+        except (KeyError, TypeError, ValueError):
+            continue
+    if any(now[id(row)] != max(1, round(teams.PEOPLE / len(mine))) for mine in old.values() for row in mine):
+        for mine in old.values():
+            together = len({now[id(row)] for row in mine}) == 1
+            for row in mine:
+                row.team = teams.own(row.line) if together else row.line.key
+                row.people = now[id(row)] * (len(mine) if together else 1)
 
 
 def same_curve(a, b):
@@ -134,5 +158,5 @@ def open_project(path):
             if not isinstance(settings_, dict) or not isinstance(settings_.get("parts"), dict):
                 raise ValueError(path)
             return file.read("score.musicxml"), settings_
-    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError) as e:
+    except (zipfile.BadZipFile, zlib.error, EOFError, KeyError, UnicodeDecodeError) as e:
         raise ValueError(path) from e

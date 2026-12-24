@@ -19,7 +19,7 @@ from choir_singer.document import Document, EditError, midi_of, pitch_of, syllab
 from choir_singer.drawing import paint, read_path, read_row, save_pdf
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
-from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, set_dynamic, set_strength, set_tempo, strength, stretch, tempos
+from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, next_rehearsal, rehearsals, set_dynamic, set_rehearsal, set_strength, set_tempo, strength, stretch, tempos
 from choir_singer.mixer import SR, Mixer, Track
 from choir_singer.paper import OWN, Paper
 from choir_singer.player import Player
@@ -712,6 +712,20 @@ class MarksTest(unittest.TestCase):
         d.change(d.extend, name, False)
         self.assertEqual((d.lyric(name)[0], d.extended(name)), ("雨", False))
 
+    def test_rehearsal_marks(self):
+        d = document(*[note("C4") * 4] * 4)
+        self.assertEqual(next_rehearsal(d, 1), "A")
+        set_rehearsal(d, (1, 0), "A")
+        set_rehearsal(d, (2, 0), "副歌 9")
+        self.assertEqual((next_rehearsal(d, 2), next_rehearsal(d, 3)), ("B", "副歌 10"))
+        set_rehearsal(d, (1, 0), "E1")                       # 换字，不会多出一个
+        again = Document(ET.fromstring(d.text()[d.text().index("<score-partwise"):]))
+        self.assertEqual(rehearsals(again), {(1, 0): "E1", (2, 0): "副歌 9"})
+        tempo = ET.fromstring("<direction-type><words>Allegro</words></direction-type>")
+        [x for x in again.root.iter("direction") if x.find("direction-type/rehearsal") is not None][0].append(tempo)
+        set_rehearsal(again, (1, 0), None)                   # 和速度写在一起的，只去掉排练记号
+        self.assertEqual((rehearsals(again), len(list(again.root.iter("words")))), ({(2, 0): "副歌 9"}, 1))
+
 
 class SessionTest(unittest.TestCase):
     def test_settings_come_back(self):
@@ -754,9 +768,14 @@ class SessionTest(unittest.TestCase):
             choices, _ = session.restore(path, [fresh], saved)
             self.assertEqual((text.decode(), choices["quality"], fresh.volume, fresh.people), ("<a>啊</a>", 0, .5, 7))
             self.assertEqual([p.name for p in Path(folder).iterdir()], ["歌.choir"])
-            path.write_bytes(b"broken")
-            with self.assertRaises(ValueError):
-                session.open_project(path)
+            session.save_project(path, "啊" * 9 + "abcdefg" * 99, [row], quality=0)
+            whole = bytearray(path.read_bytes())
+            at = whole.index(b"score.musicxml") + 16
+            whole[at:at + 9] = b"\xff" * 9        # 压缩的内容坏了，外壳还在
+            for damaged in (bytes(whole), b"broken"):
+                path.write_bytes(damaged)
+                with self.assertRaises(ValueError):
+                    session.open_project(path)
 
 
 class SmallThingsTest(unittest.TestCase):

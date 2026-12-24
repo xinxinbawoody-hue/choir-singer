@@ -18,7 +18,14 @@ class Text:
 
     def __str__(self):
         words = self.key if current == "zh" else ENGLISH.get(self.key, self.key)
-        return keys(words).format(**{k: str(v) if isinstance(v, Text) else v for k, v in self.values.items()})
+        words = keys(words).format(**{k: str(v) if isinstance(v, Text) else v for k, v in self.values.items()})
+        return _single(words) if current == "en" and self.values.get("count") == 1 else words
+
+
+def _single(words):
+    """英文里数目是 1 的时候不用复数：1 notes are → 1 note is。"""
+    words = re.sub(r"\b1 (note|sharp|flat|page|place|pedal line)s\b( are\b)?", lambda m: f"1 {m[1]}" + (" is" if m[2] else ""), words)
+    return words.replace("1 people", "1 person").replace("1 more are", "1 more is")
 
 
 def t(key, **values):
@@ -70,6 +77,29 @@ ENGLISH = {
     "标准": "Standard",
     "厚实（像大合唱）": "Full (like a large choir)",
     "{count} 人": "{count} people",
+    "排练记号": "Rehearsal mark",
+    "排练记号 A、B、C1…": "Rehearsal mark A, B, C1…",
+    "排练记号（A、B、C1）…": "Rehearsal mark (A, B, C1)…",
+    "第": "Bar",
+    "小节开头写": "starts with",
+    "第 {number} 小节的排练记号：": "Rehearsal mark in bar {number}:",
+    "就是谱子上带方框的 A、B、C1，排练时说“从 B 开始”。也可以写“副歌”这样的字。":
+        "The boxed A, B, C1 in the score, so you can say “from B” in rehearsal. Words such as “Chorus” work too.",
+    "第 {number} 小节写上了排练记号 {text}，点它可以改": "Bar {number} now has the rehearsal mark {text}. Click it to change it",
+    "第 {number} 小节的排练记号去掉了": "Rehearsal mark removed from bar {number}",
+    "去掉这个记号": "Remove mark",
+    "谱子上带方框的 A、B、C1：点它就能改字或者去掉；要加新的，先点那个小节里的音，再用“谱子 → 排练记号”，或者按 Ctrl+M。":
+        "The boxed A, B, C1 in the score: click one to change or remove it. To add one, click a note in the bar and choose Score → Rehearsal mark, or press Ctrl+M.",
+    "共 {count} 人": "{count} in all",
+    "分开又合起来的声部（人数怎么分）…": "Parts that divide and join (head-count)…",
+    "分开又合起来的声部": "Parts that divide and join",
+    "哪几行是同一批人在唱？": "Which staves are sung by the same people?",
+    "同一批人总数不变：分成几行时平分，合成一行时一起唱。谱上空着的行，人会去唱同一批的别的行。只改音量，不用重新唱。":
+        "Their number stays the same: they share out when the part divides and sing together when it joins again. While a staff is empty, its people sing the other staves of the group. Only the loudness changes, so nothing is sung again.",
+    "自己一批": "On its own",
+    "和“{name}”一批": "Same people as “{name}”",
+    "同一批人在唱，分开时平分、合起来时一起唱：{names}。不对的话，在“谱子 → 分开又合起来的声部”里改":
+        "Sung by the same people, shared out when divided and together when joined: {names}. To change this, choose Score → Parts that divide and join",
     "撤回": "Undo",
     "最近打开": "Recent",
     "重新读谱": "Reload score",
@@ -409,6 +439,8 @@ ENGLISH = {
     "“{name}”用不了：可能正被别的软件开着，或者这个文件夹不让写。请关掉那个软件，或者换个文件夹再试。":
         "“{name}” cannot be used: another program may have it open, or this folder does not allow writing. Close that program or choose another folder.",
     "磁盘满了。请删掉一些东西，或者换个地方再试。": "The disk is full. Delete something or choose another place.",
+    "这份谱子里有写错的内容，读不了。请用 MuseScore 打开它，重新导出成 MusicXML 再试。\n（{reason}）":
+        "This score contains invalid data and cannot be read. Open it in MuseScore, export it as MusicXML again and retry.\n({reason})",
     "这个工程文件打不开，可能已经损坏。": "This project file cannot be opened. It may be damaged.",
     "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。": "Ctrl+S saves a project file (.choir) with the score, volumes, dynamics and singer counts, so you can carry on next time.",
     "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”；要给 DAW 或者钢琴软件用，选“导出 MIDI”。":
@@ -494,7 +526,7 @@ ENGLISH = {
     "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 取消":
         "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Down arrow: second verse. Esc: cancel",
     "正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 取消":
-        "Writing verse {number}, sung the {number}. time through. Space: next note. Up arrow: previous verse. Esc: cancel",
+        "Writing verse {number}, sung on pass {number}. Space: next note. Up arrow: previous verse. Esc: cancel",
     "线，画在选中的一段音下面": "Lines, over the selected notes",
     "自动": "Auto",
     "记号": "Marks",

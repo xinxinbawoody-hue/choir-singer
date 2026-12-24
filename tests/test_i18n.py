@@ -38,6 +38,13 @@ class LanguageTest(unittest.TestCase):
         i18n.use("en")
         self.assertEqual(str(text), "MuseScore was not found. Cancel")
 
+    def test_one_is_not_a_plural(self):
+        i18n.use("en")
+        self.assertEqual(i18n.t("选中 {count} 个音", count=1), "1 note selected")
+        self.assertEqual(i18n.t("选中 {count} 个音", count=11), "11 notes selected")
+        self.assertEqual(i18n.t("{count} 人", count=1), "1 person")
+        self.assertIn("1 note is high", i18n.t("{count} 个音太高了，最高到 {note}，一般唱到 {limit}", count=1, note="C6", limit="A5"))
+
     def test_choice_is_remembered(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(settings, "app_folder", lambda: Path(folder) / "a"):
             i18n.use("en")
