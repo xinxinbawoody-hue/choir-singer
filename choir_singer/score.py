@@ -386,6 +386,8 @@ def read_tree(root, known=None):
                 lengths.append((starts[-1][0], clock - starts[-1][0], signs[index]))
         bars, meters = max(bars, starts, key=len), max(meters, lengths, key=len)
         if not voices:
+            if part.find("measure/note/unpitched") is not None:
+                warnings.append(Text("“{name}”是打击乐，软件不会弹，只显示在谱子上。", name=name))
             continue
 
         words = [any(n["lyric"] for n in chord) for voice in voices.values() for chord in voice.values()]

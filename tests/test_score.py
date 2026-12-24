@@ -160,6 +160,11 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(sung(score.lines[2]), "天地")
         self.assertIn("Violin", str(score.warnings[0]))
 
+    def test_percussion_is_mentioned(self):
+        drum = "<note><unpitched><display-step>C</display-step><display-octave>5</display-octave></unpitched><duration>2</duration><voice>1</voice></note>"
+        score = read(("S", note("C5", 2, "天")), ("Drumset", drum))
+        self.assertEqual((len(score.lines), "Drumset" in str(score.warnings[0])), (1, True))
+
     def test_transposing_instruments_sound_where_they_should(self):
         shift = "<attributes><transpose><chromatic>-2</chromatic><octave-change>-1</octave-change></transpose></attributes>"
         clarinet, piano = read_lines(("Clarinet", note("C5"), shift + note("C5")), ("Piano", note("C5"), note("C5")))

@@ -601,6 +601,8 @@ ENGLISH = {
         "Tempo changes, from the first selected note; choose again to remove",
     "“{name}”是乐器，不唱，用钢琴的声音弹。要它唱就写上歌词。":
         "“{name}” is an instrument: it is not sung but played with the piano sound. To have it sung, write lyrics for it.",
+    "“{name}”是打击乐，软件不会弹，只显示在谱子上。":
+        "“{name}” is percussion: it is shown in the score but not played.",
     "琶音（和弦）":
         "Roll chord",
     "琶音要加在和弦上：几个音叠在一起才能分开弹":
