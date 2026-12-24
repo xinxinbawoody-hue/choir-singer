@@ -865,8 +865,12 @@ class Document:
 
     # ---------- 增删 ----------
     def delete(self, names):
-        """单个音变成休止符；和弦里只去掉选中的那些音。"""
-        left = names[0]
+        """单个音变成休止符；和弦里只去掉选中的那些音。选了好几个，就把连着的休止符合成尽量少的几个。"""
+        left, spans = names[0], {}
+        for name in names:
+            if name in self.notes and not self.is_grace(name):
+                p, m, voice, event = self.event(name)
+                spans.setdefault((p, m, voice), set()).add((event.start, event.end))
         for name in names:
             if name not in self.notes:
                 continue
@@ -896,10 +900,29 @@ class Document:
                 rest = next(e for e in self.events(self.measure(p, m), voice) if e.start == event.start)
                 rest.notes[0].set("id", name)        # 选中的还是它
                 self._index()
+        for place, chosen in spans.items():
+            if len(chosen) > 1:
+                self._join_rests(*place, chosen)
         for name in names:
             if name in self.place:
                 self._write_accidentals(*self.place[name])
         return [next((n for n in names if n in self.notes), left)]
+
+    def _join_rests(self, p, m, voice, chosen):
+        """chosen 是选中的几段时间 {(开始, 结束)}。里面一个挨一个的休止符合起来，例如三拍写成二分加四分。"""
+        runs = []
+        for event in self.events(self.measure(p, m), voice):
+            if event.rest and not event.tuplet and any(a <= event.start and event.end <= b for a, b in chosen):
+                if runs and runs[-1][-1].end == event.start:
+                    runs[-1].append(event)
+                else:
+                    runs.append([event])
+        for run in runs:
+            start, length, name = run[0].start, run[-1].end - run[0].start, run[0].notes[0].get("id")
+            if len(self._pieces(start, length, self.divisions(p, m), False)) < len(run):
+                self._write(p, m, voice, start, length, None)
+                next(e for e in self.events(self.measure(p, m), voice) if e.start == start).notes[0].set("id", name)
+                self._index()
 
     def _quiet(self, note):
         """三连音里的音：原地变成休止符，长短不动。"""

@@ -160,6 +160,22 @@ class PhrasingTest(unittest.TestCase):
         d.change(d.tie, a[:2])
         self.assertEqual([x[:3] for x in tune(d)], [(0, 2, 60), (2, 4, 60)])
 
+    def test_deleting_a_range_joins_the_rests(self):
+        bits = "".join(note(p, .5, "eighth") for p in ("B4", "C5", "C4", "D4", "E4", "F4"))
+        d = document(bits + note("G4"), FOUR)
+        a = self.names(d)
+        kinds = lambda: [(n.findtext("type"), n.find("rest") is not None) for n in d.root.iter("note")]
+        self.assertEqual(d.change(d.delete, a[:6]), a[:1])
+        self.assertEqual(kinds()[:3], [("half", True), ("quarter", True), ("quarter", False)])     # 三拍：二分加四分
+        d.change(d.delete, self.names(d)[:3])
+        self.assertEqual(kinds()[:2], [("whole", True), ("quarter", False)])
+        b = self.names(d)[1:]
+        for name in b[:2]:                   # 一个一个删的不合；再选中一起按一次就合起来
+            d.change(d.delete, [name])
+        self.assertEqual(len(kinds()), 5)
+        d.change(d.delete, b[:2])
+        self.assertEqual(kinds()[1:], [("half", True), ("quarter", False), ("quarter", False)])
+
     def test_flip_turns_the_whole_beam(self):
         beamed = "".join(note(p, .5, "eighth", extra="") for p in ("B4", "C5")) + "".join(note(p) for p in ("C4", "D4", "E4"))
         d = document(beamed)
