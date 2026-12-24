@@ -40,7 +40,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - `Shift` + click selects a range and `Ctrl` + click adds or removes one note. `Ctrl` + `C`, `X`, `V` copy, cut and paste.
 - Click a lyric to change it, or double-click a note to write one. Space goes to the next note, `-` continues the word on the next note and `_` at the end adds an extender line. The down arrow goes to the next verse.
 - Marks opens a small window with dynamics, hairpins, pedal lines, slurs, articulations, triplets, ornaments and breath marks.
-- The Notes menu has key and time signatures, tempo, bars, repeats and jumps (D.C., D.S., Fine, Coda), automatic pedal for the piano, part names, and the title and composer.
+- The Notes menu has transposing the whole score, key and time signatures, tempo, bars, repeats and jumps (D.C., D.S., Fine, Coda), automatic pedal for the piano, part names, and the title and composer.
 - `Enter` starts a new line after the selected bar.
 - `Ctrl` + `Z` undoes and `Ctrl` + `Y` redoes. `Ctrl` + `S` saves a project file (`.choir`) with the score and the mix. Unsaved changes are backed up automatically.
 - `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore. Your original file is never changed.

@@ -3,9 +3,10 @@ import re
 
 import customtkinter as ctk
 
+from .document import pitch_name
 from .i18n import t
 from .marks import set_tempo, tempo_at, tempos
-from .signatures import KEY_NAMES, METERS, set_key, set_time, signs
+from .signatures import KEY_NAMES, METERS, set_key, set_time, shift, signs, transpose
 from .theme import ACCENT, CARD, EDGE, INK, PAGE, PRESSED, SOFT
 
 
@@ -156,8 +157,67 @@ def ask_sign(app, document, tag, chosen, first):
     box.bind("<Escape>", lambda e: box.destroy())
     box.wait_visibility()
     box.grab_set()
+    box.focus_set()
     app.wait_window(box)
     return answer[0] if answer else None
+
+
+def ask_transpose(app, document):
+    """整首移调的窗口。返回 (改完以后说的话, 哪个音, 怎么改)；取消就返回 None。"""
+    first = signs(document, "key")[0][1]
+    steps = [*range(12, 0, -1), *range(-1, -13, -1)]
+    singers = [row for row in app.rows if not row.line.piano][:8]
+    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box.title(t("整首移调"))
+    box.transient(app)
+    box.resizable(False, False)
+    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
+    page, answer, picked = ctk.CTkFrame(box, fg_color="transparent"), [], [steps.index(-1)]
+    page.pack(padx=26, pady=22)
+    app._label(page, t("现在是：{what}", what=key_words(first))).pack(anchor="w", pady=(0, 12))
+
+    def after(n):
+        new = first + shift(document, n)
+        return new + (-12 if new > 7 else 12 if new < -7 else 0)
+
+    def show():
+        n = steps[picked[0]]
+        result.configure(text=t("移完是：{what}", what=key_words(after(n))))
+        ranges.configure(text="\n".join(f"{row.line.name}   {low_high(row.line, n)}" for row in singers))
+
+    names = [t("升高 {count} 个半音", count=n) if n > 0 else t("降低 {count} 个半音", count=-n) for n in steps]
+    app._menu(page, names, picked[0], 240, lambda i: (picked.__setitem__(0, i), show())).pack(anchor="w")
+    result = app._label(page)
+    result.pack(anchor="w", pady=(12, 6))
+    ranges = app._label(page, size=12, color=SOFT, justify="left")
+    if singers:
+        app._label(page, t("移完以后，每个声部从最低到最高的音："), 12, color=SOFT).pack(anchor="w")
+        ranges.pack(anchor="w")
+
+    def finish():
+        n = steps[picked[0]]
+        answer.append((t("整首{how}了，现在是 {what}。不对的话按 Ctrl+Z 撤回", how=names[picked[0]], what=key_words(after(n))),
+                       next(iter(document.notes)), lambda d: transpose(d, n)))
+        box.destroy()
+
+    buttons = ctk.CTkFrame(page, fg_color="transparent")
+    buttons.pack(fill="x", pady=(16, 0))
+    app._button(buttons, t("移调"), finish, main=True, width=120).pack(side="right")
+    app._button(buttons, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
+    show()
+    box.bind("<Return>", lambda e: finish())
+    box.bind("<Escape>", lambda e: box.destroy())
+    box.wait_visibility()
+    box.grab_set()
+    box.focus_set()
+    app.wait_window(box)
+    return answer[0] if answer else None
+
+
+def low_high(line, more=0):
+    """一条线从最低到最高的音，例如 C4–G5。"""
+    midis = [n.midi + more for n in line.notes]
+    return f"{pitch_name(min(midis))}–{pitch_name(max(midis))}"
 
 
 def ask_tempo(app, document, chosen, first):

@@ -6,7 +6,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from fractions import Fraction
 
-from .document import Document, EditError, attribute_place, delay, drop, pitch_of, put, staff_of, voice_of
+from .document import SEMITONES, Document, EditError, attribute_place, delay, drop, midi_of, pitch_of, put, staff_of, voice_of
 from .i18n import Text
 
 METERS = [(2, 4), (3, 4), (4, 4), (5, 4), (2, 2), (3, 8), (6, 8), (7, 8), (9, 8), (12, 8)]
@@ -111,6 +111,63 @@ def set_key(document, name, fifths, last=None):
 
 
 # ---------- 拍号 ----------
+# ---------- 整首移调 ----------
+FIFTHS = "FCGDAEB"                           # 五度圈上的顺序，每往右一个多一个升号
+
+
+def shift(document, semitones):
+    """整首升高（降低是负数）几个半音，调号要多几个升号（负数是降号）。同一个高度有两种写法，选升降号少的。"""
+    keys = [fifths_at(document, p, m) for p in range(len(document.parts))
+            if document._attribute(p, 0, "transpose") is None for m, _ in signs(document, "key")] or [0]
+    more = 7 * semitones % 12
+    return min((more, more - 12), key=lambda d: (max(abs(k + d) for k in keys), sum(abs(k + d) for k in keys), abs(d)))
+
+
+def _turn(step, alter, more):
+    """音名在五度圈上挪 more 格。"""
+    place = FIFTHS.index(step) + 7 * alter + more
+    place += -12 if place > 20 else 12 if place < -14 else 0           # 三重升降号没人认得，换一种写法
+    return FIFTHS[place % 7], place // 7
+
+
+def transpose(document, semitones):
+    """整首移高或移低，调号一起换。每个音在调里的位置不变。"""
+    more = shift(document, semitones)
+    for p, part in enumerate(document.parts):
+        fifths = 0
+        for m, measure in enumerate(part.findall("measure")):
+            local = more
+            for item in measure.findall("attributes/key/fifths"):
+                fifths = int(item.text or 0)
+                new = fifths + more
+                item.text = str(new + (-12 if new > 7 else 12 if new < -7 else 0))
+            if not -7 <= fifths + more <= 7:
+                local += -12 if fifths + more > 7 else 12
+            for note in measure.findall("note"):
+                if note.find("pitch") is not None:
+                    midi = midi_of(note) + semitones
+                    step, alter = _turn(*pitch_of(note)[:2], local)
+                    document._set_pitch(note, step, alter, (midi - SEMITONES[step] - alter) // 12 - 1)
+            for chord in measure.iter("harmony"):
+                for kind in ("root", "bass"):
+                    for box in chord.findall(kind):
+                        step, alter = _turn(box.findtext(f"{kind}-step"), round(float(box.findtext(f"{kind}-alter") or 0)), local)
+                        box.find(f"{kind}-step").text = step
+                        for old in box.findall(f"{kind}-alter"):
+                            box.remove(old)
+                        if alter:
+                            ET.SubElement(box, f"{kind}-alter").text = str(alter)
+        if part.find("measure/attributes/key") is None:      # 没写调号就是 C 大调
+            key = ET.Element("key")
+            ET.SubElement(key, "fifths").text = str(more)
+            _write_attributes(part.find("measure"), [key])
+    document._index()
+    for p, part in enumerate(document.parts):
+        for m in range(len(part.findall("measure"))):
+            document._write_accidentals(p, m)
+    return [next(iter(document.notes))]
+
+
 @dataclass
 class Sound:
     """一个音或和弦，时间从重新划小节的地方算起。"""

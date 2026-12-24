@@ -20,7 +20,7 @@ from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength,
                     strength, stretch)
 from .popup import Popup, ToolWindow, close as close_popup
-from .signdialog import ask_sign, ask_tempo
+from .signdialog import ask_sign, ask_tempo, ask_transpose
 from .system import CTRL, Picture, density, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, shade
 
@@ -1058,11 +1058,12 @@ class StaffView:
         self._edit([self._one()], lambda d: d.delete_measure(self._one()), sound=False)
 
     def change_sign(self, tag):
-        """换调号（key）、拍号（time）或速度（tempo）：弹出窗口选换成什么、从第几小节到第几小节。"""
+        """换调号（key）、拍号（time）或速度（tempo），或者整首移调（transpose）：弹出窗口选换成什么、从第几小节到第几小节。"""
         self.close_entry()
         document = self.app.document
         chosen = [document.place[n] for n in self.selected if self._visible(n)]       # 选中的音早就翻过去了，就从看见的地方开始
-        found = (ask_tempo(self.app, document, chosen, self._first_bar()) if tag == "tempo" else
+        found = (ask_transpose(self.app, document) if tag == "transpose" else
+                 ask_tempo(self.app, document, chosen, self._first_bar()) if tag == "tempo" else
                  ask_sign(self.app, document, tag, chosen, self._first_bar()))
         if found:
             words, name, action = found

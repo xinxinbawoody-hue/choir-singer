@@ -34,6 +34,7 @@ from .render import Cancelled, Countdown, Job, default_voice, positions, render
 from .score import ScoreError, _find_musescore, balanced_people, load_tree, read_tree, seats
 from .singer import Bank
 from .speedlog import SpeedLog
+from .signdialog import low_high
 from .staffview import SPACES, NoteKey, StaffView
 from .system import CTRL, MAC, turned
 from .tabs import Tabs, Work, same_file
@@ -1966,8 +1967,7 @@ class Row:
 
     @property
     def range(self):
-        notes = [n.midi for n in self.line.notes]
-        return f"{pitch_name(min(notes))}–{pitch_name(max(notes))}"
+        return low_high(self.line)
 
     @property
     def silent(self):
@@ -2099,10 +2099,6 @@ def sound_file(voice):
     if voice.startswith("sf2:"):
         return voice[4:]
     return next((voices.voices_folder() / "piano" / "bank").rglob("*.sf2"))
-
-
-def pitch_name(midi):
-    return ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")[midi % 12] + str(midi // 12 - 1)
 
 
 def open_path(path):

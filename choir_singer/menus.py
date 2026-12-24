@@ -84,7 +84,7 @@ def _contents(app):
                 (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks),
                 (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
-                (t("换速度…"), "", lambda: staff.change_sign("tempo")), (t("反复、结尾和 D.C.…"), "", staff.open_repeats), None,
+                (t("换速度…"), "", lambda: staff.change_sign("tempo")), (t("整首移调（移高或移低）…"), "", lambda: staff.change_sign("transpose")), (t("反复、结尾和 D.C.…"), "", staff.open_repeats), None,
                 (t("标题和作者…"), "", staff.edit_heading), (t("改声部名称…"), "", app.rename_part), None,
                 (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break),
                 (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure)])),

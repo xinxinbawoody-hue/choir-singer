@@ -15,7 +15,7 @@ import soundfile as sf
 
 from choir_singer import backup, draft, heading, session, settings
 from choir_singer.app import Base, Row
-from choir_singer.document import Document, EditError, midi_of
+from choir_singer.document import Document, EditError, midi_of, pitch_of
 from choir_singer.drawing import paint, read_path, read_row, save_pdf
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
@@ -25,7 +25,7 @@ from choir_singer.paper import OWN, Paper
 from choir_singer.player import Player
 from choir_singer.render import Countdown, _double, _pitch
 from choir_singer.score import Line, Note, load_tree, read_tree
-from choir_singer.signatures import METERS, fifths_at, set_key, set_time, signs
+from choir_singer.signatures import METERS, fifths_at, set_key, set_time, signs, transpose
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
 
@@ -455,6 +455,22 @@ class DraftTest(unittest.TestCase):
         d.change(set_key, d, name(0), -4, 3)
         self.assertEqual(signs(d, "key"), [(0, -4)])
         self.assertEqual([x[2] for x in tune(d)], [60, 62, 64, 65] * 4)
+
+    def test_transposing_keeps_the_place_in_the_key(self):
+        d = document("<attributes><divisions>1</divisions><key><fifths>-5</fifths></key></attributes>" + "".join(
+            f"<note><pitch><step>{s}</step><alter>{a}</alter><octave>4</octave></pitch><duration>1</duration></note>" for s, a in (("D", -1), ("G", -1), ("G", 0), ("B", -1))))
+        spelled = lambda: [pitch_of(n) for n in d.notes.values()]
+        before = spelled()
+        d.change(transpose, d, 2)                # 降 D 大调到降 E 大调
+        self.assertEqual((signs(d, "key"), spelled()), ([(0, -3)], [("E", -1, 4), ("A", -1, 4), ("A", 0, 4), ("C", 0, 5)]))
+        d.change(transpose, d, -2)
+        self.assertEqual((signs(d, "key"), spelled()), ([(0, -5)], before))
+        with self.assertRaises(EditError):
+            d.change(transpose, d, 60)
+        self.assertEqual(spelled(), before)
+        d = document(FOUR)                       # 没写调号
+        d.change(transpose, d, -1)
+        self.assertEqual((signs(d, "key"), [x[2] for x in tune(d)]), ([(0, 5)], [59, 61, 63, 64]))
 
     def test_time_change_for_a_few_bars(self):
         d = document(*[FOUR] * 6)
