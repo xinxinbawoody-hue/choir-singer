@@ -27,7 +27,6 @@ MARKS = {"dynam": "dynamics", "hairpin": "wedge", "pedal": "pedal"}
 
 GAP = .18                                    # 五线谱两条线的距离，是大小的几倍
 SCALE = 38                                   # Verovio 的大小；看着多大由界面另外放大
-SHEET = 3260, 4610                           # 一页纸的宽和高（Verovio 的单位），和 A4 一样的形状。固定不变，所以缩放不用重新排版
 PEDAL_GAP = 136                              # 前后两条踏板线之间至少隔多少（SVG 里的单位）
 BOTTOM = 80                                  # 一页最下面留多少空
 ABOVE = 29.6                                 # 每行谱上面留多少地方给速度、排练号这些
@@ -344,8 +343,12 @@ class Engraver:
         return None
 
     def ask(self, xml, look):
-        """排整份谱子。xml 是 Document.xml；look 是 (歌词间距, 墨色, 纸色, (中文字体, 英文字体))。"""
+        """排整份谱子。xml 是 Document.xml；look 是 (歌词间距, 墨色, 纸色, (中文字体, 英文字体), 一页纸的宽和高（Paper.units）)。"""
         return self._ask("whole", xml, look)
+
+    def ask_print(self, xml, look):
+        """整份谱子和每一行怎么画，一次全要。导出 PDF 时用。"""
+        return self._ask("print", xml, look)
 
     def ask_system(self, xml, look, layout, place, first, last):
         """只重排一行：layout 是在哪一版排版上改，place 是它的 (页, 行)，first 和 last 是它的头尾小节。"""
@@ -436,7 +439,7 @@ def _work(asked, done):
                 return
             wait = False
             # 每一行只要最新的样子；整份谱子也是
-            key = {"system": lambda: (kind, request[3]), "row": lambda: (kind, *request), "whole": lambda: (kind,)}[kind]()
+            key = {"system": lambda: (kind, request[3]), "row": lambda: (kind, *request), "whole": lambda: (kind,), "print": lambda: (kind,)}[kind]()
             waiting.pop(key, None)
             waiting[key] = number, *request
 
@@ -455,7 +458,7 @@ def _work(asked, done):
         return registered[font[0]]
 
     def load(xml, look, **options):
-        width, height = SHEET
+        width, height = look[4]
         tools.setOptions(dict(
             pageWidth=width, pageHeight=height, adjustPageHeight=False, scale=SCALE, xmlIdSeed=1,
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none", mnumInterval=1,
@@ -489,24 +492,38 @@ def _work(asked, done):
         done.put(("step", number, ("engrave", began, time.time())))
         done.put(("system", number, layout, place, new, drawing, down))
 
-    def whole(number, xml, look):
+    def pages_of(xml, look, stop=lambda: False):
+        """排好的每一页，和每一行在哪张 Sheet 里。stop 说不用排了，就返回 None。"""
         root = xml.tree()
         top = heading.staff_top(root)
         load(_make_room(tidy(root), top), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none",
              bottomMarginHeader=_room(top)[1] if top else 0)
         pages, sheets = [], {}
         for i in range(tools.getPageCount()):
-            collect()                        # 排到一半又改了谱子：先管新的
-            if any(key[0] in ("system", "whole") for key in waiting):
-                return
+            if stop():
+                return None
             svg = re.sub(r'<g [^>]*class="pgHead.*?</g>', "", tools.renderToSVG(i + 1), count=1, flags=re.S)
             sheet = Sheet(svg, look)
             pages.append(sheet.page)
             sheets |= {(i, r): (sheet, r, down) for r, down in enumerate(sheet.page.spread(last=i + 1 == tools.getPageCount()))}
-        layouts[number] = pages, sheets
+        return pages, sheets
+
+    def whole(number, xml, look):
+        def stop():
+            collect()                        # 排到一半又改了谱子：先管新的
+            return any(key[0] in ("system", "whole") for key in waiting)
+        found = pages_of(xml, look, stop)
+        if not found:
+            return
+        layouts[number] = found
         for old in sorted(layouts)[:-3]:
             del layouts[old]
-        done.put(("whole", number, pages))
+        done.put(("whole", number, found[0]))
+
+    def everything(number, xml, look):
+        pages, sheets = pages_of(xml, look)
+        rows = [[(sheet.drawing(r), down) for (i, _), (sheet, r, down) in sheets.items() if i == k] for k in range(len(pages))]
+        done.put(("print", number, list(zip(pages, rows))))
 
     def row(number, layout, place):
         if layout in layouts and place in layouts[layout][1]:
@@ -515,11 +532,11 @@ def _work(asked, done):
 
     while True:
         collect(wait=not waiting)
-        key = next((k for kind in ("system", "row", "whole") for k in waiting if k[0] == kind), None)
+        key = next((k for kind in ("system", "row", "whole", "print") for k in waiting if k[0] == kind), None)
         if key is None:
             continue
         number, *request = waiting.pop(key)
         try:
-            {"system": system, "row": row, "whole": whole}[key[0]](number, *request)
+            {"system": system, "row": row, "whole": whole, "print": everything}[key[0]](number, *request)
         except Exception as e:
             done.put(("failed", number, repr(e)))

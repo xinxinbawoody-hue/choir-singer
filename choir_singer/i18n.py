@@ -188,7 +188,7 @@ ENGLISH = {
     "十六分音符": "16th note",
     "三十二分音符": "32nd note",
     "附点": "Dot",
-    "延音线：和后面同样高的音连成一个长音": "Tie: join with the next note of the same pitch",
+    "延音线：和后面同样高的音连成一个长音。选中几个音，就把它们连起来": "Tie: join with the next note of the same pitch. With several notes selected, it ties those",
     "歌词": "Lyrics",
     "删除": "Delete",
     "加小节": "Add bar",
@@ -248,10 +248,13 @@ ENGLISH = {
     "同一拍要写两个音（和弦）：“写音”开着的时候，在原有的音上面或下面再点一下；或者选中那个音，按 Shift 加音名键，例如 Shift+E。":
         "Two notes on one beat (a chord): with “Write” on, click above or below the existing note, or select the note and press Shift with a letter, e.g. Shift+E.",
     "也可以点一下休止符，再按 C D E F G A B 键，会一个接一个往后写。": "Or click a rest and press the keys C D E F G A B to write one note after another.",
-    "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符。": "Click a note and press the up and down arrows (with Ctrl: an octave), or drag it. Delete turns it into a rest.",
-    "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。": "To change the length, click the note, then a note value in the toolbar, or press 3 to 7.",
+    "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符；选中一段再按，零碎的休止符会合成一个。": "Click a note and press the up and down arrows (with Ctrl: an octave), or drag it. Delete turns it into a rest; with a range selected, small rests are joined into one.",
+    "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。按 X 让符干朝上或者朝下。":
+        "To change the length, click the note, then a note value in the toolbar, or press 3 to 7. X flips the stem up or down.",
+    "翻转符干": "Flip stem",
+    "翻转符干（朝上或朝下）": "Flip stem (up or down)",
     "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。": "Click any lyric to edit it. For a note without lyrics, double-click it, or select it and press Ctrl+L.",
-    "写完按空格到下一个音。一个单词分几个音唱，中间按减号，例如 fu-ture。": "Press Space for the next note. To split a word over several notes, press the hyphen, as in fu-ture.",
+    "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。": "Press Space or the right arrow for the next note, the left arrow for the previous one. To split a word over several notes, press the hyphen, as in fu-ture.",
     "都在最上面的“音符”菜单里。拍号和调号可以选从第几小节换到第几小节。": "All in the “Notes” menu at the top. For time and key signatures you can choose the first and last bar.",
     "空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。": "Space plays and pauses, Home plays from the start. Playback begins at the selected note. Select a passage and click loop to repeat just that.",
     "打开谱子…": "Open score…",
@@ -314,6 +317,38 @@ ENGLISH = {
     "这里的写法太复杂，暂时不能改": "The notation here is too complex to edit for now",
     "后面没有小节了，请先加一个小节": "There are no more bars. Please add one first",
     "下一小节里没有这个声部，写不过去": "The next bar does not have this voice, so the note cannot continue there",
+    "页面设置": "Page setup",
+    "页面设置（纸张大小、谱子大小）…": "Page setup (paper and staff size)…",
+    "纸张": "Paper",
+    "自定义": "Custom",
+    "宽": "Width",
+    "高": "Height",
+    "毫米": "mm",
+    "方向": "Orientation",
+    "竖着": "Portrait",
+    "横着": "Landscape",
+    "谱子大小": "Staff size",
+    "改了以后，后面的谱子会马上重新排。导出的 PDF 和看到的一样。": "The score behind this window follows at once. The PDF looks the same as what you see.",
+    "导出 PDF": "Export PDF",
+    "导出 PDF…": "Export PDF…",
+    "正在导出 PDF……": "Exporting the PDF…",
+    "五线谱没有排出来": "The score could not be engraved",
+    "PDF 没有存成。如果同名的 PDF 正开着，请先关掉它再试。": "The PDF could not be saved. If a PDF with this name is open, close it and try again.",
+    "PDF 存好了：{name}，一共 {count} 页": "PDF saved: {name}, {count} pages",
+    "一行谱比纸还高，下面会被切掉。请到“文件 → 页面设置”把谱子改小，或者换大一点的纸":
+        "One system is taller than the page and will be cut off. In File → Page setup, make the staff smaller or choose larger paper",
+    "纸张和 PDF": "Paper and PDF",
+    "“文件”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。":
+        "File → Page setup: choose the paper (A4, A3, Letter and so on, or your own size), portrait or landscape, and the staff size.",
+    "“导出 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。": "Export PDF (Ctrl+P) saves a file you can print. Every page looks as it does in the window.",
+    "选音": "Selecting",
+    "点一个音，按住 Shift 再点另一个，中间的就都选中了；也可以按住 Shift 再按左右方向键。按住 Ctrl 点，是一个一个加上或者去掉。":
+        "Click a note, then Shift-click another: everything in between is selected. Shift with the left and right arrows works too. Ctrl-click adds or removes one note at a time.",
+    "选好以后按 S 画连音线（弧线），按 T 把同样高的音连成一个长音，或者点“记号”加别的。只选一个音，就连到下一个音。":
+        "Then press S for a slur, T to tie notes of the same pitch into one long note, or click Marks for more. With one note selected, it is joined to the next one.",
+    "选中的音里，相邻的都不一样高，连不起来": "None of the selected neighbours have the same pitch, so they cannot be tied",
+    "后面没有音，连音线画不过去": "There is no next note to slur to",
+    "请只选一个声部的音再复制": "Select notes of one part only, then copy",
     "后面的音不一样高，连不起来": "The next note has a different pitch, so they cannot be tied",
     "休止符上不能写歌词": "Rests cannot have lyrics",
     "只剩一个小节了": "This is the only bar left",
@@ -346,8 +381,8 @@ ENGLISH = {
     "渐强  ＜": "Crescendo  ＜",
     "点谱上的 p、f 可以换成别的。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。":
         "Click a p or f in the score to change it. Click a hairpin or pedal line and drag the dots at its ends to change the length. Delete removes it.",
-    "空格到下一个音，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，Esc 取消":
-        "Space: next note. Hyphen: next syllable of the same word. _ at the end: extender line. Esc: cancel",
+    "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，Esc 取消":
+        "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Esc: cancel",
     "线，画在选中的一段音下面": "Lines, over the selected notes",
     "自动": "Auto",
     "记号": "Marks",
@@ -399,8 +434,6 @@ ENGLISH = {
         "From bar {number}: {bpm} per minute",
     "给选中的音加 p、f、渐强渐弱、踏板线、连音线、断音、三连音、装饰音……":
         "Add p, f, hairpins, pedal lines, slurs, staccato, triplets, ornaments… to the selected notes",
-    "请先选中一段音：点第一个音，按住 Shift 点最后一个音":
-        "Select several notes first: click the first one, then Shift-click the last one",
     "这组连音太复杂，暂时不能合起来":
         "This tuplet is too complex to join",
     "连音线":

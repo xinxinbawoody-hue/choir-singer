@@ -13,13 +13,16 @@ HELP = (
         "先在工具栏选长短，点“写音”（或者按 N），再到五线谱上点。点哪里就写在哪里，空小节也可以。写完按 Esc。",
         "同一拍要写两个音（和弦）：“写音”开着的时候，在原有的音上面或下面再点一下；或者选中那个音，按 Shift 加音名键，例如 Shift+E。",
         "也可以点一下休止符，再按 C D E F G A B 键，会一个接一个往后写。")),
+    ("选音", (
+        "点一个音，按住 Shift 再点另一个，中间的就都选中了；也可以按住 Shift 再按左右方向键。按住 Ctrl 点，是一个一个加上或者去掉。",
+        "选好以后按 S 画连音线（弧线），按 T 把同样高的音连成一个长音，或者点“记号”加别的。只选一个音，就连到下一个音。")),
     ("改音", (
-        "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符。",
-        "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。",
+        "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符；选中一段再按，零碎的休止符会合成一个。",
+        "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。按 X 让符干朝上或者朝下。",
         "连音线、断音、重音、换气、三连音和装饰音都在“记号”里。再点一次就去掉；倚音要点它再按 Delete。")),
     ("改歌词", (
         "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。",
-        "写完按空格到下一个音。一个单词分几个音唱，中间按减号，例如 fu-ture。",
+        "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。",
         "字后面的延长线：在字的末尾加上下划线 _ 就有，删掉 _ 就没有；也可以直接点那条线，按 Delete。")),
     ("力度、渐强渐弱和踏板", (
         "选中音，点“记号”，再选 p、f、渐强渐弱或者踏板线。要画在一段音下面，先点第一个音，按住 Shift 点最后一个音。",
@@ -29,6 +32,9 @@ HELP = (
     ("标题、作者和换行", (
         "点第一页最上面的标题或作者就能改。还没有的话，用“音符”菜单里的“标题和作者…”。",
         "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。")),
+    ("纸张和 PDF", (
+        "“文件”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。",
+        "“导出 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。")),
     ("保存", (
         "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
         "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。",
@@ -52,7 +58,8 @@ def _contents(app):
             (t("文件"), only(idle, files + [
                 (t("重新读谱"), "", lambda: app.load_score(app.path)), None,
                 (t("保存工程"), "Ctrl+S", app.save_project), (t("工程另存为…"), "", lambda: app.save_project(choose=True)), None,
-                (t("导出音频…"), "Ctrl+E", app.export_audio), (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), None,
+                (t("导出音频…"), "Ctrl+E", app.export_audio), (t("导出 PDF…"), "Ctrl+P", app.export_pdf),
+                (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), None, (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page), None,
                 (t("退出"), "", app.leave)])),
             (t("编辑"), only(editing, [
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
@@ -61,7 +68,7 @@ def _contents(app):
             (t("音符"), only(editing, [
                 (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
                 (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), (t("延音线"), "T", staff.tie), None,
-                (t("连音线"), "S", staff.slur), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
+                (t("连音线"), "S", staff.slur), (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
                 (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
                 (t("换速度…"), "", lambda: staff.change_sign("tempo")), None,
