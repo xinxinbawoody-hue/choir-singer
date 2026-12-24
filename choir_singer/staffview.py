@@ -18,7 +18,7 @@ from .drawing import paint
 from .engraving import GAP, SCALE
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength,
-                    strength, stretch)
+                    strength, stretch, tempo_word)
 from .popup import Popup, ToolWindow, close as close_popup
 from .score import HANZI
 from .signdialog import ask_sign, ask_tempo, ask_transpose
@@ -698,10 +698,13 @@ class StaffView:
         line = lambda text: add(lambda d: add_line(d, names(), text))
         box.grid_of([(t("渐强  ＜"), line("crescendo")), (t("渐弱  ＞"), line("diminuendo")), (t("踏板线"), line("pedal")),
                      (t("自动加踏板"), self.app.auto_pedal), (t("歌词延长线（加上或去掉）"), self.toggle_extend)], 3, t("线，画在选中的一段音下面"), plain=True)
+        word = lambda text: lambda: self._edit(list(self.selected), lambda d, names=names(): tempo_word(d, names, text))
+        box.grid_of([(t("渐慢 rit."), word("rit.")), (t("渐快 accel."), word("accel.")), (t("回原速 a tempo"), word("a tempo"))], 3,
+                    t("速度变化，从选中的第一个音开始；再点一次就去掉"), plain=True)
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
                      (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
-                     (t("翻转符干"), self.flip)], 3,
+                     (t("延长记号  𝄐"), self.fermata), (t("琶音（和弦）"), self.roll), (t("翻转符干"), self.flip)], 3,
                     t("唱法和连音，加在选中的音上；已经有了就去掉"), plain=True)
         box.grid_of([(t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
                      (t("上波音"), sign("inverted-mordent")), (t("下波音"), sign("mordent")), (t("回音"), sign("turn"))], 3,
@@ -742,6 +745,12 @@ class StaffView:
 
     def slur(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.slur(names), sound=False)
+
+    def fermata(self):
+        self._edit(list(self.selected), lambda d, names=list(self.selected): d.fermata(names))
+
+    def roll(self):
+        self._edit(list(self.selected), lambda d, names=list(self.selected): d.roll(names))
 
     def articulate(self, kind, group="articulations"):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.articulate(names, kind, group))

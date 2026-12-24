@@ -399,7 +399,10 @@ def read_tree(root, known=None):
                                   _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which))
 
     _fill_missing_lyrics([line for line in lines if not line.piano], warnings)
-    marks = _tempo_marks(tempos)
+    marks = _tempo_marks([(at, what) for at, what in tempos if isinstance(what, float)])
+    marks = _bend(marks, sorted({at: what for at, what in sorted(((at, what) for at, what in tempos if isinstance(what, Bend)), key=lambda x: x[1].kind != "end")}.items()), [at for at, _ in bars],
+                  max((at + length for at, length, _ in meters), default=0))
+    marks = _hold(marks, [(at, at + what.length) for at, what in tempos if isinstance(what, Hold) and what.length])
     to_sec = _tempo_map(marks)
     for line in lines:
         if line.piano and not line.pedal:    # 没写踏板：先不踩，用户打开时按和声换踏板
@@ -449,7 +452,7 @@ def _read_piano(name, voices, dyn, wedges, pedal, end):
     notes = []
     for chords in voices.values():
         held = {}                            # 每个键上一次弹下的音，用来接连音线
-        for start, chord in sorted(chords.items()):
+        for start, chord in _struck(sorted(chords.items())):
             for n in chord:
                 last = held.get(n["midi"])
                 if n["tie"] and last and abs(last.end - start) < 1e-6:
@@ -472,6 +475,43 @@ def _read_piano(name, voices, dyn, wedges, pedal, end):
     return Line(name, sorted(notes, key=lambda n: (n.start, n.midi)), _loudness(merge(dyn), merge(wedges)), True, spans)
 
 
+def _struck(chords):
+    """琶音从下到上（或者从上到下）一个一个弹；震音反复弹，两个音之间的震音轮流弹。"""
+    waiting = None                           # 两个音之间的震音，等第二个音
+    for start, chord in chords:
+        kind, unit = chord[0]["tremolo"] or (None, None)
+        if waiting and kind == "stop" and abs(max(n["end"] for n in waiting[1]) - start) < 1e-6:
+            begin, first, unit = waiting
+            yield from _repeat([first, chord], begin, max(n["end"] for n in chord), unit)
+            waiting = None
+            continue
+        if waiting:
+            yield waiting[:2]
+            waiting = None
+        if kind == "start":
+            waiting = start, chord, unit
+        elif kind == "single":
+            yield from _repeat([chord], start, max(n["end"] for n in chord), unit)
+        elif chord[0]["roll"] and len(chord) > 1:
+            order = sorted(chord, key=lambda n: n["midi"], reverse=chord[0]["roll"] == "down")
+            gap = min(ROLL, (min(n["end"] for n in chord) - start) / 2 / len(chord))
+            for k, n in enumerate(order):
+                yield start + k * gap, [n]
+        else:
+            yield start, chord
+    if waiting:
+        yield waiting[:2]
+
+
+def _repeat(chords, start, end, unit):
+    """从 start 到 end，每 unit 拍弹一下，几个和弦轮流。"""
+    count = max(round((end - start) / unit / len(chords)), 1) * len(chords)
+    size = (end - start) / count
+    for k in range(count):
+        chord = chords[k % len(chords)]
+        yield start + k * size, [n | {"end": start + (k + 1) * size, "tie": False, "accent": n["accent"] and not k} for n in chord]
+
+
 def _guess_pedal(notes, bars):
     """每小节换一次踏板，低音换了也换一次。"""
     changes, bass, bars = [], None, sorted(bars)
@@ -487,6 +527,52 @@ def _guess_pedal(notes, bars):
 
 
 SHORT = .125                                 # 颤音、波音里的一个音有几拍
+ROLL = .08                                   # 琶音里一个音比前一个晚几拍
+STACCATO, ACCENT = {"staccato", "staccatissimo", "spiccato"}, {"accent", "strong-accent"}
+
+
+MORE = r"(?:^|\b(?:e|and|et|&) )(?:(?:poco|molto|un|a|e|sempre|piu|più) )*"
+BENDS = [("back", re.compile(r"^(a tempo|tempo primo|tempo i\b|tempo 1|原速|回原速)|\ba tempo$", re.I)),
+         ("slower", re.compile(MORE + r"(rit\b|ritard|riten|rall|allarg|slargando|slowing)|^(渐慢|漸慢)", re.I)),
+         ("faster", re.compile(MORE + r"(accel|string\.|stringendo|affrett)|^(渐快|漸快)", re.I))]
+SWELLS = [("crescendo", re.compile(MORE + r"cresc|^(渐强|漸強)", re.I)), ("diminuendo", re.compile(MORE + r"(dim\b|dimin|decresc|morendo)|^(渐弱|漸弱)", re.I))]
+
+
+@dataclass(frozen=True)
+class Bend:
+    """谱上写的字：rit.、accel.、a tempo。和速度记号记在一起。end 是后面虚线的结尾。"""
+    kind: str
+    much: float = 1.0                        # molto 多一些，poco 少一些
+
+
+def words_of(direction):
+    return " ".join("".join(w.text or "" for w in direction.findall("direction-type/words")).split())
+
+
+def bend_of(direction):
+    """这个记号写的是 rit.、accel. 或者 a tempo 吗？自己带着速度的，照它的速度，不算。"""
+    words = words_of(direction)
+    if not words or direction.find("sound[@tempo]") is not None:
+        return None
+    kind = next((kind for kind, rule in BENDS if rule.search(words)), None)
+    much = 1.6 if "molto" in words.lower() else .5 if words.lower().startswith(("poco ", "un poco ")) else 1.0
+    return kind and Bend(kind, much)
+
+
+@dataclass(frozen=True)
+class Hold:
+    """延长记号：这么多拍要拉长。和速度记号记在一起。"""
+    length: float
+
+
+def _tremolo(note):
+    """震音：(single、start 或 stop, 每一下几拍)。符干上的横线和音符自己的符尾加在一起算。"""
+    sign = note.find("notations/ornaments/tremolo")
+    if sign is None or sign.get("type", "single") not in ("single", "start", "stop"):
+        return None
+    tails = {"eighth": 1, "16th": 2, "32nd": 3}.get(note.findtext("type"), 0)
+    lines = int(sign.text) if (sign.text or "").strip().isdigit() else 3
+    return (sign.get("type", "single"), .5 ** min(lines + tails, 4)) if lines + tails else None
 
 
 def _neighbour(pitch, step, fifths):
@@ -557,6 +643,7 @@ def _read_again(measure, known, divisions, fifths, begin, verse, voices, dyn, we
 
 def _read_measure(measure, divisions, fifths, begin, verse, voices, dyn, wedges, pedal, tempos, times):
     now = longest = last_start = begin
+    roll = tremolo = None
     signs, waiting, graces = set(), {}, []           # waiting 是还没等到主音的倚音
     for el in measure:
         if el.tag == "backup":
@@ -574,6 +661,15 @@ def _read_measure(measure, divisions, fifths, begin, verse, voices, dyn, wedges,
                     dyn.setdefault(staff, []).append((at, DYNAMICS[d.tag]))
             for w in el.findall("direction-type/wedge"):
                 wedges.setdefault(staff, []).append((at, w.get("type")))
+            words = words_of(el)
+            if bend := bend_of(el):
+                tempos.append((at, bend))
+            for kind, rule in SWELLS:
+                if rule.search(words):
+                    wedges.setdefault(staff, []).append((at, kind + " text"))
+            if el.find("direction-type/dashes[@type='stop']") is not None:
+                wedges.setdefault(staff, []).append((at, "text end"))
+                tempos.append((at, Bend("end")))
             for p in el.findall("direction-type/pedal"):
                 pedal.append((at, p.get("type")))
         elif el.tag == "note" and el.find("grace") is not None and el.find("cue") is None:
@@ -591,7 +687,14 @@ def _read_measure(measure, divisions, fifths, begin, verse, voices, dyn, wedges,
                 start, last_start, now, signs = now, now, now + length, set()
                 graces = waiting.pop(voice_key(el), [])
             # 和弦的断音、重音只写在第一个音上，对整个和弦都算
-            own = {x.tag for x in el.findall("notations/ornaments/*")}
+            own = {x.tag for x in el.findall("notations/ornaments/*")} - {"tremolo"}
+            if el.find("chord") is None:
+                roll, tremolo = None, _tremolo(el)
+            rolled = el.find("notations/arpeggiate")
+            if rolled is not None:
+                roll = rolled.get("direction") or "up"
+            if el.find("notations/fermata") is not None:
+                tempos.append((start, Hold(length)))
             signs |= own | {x.tag for x in el.findall("notations/articulations/*")}
             if el.get("id"):
                 times.setdefault(el.get("id"), []).append(start)
@@ -601,7 +704,7 @@ def _read_measure(measure, divisions, fifths, begin, verse, voices, dyn, wedges,
                 chords = voices.setdefault(voice_key(el), {})
                 add = lambda at, end, midi, **more: chords.setdefault(at, []).append(dict(
                     dict(id=el.get("id"), end=end, midi=midi, lyric=None, joined=False, unfinished=False, tie=False, breath=False,
-                         staccato=False, accent=False, strength=_strength(el)), **more))
+                         staccato=False, accent=False, strength=_strength(el), roll=None, tremolo=None), **more))
                 words = dict(lyric=lyric, joined=joined, unfinished=unfinished)
                 size = _grace_length(graces, length) if graces else 0
                 main = start + size * len(graces)
@@ -619,9 +722,12 @@ def _read_measure(measure, divisions, fifths, begin, verse, voices, dyn, wedges,
                     moved = _neighbour(pitch, step, fifths) if step and own else 0
                     add(main + at, start + length if last else main + pieces[k + 1][0], _midi(pitch) + moved,
                         tie=not own if k else not graces and any(t.get("type") == "stop" for t in el.findall("tie")),
-                        breath=last and "breath-mark" in signs, staccato=len(pieces) == 1 and "staccato" in signs,
-                        accent=not k and "accent" in signs, **words)
+                        breath=last and bool(signs & {"breath-mark", "caesura"}), staccato=len(pieces) == 1 and bool(signs & STACCATO),
+                        accent=not k and bool(signs & ACCENT), tremolo=tremolo if len(pieces) == 1 and not graces else None, **words)
                     words = {}
+                if roll and len(pieces) == 1 and not graces:
+                    for n in chords[start]:
+                        n["roll"] = roll
         longest = max(longest, now)
     return longest
 
@@ -656,6 +762,16 @@ def _split_hanzi(note):
                  note.breath and k == len(chars) - 1, ref=note.ref, push=note.push) for k, c in enumerate(chars)]
 
 
+def _written_swells(marks, wedges):
+    """写成字的 cresc. 和 dim.：到虚线的结尾、下一个强弱记号或者下一个渐强渐弱为止，最多 16 拍。"""
+    found = []
+    for t, kind in wedges:
+        if kind.endswith(" text"):
+            stop = min([s for s, _ in marks if s > t] + [s for s, other in wedges if s > t and other != "stop"] + [t + 16])
+            found += [(t, kind[:-5]), (stop, "stop")]
+    return found
+
+
 def _loudness(marks, wedges):
     """把 p、f 和渐强渐弱变成音量曲线上的点。"""
     marks = sorted(marks)
@@ -663,7 +779,8 @@ def _loudness(marks, wedges):
     level_at = lambda t: next((v for s, v in reversed(marks) if s <= t), points[0][1])
     events = [(t, "mark", v) for t, v in marks]
     opened = None
-    for t, kind in wedges:
+    wedges = [(t, kind) for t, kind in wedges if not kind.startswith("text") and not kind.endswith("text")] + _written_swells(marks, wedges)
+    for t, kind in sorted(wedges, key=lambda x: (x[0], x[1] != "stop")):
         if kind in ("crescendo", "diminuendo"):
             opened = (t, kind)
         elif kind == "stop" and opened:
@@ -709,6 +826,52 @@ def _tempo_marks(tempos):
     marks = sorted(dict(tempos).items())
     if not marks or marks[0][0] > 0:
         marks.insert(0, (0.0, 90.0))
+    return marks
+
+
+def _bend(marks, bends, bars, end):
+    """rit. 和 accel. 从写着的地方开始慢慢变，到 a tempo 或者下一个速度记号为止。
+
+    后面什么都没写的，到下一小节末尾就回到原来的速度；离结尾只有几小节的，一直慢到结束。
+    """
+    out, now = list(marks), None             # now：上一个渐慢停在什么速度，后面紧接着再渐慢就从那里接着
+    for k, (at, bend) in enumerate(bends):
+        if bend.kind not in ("slower", "faster"):
+            now = None
+            continue
+        home = [bpm for t, bpm in marks if t <= at + 1e-6][-1]
+        written = [t for t, _ in marks if t > at + 1e-6][:1]
+        follow = bends[k + 1] if k + 1 < len(bends) else (float("inf"), None)
+        later = [t for t in bars if t > at + 1e-6] + [end]
+        stop = min([follow[0], *written])
+        if stop > later[min(4, len(later) - 1)] + 1e-6:
+            stop = end if len(later) <= 4 else later[1]
+        first = now or home
+        last = first * (1 - .3 * bend.much if bend.kind == "slower" else 1 + .25 * bend.much)
+        count = max(round((stop - at) * 2), 1)
+        out = [(t, bpm) for t, bpm in out if abs(t - at) > 1e-6]
+        out += [(at + (stop - at) * i / count, first + (last - first) * (i + .5) / count) for i in range(count)]
+        chained = follow[0] == stop and follow[1].kind in ("slower", "faster")
+        now = last if chained else None
+        if not chained and stop < end - 1e-6 and stop not in written:
+            out.append((stop, home))
+    return sorted(out)
+
+
+def _hold(marks, holds):
+    """延长记号那里放慢：短的音拉长一倍，两拍以上的拉长一半。几个声部同时写着的只算一次。"""
+    spans = []
+    for a, b in sorted(holds):
+        if spans and a < spans[-1][1] - 1e-6:
+            spans[-1] = a, min(b, spans[-1][1])      # 都停下来的那一段
+        else:
+            spans.append((a, b))
+    for a, b in spans:
+        slower = 1.5 if b - a >= 2 else 2
+        before = [bpm for at, bpm in marks if at <= a + 1e-6][-1]
+        after = [bpm for at, bpm in marks if at <= b + 1e-6][-1]
+        marks = sorted([(at, bpm / slower if a < at < b else bpm) for at, bpm in marks if abs(at - a) > 1e-6 and abs(at - b) > 1e-6]
+                       + [(a, before / slower), (b, after)])
     return marks
 
 

@@ -5,6 +5,7 @@ from fractions import Fraction
 
 from .document import EditError, staff_of
 from .i18n import Text
+from .score import bend_of, words_of
 
 DYNAMICS = ["pp", "p", "mp", "mf", "f", "ff"]
 MORE_DYNAMICS = ["ppp", "fff", "fp", "sf", "sfz"]
@@ -241,6 +242,22 @@ def set_tempo(document, at, bpm):
         new = _put(document, 0, "1", at, item, "above")
         new.append(ET.Element("sound", tempo=f"{bpm:g}"))
     return []
+
+
+def tempo_word(document, names, text):
+    """从选中的第一个音起写 rit.、accel. 或 a tempo，写在最上面那条谱的上面。那里已经写着一样的就去掉。"""
+    at = _span(document, names)[2]
+    same = False
+    for p in range(len(document.parts)):
+        for m, beat, _, direction in _timed(document, p):
+            if (m, beat) == at and bend_of(direction):
+                same = same or words_of(direction) == text
+                _remove(document, p, [direction])
+    if not same:
+        item = ET.Element("words", {"font-style": "italic", "font-weight": "bold"})
+        item.text = text
+        _put(document, 0, "1", at, item, "above")
+    return names
 
 
 # ---------- 每个音的力度 ----------

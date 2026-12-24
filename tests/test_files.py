@@ -155,6 +155,7 @@ class ExtractTest(unittest.TestCase):
     def test_one_part_keeps_its_notes_and_the_marks_for_everyone(self):
         document = Document(load_tree(EXAMPLE))
         marks.set_tempo(document, (3, 1), 60)
+        marks.tempo_word(document, [next(n for n in document.notes if document.place[n] == (0, 6))], "rit.")
         before = document.text()
         whole = read_tree(document.root)
         self.assertEqual(extract.names(document.root), ["Soprano", "Alto", "Tenor", "Bass", "Piano"])

@@ -5,7 +5,8 @@ from pathlib import Path
 
 from choir_singer import check, i18n
 from choir_singer.document import Document
-from choir_singer.score import ScoreError, load_tree, read_score, read_tree
+from choir_singer.marks import tempo_word
+from choir_singer.score import ScoreError, level_at, load_tree, read_score, read_tree
 
 
 def note(p, d=1, lyric="", chord=False, voice=1, extra="", syllabic="single"):
@@ -141,6 +142,63 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(play(two + sign(fine="yes"), a + sign(dacapo="yes")), "春甲秋")
         lost = read(("女声", a, b + sign(dalsegno="x")))
         self.assertEqual((sung(lost.lines[0]), len(lost.warnings)), ("甲乙", 1))
+
+    def test_fermata_is_held_once_and_the_tempo_comes_back(self):
+        hold = "<notations><fermata/></notations>"
+        score = read(("S", note("C5", 1, "a") + note("D5", 1, "b", extra=hold) + note("E5", 2, "c")),
+                     ("B", note("C3", 1, "a") + note("D3", 1, "b", extra=hold) + note("E3", 2, "c", extra=hold)))
+        for line in score.lines:
+            self.assertEqual([(n.start, n.end) for n in line.notes], [(0, 1), (1, 3), (3, 6)])
+        self.assertEqual((score.seconds(4), score.beat(3)), (6, 2))
+
+    def test_written_tempo_words(self):
+        says = lambda text, more="": f"<direction><direction-type><words>{text}</words></direction-type>{more}</direction>"
+        bar = note("C5", 4, "a")
+        tempo = lambda *bars: read(("S", *bars), ("B", *[bar] * len(bars))).tempos
+        self.assertEqual(tempo(bar, bar), [(0, 60)])
+        slow = tempo(bar, says("rit.") + bar)                          # 到结尾为止越来越慢
+        self.assertEqual((slow[0], slow[1][0], slow[-1][0]), ((0, 60), 4, 7.5))
+        self.assertEqual([b for _, b in slow], sorted((b for _, b in slow), reverse=True))
+        self.assertTrue(42 < slow[-1][1] < 44)
+        back = tempo(bar, says("poco rit.") + bar, says("a tempo") + bar, bar)
+        self.assertEqual(back[-1], (8, 60))
+        self.assertTrue(51 < back[-2][1] < 53)
+        self.assertEqual(tempo(says("rall.") + bar, *[bar] * 9)[-1], (8, 60))          # 忘了写 a tempo
+        self.assertEqual(tempo(says("rit.") + bar, says("Slow", '<sound tempo="40"/>') + bar)[-1], (4, 40))
+        self.assertTrue(tempo(bar, says("cresc. e accel.") + bar)[-1][1] > 70)
+        self.assertEqual(tempo(says("ritornello") + bar, says("rit.", '<sound tempo="50"/>') + bar), [(0, 60), (4, 50)])
+
+    def test_tempo_words_can_be_added_and_removed(self):
+        d = Document(load_tree(Path(__file__).parents[1] / "examples" / "evening-wind.musicxml"))
+        name = next(n for n in d.notes if d.place[n] == (2, 3))
+        tempos = lambda: read_tree(d.root).tempos
+        plain = tempos()
+        tempo_word(d, [name], "rit.")
+        slower = tempos()
+        self.assertTrue(slower[-2][1] < plain[0][1] * .75 and slower[-1] == (20, plain[0][1]))
+        tempo_word(d, [name], "accel.")                                # 换成别的，不是叠上去
+        self.assertTrue(tempos()[-2][1] > plain[0][1] * 1.2)
+        tempo_word(d, [name], "accel.")
+        self.assertEqual(tempos(), plain)
+
+    def test_written_cresc(self):
+        loud = "<direction><direction-type><dynamics><{}/></dynamics></direction-type></direction>".format
+        says = "<direction><direction-type><words>cresc.</words></direction-type></direction>"
+        line, = read_lines(("S", loud("p") + note("C5", 4, "a"), says + note("C5", 4, "a"), loud("f") + note("C5", 4, "a")))
+        self.assertTrue(level_at(line.loudness, 3) < level_at(line.loudness, 6) < level_at(line.loudness, 9))
+
+    def test_rolled_chords_and_tremolo(self):
+        roll = "<notations><arpeggiate/></notations>"
+        shake = lambda kind, lines: f'<notations><ornaments><tremolo type="{kind}">{lines}</tremolo></ornaments></notations>'
+        chord = lambda extra, d=1: note("C4", d, extra=extra) + note("G4", d, chord=True, extra=extra) + note("E4", d, chord=True, extra=extra)
+        piano, = read_lines(("Piano", chord(roll)))
+        self.assertEqual([(round(n.start, 2), n.end, n.midi) for n in piano.notes], [(0, 1, 60), (.08, 1, 64), (.16, 1, 67)])
+        piano, = read_lines(("Piano", note("C4", 1, extra=shake("single", 2)) + note("D4", 1, extra="<type>quarter</type>")))
+        self.assertEqual([(n.start, n.end, n.midi) for n in piano.notes], [(0, .25, 60), (.25, .5, 60), (.5, .75, 60), (.75, 1, 60), (1, 2, 62)])
+        piano, = read_lines(("Piano", note("C4", 1, extra=shake("start", 1)) + note("E4", 1, extra=shake("stop", 1)) + note("G4", 1)))
+        self.assertEqual([(n.start, n.midi) for n in piano.notes], [(0, 60), (.5, 64), (1, 60), (1.5, 64), (2, 67)])
+        voice, = read_lines(("S", note("C4", 1, "a", extra=shake("single", 2)) + note("D4", 1, "b")))
+        self.assertEqual(len(voice.notes), 2)
 
     def test_bad_file_gives_readable_error(self):
         with tempfile.TemporaryDirectory() as folder:

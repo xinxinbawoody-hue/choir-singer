@@ -577,8 +577,8 @@ ENGLISH = {
         "This tuplet is too complex to join",
     "连音线":
         "Slur",
-    "连音线、断音、重音、换气、三连音和装饰音都在“记号”里。再点一次就去掉；倚音要点它再按 Delete。":
-        "Slurs, staccato, accents, breaths, triplets and ornaments are under Marks. Choose again to remove; for a grace note, click it and press Delete.",
+    "连音线、断音、重音、换气、延长记号、三连音和装饰音都在“记号”里。再点一次就去掉；倚音要点它再按 Delete。":
+        "Slurs, staccato, accents, breaths, fermatas, triplets and ornaments are under Marks. Choose again to remove; for a grace note, click it and press Delete.",
     "速度要在 20 到 400 之间":
         "The tempo must be between 20 and 400",
     "三连音":
@@ -589,6 +589,20 @@ ENGLISH = {
         "Accent",
     "换气":
         "Breath",
+    "延长记号  𝄐":
+        "Fermata  𝄐",
+    "渐慢 rit.":
+        "rit.",
+    "渐快 accel.":
+        "accel.",
+    "回原速 a tempo":
+        "a tempo",
+    "速度变化，从选中的第一个音开始；再点一次就去掉":
+        "Tempo changes, from the first selected note; choose again to remove",
+    "琶音（和弦）":
+        "Roll chord",
+    "琶音要加在和弦上：几个音叠在一起才能分开弹":
+        "Only a chord can be rolled: select notes stacked on one stem",
     "短倚音":
         "Grace note",
     "长倚音":
