@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from choir_singer.document import Document
-from choir_singer.lyrics import _sentences, to_sounds
+from choir_singer.lyrics import OPEN, _sentences, to_sounds
 from choir_singer.reading import read
 from choir_singer.score import Note, load_tree, read_tree
 
@@ -46,6 +46,25 @@ class ReadingTest(unittest.TestCase):
                                vowels={"a", "e", "i", "eh", "iy"}, glides=set(), english_symbol=str)
         notes = [Note(0, 1, 60, "地"), Note(1, 2, 60, "地=de"), Note(2, 3, 60, "read"), Note(3, 4, 60, "read=red")]
         self.assertEqual([s.body[0] for s in to_sounds(notes, bank)[0]], ["i", "e", "iy", "eh"])
+
+    def test_english_words_with_two_readings(self):
+        """两个声库都一样：不管它自己的单词表里有没有。"""
+        for own in {}, {"live": ["l", "ay", "v"], "read": ["r", "eh", "dx"], "the": ["dh", "ax"]}:
+            bank = SimpleNamespace(chinese={}, english=own, glides=set(), english_symbol=str, vowels=OPEN)
+            for words, sounds in (("live", "l ih v"), ("evening wind", "w ih n d"), ("close your", "k l ow z"), ("so close", "k l ow s"),
+                                  ("i've read", "r eh d"), ("read", "r iy d"), ("my tears", "t ih r z"), ("tears me", "t eh r z"),
+                                  ("our lives", "l ay v z"), ("the end", "dh iy"), ("the love", "dh ax"), ("heav'n", "hh eh v ax n")):
+                notes, spot = [Note(i, i + 1, 60, w) for i, w in enumerate(words.split())], sounds
+                heard = [" ".join(s.before + s.body) for s in to_sounds(notes, bank)[0]]
+                self.assertIn(spot, heard, words)
+
+    def test_as_many_vowels_as_notes(self):
+        bank = SimpleNamespace(chinese={}, english={}, glides=set(), english_symbol=str, vowels=OPEN)
+        for word in "bless-ed", "ev-er-y", "ev-ery", "lov-ed", "heav-en":
+            parts = word.split("-")
+            sounds, unknown = to_sounds([Note(i, i + 1, 60, w, joined=i > 0) for i, w in enumerate(parts)], bank)
+            self.assertNotIn(None, sounds, word)
+            self.assertEqual(unknown, [])
 
 
 if __name__ == "__main__":

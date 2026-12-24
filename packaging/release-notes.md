@@ -23,6 +23,9 @@
 - “音准”可以选“更准”：偏掉的音会往谱上的音靠，颤音还在。
 - 三连音里的音能改长短，三连音能复制粘贴。
 - 上一版选着音符时按 Ctrl+S 会画连音线而没有保存，这一版修好了。请用新版。
+- 中文多音字读得更准：轻轻地、夜太长、弹琴、睡不着，繁体字也一样。唱错了可以自己定读音，在歌词后面写 地=de 或者 read=red，谱子上不会显示。
+- 英文里一种写法两种读音的词会看前后的词来读，例如 live、wind、tears、close、read。o'er、heav'n 这类老式写法也认识。
+- 音量控制里，点一下分贝或人数就能直接填数字，双击名字可以改名。上一版点了没有反应。
 - 写歌词时打字快也不会丢字母；十六分音符下面的中文歌词不再叠在一起。
 - 修好了一些写谱的毛病，例如加小节、删小节、换拍号以后留下半截延音线或踏板线。
 
@@ -74,6 +77,9 @@
 - Tuning: an option that pulls notes that are slightly off towards the written pitch and keeps the vibrato.
 - Notes inside a triplet can change length, and triplets can be copied and pasted.
 - In the last version Ctrl+S drew a slur instead of saving while a note was selected. This is fixed, so please update.
+- Chinese characters with several readings are sung more accurately, in traditional characters too. If a word still sounds wrong, set the sound yourself: write read=red or 地=de in the lyric. The score does not show it.
+- English words with two pronunciations, such as live, wind, tears, close and read, are sung the way the words around them suggest. Old spellings such as o'er and heav'n are known too.
+- In the mixer, click the decibels or the head-count to type a number, and double-click a name to change it. In the last version nothing happened.
 - Typing lyrics quickly no longer loses letters, and Chinese lyrics under sixteenth notes no longer overlap.
 - Fixed several editing problems, such as half a tie or pedal line left behind after adding or deleting a bar or changing the time signature.
 
