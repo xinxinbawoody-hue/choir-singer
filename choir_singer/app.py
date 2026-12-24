@@ -34,7 +34,7 @@ from .lyrics import has_latin
 from .mixer import SR, safe_name
 from .player import BLOCK, Player
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
-from .score import ScoreError, _find_musescore, balanced_people, load_tree, seats
+from .score import OTHERS, ScoreError, _find_musescore, balanced_people, load_tree, seats
 from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
@@ -725,10 +725,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _dropped(self, event):
         self._highlight(False)
         paths = [Path(p) for p in self.tk.splitlist(event.data)]
-        scores = [p for p in paths if p.suffix.lower() in SCORES or p.suffix.lower() == ".pdf"]
+        scores = [p for p in paths if p.suffix.lower() in (*SCORES, *OTHERS, ".pdf")]
         if paths:
             if not scores:
-                self.status.configure(text=t("这不是谱子文件。请拖入 .choir、.mscz、.musicxml、.mxl 或 .xml。"))
+                self.status.configure(text=t("这个打不开。请拖入 .choir、.mscz 或 MusicXML；用别的软件写的谱子，请先在那里导出成 MusicXML。"))
             if scores:
                 self.after_idle(self.open_files, scores)     # 先让拖拽结束，不然资源管理器会等着
         return event.action
@@ -736,7 +736,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     # ---------- 操作 ----------
     def choose_score(self):
         self.open_files(filedialog.askopenfilenames(title=t("选择文件"), filetypes=[
-            (t("乐谱"), " ".join("*" + s for s in (*SCORES, *([".pdf"] if link.converter() else [])))), (t("所有文件"), "*.*")]))
+            (t("乐谱"), " ".join("*" + s for s in (*SCORES, *([".pdf"] if link.converter() else [])))),
+            (t("别的软件的谱子（要装有 MuseScore）"), " ".join("*" + s for s in OTHERS)), (t("所有文件"), "*.*")]))
 
     # ---------- 同时打开几份 ----------
     def open_page(self):

@@ -132,9 +132,21 @@ class ScoreTest(unittest.TestCase):
     def test_bad_file_gives_readable_error(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "a.musicxml"
-            path.write_text("不是乐谱", "utf-8")
-            with self.assertRaises(ScoreError):
-                read_score(path)
+            for words in "不是乐谱", "<html></html>", "<score-timewise/>":
+                path.write_text(words, "utf-8")
+                with self.assertRaises(ScoreError):
+                    read_score(path)
+
+    def test_bars_first_then_parts(self):
+        """MusicXML 少见的那种写法。"""
+        bar = lambda k: f'<measure number="{k}"><part id="A">{note("C5", 4, "啊")}</part><part id="B">{note("C4", 4, "哦")}</part></measure>'
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.musicxml"
+            path.write_text('<score-timewise><part-list><score-part id="A"><part-name>女</part-name></score-part><score-part id="B">'
+                            f'<part-name>男</part-name></score-part></part-list>{bar(1)}{bar(2)}</score-timewise>', "utf-8")
+            score = read_score(path)
+        self.assertEqual([(line.name, sung(line)) for line in score.lines], [("女", "啊啊"), ("男", "哦哦")])
+        self.assertEqual([number for _, number in score.bars], ["1", "2"])
 
 
 class CheckTest(unittest.TestCase):

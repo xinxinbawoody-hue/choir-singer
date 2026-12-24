@@ -126,6 +126,11 @@ def read_score(path):
     return read_tree(load_tree(path))
 
 
+MUSESCORE = ".mscz", ".mscx"
+# 别的软件的谱子，MuseScore 认得的，也请它转
+OTHERS = (".mid", ".midi", ".kar", ".gp", ".gp3", ".gp4", ".gp5", ".gpx", ".gtp", ".ove", ".cap", ".capx", ".ptb", ".mei")
+
+
 def load_tree(path):
     """读出 MusicXML 的内容；MuseScore 自己的文件先请 MuseScore 转一下。"""
     path = Path(path)
@@ -133,7 +138,7 @@ def load_tree(path):
         raise ScoreError(Text("找不到这个文件，可能已经移走或者删掉了。"))
     if path.suffix.lower() == ".pdf":
         raise ScoreError(Text("PDF 不能直接打开。请先把它转成 MusicXML，再拖进来"))
-    if path.suffix.lower() in (".mscz", ".mscx"):
+    if path.suffix.lower() in MUSESCORE + OTHERS:
         with tempfile.TemporaryDirectory() as folder:
             return _load_xml(_convert(path, Path(folder) / "score.musicxml"))
     root = _load_xml(path)
@@ -179,11 +184,31 @@ def _load_xml(path):
         if zipfile.is_zipfile(path):
             with zipfile.ZipFile(path) as z:
                 box = ET.fromstring(z.read("META-INF/container.xml"))
-                root = next(e for e in box.iter() if e.tag.endswith("rootfile"))
-                return ET.fromstring(z.read(root.get("full-path")))
-        return ET.parse(path).getroot()
+                inside = next(e for e in box.iter() if e.tag.endswith("rootfile"))
+                root = ET.fromstring(z.read(inside.get("full-path")))
+        else:
+            root = ET.parse(path).getroot()
+        if root.tag == "score-timewise":
+            root = _partwise(root)
+        if root.tag != "score-partwise":
+            raise KeyError(root.tag)
+        return root
     except (ET.ParseError, KeyError, StopIteration, OSError) as e:
-        raise ScoreError(Text("这个文件打不开，请确认它是 MuseScore 导出的 MusicXML。")) from e
+        raise ScoreError(Text("这个文件打不开。请在打谱软件里导出成 MusicXML，再打开导出的文件。")) from e
+
+
+def _partwise(root):
+    """MusicXML 还有一种写法，先分小节、再分声部。换成常见的先分声部、再分小节。"""
+    new, parts = ET.Element("score-partwise", root.attrib), {}
+    new.extend(x for x in root if x.tag != "measure")
+    for measure in root.findall("measure"):
+        for part in measure.findall("part"):
+            name = part.get("id")
+            if name not in parts:
+                parts[name] = ET.SubElement(new, "part", id=name)
+            part.tag, part.attrib = "measure", dict(measure.attrib)
+            parts[name].append(part)
+    return new
 
 
 WORDS = (("dacapo", r"(d\.?\s?c\.?|da capo)(\s|$)"), ("dalsegno", r"(d\.?\s?s\.?|dal segno)(\s|$)"), ("tocoda", r"(to|al) (the )?coda"),

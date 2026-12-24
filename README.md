@@ -99,7 +99,7 @@
 - 钢琴照谱子里的踏板记号踩踏板，点“踏板”可以关掉。谱子里没写踏板时默认关，打开后按和声自动换踏板。
 - 钢琴可以换成自己的音源：在钢琴那一行的菜单里点“选择 SF2 音源…”。软件会记住你的选择。
 
-打开 `.mscz` 需要电脑上装有 MuseScore。没有装的话，请在 MuseScore 里选“文件 → 导出 → MusicXML”。
+打开 `.mscz` 需要电脑上装有 MuseScore。没有装的话，请在 MuseScore 里选“文件 → 导出 → MusicXML”。装了 MuseScore 的话，MIDI、Guitar Pro、Overture（`.ove`）和 capella 的文件也能直接拖进来。
 
 ## 能做什么，不能做什么
 

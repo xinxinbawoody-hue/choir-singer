@@ -62,8 +62,8 @@ ENGLISH = {
     "支持 MuseScore 文件（.mscz）、导出的 MusicXML 和保存过的工程（.choir）": "MuseScore files (.mscz), exported MusicXML and saved projects (.choir)",
     "选择文件": "Choose file",
     "{count} 个声部，{time}": "Parts: {count}, {time}",
-    "这不是谱子文件。请拖入 .choir、.mscz、.musicxml、.mxl 或 .xml。":
-        "This is not a score. Drop a .choir, .mscz, .musicxml, .mxl or .xml file.",
+    "这个打不开。请拖入 .choir、.mscz 或 MusicXML；用别的软件写的谱子，请先在那里导出成 MusicXML。":
+        "This cannot be opened. Drop a .choir, .mscz or MusicXML file. For scores from other programs, export MusicXML there first.",
     "效果": "Quality",
     "清晰（像一个人）": "Clear (like one singer)",
     "精细（慢一倍以上）": "Fine (more than twice as slow)",
@@ -186,8 +186,8 @@ ENGLISH = {
         "In MuseScore, choose File → Export → MusicXML, then open the exported file.",
     "没有找到 MuseScore。{hint}": "MuseScore was not found. {hint}",
     "自动导出没有成功。{hint}": "The automatic export did not work. {hint}",
-    "这个文件打不开，请确认它是 MuseScore 导出的 MusicXML。":
-        "This file cannot be opened. Please check that it is MusicXML exported from MuseScore.",
+    "这个文件打不开。请在打谱软件里导出成 MusicXML，再打开导出的文件。":
+        "This file cannot be opened. Export it as MusicXML from your notation program and open that file.",
     "谱子里写了 D.S.，但是没有找到 𝄋 记号，所以没有跳回去唱。":
         "The score says D.S., but there is no 𝄋 sign, so it is not sung again from there.",
     "这种 MusicXML 格式不支持，请用 MuseScore 重新导出。":
@@ -387,6 +387,7 @@ ENGLISH = {
     "没有发现问题：音都唱得到，有地方换气，歌词和小节也对得上。": "Nothing found: the notes are singable, there is room to breathe, and lyrics and bars fit.",
     "后面还有 {count} 处没有列出来，改好这些再检查一遍。": "{count} more are not listed. Fix these and check again.",
     "再检查一遍": "Check again",
+    "别的软件的谱子（要装有 MuseScore）": "Other scores (needs MuseScore)",
     "{count} 个音太高了，最高到 {note}，一般唱到 {limit}": "{count} notes are high, up to {note}; this voice usually goes up to {limit}",
     "{count} 个音太低了，最低到 {note}，一般唱到 {limit}": "{count} notes are low, down to {note}; this voice usually goes down to {limit}",
     "改成低八度": "Lower an octave",
