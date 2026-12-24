@@ -867,7 +867,7 @@ class Document:
     def _continue(note):
         """延音线后面接着的音：不重复写歌词和断音、重音这些。"""
         drop(note, "lyric")
-        for item in note.findall("notations/articulations/*") + note.findall("notations/ornaments/*"):
+        for item in [x for tag in ("articulations/*", "ornaments/*", "fermata", "arpeggiate") for x in note.findall("notations/" + tag)]:
             Document._remove_notation(note, item)
 
     @staticmethod
@@ -1234,6 +1234,29 @@ class Document:
                 notations = notations if notations is not None else put(note, "notations")
                 box = notations.find(group)
                 ET.SubElement(box if box is not None else ET.SubElement(notations, group), kind)
+        return names
+
+    def fermata(self, names):
+        """给选中的音或休止符加上延长记号，都已经有了就去掉。"""
+        return self._sign({id(e.notes[0]): e.notes[0] for e in (self.event(n)[3] for n in names)}.values(), names, "fermata")
+
+    def roll(self, names):
+        """给选中的和弦加上琶音记号，都已经有了就去掉。"""
+        chords = [e.notes for e in (self.event(n)[3] for n in names) if len(e.notes) > 1]
+        if names and not chords:
+            raise EditError(Text("琶音要加在和弦上：几个音叠在一起才能分开弹"))
+        return self._sign({id(n): n for chord in chords for n in chord}.values(), names, "arpeggiate")
+
+    def _sign(self, notes, names, tag):
+        if not notes:
+            raise EditError(Text("请先点选一个音符"))
+        on = not all(n.find(f"notations/{tag}") is not None for n in notes)
+        for note in notes:
+            for item in note.findall(f"notations/{tag}"):
+                self._remove_notation(note, item)
+            if on:
+                notations = note.find("notations")
+                ET.SubElement(notations if notations is not None else put(note, "notations"), tag)
         return names
 
     # ---------- 符干 ----------

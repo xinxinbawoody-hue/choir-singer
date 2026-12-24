@@ -142,6 +142,27 @@ class ScoreTest(unittest.TestCase):
         lost = read(("女声", a, b + sign(dalsegno="x")))
         self.assertEqual((sung(lost.lines[0]), len(lost.warnings)), ("甲乙", 1))
 
+    def test_fermata_is_held_once_and_the_tempo_comes_back(self):
+        hold = "<notations><fermata/></notations>"
+        score = read(("S", note("C5", 1, "a") + note("D5", 1, "b", extra=hold) + note("E5", 2, "c")),
+                     ("B", note("C3", 1, "a") + note("D3", 1, "b", extra=hold) + note("E3", 2, "c", extra=hold)))
+        for line in score.lines:
+            self.assertEqual([(n.start, n.end) for n in line.notes], [(0, 1), (1, 3), (3, 6)])
+        self.assertEqual((score.seconds(4), score.beat(3)), (6, 2))
+
+    def test_rolled_chords_and_tremolo(self):
+        roll = "<notations><arpeggiate/></notations>"
+        shake = lambda kind, lines: f'<notations><ornaments><tremolo type="{kind}">{lines}</tremolo></ornaments></notations>'
+        chord = lambda extra, d=1: note("C4", d, extra=extra) + note("G4", d, chord=True, extra=extra) + note("E4", d, chord=True, extra=extra)
+        piano, = read_lines(("Piano", chord(roll)))
+        self.assertEqual([(round(n.start, 2), n.end, n.midi) for n in piano.notes], [(0, 1, 60), (.08, 1, 64), (.16, 1, 67)])
+        piano, = read_lines(("Piano", note("C4", 1, extra=shake("single", 2)) + note("D4", 1, extra="<type>quarter</type>")))
+        self.assertEqual([(n.start, n.end, n.midi) for n in piano.notes], [(0, .25, 60), (.25, .5, 60), (.5, .75, 60), (.75, 1, 60), (1, 2, 62)])
+        piano, = read_lines(("Piano", note("C4", 1, extra=shake("start", 1)) + note("E4", 1, extra=shake("stop", 1)) + note("G4", 1)))
+        self.assertEqual([(n.start, n.midi) for n in piano.notes], [(0, 60), (.5, 64), (1, 60), (1.5, 64), (2, 67)])
+        voice, = read_lines(("S", note("C4", 1, "a", extra=shake("single", 2)) + note("D4", 1, "b")))
+        self.assertEqual(len(voice.notes), 2)
+
     def test_bad_file_gives_readable_error(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "a.musicxml"
