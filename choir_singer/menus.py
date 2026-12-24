@@ -97,6 +97,7 @@ def _contents(app):
                 (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie),
                 (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("三连音（分成三个，或合回一个）"), "", staff.triplet), None,
                 (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks),
+                (t("写文字（表情、速度）…"), "", staff.edit_words),
                 (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])),
             (t("谱子"), only(editing, [
                 (t("标题和作者…"), "", staff.edit_heading), (t("改声部名称…"), "", app.rename_part), None,
