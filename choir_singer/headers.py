@@ -9,6 +9,7 @@ import customtkinter as ctk
 from customtkinter.windows.widgets.core_widget_classes import DropdownMenu
 
 from .i18n import t
+from .system import own_clicks
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 from .timeline import ROW
 
@@ -33,6 +34,7 @@ class Headers:
         self.s = ctk.ScalingTracker.get_widget_scaling(parent)
         self.held = self.over = self.menu = None
         self.canvas = tk.Canvas(parent, width=round(WIDTH * self.s), height=10, highlightthickness=0, borderwidth=0)
+        own_clicks(self.canvas)
         self.canvas.bind("<Button-1>", self._press)
         self.canvas.bind("<B1-Motion>", self._drag)
         self.canvas.bind("<ButtonRelease-1>", self._release)
@@ -193,6 +195,7 @@ class Headers:
 
     def _press(self, event):
         self.finish_typing()
+        self.canvas.focus_set()
         target = self._find(event)
         if not target:
             return

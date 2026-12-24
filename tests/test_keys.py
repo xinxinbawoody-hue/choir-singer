@@ -5,7 +5,9 @@ import time
 import tkinter as tk
 import unittest
 
-from choir_singer.system import COMMAND_BIT, CTRL, alone, keep_input_method_out
+import customtkinter as ctk
+
+from choir_singer.system import COMMAND_BIT, CTRL, alone, keep_input_method_out, own_clicks
 
 
 class Keys(unittest.TestCase):
@@ -35,6 +37,27 @@ class Keys(unittest.TestCase):
         self.press(canvas, f"<{CTRL}-s>")
         self.assertEqual(self.did, ["slur", "save"])
 
+    def test_a_box_opened_by_a_click_keeps_the_keyboard(self):
+        """customtkinter 会在点击以后把键盘交给被点的画布，歌词的输入框就马上关掉了。"""
+        root = ctk.CTk()
+        self.addCleanup(root.destroy)
+        canvas = tk.Canvas(root)
+        canvas.pack()
+        own_clicks(canvas)
+        field = tk.Entry(canvas)
+
+        def click(event):
+            canvas.create_window(50, 50, window=field)
+            canvas.update_idletasks()
+            field.focus_set()
+        canvas.bind("<Button-1>", click)
+        root.bind("<Button-1>", lambda e: self.did.append("passed on"), add="+")
+        root.focus_force()
+        root.update()
+        canvas.event_generate("<Button-1>", x=150, y=150)
+        root.update()
+        self.assertEqual(str(root.tk.call("focus")), str(field))
+        self.assertEqual(self.did, ["passed on"])
 
     @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_input_method_only_in_text_boxes(self):

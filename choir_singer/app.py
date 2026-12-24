@@ -120,7 +120,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for keys, step in ((f"<{CTRL}-z>", -1), (f"<{CTRL}-Z>", -1), (f"<{CTRL}-y>", 1), (f"<{CTRL}-Y>", 1), (f"<{CTRL}-Shift-Z>", 1), (f"<{CTRL}-Shift-z>", 1)):
             self.bind(keys, lambda e, step=step: self.undo(step))
         for keys, factor in (("plus", 1.5), ("equal", 1.5), ("KP_Add", 1.5), ("minus", 1 / 1.5), ("KP_Subtract", 1 / 1.5)):
-            self.bind(f"<{keys}>", lambda e, factor=factor: self.zoom(factor))
+            self.bind(f"<{keys}>", lambda e, factor=factor: isinstance(self.focus_get(), tk.Entry) or self.zoom(factor))
         self.was = self.spot = None
         if sys.platform == "win32":
             self.bind("<Configure>", self._grown, add="+")
@@ -688,7 +688,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.lost:
             texts.append(t("谱子的强弱记号改过了，这些声部用回谱子上的力度：{names}", names=", ".join(self.lost)))
         if self.unknown:
-            texts.append(t("这些歌词不认识，读音是猜的：{words}", words=", ".join(self.unknown[:20])))
+            texts.append(t("这些歌词不认识，读音是猜的：{words}。唱错了就在歌词后面写上读音，例如 read=red、地=de", words=", ".join(self.unknown[:20])))
         high = check.too_high(self.document)
         if high:
             texts.append(check.high_words(self.document, high) + t("点这里改成低八度"))

@@ -20,6 +20,7 @@ PIANO = re.compile(r"piano|klavier|钢琴|鋼琴|伴奏", re.I)
 AFTER_STAFF = ("beam", "notations", "lyric", "play", "listen")
 AFTER_VOICE = ("type", "dot", "accidental", "time-modification", "stem", "notehead", "notehead-text", "staff") + AFTER_STAFF
 HANZI = re.compile(r"[\u3400-\u9fff]")
+SAID = "read as "                            # 用户定的读音写在 <lyric name="read as de"> 里，别的软件会当作没看见
 
 
 class ScoreError(Exception):
@@ -308,14 +309,22 @@ def _play_order(parts, warnings):
     return order
 
 
+def said(lyric):
+    """用户给这个字定的读音，没有就是空的。"""
+    name = lyric.get("name", "")
+    return name.removeprefix(SAID) if name.startswith(SAID) else ""
+
+
 def _lyric(note, verse):
-    """返回 (歌词, 是否接着前一个音节, 后面是否还有音节)。没有这一段歌词时用第一段。"""
+    """返回 (歌词（定了读音的写成 地=de 这样）, 是否接着前一个音节, 后面是否还有音节)。没有这一段歌词时用第一段。"""
     lyrics = {l.get("number", "1"): l for l in note.findall("lyric")}
     if not lyrics:
         return None, False, False
     chosen = lyrics[str(verse) if str(verse) in lyrics else min(lyrics)]
     text = "".join(t.text or "" for t in chosen.findall("text")).strip()
     kind = chosen.findtext("syllabic")
+    if text and said(chosen):
+        text += "=" + said(chosen)
     return text or None, kind in ("middle", "end"), kind in ("begin", "middle")
 
 

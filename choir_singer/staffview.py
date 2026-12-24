@@ -22,7 +22,7 @@ from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, del
 from .popup import Popup, ToolWindow, close as close_popup
 from .score import HANZI
 from .signdialog import ask_sign, ask_tempo, ask_transpose
-from .system import CTRL, Picture, alone, density, turned
+from .system import CTRL, Picture, alone, density, own_clicks, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
 VERSE = 2.2                                  # 每段歌词之间隔多少，是五线谱两条线距离的几倍
@@ -128,6 +128,7 @@ class StaffView:
     # ---------- 键盘和鼠标 ----------
     def _bind(self):
         c = self.canvas
+        own_clicks(c)
         c.bind("<Configure>", self._resized)
         c.bind("<Button-1>", self._press)
         c.bind("<Shift-Button-1>", lambda e: self._press(e, "between"))
@@ -322,12 +323,14 @@ class StaffView:
         page, g = self.pages[i], self.gap
         document, near = self.app.document, []
         for name, (wx, wy) in page.words.items():
-            down = round((y - page.top - wy + .35 * g) / (VERSE * g))        # 往下第几行
-            if -.8 * g < x - wx < 4 * g and 0 <= down < 9 and -1.2 * g < y - page.top - wy - down * VERSE * g < .5 * g and name in document.notes:
+            down = round((y - page.top - wy + .8 * g) / (VERSE * g))         # 往下第几行；字的中间比底线高 .8 格
+            if -.8 * g < x - wx < 20 * g and 0 <= down < 9 and name in document.notes:
                 verses = document.verses(name)
                 if verses and verses[0] + down in verses:
-                    near.append((abs(wx + g - x), name, verses[0] + down))
-        return min(near)[1:] if near else None
+                    text = document.lyric(name, verses[0] + down)[0].partition("=")[0]
+                    if x - wx < max(4, sum(2.5 if HANZI.match(c) else 1.2 for c in text)) * g:
+                        near.append((x < wx, abs(x - wx), name, verses[0] + down))      # 先看从左边开始的字，再看离得近的
+        return min(near)[2:] if near else None
 
     def _press(self, event, more=None):
         """按下鼠标。more 是 between（按着 Shift，选到这里）或 one more（按着 Ctrl，多选一个或少选一个）。"""
@@ -1238,7 +1241,7 @@ class StaffView:
         face = fonts.face(self.app.fonts, new), -size
         wide = tkfont.Font(c, face).measure(old)
         c.create_rectangle(x - 1, y - .6 * size, x + wide + 1, y + .6 * size, fill=shade(CARD), width=0, tags="fresh")
-        c.create_text(x, y, text=new, anchor="w", font=face, fill=shade(INK), tags="fresh")
+        c.create_text(x, y, text=new.replace("＝", "=").partition("=")[0], anchor="w", font=face, fill=shade(INK), tags="fresh")
 
     def _next_word(self, step, joined):
         name, verse = self.entry[1], self.entry[4]

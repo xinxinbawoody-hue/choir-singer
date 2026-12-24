@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 from .i18n import Text
-from .score import PIANO, Reader
+from .score import PIANO, SAID, Reader, said
 
 STEPS = "CDEFGAB"
 SEMITONES = dict(zip(STEPS, (0, 2, 4, 5, 7, 9, 11)))
@@ -1475,11 +1475,12 @@ class Document:
 
     # ---------- 歌词 ----------
     def lyric(self, name, verse=1):
-        """第 verse 段的 (歌词, 是否和后一个音节连成一个词)。"""
+        """第 verse 段的 (歌词, 是否和后一个音节连成一个词)。定了读音的写成 地=de 这样。"""
         found = self._verse(self.event(name)[3].notes[0], verse)
         if found is None:
             return "", False
-        return "".join(x.text or "" for x in found.findall("text")), found.findtext("syllabic") in ("begin", "middle")
+        text = "".join(x.text or "" for x in found.findall("text"))
+        return text + ("=" + said(found) if said(found) else ""), found.findtext("syllabic") in ("begin", "middle")
 
     @staticmethod
     def _verse(note, verse):
@@ -1514,7 +1515,8 @@ class Document:
         return [name]
 
     def set_lyric(self, name, text, joined=False, extend=None, verse=1):
-        """写第 verse 段歌词。extend 是要不要延长线；不说就和原来一样。"""
+        """写第 verse 段歌词。extend 是要不要延长线；不说就和原来一样。text 可以带上读音：地=de。"""
+        text, _, sound = (x.strip() for x in text.replace("＝", "=").partition("="))
         note = self.event(name)[3].notes[0]
         if note.find("pitch") is None:
             raise EditError(Text("休止符上不能写歌词"))
@@ -1536,6 +1538,10 @@ class Document:
             if later is not None:            # 第一段排在第二段前面
                 note.remove(found)
                 note.insert(list(note).index(later), found)
+        if said(found):
+            del found.attrib["name"]
+        if sound:
+            found.set("name", SAID + sound)
         for item in [x for x in found if x.tag in ("syllabic", "text", "elision", "extend")]:
             found.remove(item)
         kind = {(False, False): "single", (False, True): "begin", (True, True): "middle", (True, False): "end"}[inside, joined]

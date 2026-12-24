@@ -1,9 +1,15 @@
 """多音字和繁体字的读音。"""
 import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from types import SimpleNamespace
 
+from choir_singer.document import Document
+from choir_singer.lyrics import _sentences, to_sounds
 from choir_singer.reading import read
-from choir_singer.lyrics import _sentences
-from choir_singer.score import Note
+from choir_singer.score import Note, load_tree, read_tree
+
+EXAMPLE = Path(__file__).parent.parent / "examples" / "wanfeng-zh.musicxml"
 
 LINES = {
     "轻轻地我走了": "qing qing de wo zou le", "落地": "luo di", "白茫茫大地": "bai mang mang da di", "温柔地弹琴": "wen rou de tan qin",
@@ -22,6 +28,24 @@ class ReadingTest(unittest.TestCase):
 
     def test_a_rest_ends_the_sentence(self):
         self.assertEqual(_sentences([Note(0, 1, 60, "长"), Note(1, 2, 60, "夜"), Note(3, 4, 60, "，晚"), Note(4, 5, 60)]), "长夜  晚")
+
+
+    def test_a_reading_of_ones_own(self):
+        """歌词写成 地=de：谱子上只有“地”，唱的是 de。"""
+        d = Document(load_tree(EXAMPLE))
+        name = next(iter(d.notes))
+        d.change(d.set_lyric, name, "地＝de")
+        note = d.notes[name]
+        self.assertEqual((note.findtext("lyric/text"), d.lyric(name)[0]), ("地", "地=de"))
+        self.assertEqual(read_tree(ET.fromstring(d.text())).lines[0].notes[0].lyric, "地=de")
+        d.change(d.set_lyric, name, "地")
+        self.assertEqual((d.lyric(name)[0], note.find("lyric").get("name")), ("地", None))
+
+    def test_the_singer_uses_it(self):
+        bank = SimpleNamespace(chinese={"de": ["d", "e"], "di": ["d", "i"], "a": ["a"]}, english={"red": ["r", "eh", "d"], "read": ["r", "iy", "d"]},
+                               vowels={"a", "e", "i", "eh", "iy"}, glides=set(), english_symbol=str)
+        notes = [Note(0, 1, 60, "地"), Note(1, 2, 60, "地=de"), Note(2, 3, 60, "read"), Note(3, 4, 60, "read=red")]
+        self.assertEqual([s.body[0] for s in to_sounds(notes, bank)[0]], ["i", "e", "iy", "eh"])
 
 
 if __name__ == "__main__":

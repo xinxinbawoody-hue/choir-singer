@@ -68,7 +68,7 @@ def _part(score, name, lines, channel):
             end, force = notes.get((n.midi, start), (0, 0))
             notes[n.midi, start] = max(end, tick(n.end), start + 1), max(force, _force(line, n))
             if n.lyric:
-                words.setdefault(start, n.lyric)
+                words.setdefault(start, n.lyric.partition("=")[0])
         for down, up in line.pedal if line.pedalled else []:
             down, up = tick(down), tick(up)
             if up > down:
