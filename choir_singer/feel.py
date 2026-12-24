@@ -8,7 +8,7 @@ from bisect import bisect_right
 import numpy as np
 
 TOGETHER = .05                               # 相差不到这么多拍，算是同时弹下去的
-MOST = 24                                    # 力度最多上下多少
+MOST = 20                                    # 力度最多上下多少
 LATE = .012                                  # 一个和弦整个早晚最多多少秒
 SPREAD = .014                                # 一个和弦从第一个音到最后一个音最多多少秒
 
@@ -42,7 +42,7 @@ def play(line):
     free = np.array([n.strength is None for n in notes])
     if free.any():                           # 平均下来不比原来响，不会盖过人声
         change -= change[free].mean()
-    change = np.clip(1.35 * change + random.normal(0, 1.6, len(notes)), -MOST, MOST) * free
+    change = np.clip(change + random.normal(0, 1.6, len(notes)), -MOST, MOST) * free
 
     late, early, drift = np.zeros(len(notes)), np.zeros(len(notes)), 0.0
     for chord in chords:

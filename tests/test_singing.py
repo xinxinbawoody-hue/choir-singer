@@ -379,6 +379,28 @@ class PianoTest(unittest.TestCase):
         ns = [Note(0, 1, 60), Note(1, 1.4, 62), Note(1.5, 2, 64)]
         self.assertEqual(piano.hold_with_pedal(ns, [(0, 1), (1, 2)]), [1, 2, 2])
 
+    def test_soft_notes_are_as_soft_as_in_musescore(self):
+        """力度小一半，声音轻 12 分贝，音源格式就是这样规定的。"""
+        loud = []
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.sf2"
+            path.write_bytes(tiny_soundfont())
+            for strength in (40, 80):
+                line = Line("P", [Note(0, 1, 60, strength=strength)], [(0, .85)], piano=True, written=[(0, .85)])
+                loud.append(piano.play(line, path, SR // 2).std())
+        self.assertAlmostEqual(20 * np.log10(loud[1] / loud[0]), 12, delta=.5)
+
+    def test_piano_alone_is_not_thinned_for_the_singers(self):
+        """只听钢琴时是音源本来的声音，和人声一起时把中低音让出来。"""
+        at = np.arange(SR * 2) / SR
+        low = Track(Line("P", [], piano=True), np.stack([.2 * np.sin(2 * np.pi * 350 * at)] * 2, 1).astype(np.float32))
+        voice = Track(Line("S", [], [(0, .85)]), np.zeros(SR * 2, np.float32))
+        mixer = Mixer()
+        mixer.tracks = [low, voice]
+        together = mixer.block(SR // 2, SR).std()
+        low.solo = True
+        self.assertGreater(mixer.block(SR // 2, SR).std(), together * 1.3)
+
     def test_lively_piano_moves_a_little_and_keeps_written_strengths(self):
         chords = [Note(at / 2, at / 2 + .4, midi, hand=hand, strength=50 if at == 3 else None)
                   for at in range(32) for midi, hand in ((45, "2"), (60, "1"), (64, "1"), (69 + at % 3, "1"))]

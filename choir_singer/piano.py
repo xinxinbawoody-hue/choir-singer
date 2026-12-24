@@ -63,7 +63,7 @@ def _openable(path):
 
 def play(line, soundfont, length, cancelled=lambda: False):
     """返回立体声波形，长度是 length 个采样。"""
-    synth = tinysoundfont.Synth(gain=0, samplerate=SR)
+    synth, played = tinysoundfont.Synth(gain=0, samplerate=SR), performed(line)
     try:
         sound = synth.sfload(_openable(str(soundfont)))
         # 大多数钢琴音源放在 0 号位置；不是的话用找到的第一个
@@ -71,12 +71,18 @@ def play(line, soundfont, length, cancelled=lambda: False):
         order = [line.tool, *range(128)] if line.tool and line.tool != DRUMS else range(128)
         bank, preset = next(((b, p) for b in ((128,) if line.tool == DRUMS else (0, 1, 8, 128)) for p in order if synth.sfpreset_name(sound, b, p)), (0, 0))
         synth.program_select(0, sound, bank, preset)
+        # 按音源格式的规定（MuseScore 也是这样），轻的音还要再轻一倍。这个组件少算了一半，
+        # 所以每种力度用一个单独的通道，在通道音量上补回来：通道音量是三次方的
+        for strength in {touch(line, n, more) for n, _, _, more in played}:
+            synth.program_select(strength, sound, bank, preset)
+            synth.control_change(strength, 7, max(round(127 * (strength / 127) ** (1 / 3)), 1))
     except Exception as e:
         raise PianoError(Text("这个音源打不开：{name}", name=soundfont)) from e
     events = []
-    for n, start, end, more in performed(line):
-        events.append((int(start * SR), 1, n.midi, touch(line, n, more)))
-        events.append((int(end * SR), 0, n.midi, 0))
+    for n, start, end, more in played:
+        strength = touch(line, n, more)
+        events.append((int(start * SR), 1, n.midi, strength))
+        events.append((int(end * SR), 0, n.midi, strength))
     events.sort()
     out, at, i = np.zeros((length, 2), np.float32), 0, 0
     while at < length:
@@ -84,7 +90,7 @@ def play(line, soundfont, length, cancelled=lambda: False):
             raise InterruptedError
         while i < len(events) and events[i][0] <= at:
             _, on, key, strength = events[i]
-            synth.noteon(0, key, strength) if on else synth.noteoff(0, key)
+            synth.noteon(strength, key, strength) if on else synth.noteoff(strength, key)
             i += 1
         stop = min(length, at + BLOCK, events[i][0] if i < len(events) else length)
         out[at:stop] = np.frombuffer(bytes(synth.generate(stop - at)), np.float32).reshape(-1, 2)
