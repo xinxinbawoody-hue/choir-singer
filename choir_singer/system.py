@@ -148,6 +148,29 @@ class Picture:
                 pass                         # 窗口已经关了
 
 
+def keep_input_method_out(root):
+    """Windows：开着中文输入法时，在谱子上按 C D E 会弹出选字的小窗，写不了音。
+    键盘在写字的框里才让输入法用，在别的地方就关掉它。"""
+    if sys.platform != "win32":
+        return
+    user, method = ctypes.WinDLL("user32"), ctypes.WinDLL("imm32")
+    user.GetFocus.restype = method.ImmAssociateContext.restype = ctypes.c_void_p
+    method.ImmAssociateContext.argtypes = ctypes.c_void_p, ctypes.c_void_p
+    method.ImmAssociateContextEx.argtypes = ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32
+    known = {}                               # 窗口 -> 现在让不让输入法用
+
+    def look():
+        window, widget = user.GetFocus(), root.tk.call("focus")
+        typing = bool(widget) and root.tk.call("winfo", "class", widget) in ("Entry", "Text", "TEntry", "TCombobox", "Spinbox")
+        if window and known.get(window, True) != typing:
+            known[window] = typing
+            if typing:
+                method.ImmAssociateContextEx(window, None, 0x10)         # IACE_DEFAULT：还给它
+            else:
+                method.ImmAssociateContext(window, None)
+    root.bind_all("<FocusIn>", lambda e: root.after_idle(look), add="+")
+
+
 def certificates():
     """下载声音时用的证书。苹果电脑上，打包好的 Python 找不到系统的证书，所以自己带一份。"""
     if not MAC:

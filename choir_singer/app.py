@@ -39,7 +39,7 @@ from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
 from .staffview import SPACES, NoteKey, StaffView
-from .system import CTRL, MAC, sweep, turned
+from .system import CTRL, MAC, keep_input_method_out, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, fold, on_recolor, shade)
@@ -115,6 +115,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.bind("<F10>", lambda e: (self.toggle_side(), "break")[1])
         self.bind("<Home>", lambda e: isinstance(self.focus_get(), tk.Entry) or self.play_from_start())
         self.protocol("WM_DELETE_WINDOW", self.leave)
+        keep_input_method_out(self)
         self.bind("<Button-1>", lambda e: self.score and self.headers.finish_typing(), add="+")
         for keys, step in ((f"<{CTRL}-z>", -1), (f"<{CTRL}-Z>", -1), (f"<{CTRL}-y>", 1), (f"<{CTRL}-Y>", 1), (f"<{CTRL}-Shift-Z>", 1), (f"<{CTRL}-Shift-z>", 1)):
             self.bind(keys, lambda e, step=step: self.undo(step))
