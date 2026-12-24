@@ -23,6 +23,14 @@ PARTS = (("#CF4A74", "#EE7A9C"), ("#C9801E", "#EDB04F"), ("#23897A", "#4FC0AD"),
 PIANO = ("#5B6880", "#A9B5CA")
 
 
+def _ours(self, widget, check=ctk.CTkScrollableFrame._check_if_valid_scroll):
+    """滚轮在系统自己的窗口（例如选文件的）上面转的时候，控件只有名字，customtkinter 会出错。"""
+    return not isinstance(widget, str) and check(self, widget)
+
+
+ctk.CTkScrollableFrame._check_if_valid_scroll = _ours
+
+
 def shade(pair):
     return pair[1] if ctk.get_appearance_mode() == "Dark" else pair[0]
 
