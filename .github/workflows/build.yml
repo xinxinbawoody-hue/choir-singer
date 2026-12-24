@@ -18,7 +18,7 @@ jobs:
       - shell: pwsh
         run: |
           python probe/shot.py base idle fill cover redraw redrawfill composited | Tee-Object out.txt
-          Get-Content out.txt | ForEach-Object { Write-Host "::notice::$_" }
+          Write-Host ("::notice::" + ((Get-Content out.txt | Where-Object { $_ -notmatch " back " }) -join "%0A"))
       - uses: actions/upload-artifact@v4
         if: always()
         with:
