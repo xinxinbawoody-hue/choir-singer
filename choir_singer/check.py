@@ -7,7 +7,8 @@ import customtkinter as ctk
 
 from .document import midi_of, pitch_name
 from .i18n import t
-from .theme import CARD, EDGE, INK, PAGE, QUIET, SOFT
+from .popup import Dialog
+from .theme import CARD, EDGE, INK, QUIET, SOFT
 
 # 合唱里一般唱得到的最低和最高的音。名字里写着哪个声部就按哪个
 RANGES = [(r"mezzo|女中|^mez\b", 57, 77), (r"soprano|女高|^(S|sop)\.? ?\d?$", 59, 81), (r"alto|女低|^(A|alt)\.? ?\d?$", 53, 74),
@@ -118,7 +119,7 @@ def high_words(document, high):
 
 def show(app):
     """检查结果的窗口。它不挡着谱子，可以一条一条点过去。返回这个窗口。"""
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(t("检查谱子"))
     box.transient(app)
     box.geometry(f"+{app.winfo_rootx() + max(app.winfo_width() - 520, 40)}+{app.winfo_rooty() + 90}")
@@ -169,7 +170,7 @@ def show(app):
 
 def ask_bar(app):
     """问要去第几小节，返回写的字；取消是空的。"""
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(t("跳到小节"))
     box.transient(app)
     box.resizable(False, False)

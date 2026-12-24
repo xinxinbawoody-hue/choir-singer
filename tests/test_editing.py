@@ -737,12 +737,12 @@ class SessionTest(unittest.TestCase):
             row.volume, row.people, row.muted, row.line.loudness = .5, 7, True, [(0.0, 1.0)]
             session.save(path, [row], quality=2)
             fresh = make()
-            choices, lost = session.restore(path, [fresh])
+            choices, lost = session.restore(path, [fresh], None)
             self.assertEqual((fresh.volume, fresh.people, fresh.muted, fresh.line.loudness), (.5, 7, True, [(0.0, 1.0)]))
             self.assertEqual((choices["quality"], lost, session.recent()), (2, [], [path]))
             changed = make()
             changed.line.written = [(0.0, .4)]   # 谱子的强弱改过，旧曲线不能用了
-            self.assertEqual(session.restore(path, [changed])[1], ["S"])
+            self.assertEqual(session.restore(path, [changed], None)[1], ["S"])
 
     def test_backup_is_found_only_after_the_app_is_gone(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(settings, "app_folder", lambda: Path(folder)):
@@ -765,7 +765,7 @@ class SessionTest(unittest.TestCase):
             session.save_project(path, "<a>啊</a>", [row], quality=0)
             text, saved = session.open_project(path)
             fresh = Row(Line("S", [Note(0, 1, 60, "la")], written=[(0.0, .85)]), "#000000")
-            choices, _ = session.restore(path, [fresh], saved)
+            choices, _ = session.restore(path, [fresh], None, saved)
             self.assertEqual((text.decode(), choices["quality"], fresh.volume, fresh.people), ("<a>啊</a>", 0, .5, 7))
             self.assertEqual([p.name for p in Path(folder).iterdir()], ["歌.choir"])
             session.save_project(path, "啊" * 9 + "abcdefg" * 99, [row], quality=0)

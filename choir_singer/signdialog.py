@@ -6,8 +6,9 @@ import customtkinter as ctk
 from .document import pitch_name
 from .i18n import t
 from .marks import next_rehearsal, rehearsals, set_rehearsal, set_tempo, tempo_at, tempos
+from .popup import Dialog
 from .signatures import KEY_NAMES, METERS, set_key, set_time, shift, signs, transpose
-from .theme import ACCENT, CARD, EDGE, INK, PAGE, PRESSED, SOFT
+from .theme import ACCENT, CARD, EDGE, INK, PRESSED, SOFT
 
 
 INTERVALS = "小二度", "大二度", "小三度", "大三度", "纯四度", "增四度", "纯五度", "小六度", "大六度", "小七度", "大七度", "八度"
@@ -41,7 +42,7 @@ def ask_sign(app, document, tag, chosen, first):
     bars = sorted({m for _, m in chosen}) or [first]
     now = signs(document, tag)
 
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(title)
     box.transient(app)
     box.resizable(False, False)
@@ -170,7 +171,7 @@ def ask_transpose(app, document):
     first = signs(document, "key")[0][1]
     steps = [*range(12, 0, -1), *range(-1, -13, -1)]
     singers = [row for row in app.rows if not row.line.piano][:8]
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(t("整首移调"))
     box.transient(app)
     box.resizable(False, False)
@@ -233,7 +234,7 @@ def ask_tempo(app, document, chosen, first):
         index.setdefault(number(m), m)
     start, now = min((m for _, m in chosen), default=first), tempos(document)
 
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(t("换速度"))
     box.transient(app)
     box.resizable(False, False)
@@ -316,7 +317,7 @@ def ask_rehearsal(app, document, chosen, first, there=None):
     for m in range(len(measures)):
         index.setdefault(number(m), m)
 
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(t("排练记号"))
     box.transient(app)
     box.resizable(False, False)

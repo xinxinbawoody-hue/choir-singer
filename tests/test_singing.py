@@ -69,6 +69,15 @@ class LyricsTest(unittest.TestCase):
     def test_dont_split_over_two_notes(self):
         self.assertEqual(spell("don'", "t")[0], [("d", "ow n t"), None])
 
+    def test_old_words_are_derived_and_typing_slips_mended(self):
+        for word, body in (("seest", "iy s t"), ("fadeth", "ey d"), ("perceiv'st,", "er")):
+            found, unknown = spell(word)
+            self.assertEqual((bool(found[0]), unknown), (True, []), word)
+        sounds, unknown = spell("Con", "sumed")                          # 谱上漏了连字符
+        self.assertEqual((unknown, all(sounds)), ([], True))
+        self.assertEqual(spell("take,Death's")[1], [])
+        self.assertEqual(spell("blorgth,", "blorgth", "blorgth!")[1], ["blorgth"])      # 同一个词只说一次
+
     def test_ordinary_words_are_not_stutters(self):
         self.assertEqual(spell("Ma", "+ma")[0], [("m", "aa"), ("m", "ax")])
         self.assertEqual(spell("la", "+la", "+la")[0], [("l", "aa")] * 3)
@@ -399,12 +408,13 @@ class PeopleTest(unittest.TestCase):
             made.append(Line(name.strip("'"), [Note(2 * i, 2 * i + 1.9, 60, "la") for i, c in enumerate(sings) if c == "#"], part=(f"P{k}", "1"), key=f"P{k}",
                              away=[(2 * i, 2 * i + 2) for i in gone]))
         score = Score(made, [], [(2 * i, str(i + 1)) for i in range(bars)], hides=hides)
-        guessed, rows = teams.guess(score), [Row(line, "") for line in made]
+        (team, section), rows = teams.guess(score), [Row(line, "") for line in made]
         for row in rows:
-            row.team = guessed[teams.own(row.line)]
+            row.team, row.section = team[teams.own(row.line)], section[teams.own(row.line)]
         for row in rows:
             row.people = teams.people(rows, score)[row.team]
         teams.share(rows, score)
+        self.score = score
         return rows
 
     def at(self, row, bar):
@@ -416,6 +426,16 @@ class PeopleTest(unittest.TestCase):
         self.assertEqual((one.people, three.people, alto.people), (8, 8, 4))       # 平时是两行
         self.assertEqual([self.at(one, i) for i in range(8)], [4, 4, 2.67, 2.67, 4, 4, 4, 8])      # 第 5 小节印着休止符：真的休息
         self.assertEqual([self.at(two, 0), self.at(two, 2), self.at(three, 3), self.at(alto, 7)], [4, 2.67, 2.67, 4])
+
+    def test_divided_staff_shares_with_the_one_it_came_from(self):
+        one, div, two = self.rows({"Tenor 1": ("########", []), "Tenor 1 div.": ("..###...", [0, 1, 6, 7]), "Tenor 2": ("######..", [6, 7])}, hides=True)
+        self.assertEqual((one.team == div.team, one.team == two.team, one.section == two.section), (True, False, True))
+        self.assertEqual((one.people, div.people, two.people), (4, 4, 4))
+        self.assertEqual([self.at(one, i) for i in range(8)], [4, 4, 2, 2, 2, 4, 8, 8])       # 第 6 小节印着休止，可是还没有分开的必要
+        self.assertEqual([self.at(two, i) for i in range(6)], [4] * 6)
+        one.people = div.people = 9                          # 除不尽也照样平分
+        teams.share([one, div, two], self.score)
+        self.assertEqual([self.at(x, 3) for x in (one, div, two)] + [self.at(one, 7)], [4.5, 4.5, 4, 13])
 
     def test_long_silence_counts_as_joining_when_the_score_does_not_say(self):
         one, two = self.rows({"T": ("########", []), "T'": ("##.#....", [])})

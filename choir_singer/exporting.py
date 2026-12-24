@@ -8,7 +8,8 @@ import customtkinter as ctk
 from . import settings
 from .i18n import t
 from .mixer import Practice, safe_name
-from .theme import ACCENT, CARD, EDGE, INK, PAGE, PRESSED, SOFT
+from .popup import Dialog
+from .theme import ACCENT, CARD, EDGE, INK, PRESSED, SOFT
 
 
 def file_names(name, picked, kind="wav"):
@@ -35,7 +36,7 @@ def practices(rows, title):
 
 def ask(app, rows, folder, name):
     """打开窗口，返回 {文件位置: 音轨}；取消就返回 None。"""
-    box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box = Dialog(app)
     box.title(t("导出音频"))
     box.transient(app)
     box.resizable(False, False)

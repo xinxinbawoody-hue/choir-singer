@@ -7,6 +7,7 @@ import time
 import zipfile
 import zlib
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import i18n, settings, teams
 from .system import put
@@ -31,7 +32,7 @@ def names(rows):
 
 def pack(rows, **choices):
     """所有设置，写成能存进 JSON 的样子。"""
-    parts = {name: dict(voice=row.voice, volume=row.volume, people=row.people, team=row.team, muted=row.muted, solo=row.solo,
+    parts = {name: dict(voice=row.voice, volume=row.volume, people=row.people, team=row.team, section=row.section, muted=row.muted, solo=row.solo,
                         pedalled=row.line.pedalled, guessed=row.line.guessed, written=row.line.written, loudness=row.line.loudness if row.edited else None)
              for name, row in zip(names(rows), rows)}
     return dict(parts=parts, **choices)
@@ -55,10 +56,10 @@ def _read(file):
         return {}
 
 
-def restore(path, rows, given=None):
+def restore(path, rows, score, given=None):
     """把上次的设置放回各行；given 是工程文件里存着的设置，有就用它。返回 (其他选择, 力度没法恢复的声部)：谱子的强弱记号改过，旧的力度曲线就对不上了。"""
     data, lost = given or _read(_file(path)), []
-    _people(rows, data.get("parts", {}))
+    _people(rows, data.get("parts", {}), score)
     for name, row in zip(names(rows), rows):
         saved = data.get("parts", {}).get(name)
         if not saved:
@@ -81,25 +82,34 @@ def restore(path, rows, given=None):
     return data, lost
 
 
-def _people(rows, parts):
-    """人数和哪些行是同一批。以前存的没有分批，人数是每一行各记各的：没改过就用现在的办法分，改过的照旧。"""
-    old, now = {}, {}
+def _people(rows, parts, score):
+    """人数和哪些行是同一批。以前的版本没有分批，人数是每一行各记各的；后来只有大声部。没改过就用现在的办法分，改过的照旧。"""
+    old, now, wide = {}, {}, {}
     for name, row in zip(names(rows), rows):
         saved = parts.get(name)
         try:
             if saved and not row.line.piano:
                 now[id(row)] = max(1, int(saved["people"]))
-                if isinstance(saved.get("team"), str):
-                    row.team, row.people = saved["team"], now[id(row)]
+                if isinstance(saved.get("team"), str) and isinstance(saved.get("section"), str):
+                    row.team, row.section, row.people = saved["team"], saved["section"], now[id(row)]
+                elif isinstance(saved.get("team"), str):
+                    wide[id(row)] = saved["team"]
                 else:
                     old.setdefault(teams.own(row.line), []).append(row)
         except (KeyError, TypeError, ValueError):
             continue
+    if wide:
+        whole = teams.people([SimpleNamespace(line=row.line, team=row.section, section=row.section) for row in rows], score)
+        if any(wide.get(id(row), row.section) != row.section or now[id(row)] != whole.get(row.section) for row in rows if id(row) in wide):
+            for row in rows:
+                if id(row) in wide:
+                    row.team = row.section = wide[id(row)]
+                    row.people = now[id(row)]
     if any(now[id(row)] != max(1, round(teams.PEOPLE / len(mine))) for mine in old.values() for row in mine):
         for mine in old.values():
             together = len({now[id(row)] for row in mine}) == 1
             for row in mine:
-                row.team = teams.own(row.line) if together else row.line.key
+                row.team = row.section = teams.own(row.line) if together else row.line.key
                 row.people = now[id(row)] * (len(mine) if together else 1)
 
 

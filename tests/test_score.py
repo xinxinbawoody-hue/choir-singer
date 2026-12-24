@@ -58,10 +58,10 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual([(sung(l), l.piano) for l in score.lines], [("天地", False), ("天地", False), ("-", True)])
         self.assertEqual(len(score.warnings), 1)
         # 别人在长音中间换的字，晚一点也要唱出来；休止里错过的不补
-        words = [note("C5", 1, x) for x in "春眠不觉晓"]
-        late = read(("S", *words), ("B", note("C3", 1.5) + note("D3", 1.5) + note("E3", 2)))
+        words = "".join(note("C5", 1, x) for x in "春眠不觉晓")
+        late = read(("S", words), ("B", note("C3", 1.5) + note("D3", 1.5) + note("E3", 2)))
         self.assertEqual(sung(late.lines[1]), "春眠觉")
-        rest = read(("S", *words), ("B", note("C3") + note(None, 2.5) + note("D3", 1.5)))
+        rest = read(("S", words), ("B", note("C3") + note(None, 2.5) + note("D3", 1.5)))
         self.assertEqual(sung(rest.lines[1]), "春觉")
 
     def test_a_few_words_do_not_make_the_piano_sing(self):
@@ -267,6 +267,14 @@ class ScoreTest(unittest.TestCase):
             score = read_score(path)
         self.assertEqual([(line.name, sung(line)) for line in score.lines], [("女", "啊啊"), ("男", "哦哦")])
         self.assertEqual([number for _, number in score.bars], ["1", "2"])
+
+
+class BarLineTest(unittest.TestCase):
+    def test_a_bar_too_long_in_one_part_does_not_shift_the_others(self):
+        one, two = read(("S", note("C5", 4, "la"), note("D5", 4, "la"), note("E5", 4, "la")),
+                        ("B", note("C4", 4, "la"), note("D4", 4, "la") + note("D4", 3, "la"), note("E4", 4, "la"))).lines
+        self.assertEqual(one.notes[-1].start, two.notes[-1].start)
+        self.assertAlmostEqual(one.notes[-1].start, 11)
 
 
 class CheckTest(unittest.TestCase):

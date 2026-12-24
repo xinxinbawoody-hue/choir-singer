@@ -4,8 +4,8 @@ import tkinter as tk
 
 import customtkinter as ctk
 
-from .system import keys
-from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, QUIET, SOFT, shade
+from .system import keys, veil
+from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, QUIET, SOFT, shade
 
 
 class Choices:
@@ -113,6 +113,7 @@ class Popup(Choices, tk.Toplevel):
         x = max(min(x, app.winfo_rootx() + app.winfo_width() - self.winfo_reqwidth() - 4), app.winfo_rootx() + 4)
         y = max(min(y, app.winfo_rooty() + app.winfo_height() - self.winfo_reqheight() - 4), app.winfo_rooty() + 4)
         self.geometry(f"+{x}+{y}")
+        veil(self)
         self.deiconify()
         self.lift()
         self.update_idletasks()
@@ -165,6 +166,7 @@ class ToolWindow(tk.Toplevel):
         y = max(min(y, up + max(self.winfo_vrootheight(), self.winfo_screenheight()) - high - round(80 * self.inside.s)), up)
         self.geometry(f"{wide}x{high}+{x}+{y}" if self.tall else f"+{x}+{y}")
         self._dark()
+        veil(self, 20)
         self.deiconify()
         self.after(300, self._settled)
 
@@ -194,6 +196,14 @@ class ToolWindow(tk.Toplevel):
         canvas.focus_force()
         canvas.event_generate(f"<KeyPress-{event.keysym}>", state=event.state)
         return "break"
+
+
+class Dialog(ctk.CTkToplevel):
+    """问话的窗口：里面都画好了才出来。"""
+
+    def __init__(self, app):
+        super().__init__(app, fg_color=PAGE)
+        veil(self, 40)
 
 
 places = {}                                  # 小窗口上次拖到了哪里（相对主窗口），下次还在那里打开

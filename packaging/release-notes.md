@@ -4,7 +4,11 @@
 
 ## 这一版有什么新的
 - 可以同时打开几份谱子，每份一个标签；已经开着谱子时，也能把文件拖进来打开。一份在演唱时，可以去改另一份。
-- 声部中间分开、后面又合起来的谱子，同一批人总数不变：分开时平分，合起来时都去唱剩下的那一行。哪几行是同一批人，可以自己定。
+- 声部中间分开、后面又合起来的谱子，人数不会乱：Tenor 1 分成几行时总人数不变，几行平分；整个男高音只剩一行时，大家一起唱。怎么分可以自己定。
+- 老式英文（seest、fadeth、perceiv'st 这类）会读了，不认识的词少了很多；谱子上漏了连字符的词也会接起来。
+- 哪个声部有一小节拍数写错，后面的声部也不会错开，播放光标不再来回跳。
+- 底部的控制栏和说明文字可以藏起来（按 F9 或用“视图”菜单），标题下面的提示默认收成一行。
+- 菜单和小窗口一次全部出现，不再一项一项叠出来。
 - 排练记号（带方框的 A、B、C1）可以加、改字、去掉：点它就能改，加新的按 Ctrl+M。
 - 窗口从最小化恢复时，不再先黑一下。
 - 可以新建空白谱子，从头写歌。
@@ -63,7 +67,11 @@
 
 ## What's new
 - Several scores can be open at once, one tab each. You can also drop a file onto the window while another score is open, and edit one score while another is being sung.
-- Parts that divide and later join again keep their balance: the same people share out while divided and sing together when joined. You can choose which staves share their people.
+- Parts that divide and later join again keep their balance: Tenor 1 keeps its total while it is spread over several staves, and when only one tenor staff is left, all the tenors sing it. You can change the grouping.
+- Archaic English (seest, fadeth, perceiv'st and the like) is now read, so far fewer words are unknown. Words that lack a hyphen in the score are joined.
+- A bar with too many beats in one part no longer throws the other parts out of step, and the playback line no longer jumps back and forth.
+- The bottom bar and the hint line can be hidden (F9 or the View menu), and the notice under the title is folded to one line.
+- Menus and dialogs appear all at once instead of item by item.
 - Rehearsal marks (the boxed A, B, C1) can be added, changed and removed: click one to change it, press Ctrl+M to add one.
 - The window no longer flashes black when it is restored from the taskbar.
 - Start a new, blank score and write your own song.
