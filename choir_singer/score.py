@@ -17,6 +17,8 @@ from .i18n import Text
 STEP = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 DYNAMICS = {"ppp": .30, "pp": .40, "p": .55, "mp": .70, "mf": .85, "f": 1.0, "ff": 1.15, "fff": 1.3}
 PIANO = re.compile(r"piano|klavier|钢琴|鋼琴|伴奏", re.I)
+AFTER_STAFF = ("beam", "notations", "lyric", "play", "listen")
+AFTER_VOICE = ("type", "dot", "accidental", "time-modification", "stem", "notehead", "notehead-text", "staff") + AFTER_STAFF
 HANZI = re.compile(r"[\u3400-\u9fff]")
 
 
@@ -146,7 +148,23 @@ def load_tree(path):
         verse = re.fullmatch(r"part\d+verse(\d)", lyric.get("number", ""))
         if verse:
             lyric.set("number", verse[1])
+    for measure in root.iter("measure"):
+        _name_chord_voices(measure)
     return root
+
+
+def _name_chord_voices(measure):
+    """有些软件只给和弦的第一个音写声部和谱表，别的音跟它一样。"""
+    first = None
+    for note in measure.findall("note"):
+        if note.find("chord") is None or first is None:
+            first = note
+            continue
+        for tag, later in (("staff", AFTER_STAFF), ("voice", AFTER_VOICE)):
+            if note.find(tag) is None and first.find(tag) is not None:
+                item = ET.Element(tag)
+                item.text = first.findtext(tag)
+                note.insert(next((i for i, x in enumerate(note) if x.tag in later), len(note)), item)
 
 
 def _find_musescore():

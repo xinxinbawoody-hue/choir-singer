@@ -539,6 +539,12 @@ class Document:
             for item in root.iter("print"):
                 if not own_break(item):
                     item.attrib.pop("new-system", None)
+        for notations in root.iter("notations"):         # MuseScore 按先后读：先写开始再写结束，后一条连音线就丢了
+            ties = notations.findall("tied")
+            if len(ties) > 1:
+                for tied in ties:
+                    notations.remove(tied)
+                notations[:0] = sorted(ties, key=lambda x: x.get("type") != "stop")
         ET.indent(root)
         text = ET.tostring(root, encoding="unicode")
         return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 '
