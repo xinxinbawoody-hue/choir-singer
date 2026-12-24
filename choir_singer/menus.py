@@ -7,7 +7,7 @@ from .i18n import t
 from .popup import Popup, close
 from .staffview import SPACES
 from .tabs import titles
-from .theme import CARD, FONT, INK, PAGE, QUIET, QUIET_PRESSED, SOFT, shade
+from .theme import CARD, FONT, INK, PAGE, QUIET, QUIET_PRESSED, SOFT, on_recolor, shade
 
 HELP = (
     ("写音", (
@@ -154,13 +154,13 @@ def build(app, parent):
         label.bind("<Leave>", lambda e, k=k: leave(k))
         labels.append(label)
 
-    def recolor(mode):
+    def recolor():
         if bar.winfo_exists():
             for widget in (bar, *labels):
                 widget.configure(background=shade(PAGE))
             for label in labels:
                 label.configure(foreground=shade(INK))
-    ctk.AppearanceModeTracker.add(recolor, bar)
+    on_recolor(bar, recolor)
     return bar
 
 

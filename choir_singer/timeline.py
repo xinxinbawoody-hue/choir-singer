@@ -6,7 +6,7 @@ import customtkinter as ctk
 
 from .score import DYNAMICS
 from .system import CTRL, RIGHT
-from .theme import ACCENT, CARD, EDGE, FONT, SOFT, blend, shade
+from .theme import ACCENT, CARD, EDGE, FONT, SOFT, blend, on_recolor, shade
 
 ROW, RULER = 108, 26                         # 一行和小节号那一条的高度（按 100% 缩放）
 CURVE_TOP, CURVE_BOTTOM = 66, 100            # 力度曲线在一行里的位置
@@ -76,7 +76,7 @@ class Timeline:
         for canvas in (self.ruler, self.body):
             canvas.bind("<Shift-MouseWheel>", lambda e: self.look("scroll", -1 if e.delta > 0 else 1, "units"))
             canvas.bind(f"<{CTRL}-MouseWheel>", lambda e: self.set_zoom(self.zoom * (1.25 if e.delta > 0 else .8)))
-        ctk.AppearanceModeTracker.add(lambda mode: self.body.winfo_exists() and self.redraw(), self.body)
+        on_recolor(self.body, self.redraw)
 
     # ---------- 坐标 ----------
     @property

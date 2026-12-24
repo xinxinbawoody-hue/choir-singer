@@ -9,7 +9,7 @@ import customtkinter as ctk
 from .backup import Backup
 from .i18n import t
 from .mixer import Mixer
-from .theme import ACCENT, CARD, EDGE, FONT, INK, PAGE, QUIET, SOFT, shade
+from .theme import ACCENT, CARD, EDGE, FONT, INK, PAGE, QUIET, SOFT, on_recolor, shade
 
 
 class Work:
@@ -78,7 +78,7 @@ class Tabs(tk.Frame):
         self.font, self.bold = tkfont.Font(self, (FONT, -self._px(13))), tkfont.Font(self, (FONT, -self._px(13), "bold"))
         self.configure(height=self._px(34))
         self.bind("<Configure>", lambda e: self.refresh())
-        ctk.AppearanceModeTracker.add(lambda mode: self.winfo_exists() and self.refresh(True), self)
+        on_recolor(self, lambda: self.refresh(True))
 
     def _px(self, n):
         return round(n * self.s)

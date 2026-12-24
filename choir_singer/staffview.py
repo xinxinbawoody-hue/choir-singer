@@ -22,7 +22,7 @@ from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, del
 from .popup import Popup, ToolWindow, close as close_popup
 from .signdialog import ask_sign, ask_tempo, ask_transpose
 from .system import CTRL, Picture, density, turned
-from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, shade
+from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
 VERSE = 2.2                                  # 每段歌词之间隔多少，是五线谱两条线距离的几倍
 LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
@@ -79,7 +79,7 @@ class StaffView:
         self.across = across
         self.canvas.configure(yscrollcommand=bar.set, xscrollcommand=across.set)
         self._bind()
-        ctk.AppearanceModeTracker.add(lambda mode: self.canvas.winfo_exists() and self._recolor(), self.canvas)
+        on_recolor(self.canvas, self._recolor)
 
     # ---------- 工具栏 ----------
     def _build_tools(self):

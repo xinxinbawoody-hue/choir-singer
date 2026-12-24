@@ -42,7 +42,7 @@ from .staffview import SPACES, NoteKey, StaffView
 from .system import CTRL, MAC, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
-                    QUIET_PRESSED, SOFT, shade)
+                    QUIET_PRESSED, SOFT, on_recolor, shade)
 from .timeline import ROW, RULER, Timeline
 
 SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显示时再翻译
@@ -361,12 +361,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 part.bind("<Button-1>", lambda e: setattr(bar, "held", (e.x_root, e.y_root)))
                 part.bind("<B1-Motion>", pull)
 
-        def recolor(mode):
+        def recolor():
             if bar.winfo_exists():
                 bar.configure(background=shade(QUIET))
                 for k, label in enumerate(words):
                     label.configure(background=shade(QUIET), foreground=shade(ACCENT if k else INK))
-        ctk.AppearanceModeTracker.add(recolor, bar)
+        on_recolor(bar, recolor)
         return bar
 
     def move_side(self, out, at=None):
@@ -865,6 +865,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         elif work is self.work:
             self.page.destroy()
         work.stop.set()
+        for errands in self.sketches, self.patches:
+            errands.forget(work.rows)
         i = self.works.index(work)
         self.works.remove(work)
         if work is self.work:
@@ -2025,6 +2027,12 @@ class Errands:
             self.running = True
         threading.Thread(target=self._work, daemon=True).start()
 
+    def forget(self, keys):
+        """这些不用做了：谱子已经关了。"""
+        with self.lock:
+            for key in keys:
+                self.jobs.pop(key, None)
+
     def _work(self):
         while True:
             with self.lock:
@@ -2172,7 +2180,7 @@ class Staff(tk.Canvas):
     def __init__(self, parent):
         self.s = ctk.ScalingTracker.get_widget_scaling(parent)
         super().__init__(parent, highlightthickness=0, borderwidth=0, width=int(300 * self.s), height=int(104 * self.s))
-        ctk.AppearanceModeTracker.add(lambda mode: self.winfo_exists() and self.redraw(), self)
+        on_recolor(self, self.redraw)
         self.redraw()
 
     def redraw(self):
