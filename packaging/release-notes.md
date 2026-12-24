@@ -6,6 +6,9 @@
 - 可以同时打开几份谱子，每份一个标签；已经开着谱子时，也能把文件拖进来打开。一份在演唱时，可以去改另一份。
 - 可以新建空白谱子，从头写歌。
 - 可以导出练唱音轨：每个声部一份，自己的声部响，别的轻。
+- 播放时可以打开节拍器，也可以先数一小节再开始。
+- 可以抽出一个或几个声部，做成单独的分谱，再导出 PDF。
+- 可以导出 MIDI（全部声部，或者只有钢琴），拿去 DAW 或钢琴软件用。
 - 整首移调：所有声部、钢琴和调号一起移高或移低。
 - 自动加踏板：按和声给钢琴加上踏板线，加完可以自己改。
 - 会照着 D.C.、D.S.、Fine 和 Coda 跳着唱；反复记号、结尾和这些跳转记号可以在软件里加。
@@ -45,6 +48,9 @@
 - Several scores can be open at once, one tab each. You can also drop a file onto the window while another score is open, and edit one score while another is being sung.
 - Start a new, blank score and write your own song.
 - Practice tracks: export one mix per part, with that part loud and the others soft.
+- A metronome and an optional one-bar count-in for playback.
+- Extract one or more parts into a separate score, ready to print.
+- Export MIDI, all parts or just the piano, for a DAW or piano software.
 - Transpose the whole score, with the key signature, up or down.
 - Automatic pedal: adds pedal lines to the piano by following the harmony. You can edit them afterwards.
 - D.C., D.S., Fine and Coda are followed. Repeats, endings and these jumps can be added in the app.

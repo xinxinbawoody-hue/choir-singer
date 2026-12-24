@@ -1795,6 +1795,8 @@ SHAPES = {
     "first": '<path d="M10 11h2.6v14H10zM26 11v14L14.5 18z"/>', "back": '<path d="M17.5 11.5v13L8 18zM27.5 11.5v13L18 18z"/>',
     "find": '<circle cx="18" cy="18" r="6.2" fill="none" stroke-width="2.2"/><circle cx="18" cy="18" r="2"/>'
             '<path d="M18 7.5v5M18 23.5v5M7.5 18h5M23.5 18h5" fill="none" stroke-width="2.2"/>',
+    "click": '<path d="M14.6 8.5h6.8L25.5 27h-15z" fill="none" stroke-width="2.2" stroke-linejoin="round"/>'
+             '<path d="M18 22.5L26.5 11M12 22.5h12" fill="none" stroke-width="2.2" stroke-linecap="round"/>',
     "next": '<path d="M8.5 11.5v13L18 18zM18.5 11.5v13L28 18z"/>',
     "loop": '<path d="M11 19v-2.5a3.5 3.5 0 0 1 3.5-3.5H23" fill="none" stroke-width="2.2"/><path d="M22 8.6v8.8L27.4 13z" stroke="none"/>'
             '<path d="M25 17v2.5a3.5 3.5 0 0 1-3.5 3.5H13" fill="none" stroke-width="2.2"/><path d="M14 18.6v8.8L8.6 23z" stroke="none"/>',

@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from choir_singer import blank, link, pedal, repeats, settings
+from choir_singer import blank, extract, heading, link, marks, pedal, repeats, settings
 from choir_singer.document import Document, EditError
 from choir_singer.render import default_voice
 from choir_singer.score import load_tree, read_tree
@@ -149,6 +149,27 @@ class RepeatsTest(unittest.TestCase):
         for m, kind in ((1, "segno"), (2, "tocoda"), (5, "coda"), (4, "dalsegno")):
             order = self.change(repeats.jump, m, m, kind)
         self.assertEqual(order, "1234523678")
+
+
+class ExtractTest(unittest.TestCase):
+    def test_one_part_keeps_its_notes_and_the_marks_for_everyone(self):
+        document = Document(load_tree(EXAMPLE))
+        marks.set_tempo(document, (3, 1), 60)
+        before = document.text()
+        whole = read_tree(document.root)
+        self.assertEqual(extract.names(document.root), ["Soprano", "Alto", "Tenor", "Bass", "Piano"])
+        for i, line in enumerate(whole.lines):
+            alone = extract.take(document.root, [i])
+            score = read_tree(alone.root)
+            self.assertEqual([(n.start, n.end, n.midi, n.lyric) for n in score.lines[0].notes],
+                             [(n.start, n.end, n.midi, n.lyric) for n in line.notes])
+            self.assertEqual((len(alone.parts), score.tempos, score.bars), (1, whole.tempos, whole.bars))
+        self.assertEqual(document.text(), before)
+
+    def test_two_parts(self):
+        two = extract.take(load_tree(EXAMPLE), [1, 3])
+        self.assertEqual(extract.names(two.root), ["Alto", "Bass"])
+        self.assertEqual(heading.read(two.root)["subtitle"], "Alto · Bass")
 
 
 class LinkTest(unittest.TestCase):

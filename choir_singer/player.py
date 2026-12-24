@@ -82,6 +82,8 @@ class Player:
         self.jumps = 0                       # 跳转过几次，用来丢掉跳转之前混的声音
         self.lock, self.closed = threading.Lock(), threading.Event()
         self.pings = np.zeros((0, 2), np.float32)            # 点选音符时响一下的声音
+        self.clicks = None                   # 节拍器，None 是关着
+        self.lead = self.pings               # 开始以前数的拍子，数完才往前走
         self.loop = None                     # 循环的 (开始, 结束)，单位是采样
         self.asked = self.device = None      # 声卡上次来要声音的时间、打开的是哪个设备
         self.starting, self.trouble = False, None            # 正在打开声卡准备播放；没打开成的原因，由界面来说
@@ -113,11 +115,17 @@ class Player:
         self.loop = None if begin is None else (int(begin * SR), max(int(end * SR), int(begin * SR) + BLOCK))
         self._jump(self.position)            # 提前混好的可能已经过了头
 
-    def play(self):
+    def set_clicks(self, clicks):
+        self.clicks = clicks
+        self._jump(self.position)
+
+    def play(self, lead=None):
+        """lead 是开始以前先放的声音。"""
         if self.loop and not self.loop[0] <= self.position < self.loop[1]:
             self._jump(self.loop[0])
         if self.position >= self.mixer.length:
             self._jump(0)
+        self.lead = self.lead[:0] if lead is None else lead.copy()
         self.starting = True
         self._do(self._start)
 
@@ -185,6 +193,7 @@ class Player:
 
     def pause(self):
         self.playing = self.starting = False
+        self.lead = self.lead[:0]
         self._jump(self.position)            # 暂停时可能会改音量，重新混
 
     def _feed(self):
@@ -216,6 +225,9 @@ class Player:
         with self.lock:
             if not self.playing:
                 return np.zeros((count, 2), np.float32)
+            if len(self.lead):               # 还在数拍子
+                out, self.lead = self.lead[:count], self.lead[count:]
+                return np.concatenate([out, np.zeros((count - len(out), 2), np.float32)])
             if self.feeder is None:
                 out = self._mix(self.position, count)
             elif self.ready:
@@ -233,6 +245,9 @@ class Player:
         if peak > .98:                       # 播放时把音量或力度调大了：总音量跟着降，不破音
             self.mixer.master *= .98 / peak
             out *= .98 / peak
+        if self.clicks:
+            self.clicks.add(out, at)
+            np.clip(out, -1, 1, out)
         return out
 
     def close(self):
