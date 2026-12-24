@@ -1,0 +1,79 @@
+# Choir Singer
+
+[中文](README.md) | English
+
+Open a choir score from MuseScore, and the app sings every part with its lyrics, plays the piano part and mixes them into a choir recording. You can edit the score on the staff and listen as you go. It sings English and Chinese, with female and male voices. The interface is in English or Chinese (switch at the top right).
+
+## Windows
+
+You need 64-bit Windows 10 or 11. Python is not required.
+
+1. Download `ChoirSinger-Windows.zip` from [Releases](../../releases), right-click it and choose **Extract All**, then double-click `start.bat` inside. The first start may take more than ten seconds.
+   If Windows says it can't verify the publisher, click Run: `start.bat` has no digital signature. If your antivirus reports a virus or a threat, stop and tell the author in [Issues](../../issues).
+2. Drop a MuseScore file (`.mscz`) or a MusicXML file onto the window. There are two samples in the `examples` folder.
+3. You can press ▶ before anything is sung, to hear the melody with a simple sound.
+4. On the Tracks page, choose a voice for each part and start singing. The first time, about 1 GB of voices is downloaded.
+5. When it is done, press ▶ (or the space bar) to listen. Export the audio as WAV or MP3: the full mix or single parts.
+
+A song takes from a few minutes to tens of minutes, depending on your computer and the number of parts. Phrases that were sung are remembered (up to 1 GB on disk), so after a change only the changed phrases are sung again.
+
+If some notes sound slightly off, set **Tuning** to **Closer to pitch** and sing again: notes are pulled towards the written pitch and keep their vibrato.
+
+## Mac
+
+You need a Mac with an Apple chip (M1 or later) and macOS 14 or later. Intel Macs are not supported.
+
+1. Download `ChoirSinger-Mac.zip` from [Releases](../../releases), unzip it, drag `ChoirSinger` to Applications and open it.
+2. The first time, macOS says it can't verify the app. Click Done, then go to System Settings → Privacy & Security and click Open Anyway. The app is not notarized by Apple. If macOS says that it contains malware, stop and tell the author in [Issues](../../issues).
+3. Everything else is the same as on Windows, with `⌘` in place of `Ctrl`.
+
+## Editing the score
+
+- Several scores can be open at once, one tab each. Drop files onto the window or press `Ctrl` + `O`. `Ctrl` + `Tab` goes to the next tab and `Ctrl` + `W` closes one. You can edit one score while another is being sung, and copy notes from one to another.
+- Click a note to select it. Drag it, or press `↑` `↓` to move it by a semitone (with `Ctrl` by an octave), or press `A` to `G`.
+- `3` to `7` set the length, `.` adds a dot, `T` ties, `S` slurs, `X` flips the stem and `Delete` deletes, as in MuseScore.
+- To write notes, press `N`, choose a length and click on the staff. Click above or below an existing note to make a chord.
+- `Shift` + click selects a range and `Ctrl` + click adds or removes one note. `Ctrl` + `C`, `X`, `V` copy, cut and paste.
+- Click a lyric to change it, or double-click a note to write one. Space goes to the next note, `-` continues the word on the next note and `_` at the end adds an extender line. The down arrow goes to the next verse.
+- Marks opens a small window with dynamics, hairpins, pedal lines, slurs, articulations, triplets, ornaments and breath marks.
+- The Notes menu has key and time signatures, tempo, bars, repeats and jumps (D.C., D.S., Fine, Coda), automatic pedal for the piano, part names, and the title and composer.
+- `Enter` starts a new line after the selected bar.
+- `Ctrl` + `Z` undoes and `Ctrl` + `Y` redoes. `Ctrl` + `S` saves a project file (`.choir`) with the score and the mix. Unsaved changes are backed up automatically.
+- `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore. Your original file is never changed.
+
+Changes are played at once with a simple sound. A second or two after you stop, the phrase is sung again in the background and replaces it.
+
+## Mixing
+
+- Every part has volume, mute, solo and a number of singers. The number only changes the loudness, so nothing has to be sung again.
+- The curve under each part is its loudness: click to add a point, drag it, right-click to delete it.
+- The piano follows the pedal marks in the score. You can load your own SF2 piano sound.
+
+## Good to know
+
+- Opening `.mscz` files needs MuseScore on your computer. Without it, choose File → Export → MusicXML in MuseScore first.
+- Repeats, endings, D.C., D.S., Fine and Coda are followed, and each time through a repeat uses its own verse.
+- A part named Piano that has no lyrics is played as the accompaniment. Any other part without lyrics borrows the words sung by the other parts at the same time.
+- The pronunciation of English words missing from the dictionary, and of Latin, is a guess. The male singer is American and has a slight accent in Chinese.
+
+## Voices and their terms
+
+The voices are not part of this project. The app downloads them from their authors' pages:
+
+| Voice | Author | Main terms |
+| --- | --- | --- |
+| [Qixuan 绮萱](https://github.com/yqzhishen/qixuan-diffsinger) (female) | 颜绮萱, YQ之神 and others | When you publish a piece, say that it is AI-generated and name “绮萱” and “DiffSinger” |
+| [CHiAKi](https://huggingface.co/chiakic/chiaki-diffsinger) v1.8.2 (female, optional) | Suzukaze Chiaki | Commercial use allowed; credit “Vocal: CHiAKi (DiffSinger)”, see the [terms](https://chiaki.ch/en/character/chiaki) |
+| [TIGER](https://github.com/spicytigermeat/tiger_diffsinger) (male) | tigermeat | Noncommercial use only |
+| [PC-NSF-HiFiGAN](https://github.com/openvpi/vocoders) (vocoder used by Qixuan) | OpenVPI | CC BY-NC-SA 4.0, noncommercial use only |
+| [YDP Grand Piano](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html) (default piano) | FreePats | CC BY 3.0, credit the source |
+
+Read the full terms on the authors' pages before you use them. Pieces made with Qixuan or TIGER **cannot be used commercially**.
+
+## Licence
+
+Copyright (C) 2026 Woody (xinxinbawoody-hue)
+
+The code is published under [PolyForm Noncommercial 1.0.0](LICENSE). You may use, study, change and share it for free, but **not for commercial purposes**. Keep the licence and the copyright line when you share it. The voices, vocoder, piano sound and other components keep their own licences. Versions published earlier under GPL-3.0 can still be used under GPL-3.0.
+
+The [Chinese README](README.md) has more detail, including a list of the source files.

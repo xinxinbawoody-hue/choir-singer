@@ -42,6 +42,7 @@ def main():
 
     shutil.copy(ROOT / "packaging" / "start.bat", OUT)
     shutil.copy(ROOT / "README.md", OUT)
+    shutil.copy(ROOT / "README.en.md", OUT)
     shutil.copy(ROOT / "LICENSE", OUT / "LICENSE.txt")
     shutil.copytree(ROOT / "examples", OUT / "examples")
     files = [f for f in OUT.rglob("*") if f.is_file()]

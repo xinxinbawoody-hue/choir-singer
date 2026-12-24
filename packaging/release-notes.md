@@ -7,6 +7,9 @@
 - 自动加踏板：按和声给钢琴加上踏板线，加完可以自己改。
 - 会照着 D.C.、D.S.、Fine 和 Coda 跳着唱；反复记号、结尾和这些跳转记号可以在软件里加。
 - 可以写第二段、第三段歌词，反复到第几遍就唱第几段。
+- “音准”可以选“更准”：偏掉的音会往谱上的音靠，颤音还在。
+- 三连音里的音能改长短，三连音能复制粘贴。
+- 修好了一些写谱的毛病，例如加小节、删小节、换拍号以后留下半截延音线或踏板线。
 
 ## Windows 怎么使用
 1. 在下面的 Assets 里下载 **`ChoirSinger-Windows.zip`**。需要 64 位 Windows 10 或 11，不用安装 Python。
@@ -40,6 +43,9 @@
 - Automatic pedal: adds pedal lines to the piano by following the harmony. You can edit them afterwards.
 - D.C., D.S., Fine and Coda are followed. Repeats, endings and these jumps can be added in the app.
 - Second and third verses of lyrics, sung the second and third time through a repeat.
+- Tuning: an option that pulls notes that are slightly off towards the written pitch and keeps the vibrato.
+- Notes inside a triplet can change length, and triplets can be copied and pasted.
+- Fixed several editing problems, such as half a tie or pedal line left behind after adding or deleting a bar or changing the time signature.
 
 ## Windows
 1. Download **`ChoirSinger-Windows.zip`** below. It needs 64-bit Windows 10 or 11; Python is not required.
