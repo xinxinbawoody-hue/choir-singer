@@ -1343,41 +1343,69 @@ class Document:
 
     # ---------- 复制粘贴 ----------
     def copy(self, names):
-        """记下选中的音：[(几拍, 音符们)]。"""
+        """记下选中的音：[(几拍, [(几拍, 音符们)])]。三连音整组一起算一项，别的音每项只有自己。"""
         clip, seen = [], set()
         if len({(p, voice) for p, _, voice, _ in map(self.event, names)}) > 1:
             raise EditError(Text("请只选一个声部的音再复制"))
         for name in names:
-            p, m, _, event = self.event(name)
+            p, m, voice, event = self.event(name)
             if id(event.notes[0]) in seen:
                 continue
-            seen.add(id(event.notes[0]))
-            if event.tuplet:
-                raise EditError(Text("三连音暂时不能复制"))
-            clip.append((Fraction(event.length, self.divisions(p, m)), [self._copy(n) for n in event.notes]))
+            group = self._tuplet_of(p, m, voice, event) if event.tuplet else [event]
+            if not group or event.tuplet and not all(e.tuplet for e in group):
+                raise EditError(Text("这组连音太复杂，暂时不能复制"))
+            seen.update(id(e.notes[0]) for e in group)
+            unit = self.divisions(p, m)
+            clip.append((Fraction(sum(e.length for e in group), unit),
+                         [(Fraction(e.length, unit), [self._copy(n) for n in e.notes]) for e in group]))
         return clip
 
     def paste(self, name, clip):
         """从选中的位置开始写上复制的音，盖住原来的。可以贴到别的声部。"""
         p, m, voice, event = self.event(name)
-        for beats, _ in clip:
-            self._cells(p, m, beats)
+        for beats, inner in clip:
+            for size in (beats, *(b for b, _ in inner)):
+                self._cells(p, m, size)
         staff, chosen = staff_of(event.notes[0]), []
         start = self.event(name)[3].start
-        for beats, notes in clip:
+        for beats, inner in clip:
             while start >= (full := max((e.end for e in self.events(self._need(p, m), voice)), default=0)):
                 start, m = start - full, m + 1
-            notes = [self._copy(n) for n in notes]
-            for n in notes:
+            inner = [(b, [self._copy(n) for n in notes]) for b, notes in inner]
+            made = [n for _, notes in inner for n in notes]
+            for n in made:
                 for kind in ("start", "stop"):
                     self._tie(n, kind, False)
                 drop(n, "voice", "staff", "beam")
                 put(n, "voice", voice), put(n, "staff", staff)
             length = self._cells(p, m, beats)
-            self._write(p, m, voice, start, length, None if notes[0].find("rest") is not None else notes)
-            chosen += [n.get("id") for n in notes if n.get("id")]
+            if made[0].find("time-modification") is None:
+                self._write(p, m, voice, start, length, None if made[0].find("rest") is not None else made)
+            elif start + length > full:
+                raise EditError(Text("三连音要写在同一个小节里，这里放不下"))
+            else:
+                self._paste_tuplet(p, m, voice, start, length, inner)
+            chosen += [n.get("id") for n in made if n.get("id")]
             start += length
         return [n for n in chosen if n in self.notes] or [name]
+
+    def _paste_tuplet(self, p, m, voice, start, length, inner):
+        """先腾出一段休止符，再换成整组三连音。"""
+        self._write(p, m, voice, start, length, None)
+        measure = self.measure(p, m)
+        gap = [n for e in self.events(measure, voice) if start <= e.start < start + length for n in e.notes]
+        at = next(i for i, x in enumerate(measure) if x is gap[0])
+        for note in gap:
+            measure.remove(note)
+        for beats, notes in inner:
+            for note in notes:
+                drop(note, "duration")
+                put(note, "duration", str(self._cells(p, m, beats)))
+                measure.insert(at, note)
+                at += 1
+        self._index()
+        self._beam(p, m, voice)
+        self._write_accidentals(p, m)
 
     def _need(self, p, m):
         measure = self.measure(p, m)

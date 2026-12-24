@@ -246,6 +246,17 @@ class PhrasingTest(unittest.TestCase):
         where = [(i, x.get("type")) for i, m in enumerate(d.root.iter("measure")) for x in m.iter("pedal")]
         self.assertEqual(where, [(0, "start"), (2, "stop")])
 
+    def test_copying_a_triplet(self):
+        d = document(FOUR)
+        a = self.names(d)
+        d.change(d.triplet, a[0])
+        d.change(d.paste, a[2], d.copy([a[0]]))              # 选中一个音，整组一起复制
+        bar = d.events(d.measure(0, 0), "1")
+        self.assertEqual([e.tuplet for e in bar], [True] * 3 + [False] + [True] * 3 + [False])
+        self.assertEqual(sum(e.length for e in bar), 4 * d.divisions(0, 0))
+        self.assertEqual([x.get("type") for x in d.root.iter("tuplet")], ["start", "stop"] * 2)
+        self.assertEqual(d.lyric(bar[4].notes[0].get("id")), d.lyric(a[0]))
+
     def test_lengths_inside_a_triplet(self):
         d = document(FOUR)
         a = self.names(d)
