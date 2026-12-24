@@ -1,5 +1,6 @@
 """窗口顶端的菜单和“怎么写谱”的说明。不常用的功能都收在这里，工具栏只留最常用的。"""
 import tkinter as tk
+import tkinter.font as tkfont
 
 import customtkinter as ctk
 
@@ -8,7 +9,7 @@ from .i18n import t
 from .popup import Popup, close
 from .staffview import SPACES
 from .tabs import titles
-from .theme import CARD, FONT, INK, PAGE, QUIET, QUIET_PRESSED, SOFT, on_recolor, shade
+from .theme import CARD, FONT, INK, PAGE, QUIET, QUIET_PRESSED, SOFT, fold, on_recolor, shade
 
 HELP = (
     ("写音", (
@@ -175,14 +176,22 @@ def build(app, parent):
 
 def show_help(app):
     """“怎么写谱”的窗口。可以一直开着，边看边写。"""
+    opened = next((w for w in app.winfo_children() if getattr(w, "is_help", False)), None)
+    if opened:                               # 已经开着，拿到前面来
+        opened.lift()
+        opened.focus_set()
+        return opened
     box = ctk.CTkToplevel(app, fg_color=PAGE)
+    box.is_help = True
     box.title(t("怎么写谱"))
     box.transient(app)
     box.resizable(False, False)
     box.geometry(f"+{app.winfo_rootx() + 120}+{min(app.winfo_rooty() + 40, 60)}")
     page = ctk.CTkFrame(box, fg_color="transparent")
     page.pack(padx=20, pady=16)
-    tall = box.winfo_screenheight() / ctk.ScalingTracker.get_widget_scaling(app) - 240
+    scale = ctk.ScalingTracker.get_widget_scaling(app)
+    font = box.words_font = tkfont.Font(box, (FONT, -round(13 * scale)))
+    tall = box.winfo_screenheight() / scale - 240
     inside = ctk.CTkScrollableFrame(page, width=890, height=min(max(tall, 300), 760), fg_color="transparent")
     inside.grid(row=0, column=0)
     sides, filled = [ctk.CTkFrame(inside, fg_color="transparent") for _ in range(2)], [0, 0]       # 分成两栏，差不多一样高
@@ -195,8 +204,11 @@ def show_help(app):
         card.pack(fill="x", pady=5)
         app._label(card, t(title), 14, True).pack(anchor="w", padx=16, pady=(10, 2))
         for i, words in enumerate(lines):
-            app._label(card, t(words), color=SOFT, wraplength=400, justify="left", height=0).pack(
-                anchor="w", padx=16, pady=(0, 10 if i + 1 == len(lines) else 4))
+            words = fold(t(words), 400 * scale, font) if i18n.current == "zh" else t(words)
+            label = tk.Label(card, text=words, font=font, wraplength=round((430 if i18n.current == "zh" else 400) * scale), justify="left",
+                             background=shade(CARD), foreground=shade(SOFT), borderwidth=0)      # 几十个 CTkLabel 要画将近一秒
+            label.pack(anchor="w", padx=16, pady=(0, 10 if i + 1 == len(lines) else 4))
+            on_recolor(label, lambda label=label: label.configure(background=shade(CARD), foreground=shade(SOFT)))
     app._button(page, t("知道了"), box.destroy, main=True, width=120).grid(row=1, column=0, sticky="e", pady=(12, 0))
     box.bind("<Escape>", lambda e: box.destroy())
     box.after(150, box.focus_set)

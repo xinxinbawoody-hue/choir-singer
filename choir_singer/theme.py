@@ -1,6 +1,7 @@
 """颜色和字体。每个颜色都是 (浅色模式, 深色模式)，跟随系统。"""
 import re
 import sys
+from functools import lru_cache
 
 import customtkinter as ctk
 
@@ -50,14 +51,15 @@ def on_recolor(widget, draw):
 
 def fold(words, width, font):
     """中文自己分行：Tk 遇到空格就换行，中英文混在一起时会留下很短的一行。标点不放在一行的开头。"""
-    lines = []
+    lines, wide = [], font.__dict__.setdefault("wide", lru_cache(None)(font.measure))        # 每种字只量一次，量字宽很慢
     for paragraph in words.split("\n"):
-        line = ""
+        line, long = "", 0
         for piece in re.findall(r"“?(?:[A-Za-z0-9♯♭#+./_%-]+|.)[，。、；：？！）”…]*", paragraph):
-            if line and font.measure((line + piece).rstrip()) > width:
+            if line and long + wide(piece.rstrip()) > width:
                 lines.append(line.rstrip())
-                line = piece.lstrip()
-            else:
-                line += piece
+                line, long = "", 0
+                piece = piece.lstrip()
+            line += piece
+            long += wide(piece)
         lines.append(line)
     return "\n".join(lines)
