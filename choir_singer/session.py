@@ -23,7 +23,7 @@ def _file(path):
 
 def names(rows):
     """每一行的名字；重名的加上序号，读的时候才对得上。"""
-    words = [row.line.name for row in rows]
+    words = [" ".join([row.line.whole, *row.line.key.split(" ")[1:]]) for row in rows]
     return [f"{name}#{words[:i].count(name)}" for i, name in enumerate(words)]
 
 

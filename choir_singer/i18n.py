@@ -357,6 +357,11 @@ ENGLISH = {
     "没有发现问题：音都唱得到，有地方换气，歌词和小节也对得上。": "Nothing found: the notes are singable, there is room to breathe, and lyrics and bars fit.",
     "后面还有 {count} 处没有列出来，改好这些再检查一遍。": "{count} more are not listed. Fix these and check again.",
     "再检查一遍": "Check again",
+    "改成低八度": "Lower an octave",
+    "点这里改成低八度": " Click here to lower it an octave.",
+    "“{names}”用的是普通高音谱号，好多音高得唱不到。男声一般比这样写的低八度唱。":
+        "“{names}” is in a plain treble clef and many notes are too high to sing. Men usually sing such parts an octave lower.",
+    "改好了，谱号下面多了一个小 8。不对的话按 Ctrl+Z 撤回": "Done. The clef now has a small 8 below it. Ctrl+Z takes it back",
     "导出 MIDI（全部声部）…": "Export MIDI (all parts)…",
     "导出 MIDI（只有钢琴）…": "Export MIDI (piano only)…",
     "导出 MIDI": "Export MIDI",

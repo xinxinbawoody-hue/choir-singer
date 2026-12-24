@@ -1,10 +1,11 @@
 """检查谱子：找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节，点一下就翻到那里。"""
 import re
+import xml.etree.ElementTree as ET
 from bisect import bisect_right
 
 import customtkinter as ctk
 
-from .document import pitch_name
+from .document import midi_of, pitch_name
 from .i18n import t
 from .theme import CARD, EDGE, INK, PAGE, QUIET, SOFT
 
@@ -17,6 +18,32 @@ MOST = 200                                   # 最多列出几条
 
 def _range(name):
     return next(((low, high) for words, low, high in RANGES if re.search(words, name, re.I)), None)
+
+
+def too_high(document):
+    """男声写成普通的高音谱号，又高得唱不到：多半是谱号下面漏了一个小 8，要低八度唱。返回这样的声部是第几个。"""
+    found = []
+    for p, part in enumerate(document.parts):
+        limits, clefs = _range(document.title(p)), part.findall("measure/attributes/clef")
+        midis = [midi_of(note) for note in part.iterfind("measure/note") if note.find("pitch") is not None]
+        if limits and limits[1] < 70 and midis and max(midis) > limits[1] and min(midis) - 12 >= limits[0] - 4 and clefs and all(
+                clef.findtext("sign") == "G" and not int(clef.findtext("clef-octave-change") or 0) for clef in clefs):
+            found.append(p)
+    return found
+
+
+def lower(document, parts):
+    """这几个声部低八度唱：谱号下面加一个小 8，音符在五线谱上的位置不变。"""
+    for p in parts:
+        for clef in document.parts[p].iterfind("measure/attributes/clef"):
+            old = clef.find("clef-octave-change")
+            if old is not None:
+                clef.remove(old)
+            ET.SubElement(clef, "clef-octave-change").text = "-1"
+        for tag in "pitch/octave", "rest/display-octave":
+            for octave in document.parts[p].iterfind(f"measure/note/{tag}"):
+                octave.text = str(int(octave.text) - 1)
+    return []
 
 
 def problems(score, document):
@@ -36,7 +63,7 @@ def problems(score, document):
     for line in score.lines:
         if line.piano or not line.notes:
             continue
-        name = line.name.rsplit(" ", 1)[0] if " " in line.key else line.name        # 去掉拆成几条线时加的编号
+        name = line.whole
         limits, phrase = _range(name), line.notes[0].start
         for before, n, after in zip([None, *line.notes], line.notes, [*line.notes[1:], None]):
             if limits and not limits[0] <= n.midi <= limits[1]:
@@ -68,6 +95,10 @@ def _split(meters, k, full):
     return any(0 <= i < len(meters) and abs(meters[i][1] + meters[k][1] - full) < 1e-6 for i in (k - 1, k + 1, 0))
 
 
+def high_words(document, high):
+    return t("“{names}”用的是普通高音谱号，好多音高得唱不到。男声一般比这样写的低八度唱。", names="、".join(document.title(p) for p in high))
+
+
 def show(app):
     """检查结果的窗口。它不挡着谱子，可以一条一条点过去。返回这个窗口。"""
     box = ctk.CTkToplevel(app, fg_color=PAGE)
@@ -88,6 +119,12 @@ def show(app):
         found = problems(app.score, app.document) if app.score else []
         words.configure(text=t("找到 {count} 处可能要看一下的地方，点一下翻到那里：", count=len(found)) if found else
                         t("没有发现问题：音都唱得到，有地方换气，歌词和小节也对得上。"))
+        high = too_high(app.document) if app.score else []
+        if high:                             # 改这一处，下面一大半就没有了
+            top = ctk.CTkFrame(holder, fg_color=CARD, corner_radius=10)
+            top.pack(fill="x", pady=(0, 10))
+            app._label(top, high_words(app.document, high), wraplength=270, justify="left").pack(side="left", padx=12, pady=10)
+            app._button(top, t("改成低八度"), lambda: (app.lower(high), look()), main=True, width=110).pack(side="right", padx=12)
         if not found:
             return
         card = ctk.CTkScrollableFrame(holder, width=430, height=min(48 * len(found), 380), fg_color=CARD, corner_radius=10)

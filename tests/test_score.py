@@ -158,6 +158,19 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(self.found("Bass", note("C5", 4, "la")), [("1", "C5 太高了，一般唱到 E4")])
         self.assertEqual(self.found("Violin", note("C5", 4)), [])
 
+    def test_men_written_in_a_plain_treble_clef(self):
+        def document(name, clef, step):
+            return Document(ET.fromstring(f'''<score-partwise><part-list><score-part id="P"><part-name>{name}</part-name></score-part></part-list>
+                <part id="P"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line>{clef}</clef></attributes>
+                {note(step, 4, "la")}</measure></part></score-partwise>'''))
+        small = "<clef-octave-change>-1</clef-octave-change>"
+        for name, clef, step, found in (("T", "", "E5", [0]), ("T", "", "E4", []), ("T", small, "E5", []), ("Soprano", "", "A5", [])):
+            self.assertEqual(check.too_high(document(name, clef, step)), found)
+        d = document("男高音", "", "E5")
+        look = d.clef(0, 0, "1")
+        d.change(check.lower, d, [0])
+        self.assertEqual((d.score().lines[0].notes[0].midi, look - d.clef(0, 0, "1"), check.too_high(d)), (64, 7, []))
+
     def test_nowhere_to_breathe(self):
         long = [note("C5", 4, "la")] * 4
         self.assertEqual(self.found("Soprano", *long), [("1", "连着唱 16 秒没有地方换气，可以加换气记号")])
