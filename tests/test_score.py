@@ -168,6 +168,17 @@ class ScoreTest(unittest.TestCase):
         self.assertTrue(tempo(bar, says("cresc. e accel.") + bar)[-1][1] > 70)
         self.assertEqual(tempo(says("ritornello") + bar, says("rit.", '<sound tempo="50"/>') + bar), [(0, 60), (4, 50)])
 
+    def test_tempo_without_playback_data(self):
+        def tempo(what):
+            part = f'<part id="P"><measure number="1"><attributes><divisions>1</divisions></attributes><direction><direction-type>{what}' \
+                   f'</direction-type></direction>{note("C5", 4, "a")}</measure></part>'
+            return read_tree(ET.fromstring(f'<score-partwise><part-list><score-part id="P"/></part-list>{part}</score-partwise>')).tempos[0][1]
+        self.assertEqual(tempo("<metronome><beat-unit>quarter</beat-unit><per-minute>c. 72</per-minute></metronome>"), 72)
+        self.assertEqual(tempo("<metronome><beat-unit>quarter</beat-unit><beat-unit-dot/><per-minute>60</per-minute></metronome>"), 90)
+        self.assertEqual(tempo("<words>Allegro ma non troppo</words>"), 126)
+        self.assertEqual(tempo("<words>espressivo</words>"), 90)
+        self.assertEqual(tempo("<words>Allegro</words></direction-type></direction><sound tempo='100'/><direction><direction-type><words>Allegro</words>"), 100)
+
     def test_tempo_words_can_be_added_and_removed(self):
         d = Document(load_tree(Path(__file__).parents[1] / "examples" / "evening-wind.musicxml"))
         name = next(n for n in d.notes if d.place[n] == (2, 3))

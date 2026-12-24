@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 from .i18n import Text
-from .score import PIANO, SAID, Reader, said
+from .score import PIANO, SAID, Reader, said, tempo_of
 
 STEPS = "CDEFGAB"
 SEMITONES = dict(zip(STEPS, (0, 2, 4, 5, 7, 9, 11)))
@@ -1706,7 +1706,7 @@ class Document:
         first.extend(sorted(items, key=attribute_place))
         at = list(new).index(first) + 1
         for d in old.findall("direction"):
-            if d.find("sound[@tempo]") is not None and new.find("direction/sound[@tempo]") is None:
+            if tempo_of(d) and not any(map(tempo_of, new.findall("direction"))):
                 new.insert(at, d)
 
     def _renumber(self):

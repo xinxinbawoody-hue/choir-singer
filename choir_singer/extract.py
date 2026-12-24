@@ -8,7 +8,7 @@ from . import heading
 from .document import Document
 from .i18n import t
 from .marks import place, timed
-from .score import bend_of, signposts
+from .score import bend_of, signposts, tempo_of
 from .theme import ACCENT, CARD, INK, PAGE, PRESSED, SOFT
 
 
@@ -22,7 +22,7 @@ def _for_all(direction):
     """速度、排练号、跳转记号常常只写在第一个声部上，其实是写给大家的。"""
     measure = ET.Element("measure")
     measure.append(direction)
-    return (direction.find("sound[@tempo]") is not None or bool(bend_of(direction)) or signposts(measure) or
+    return (bool(tempo_of(direction)) or bool(bend_of(direction)) or signposts(measure) or
             any(direction.find(f"direction-type/{kind}") is not None for kind in ("metronome", "rehearsal")))
 
 

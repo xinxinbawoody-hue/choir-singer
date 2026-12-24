@@ -399,7 +399,7 @@ def read_tree(root, known=None):
                                   _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which))
 
     _fill_missing_lyrics([line for line in lines if not line.piano], warnings)
-    marks = _tempo_marks([(at, what) for at, what in tempos if isinstance(what, float)])
+    marks = _tempo_marks(sorted(((at, what) for at, what in tempos if isinstance(what, float)), key=lambda x: not isinstance(x[1], Rough)))
     marks = _bend(marks, sorted({at: what for at, what in sorted(((at, what) for at, what in tempos if isinstance(what, Bend)), key=lambda x: x[1].kind != "end")}.items()), [at for at, _ in bars],
                   max((at + length for at, length, _ in meters), default=0))
     marks = _hold(marks, [(at, at + what.length) for at, what in tempos if isinstance(what, Hold) and what.length])
@@ -545,14 +545,37 @@ class Bend:
     much: float = 1.0                        # molto 多一些，poco 少一些
 
 
+BEATS = {"whole": 4, "half": 2, "quarter": 1, "eighth": .5, "16th": .25}
+TEMPO_WORDS = dict(grave=44.0, largo=50.0, larghetto=60.0, lento=54.0, adagio=66.0, andante=80.0, andantino=88.0, moderato=104.0, allegretto=112.0,
+                   allegro=126.0, vivace=152.0, presto=176.0, prestissimo=200.0)
+
+
+class Rough(float):
+    """从 Andante 这样的字猜的速度。同一处还写着数字的话，听数字的。"""
+
+
 def words_of(direction):
     return " ".join("".join(w.text or "" for w in direction.findall("direction-type/words")).split())
+
+
+def tempo_of(direction):
+    """这个记号写的速度，每分钟多少个四分音符。没有播放用的数字，就看“♩ = 72”，再看 Andante 这样的字。"""
+    for sound in [direction] if direction.tag == "sound" else direction.findall("sound"):
+        if sound.get("tempo"):
+            return float(sound.get("tempo"))
+    for mark in direction.findall("direction-type/metronome"):
+        number = re.search(r"\d+(\.\d+)?", mark.findtext("per-minute") or "")
+        beat = BEATS.get(mark.findtext("beat-unit"))
+        if number and beat and float(number[0]) > 0:
+            return float(number[0]) * beat * (2 - .5 ** len(mark.findall("beat-unit-dot")))
+    word = re.match(r"[a-zA-Z]+", words_of(direction))
+    return Rough(TEMPO_WORDS[word[0].lower()]) if word and word[0].lower() in TEMPO_WORDS else None
 
 
 def bend_of(direction):
     """这个记号写的是 rit.、accel. 或者 a tempo 吗？自己带着速度的，照它的速度，不算。"""
     words = words_of(direction)
-    if not words or direction.find("sound[@tempo]") is not None:
+    if not words or tempo_of(direction):
         return None
     kind = next((kind for kind, rule in BENDS if rule.search(words)), None)
     much = 1.6 if "molto" in words.lower() else .5 if words.lower().startswith(("poco ", "un poco ")) else 1.0
@@ -652,9 +675,8 @@ def _read_measure(measure, divisions, fifths, begin, verse, voices, dyn, wedges,
             now += float(el.findtext("duration")) / divisions
         elif el.tag in ("direction", "sound"):
             at = now + float(el.findtext("offset") or 0) / divisions
-            for s in ([el] if el.tag == "sound" else el.findall("sound")):
-                if s.get("tempo"):
-                    tempos.append((at, float(s.get("tempo"))))
+            if tempo := tempo_of(el):
+                tempos.append((at, tempo))
             staff = el.findtext("staff") or "1"
             for d in el.findall("direction-type/dynamics/*"):
                 if d.tag in DYNAMICS:
