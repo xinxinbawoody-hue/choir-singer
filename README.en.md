@@ -14,7 +14,7 @@ You need 64-bit Windows 10 or 11. Python is not required.
    If Windows says it can't verify the publisher, click Run: `start.bat` has no digital signature. If your antivirus reports a virus or a threat, stop and tell the author in [Issues](../../issues).
 2. Drop a MuseScore file (`.mscz`) or a MusicXML file onto the window. There are two samples in the `examples` folder.
 3. You can press ▶ before anything is sung, to hear the melody with a simple sound.
-4. On the Tracks page, choose a voice for each part and start singing. The first time, about 1 GB of voices is downloaded.
+4. In the mixer on the right (`F10` if it is hidden), choose a voice for each part, then click Sing. The first time, about 1 GB of voices is downloaded.
 5. When it is done, press ▶ (or the space bar) to listen. Export the audio as WAV or MP3: the full mix, single parts, or practice tracks (one per part, with that part loud and the others soft).
 
 A song takes from a few minutes to tens of minutes, depending on your computer and the number of parts. Phrases that were sung are remembered (up to 1 GB on disk), so after a change only the changed phrases are sung again.
@@ -42,6 +42,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - `Shift` + click selects a range and `Ctrl` + click adds or removes one note. `Ctrl` + `C`, `X`, `V` copy, cut and paste.
 - Click a lyric to change it, or double-click a note to write one. Space goes to the next note, `-` continues the word on the next note and `_` at the end adds an extender line. The down arrow goes to the next verse.
 - Paste a whole passage of lyrics on a note and it is spread over the following notes, one syllable each. Split words with hyphens (`eve-ning`); more hyphens hold a syllable longer (`ah--`).
+- If a word is sung with the wrong sound, add an equals sign and the right one: a word that sounds the same (`read=red`), or pinyin for a Chinese character (`地=de`). The score does not show that part.
 - Marks opens a small window with dynamics, hairpins, pedal lines, slurs, articulations, triplets, ornaments and breath marks.
 - The Score menu has transposing the whole score, key and time signatures, tempo, bars, repeats and jumps (D.C., D.S., Fine, Coda), part names, page setup, and the title and composer. Automatic pedal for the piano is in the Notes menu.
 - `Enter` starts a new line after the selected bar.
