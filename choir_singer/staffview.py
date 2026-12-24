@@ -110,11 +110,16 @@ class StaffView:
         self.force.bind("<Down>", lambda e: self._nudge_force(-5))
         self.side_button = self.app._button(tools, t("音量控制"), self.app.toggle_side, width=84)
         self._explain(self.side_button, t("打开或收起右边的音量、静音、独奏、人数和声音"), "F10").pack(side="right")
+        self.bottom_button = self.app._button(tools, t("底栏"), lambda: self.app.toggle_shown("bottom"), width=60)
+        self._explain(self.bottom_button, t("打开或收起最下面的演唱和播放那几行"), "F9").pack(side="right", padx=(0, 8))
         self.about = ctk.CTkLabel(tools, text="", font=self.app._font(12), text_color=SOFT, anchor="w")
         self.about.pack(side="left", padx=(14, 8), fill="x", expand=True)
 
     def show_side(self, on):
         self.side_button.configure(fg_color=QUIET_PRESSED if on else QUIET)
+
+    def show_bottom(self, on):
+        self.bottom_button.configure(fg_color=QUIET_PRESSED if on else QUIET)
 
     def _note_key(self, parent, kind, command, about, key):
         button = NoteKey(parent, kind, command, self.s)
