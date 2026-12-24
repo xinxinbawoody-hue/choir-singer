@@ -3,6 +3,7 @@
 python packaging/menu_check.py 谱子 文件夹 [办法 …]
 """
 import ctypes
+import os
 import subprocess
 import sys
 import time
@@ -18,6 +19,9 @@ def child(score, how):
     A.i18n.load()
     if how == "none":
         popup.veil = lambda *args: None
+    if how == "longer":
+        plain = popup.veil
+        popup.veil = lambda window, wait=1: plain(window, max(wait, 30))
     a = A.App()
     a.geometry("1500x900+20+20")
     a.after(1200, lambda: a.load_score(Path(score)))
@@ -55,12 +59,15 @@ def main(score, folder, hows):
         time.sleep(.15)
         user.mouse_event(2, 0, 0, 0, 0)
         user.mouse_event(4, 0, 0, 0, 0)
+    burn = "import time\nt=time.time()\nwhile time.time()-t<70: sum(range(20000))"
     for how in hows:
+        for _ in range(3 * os.cpu_count()):      # 像一台又慢又忙的电脑
+            subprocess.Popen([sys.executable, "-c", "import time;time.sleep(12);" + "exec(%r)" % burn])
         p = subprocess.Popen([sys.executable, __file__, "--child", score, how], stdout=subprocess.PIPE, text=True)
         menus = eval(p.stdout.readline())
-        for turn in range(12):
+        for turn in range(24):
             x, y, w, h = menus[turn % len(menus)]
-            screen = Screen(x, y + h, 360, 640)
+            screen = Screen(x, y + h, 300, 400)
             user.SetCursorPos(1200, 1000)
             time.sleep(.5)
             before = screen.grab().astype(np.int16)
@@ -71,20 +78,20 @@ def main(score, folder, hows):
             far = lambda a, b: (np.abs(a.astype(np.int16) - b).max(2) > 12).mean() * 100
             last = shots[-1][1].astype(np.int16)
             opened = far(last, before)
-            half = [i for i, (_, s) in enumerate(shots) if far(s, before) > .3 and far(s, last) > .3]
+            half = [i for i, (_, s) in enumerate(shots) if far(s, before) > .1 and far(s, last) > .1]
             looks = len({shots[i][1].tobytes() for i in half})
             full = next((t for i, (t, s) in enumerate(shots) if far(s, last) <= .3), 0)
             print(f"{how} turn={turn} opened={opened:.0f}% shots={len(shots)} half={len(half)} looks={looks} whole={full * 1000:.0f}ms", flush=True)
-            if turn == 0:
+            if half and not (folder / f"menu-{how}.png").exists():
                 pick = (half[:: max(1, len(half) // 5)][:5] or [0]) + [len(shots) - 1]
-                sheet = Image.new("RGB", (360 * len(pick), 640), "red")
+                sheet = Image.new("RGB", (300 * len(pick), 400), "red")
                 for k, i in enumerate(pick):
-                    sheet.paste(Image.fromarray(shots[i][1]), (360 * k, 0))
+                    sheet.paste(Image.fromarray(shots[i][1]), (300 * k, 0))
                 sheet.save(folder / f"menu-{how}.png")
             click(x + w // 2, y + h // 2)
             time.sleep(.4)
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
-        time.sleep(1)
+        time.sleep(60)
 
 
 if __name__ == "__main__":
