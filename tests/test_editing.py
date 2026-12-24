@@ -16,11 +16,12 @@ import soundfile as sf
 from choir_singer import backup, draft, heading, session, settings
 from choir_singer.app import Base, Row
 from choir_singer.document import Document, EditError, midi_of
-from choir_singer.drawing import paint, read_path, read_row
+from choir_singer.drawing import paint, read_path, read_row, save_pdf
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
 from choir_singer.marks import add_line, change_dynamic, delete_mark, marks, set_dynamic, set_strength, set_tempo, strength, stretch, tempos
 from choir_singer.mixer import SR, Mixer, Track
+from choir_singer.paper import OWN, Paper
 from choir_singer.player import Player
 from choir_singer.render import Countdown, _double, _pitch
 from choir_singer.score import Line, Note, load_tree, read_tree
@@ -91,7 +92,7 @@ class DocumentTest(unittest.TestCase):
         self.assertEqual(tune(d)[0][:3], (0, 1, 55))     # 离后面的 C4 最近的 G
         beside = d.around(chosen[0], 1)
         d.change(d.write_note, beside, "G", "quarter")
-        d.change(d.tie, chosen[0])
+        d.change(d.tie, chosen[:1])
         self.assertEqual(tune(d)[0][:3], (0, 2, 55))
         version = d.version
         d.change(d.delete, chosen)
@@ -142,8 +143,33 @@ class PhrasingTest(unittest.TestCase):
         d.change(d.slur, a[:3])
         d.change(d.delete, [a[2]])
         self.assertEqual(self.slurs(d), [])
+        d.change(d.slur, a[:1])              # 只选一个音：连到下一个
+        self.assertEqual(self.slurs(d), [(a[0], "start"), (a[1], "stop")])
         with self.assertRaises(EditError):
-            d.change(d.slur, a[:1])
+            d.change(d.slur, self.names(d)[-1:])
+
+    def test_tie_joins_the_chosen_notes(self):
+        d = document(FOUR, EMPTY)
+        a = self.names(d)
+        d.change(d.set_length, a[0], "half")
+        d.change(d.paste, a[2], d.copy(a[:1]))
+        a, before = self.names(d), tune(d)
+        self.assertEqual([x[:3] for x in before], [(0, 2, 60), (2, 4, 60)])
+        d.change(d.tie, a[:2])               # 选中两个：连的是这两个，不是最后一个和它后面的
+        self.assertEqual([x[:3] for x in tune(d)], [(0, 4, 60)])
+        d.change(d.tie, a[:2])
+        self.assertEqual([x[:3] for x in tune(d)], [(0, 2, 60), (2, 4, 60)])
+
+    def test_flip_turns_the_whole_beam(self):
+        beamed = "".join(note(p, .5, "eighth", extra="") for p in ("B4", "C5")) + "".join(note(p) for p in ("C4", "D4", "E4"))
+        d = document(beamed)
+        a = self.names(d)
+        d.change(d.set_length, a[1], "eighth")       # 重新连一次符尾
+        stems = lambda: [n.findtext("stem") for n in d.root.iter("note")]
+        d.change(d.flip, a[:1])              # 高的音本来朝下；连在一起的两个一起翻
+        self.assertEqual(stems(), ["up", "up", None, None, None])
+        d.change(d.flip, [a[1], a[2]])
+        self.assertEqual(stems(), ["down", "down", "down", None, None])
 
     def test_long_note_does_not_double_the_slur(self):
         d = document(FOUR, EMPTY)
@@ -352,13 +378,13 @@ class DraftTest(unittest.TestCase):
 
 class EngravingTest(unittest.TestCase):
     def test_every_note_has_a_place(self):
-        d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (2, "#000000", "#FFFFFF", (None, None))
+        d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (2, "#000000", "#FFFFFF", (None, None), Paper().units)
         self.addCleanup(engraver.close)
         first = engraver.ask(d.xml, look)
         kind, _, pages = engraver.wait_for(first)
         self.assertEqual(kind, "whole")
         self.assertEqual(set().union(*(p.spots for p in pages)), set(d.notes))
-        self.assertEqual({(p.width, p.height) for p in pages}, {(1239, 1752)})        # 每一页都一样大
+        self.assertEqual({(p.width, p.height) for p in pages}, {(1239, 1753)})        # 每一页都一样大
         drawing, down = engraver.wait_for(engraver.ask_row(first, (0, 0)))[4:]
         white = (None, None)
         for scale in (1, 2.5):               # 画出来的线就在记下的位置上
@@ -399,16 +425,37 @@ class EngravingTest(unittest.TestCase):
         d.change(d.set_lyric, next(iter(d.notes)), "晚风wind")
         made = []
         for chosen in ((None, None), (None, (latin, tuple(fonts[1][latin])))):
-            asked = engraver.ask(d.xml, (2, "#000000", "#FFFFFF", chosen))
+            asked = engraver.ask(d.xml, (2, "#000000", "#FFFFFF", chosen, Paper().units))
             page = engraver.wait_for(asked)[2][0]
             drawing, down = engraver.wait_for(engraver.ask_row(asked, (0, 0)))[4:]
             made.append((paint((1239, 600), "#FFFFFF", [], [(drawing, 0, down, 1)], chosen).tobytes(), page.words))
         self.assertNotEqual(made[0][0], made[1][0])
         self.assertNotEqual(made[0][1], made[1][1])
 
+    def test_paper_and_pdf(self):
+        self.assertEqual((Paper().units, Paper("A4", True, 200).units), ((3260, 4611), (2305, 1630)))
+        self.assertEqual([round(v) for v in Paper("Letter").points], [612, 792])
+        d, engraver = Document(load_tree(EXAMPLE)), Engraver()
+        self.addCleanup(engraver.close)
+        counts = []
+        for paper in (Paper(), Paper("A5", size=160), Paper(OWN, size=60, width=400, height=300)):
+            look = 2, "#000000", "#FFFFFF", (None, None), paper.units
+            pages = engraver.wait_for(engraver.ask_print(d.xml, look))[2]
+            self.assertAlmostEqual(pages[0][0].width / pages[0][0].height, paper.mm[0] / paper.mm[1], delta=.01)
+            self.assertTrue(all(len(rows) == len(page.systems) for page, rows in pages))
+            with tempfile.TemporaryDirectory() as folder:
+                file = Path(folder) / "晚风.pdf"
+                save_pdf(file, pages, paper.points, [(100, 40, 30, "start", "晚风 Wind")], (None, None), "晚风")
+                data = file.read_bytes()
+            self.assertTrue(data.startswith(b"%PDF"))
+            self.assertEqual(data.count(b"/Type /Page\n"), len(pages))
+            counts.append(sum(len(rows) for _, rows in pages))
+        self.assertGreater(counts[1], counts[0])     # 纸小，一行放得下的小节少，行数就多
+        self.assertGreater(counts[0], counts[2])
+
     def test_heading_and_line_breaks(self):
         """有谱头时五线谱往下挪；自己定的换行照做，单独重排一行也还在原处。"""
-        d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (2, "#000000", "#FFFFFF", (None, None))
+        d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (2, "#000000", "#FFFFFF", (None, None), Paper().units)
         self.addCleanup(engraver.close)
         d.change(heading.write, d, dict.fromkeys(heading.FIELDS, ""))
         rows = lambda pages: [sorted({d.place[n][1] for n, s in p.spots.items() if s[2] == r}) for p in pages for r in range(len(p.systems))]
@@ -624,6 +671,21 @@ class SmallThingsTest(unittest.TestCase):
         self.assertGreater(first.std(), .2)
         self.assertLess(max(np.corrcoef(first, np.roll(second, k))[0, 1] for k in range(-4, 5)), .5)
         self.assertLess(abs(np.median(second)), .1)
+
+    def test_second_person_stays_in_tune(self):
+        """快慢时早时晚，音高不能跟着偏：以前最多偏 40 音分，两个人唱同一个音就打架。"""
+        notes = [Note(k * .6, k * .6 + .6, m) for k, m in enumerate((69, 74, 72, 70, 69, 69, 65, 69))]
+        t = np.arange(int(4.8 * SR)) / SR
+        midi = np.array([n.midi for n in notes])[np.minimum((t / .6).astype(int), 7)]
+        phase = 2 * np.pi * np.cumsum(440 * 2 ** ((midi - 69) / 12)) / SR
+        wave = (sum(np.sin(k * phase) / k for k in range(1, 9)) * .1).astype(np.float32)
+        for person in range(1, 7):
+            made = _double(wave, person, notes, 0)
+            sung, written = _pitch(made, notes, 0)
+            for n in notes:
+                here = slice(int(n.start * 100) + 12, int(n.end * 100) - 10)
+                self.assertLess(abs(np.nanmedian((sung - written)[here])), .15, (person, n))
+            self.assertLess(np.abs(np.diff(made, 2)).max(), 1.6 * np.abs(np.diff(wave, 2)).max())     # 接缝处没有咔嗒声
 
     def test_ping_sounds_while_paused(self):
         player = Player(Mixer())

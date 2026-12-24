@@ -14,7 +14,7 @@ from PIL import Image, ImageTk
 from . import fonts, heading
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of
 from .drawing import paint
-from .engraving import GAP, SCALE, SHEET
+from .engraving import GAP, SCALE
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength,
                     strength, stretch)
@@ -45,6 +45,7 @@ class StaffView:
         self.layout = self.whole = self.latest = 0       # 画面上是第几次排的；最近一次排整份、排一行的号码
         self.shown, self.crowd, self.found_marks = None, {}, (None, {})
         self.selected, self.anchor, self.typing = [], None, False
+        self.printing = None, None           # 正在排、准备导出的那一次，和排好后做什么
         self.writing = False                 # 正在用鼠标写音
         self.panel = None                    # 开着的“记号”面板
         self.breaks = set()                  # 上次排版时，用户让哪些小节从新的一行开始
@@ -86,7 +87,7 @@ class StaffView:
             key = next(k for k, v in KEYS.items() if v == value)
             self.keys[value] = self._note_key(tools, value, lambda v=value: self.set_length(v), t(NAMES[value]), key)
         self.keys["dot"] = self._note_key(tools, "dot", self.toggle_dot, t("附点"), ".")
-        self.keys["tie"] = self._note_key(tools, "tie", self.tie, t("延音线：和后面同样高的音连成一个长音"), "T")
+        self.keys["tie"] = self._note_key(tools, "tie", self.tie, t("延音线：和后面同样高的音连成一个长音。选中几个音，就把它们连起来"), "T")
         self.write_button = self.app._button(tools, t("写音"), self.toggle_writing, width=60)
         self._explain(self.write_button, t("先选长短，再在五线谱上点，点哪里就写在哪里"), "N").pack(side="left", padx=(8, 0))
         self.mark_button = self.app._button(tools, t("记号"), self.open_marks, width=60)
@@ -125,7 +126,8 @@ class StaffView:
         c = self.canvas
         c.bind("<Configure>", self._resized)
         c.bind("<Button-1>", self._press)
-        c.bind("<Shift-Button-1>", lambda e: self._press(e, extend=True))
+        c.bind("<Shift-Button-1>", lambda e: self._press(e, "between"))
+        c.bind("<Control-Button-1>", lambda e: self._press(e, "one more"))
         c.bind("<B1-Motion>", self._drag_note)
         c.bind("<ButtonRelease-1>", self._release)
         c.bind("<Double-Button-1>", self._double)
@@ -145,7 +147,7 @@ class StaffView:
             "<Prior>": lambda: self._scroll("scroll", -self.canvas.winfo_height() + 60, "units"),
             "<Next>": lambda: self._scroll("scroll", self.canvas.winfo_height() - 60, "units"),
             "<Control-Home>": lambda: self._scroll("moveto", 0), "<Control-End>": lambda: self._scroll("moveto", 1),
-            "<Delete>": self.delete, "<BackSpace>": self.delete, "<period>": self.toggle_dot, "<Key-t>": self.tie, "<Key-s>": self.slur,
+            "<Delete>": self.delete, "<BackSpace>": self.delete, "<period>": self.toggle_dot, "<Key-t>": self.tie, "<Key-s>": self.slur, "<Key-x>": self.flip,
             "<Control-l>": self.write_words, "<Control-c>": self.copy, "<Control-x>": self.cut, "<Control-v>": self.paste,
             "<Return>": self.toggle_break, "<Escape>": self._escape, "<Key-n>": self.toggle_writing, "<Key-N>": self.toggle_writing,
         }.items():
@@ -312,10 +314,14 @@ class StaffView:
                 if -1.2 * g < y - page.top - wy < .5 * g and -.8 * g < x - wx < 4 * g and name in self.app.document.notes]
         return min(near)[1] if near else None
 
-    def _press(self, event, extend=False):
+    def _press(self, event, more=None):
+        """按下鼠标。more 是 between（按着 Shift，选到这里）或 one more（按着 Ctrl，多选一个或少选一个）。"""
         self.close_entry()
         self._take_force()                   # 填了力度没按回车，就点了别处
         self.canvas.focus_set()
+        if more:
+            self._choose_more(event, more)
+            return
         if self.writing:
             self._write_here(event)
             return
@@ -341,9 +347,7 @@ class StaffView:
         self.typing = False
         if not name and row is not None:
             name = self._empty_at(event, i, row)
-        if name and extend and self.anchor in self.app.document.notes:
-            self.select(self.app.document.between(self.anchor, name), anchor=self.anchor)
-        elif name:
+        if name:
             if name not in self.selected or len(self.selected) < 2:
                 self.select([name])
             self.drag = event.y, 0
@@ -358,6 +362,20 @@ class StaffView:
                 at = self._time_at(i, row, self.canvas.canvasx(event.x))
                 if at is not None:
                     self.app._seek(at, show=False)
+
+    def _choose_more(self, event, more):
+        """按着 Shift 或 Ctrl 点音符：只管选，开着“写音”也不会写。"""
+        self._unpick()
+        self.typing, document = False, self.app.document
+        name, i, row = self._spot_at(event)
+        if not name and row is not None:
+            name = self._empty_at(event, i, row)
+        if not name:
+            return
+        if more == "between" and self.anchor in document.notes:
+            self.select(document.between(self.anchor, name), anchor=self.anchor)
+        else:
+            self.select(document.in_order(set(self.selected) ^ {name}), anchor=name)
 
     def _empty_at(self, event, i, row):
         """点在空小节里任何地方，都算点中那个休止符。"""
@@ -613,8 +631,7 @@ class StaffView:
 
     def tie(self):
         self.typing = False
-        name = self._one()
-        self._edit([name], lambda d: d.tie(name), sound=False)
+        self._edit(list(self.selected), lambda d, names=list(self.selected): d.tie(names), sound=False)
 
     def delete(self):
         self.typing = False
@@ -659,7 +676,8 @@ class StaffView:
                      (t("歌词延长线（加上或去掉）"), self.toggle_extend)], 3, t("线，画在选中的一段音下面"), plain=True)
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
-                     (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark"))], 3,
+                     (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
+                     (t("翻转符干"), self.flip)], 3,
                     t("唱法和连音，加在选中的音上；已经有了就去掉"), plain=True)
         box.grid_of([(t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
                      (t("上波音"), sign("inverted-mordent")), (t("下波音"), sign("mordent")), (t("回音"), sign("turn"))], 3,
@@ -674,6 +692,9 @@ class StaffView:
             return False
         window.destroy()
         return True
+
+    def flip(self):
+        self._edit(list(self.selected), lambda d, names=list(self.selected): d.flip(names), sound=False)
 
     def slur(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.slur(names), sound=False)
@@ -976,11 +997,9 @@ class StaffView:
         if self.titles[0] != document.version:
             self.titles = document.version, heading.lines(document.root)
         page, f = self.pages[0], self.drawn
-        for line in self.titles[1]:
-            x, anchor = {"left": (heading.EDGE_X * f, "w"), "center": (page.width / 2, "center"),
-                         "right": (page.width - heading.EDGE_X * f, "e")}[line.side]
-            c.create_text(x, page.top + line.y * f, text=line.text, anchor=anchor, fill=shade(INK), tags="title",
-                          font=(fonts.face(self.app.fonts, line.text), -max(round(line.size * f), 1)))
+        for x, y, size, side, words in heading.spots(self.titles[1], page.width / f):
+            c.create_text(x * f, page.top + y * f, text=words, anchor={"start": "w", "middle": "center", "end": "e"}[side],
+                          fill=shade(INK), tags="title", font=(fonts.face(self.app.fonts, words), -max(round(size * f), 1)))
 
     def toggle_break(self):
         """选中的小节后面换到下一行，或者取消。"""
@@ -1079,9 +1098,17 @@ class StaffView:
         entry.bind("<Shift-Tab>", lambda e: go(-1, None))
         entry.bind("<space>", lambda e: go(1))
         entry.bind("<minus>", lambda e: go(1, True))
+
+        def arrow(step):
+            """字还没改（全选着），或者光标已经到头了，左右方向键就去旁边的歌词；不然在字里面移动。"""
+            whole = entry.selection_present() and entry.index("sel.first") == 0 and entry.index("sel.last") == entry.index("end")
+            if whole or not entry.selection_present() and entry.index("insert") == (entry.index("end") if step > 0 else 0):
+                return go(step, None)
+        entry.bind("<Right>", lambda e: arrow(1))
+        entry.bind("<Left>", lambda e: arrow(-1))
         entry.bind("<Escape>", lambda e: (self.close_entry(save=False), "break")[1])
         entry.bind("<FocusOut>", lambda e: self.close_entry())
-        self.app.tell(t("空格到下一个音，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，Esc 取消"))
+        self.app.tell(t("空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，Esc 取消"))
 
     def _word_place(self, i, name):
         """一个音的歌词写在哪里：(左边, 中间的高度, 字的大小)，单位是画布上的像素。"""
@@ -1139,7 +1166,7 @@ class StaffView:
 
     @property
     def look(self):
-        return list(SPACES.values())[self.app.space_choice], shade(INK), shade(CARD), self.app.fonts
+        return list(SPACES.values())[self.app.space_choice], shade(INK), shade(CARD), self.app.fonts, self.app.paper.units
 
     def _resized(self, event):
         if event.width != self.shown_width:
@@ -1153,10 +1180,13 @@ class StaffView:
     def _fit(self):
         """没有自己调过大小时，一页纸正好和窗口一样宽。"""
         if self.zoom is None and self.shown_width > 50:
-            width = SHEET[0] * SCALE / 100
-            self._zoom_to(min((self.shown_width - 2 * MARGIN * self.s) / width, 1.3 * self.s))
+            self._zoom_to(self._fitting(self.pages[0].width / self.drawn if self.pages else self.app.paper.units[0] * SCALE / 100))
         elif self.zoom is not None:
             self._zoom_to(self.zoom * self.s)
+
+    def _fitting(self, width):
+        """宽 width 的纸放大多少，正好和窗口一样宽。窗口很宽时，也不会比 A4 纸的 1.3 倍还大。"""
+        return min(self.shown_width - 2 * MARGIN * self.s, 1.3 * self.s * max(width, 1239)) / width
 
     def engrave_soon(self, wait=1):
         if self.waiting:
@@ -1189,6 +1219,11 @@ class StaffView:
         if not quick or self.whole > self.layout:            # 正在排的整份已经旧了，也要重排
             self.engrave_soon()
 
+    def print_out(self, done):
+        """重新排一份黑字白纸的。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
+        look = (self.look[0], "#000000", "#FFFFFF", *self.look[3:])
+        self.printing = self.engraver.ask_print(self.app.document.xml, look), done
+
     @property
     def busy(self):
         """是不是在等排好的结果。"""
@@ -1208,7 +1243,13 @@ class StaffView:
             if kind == "whole":
                 if number == self.whole:
                     self._put_pages(number, *result)
+            elif kind == "print":
+                if number == self.printing[0]:
+                    self.printing[1](*result)
             elif kind == "failed":
+                if number == self.printing[0]:
+                    self.printing[1](None)
+                    continue
                 self.app.speed.note(f"engraving failed: {result[0]}")
                 self.heights.pop(number, None)
                 if not self.pages:
@@ -1234,6 +1275,9 @@ class StaffView:
         held = self._held()
         kept = {tuple(bars): self.rows.get((i, r)) for i, page in enumerate(self.pages) for r, bars in enumerate(page.bars)}
         self.layout, self.rows, self.asked, self.beats = number, {}, set(), {}
+        if self.zoom is None and self.shown_width > 50 and not self.zooming:      # 可能换了一张大小不同的纸
+            self.scale = self.drawn = self._fitting(pages[0].width)
+        crowded = any(page.systems and page.systems[-1].bottom > page.height for page in pages)
         for i, page in enumerate(pages):
             page.resize(self.drawn)
             rows = [set() for _ in page.systems]
@@ -1261,6 +1305,8 @@ class StaffView:
         for place in sorted(self.asked, key=self._away):
             self.engraver.ask_row(self.layout, place)
         self._show(fresh=True)
+        if crowded:
+            self.app.tell(t("一行谱比纸还高，下面会被切掉。请到“文件 → 页面设置”把谱子改小，或者换大一点的纸"))
 
     def _away(self, place):
         """这一行离现在的画面有多远。"""

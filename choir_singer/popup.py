@@ -1,4 +1,4 @@
-"""弹出来的小面板和小窗口：顶端菜单、力度记号的选择都用它。放在窗口里面，点别处或按 Esc 就收起。"""
+"""弹出来的小面板和小窗口：顶端菜单、力度记号的选择都用它。点别处或按 Esc 就收起。"""
 import sys
 import tkinter as tk
 
@@ -7,26 +7,10 @@ import customtkinter as ctk
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, QUIET, SOFT, shade
 
 
-class Popup(tk.Frame):
+class Choices:
+    """面板里的各种选项。Popup 和 Sheet 都有。"""
+
     room = 0                                 # 小标题最宽多少，再长就换行；0 是不换
-
-    def __init__(self, app, owner=None):
-        """owner 是点了哪里弹出来的；点它自己不算点了别处。"""
-        close(app)
-        super().__init__(app, background=shade(CARD), highlightthickness=1, highlightbackground=shade(EDGE), highlightcolor=shade(EDGE))
-        self.app, self.owner = app, owner
-        self.s = ctk.ScalingTracker.get_widget_scaling(app)
-        self.on_close = lambda: None
-        app.popup = self
-
-    def show(self, x, y):
-        """x 和 y 是屏幕上的位置；靠边放不下就往里挪。"""
-        self.update_idletasks()
-        x, y = x - self.app.winfo_rootx(), y - self.app.winfo_rooty()
-        x = max(min(x, self.app.winfo_width() - self.winfo_reqwidth() - 4), 4)
-        y = max(min(y, self.app.winfo_height() - self.winfo_reqheight() - 4), 4)
-        self.place(x=x, y=y)
-        tk.Misc.tkraise(self)
 
     def font(self, size=13, **kw):
         return FONT, -round(size * self.s), *kw.get("style", ())
@@ -101,7 +85,41 @@ class Popup(tk.Frame):
         return False
 
 
-class Sheet(Popup):
+class Popup(Choices, tk.Toplevel):
+    """弹出来的面板，点了选项就收起。
+
+    它自己是一个没有边框的窗口，不画在主窗口里面：不然收起来的时候，下面被挡住的地方要一块一块重画，会留下残影。
+    """
+
+    def __init__(self, app, owner=None):
+        """owner 是点了哪里弹出来的；点它自己不算点了别处。"""
+        self.before = getattr(app, "popup", None)            # 换成另一个菜单时，新的画好了旧的才收
+        if self.before:
+            self.before.on_close()
+        super().__init__(app, background=shade(CARD), highlightthickness=1, highlightbackground=shade(EDGE), highlightcolor=shade(EDGE))
+        self.withdraw()
+        self.overrideredirect(True)
+        self.transient(app)
+        self.app, self.owner = app, owner
+        self.s = ctk.ScalingTracker.get_widget_scaling(app)
+        self.on_close = lambda: None
+        app.popup = self
+
+    def show(self, x, y):
+        """x 和 y 是屏幕上的位置；靠边放不下就往里挪。"""
+        self.update_idletasks()
+        app = self.app
+        x = max(min(x, app.winfo_rootx() + app.winfo_width() - self.winfo_reqwidth() - 4), app.winfo_rootx() + 4)
+        y = max(min(y, app.winfo_rooty() + app.winfo_height() - self.winfo_reqheight() - 4), app.winfo_rooty() + 4)
+        self.geometry(f"+{x}+{y}")
+        self.deiconify()
+        self.lift()
+        self.update_idletasks()
+        if self.before:
+            self.before.destroy()
+
+
+class Sheet(Choices, tk.Frame):
     """小窗口里面的一块面板：点了选项也不收起来。"""
 
     room = 270

@@ -20,10 +20,10 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import backup, draft, exporting, fonts, i18n, menus, piano, popup, session, settings, voices
+from . import backup, draft, exporting, fonts, heading, i18n, menus, paper, piano, popup, session, settings, voices
 from .cache import Cache
 from .document import Document, EditError, midi_of
-from .drawing import paint
+from .drawing import paint, save_pdf
 from .engraving import Engraver, hurry
 from .headers import Headers
 from .history import History
@@ -67,6 +67,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.document = None                 # 可以修改的谱子；score 是从它读出来的
         self.engraver, self.staff_zoom = Engraver(), None
         saved = settings.get("lyric_space")
+        self.paper = paper.saved()
         self.fonts, self.speed = fonts.saved(), SpeedLog()
         self.space_choice = saved if saved in range(len(SPACES)) else 1
         self.keep_wait = self.settle_wait = None         # 排着队的：保存设置、读出改过的旋律
@@ -94,7 +95,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.bind("<space>", self._space)
         self.bind("<Button-1>", lambda e: popup.close(self, e), add="+")
         self.bind("<Escape>", lambda e: popup.close(self))
-        for keys, action in (("s", self.save_project), ("o", self.choose_score), ("e", self.export_audio)):
+        self.bind("<Configure>", self._moved, add="+")
+        for keys, action in (("s", self.save_project), ("o", self.choose_score), ("e", self.export_audio), ("p", self.export_pdf)):
             self.bind(f"<Control-{keys}>", lambda e, action=action: self.working or action())
         self.bind("<F1>", lambda e: self.show_help())
         self.bind("<F10>", lambda e: (self.toggle_side(), "break")[1])
@@ -105,7 +107,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.bind(keys, lambda e, step=step: self.undo(step))
         for keys, factor in (("plus", 1.5), ("equal", 1.5), ("KP_Add", 1.5), ("minus", 1 / 1.5), ("KP_Subtract", 1 / 1.5)):
             self.bind(f"<{keys}>", lambda e, factor=factor: self.zoom(factor))
-        self.was = None
+        self.was = self.spot = None
         if sys.platform == "win32":
             self.bind("<Configure>", self._grown, add="+")
         self.after(80, self._poll)
@@ -114,6 +116,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.after(33, self._follow)
         self.after(1500, self._watch)
         self.after(BACKUP * 1000, self._keep_backup)
+
+    def _moved(self, event):
+        """窗口移动或者改了大小，菜单就收起来：它是单独的窗口，不会跟着走。"""
+        if event.widget is self and self.spot != (spot := (event.x, event.y, event.width, event.height)):
+            self.spot = spot
+            popup.close(self)
 
     def _grown(self, event):
         """窗口一下子变大很多（最大化）时，Windows 会先把新露出来的地方涂黑，再等各个部件一个一个画上去。
@@ -1052,6 +1060,46 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.stamp = modified(path)
         self.tell(t("谱子已存成“{name}”，可以用 MuseScore 打开", name=path.name))
 
+    def set_page(self):
+        """页面设置：纸张、方向和谱子大小。"""
+        if self.score and not self.working:
+            self.staff.close_entry()
+            if paper.ask(self, self._use_paper):
+                self.export_pdf()
+            self.staff.focus()
+
+    def _use_paper(self, new):
+        self.paper = new
+        paper.save(new)
+        self.staff.engrave_soon()
+
+    def export_pdf(self):
+        """把谱子导出成 PDF，每一页和窗口里看到的一样。"""
+        if not self.score or self.working:
+            return
+        self.staff.close_entry()
+        path = filedialog.asksaveasfilename(title=t("导出 PDF"), initialdir=str(self.path.parent), initialfile=self.path.stem + ".pdf",
+                                            defaultextension=".pdf", filetypes=[("PDF", "*.pdf")])
+        if not path:
+            return
+        path = Path(path) if path.lower().endswith(".pdf") else Path(path + ".pdf")
+        document, size, chosen, words = self.document, self.paper.points, self.fonts, heading.read(self.document.root)
+        lines = heading.lines(document.root)
+
+        def finish(pages):
+            try:
+                if pages is None:
+                    raise OSError(t("五线谱没有排出来"))
+                save_pdf(path, pages, size, heading.spots(lines, pages[0][0].width), chosen,
+                         words["title"].replace("\n", " ") or path.stem, words["composer"].replace("\n", " "))
+            except OSError as e:             # 最常见的是同名的 PDF 正开着
+                messagebox.showerror(t("合唱谱演唱"), t("PDF 没有存成。如果同名的 PDF 正开着，请先关掉它再试。") + f"\n\n{e}")
+                return
+            self.tell(t("PDF 存好了：{name}，一共 {count} 页", name=path, count=len(pages)))
+        self.tell(t("正在导出 PDF……"))
+        self.staff.print_out(finish)
+        self.staff.engrave_soon()            # 只改过几行时别处没有重排，这里一起排新，两边就完全一样
+
     def _changed(self):
         """有没有要保存的改动。只动了音量这类设置不算：每份谱子的设置本来就会自动记住。"""
         return bool(self.document) and (self.document.unsaved or
@@ -1676,7 +1724,7 @@ def sing_without_window(path, out):
     """不开窗口直接唱完一份谱子，再排出第一页五线谱。自动检查打包好的软件时使用。"""
     document, engraver = Document(load_tree(path)), Engraver()
     score = read_tree(document.root)
-    asked = engraver.ask(document.xml, (SPACES["适中"], "#000000", "#FFFFFF", (None, None)))
+    asked = engraver.ask(document.xml, (SPACES["适中"], "#000000", "#FFFFFF", (None, None), paper.Paper().units))
     for k in {default_voice(line) for line in score.lines}:
         if not voices.is_installed(k):
             voices.install(k)
