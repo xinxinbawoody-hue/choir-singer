@@ -86,7 +86,12 @@ jobs:
           name: check
           path: check
   mac:
-    runs-on: macos-latest
+    # 两个系统各打包、检查一遍。GitHub 上 M 系列的 Mac 有时没有空的，有一个成功就能用
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-15, macos-26]
+    runs-on: ${{ matrix.system }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -123,9 +128,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: check-mac
+          name: check-${{ matrix.system }}
           path: check
       - uses: actions/upload-artifact@v4
         with:
-          name: ChoirSinger-Mac
+          name: ChoirSinger-Mac-${{ matrix.system }}
           path: dist/ChoirSinger-Mac.zip
