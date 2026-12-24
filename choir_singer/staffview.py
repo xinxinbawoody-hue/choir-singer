@@ -33,7 +33,7 @@ LENGTHS = ["whole", "half", "quarter", "eighth", "16th", "32nd"]
 NAMES = {"whole": "全音符", "half": "二分音符", "quarter": "四分音符", "eighth": "八分音符", "16th": "十六分音符", "32nd": "三十二分音符"}
 KEYS = {"7": "whole", "6": "half", "5": "quarter", "4": "eighth", "3": "16th", "2": "32nd"}        # 和 MuseScore 一样
 LETTERS = "ABCDEFG"
-SIGNS = {-2: "𝄫", -1: "♭", 0: "", 1: "♯", 2: "×"}
+SIGNS = {-2: "♭♭", -1: "♭", 0: "", 1: "♯", 2: "×"}
 
 
 class StaffView:
@@ -720,10 +720,10 @@ class StaffView:
         window.name = "repeats"
         do = lambda action, *more: lambda: self._edit(list(self.selected), lambda d, names=list(self.selected): action(d, names, *more), False, False)
         sign = lambda text, kind: (text, do(repeats.jump, kind))
-        window.inside.grid_of([(t("反复选中的小节  𝄆 𝄇"), do(repeats.repeat)), (t("第一结尾"), do(repeats.ending, 1)), (t("第二结尾"), do(repeats.ending, 2))],
+        window.inside.grid_of([(t("反复选中的小节  |: :|"), do(repeats.repeat)), (t("第一结尾"), do(repeats.ending, 1)), (t("第二结尾"), do(repeats.ending, 2))],
                               3, t("先选中一段音，再点。已经有了就去掉"), plain=True)
-        window.inside.grid_of([sign(t("D.C.（回到开头）"), "dacapo"), sign(t("D.S.（回到 𝄋）"), "dalsegno"), sign("𝄋 Segno", "segno"),
-                               sign("Fine", "fine"), sign("To Coda", "tocoda"), sign("𝄌 Coda", "coda")],
+        window.inside.grid_of([sign(t("D.C.（回到开头）"), "dacapo"), sign(t("D.S.（回到 Segno）"), "dalsegno"), sign("Segno", "segno"),
+                               sign("Fine", "fine"), sign("To Coda", "tocoda"), sign("Coda", "coda")],
                               3, t("跳转。跳回去以后，唱到 Fine 就结束，唱到 To Coda 就跳到 Coda"), plain=True)
         window.inside.grid_of([(t("去掉这几个小节里所有的反复和跳转"), do(repeats.clear))], 1, plain=True)
         self._show_panel()

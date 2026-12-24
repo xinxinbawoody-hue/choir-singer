@@ -1758,7 +1758,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _pianos(self):
         """钢琴是第几个声部；一份谱子可能有两架钢琴。"""
-        return sorted({self._part_of(row) for row in self.rows if row.line.piano})
+        return sorted({self._part_of(row) for row in self.rows if row.line.piano and not row.line.tool})
 
     def auto_pedal(self):
         """按和声给钢琴加踏板线。在钢琴上选中了一段，就只加那一段。"""
@@ -1791,7 +1791,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.tell(t("没有要加的踏板线：已经都有了，或者这里不适合踩踏板"))
             return
         for row in self.rows:
-            if row.line.piano:
+            if row.line.piano and not row.line.tool:
                 row.line.pedalled = True
                 self.headers.refresh(row)
         self.tell(t("加了 {count} 条踏板线，不满意可以拖它的两头，或者按 Ctrl+Z 撤回", count=sum(added)))

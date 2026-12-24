@@ -26,7 +26,7 @@ def too_high(document):
     for p, part in enumerate(document.parts):
         limits, clefs = _range(document.title(p)), part.findall("measure/attributes/clef")
         midis = [midi_of(note) for note in part.iterfind("measure/note") if note.find("pitch") is not None]
-        if limits and limits[1] < 70 and midis and max(midis) > limits[1] and min(midis) - 12 >= limits[0] - 4 and clefs and all(
+        if limits and limits[1] < 70 and part.find("measure/attributes/transpose") is None and midis and max(midis) > limits[1] and min(midis) - 12 >= limits[0] - 4 and clefs and all(
                 clef.findtext("sign") == "G" and not int(clef.findtext("clef-octave-change") or 0) for clef in clefs):
             found.append(p)
     return found

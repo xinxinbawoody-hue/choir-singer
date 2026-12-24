@@ -6,7 +6,7 @@ from pathlib import Path
 from choir_singer import check, i18n
 from choir_singer.document import Document
 from choir_singer.marks import tempo_word
-from choir_singer.score import ScoreError, level_at, load_tree, read_score, read_tree
+from choir_singer.score import ScoreError, _tool, level_at, load_tree, read_score, read_tree
 
 
 def note(p, d=1, lyric="", chord=False, voice=1, extra="", syllabic="single"):
@@ -150,6 +150,20 @@ class ScoreTest(unittest.TestCase):
         for line in score.lines:
             self.assertEqual([(n.start, n.end) for n in line.notes], [(0, 1), (1, 3), (3, 6)])
         self.assertEqual((score.seconds(4), score.beat(3)), (6, 2))
+
+    def test_instruments_are_played_and_voices_sung(self):
+        for name, program, tool in (("Soprano", "1", None), ("Tenor", "49", None), ("Bass", "", None), ("Violin", "", 48), ("Alto Sax", "66", 65),
+                                    ("Bass", "34", 33), ("小提琴", "41", 40), ("Piano", "", 0), ("Harpsichord", "7", 0), ("合唱", "53", None)):
+            self.assertEqual(_tool(name, program), tool, name)
+        score = read(("Soprano", note("C5", 1, "天") + note("D5", 1, "地")), ("Violin", note("C6") + note("D6")), ("Alto", note("E4") + note("F4")))
+        self.assertEqual([(line.name, line.piano) for line in score.lines], [("Soprano", False), ("Violin", True), ("Alto", False)])
+        self.assertEqual(sung(score.lines[2]), "天地")
+        self.assertIn("Violin", str(score.warnings[0]))
+
+    def test_transposing_instruments_sound_where_they_should(self):
+        shift = "<attributes><transpose><chromatic>-2</chromatic><octave-change>-1</octave-change></transpose></attributes>"
+        clarinet, piano = read_lines(("Clarinet", note("C5"), shift + note("C5")), ("Piano", note("C5"), note("C5")))
+        self.assertEqual([n.midi for n in clarinet.notes + piano.notes], [72, 58, 72, 72])
 
     def test_written_tempo_words(self):
         says = lambda text, more="": f"<direction><direction-type><words>{text}</words></direction-type>{more}</direction>"

@@ -16,7 +16,11 @@ from .i18n import Text
 
 STEP = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 DYNAMICS = {"ppp": .30, "pp": .40, "p": .55, "mp": .70, "mf": .85, "f": 1.0, "ff": 1.15, "fff": 1.3}
-PIANO = re.compile(r"piano|klavier|钢琴|鋼琴|伴奏", re.I)
+PIANO = re.compile(r"piano|\bpno\b|klavier|cembalo|harpsichord|钢琴|鋼琴|伴奏", re.I)
+VOICE = re.compile(r"sopran|mezzo|\balto?s?\b|contralto|tenor|bariton|\bbass(us|o)?\b|voice|vocal|choir|chorus|cantus|\blead\b|^(s|a|t|b)\.? ?\d?$|[女男童]|合唱|独唱|领唱|主唱|人声|[高中低]音部", re.I)
+TOOL = re.compile(r"violin|viola|cello|(contra|double|string|electric|acoustic) ?bass\b|guitar|flute|piccolo|oboe|clarinet|bassoon|\bhorn|trumpet|trombone|tuba|sax|"
+                  r"\bharp|organ\b|continuo|\bstrings?\b|recorder|ukulele|banjo|mandolin|\blute|accordion|celesta|vibraphone|marimba|xylophone|glockenspiel|"
+                  r"timpani|keyboard|synth|[提月板]琴|小提|大提|吉他|贝斯|笛|箫|单簧|双簧|管$|圆号|小号|长号|竖琴|风琴|弦乐|二胡|古筝|琵琶|键盘|合成器|定音鼓", re.I)
 AFTER_STAFF = ("beam", "notations", "lyric", "play", "listen")
 AFTER_VOICE = ("type", "dot", "accidental", "time-modification", "stem", "notehead", "notehead-text", "staff") + AFTER_STAFF
 HANZI = re.compile(r"[\u3400-\u9fff]")
@@ -55,6 +59,7 @@ class Line:
     guessed: bool = False                                         # 谱子上没写踏板，pedal 是按和声猜的
     written: list = field(default_factory=list)                   # 谱子原来的 loudness，用户改了力度也留着
     part: object = None                                           # 同一个声部拆成几条线时，它们的这个值相同
+    tool: int | None = None                                       # 不是钢琴的乐器：MIDI 音色从 0 数起是第几号
     key: str = ""                                                 # 声部编号加上是第几条线：改了名字也不变
 
     @property
@@ -263,7 +268,7 @@ def _play_order(parts, warnings):
         signs[codas[0]] = signs[codas[0]] - {"coda"} | {"tocoda"}
         codas = codas[1:]
     if where("dalsegno") and not where("segno"):
-        warnings.append(Text("谱子里写了 D.S.，但是没有找到 𝄋 记号，所以没有跳回去唱。"))
+        warnings.append(Text("谱子里写了 D.S.，但是没有找到 Segno 记号，所以没有跳回去唱。"))
 
     order, i, start, turn, played = [], 0, 0, 1, set()
     ending = None                          # 正在经过的“跳房子”
@@ -353,9 +358,7 @@ def read_tree(root, known=None):
     if root.tag != "score-partwise":
         raise ScoreError(Text("这种 MusicXML 格式不支持，请用 MuseScore 重新导出。"))
     names = {p.get("id"): (p.findtext("part-name") or p.get("id")).strip() for p in root.iter("score-part")}
-    # MIDI 音色 1 到 8 是各种钢琴
-    pianos = {p.get("id") for p in root.iter("score-part")
-              if (p.findtext("midi-instrument/midi-program") or "").strip() in map(str, range(1, 9))}
+    tools = {p.get("id"): _tool(names[p.get("id")], (p.findtext("midi-instrument/midi-program") or "").strip()) for p in root.iter("score-part")}
     warnings, tempos, lines, bars, times, meters = [], [], [], [], {}, []
     parts = root.findall("part")
     if not parts:
@@ -365,10 +368,13 @@ def read_tree(root, known=None):
     for part in parts:
         name = " ".join(names.get(part.get("id"), part.get("id")).split()) or part.get("id")      # 有的软件把名字分成几行写
         measures = part.findall("measure")
-        units, d, fifths, signs, sign = [], 1, 0, [], None             # 每个小节里一拍分成几份、是几个升降号、什么拍号
+        units, d, fifths, shift, signs, sign = [], 1, 0, 0, [], None   # 每个小节里一拍分成几份、是几个升降号、移调乐器差几个半音、什么拍号
         for m in measures:
             d, fifths = int(m.findtext("attributes/divisions") or d), int(m.findtext("attributes/key/fifths") or fifths)
-            units.append((d, fifths))
+            change = m.find("attributes/transpose")
+            if change is not None:
+                shift = round(float(change.findtext("chromatic") or 0)) + 12 * int(change.findtext("octave-change") or 0)
+            units.append((d, fifths, shift))
             sign = _time_sign(m.find("attributes/time")) or sign
             signs.append(sign)
         voices, dyn, wedges, pedal, clock, starts, lengths = {}, {}, {}, [], 0.0, [], []
@@ -385,9 +391,12 @@ def read_tree(root, known=None):
         words = [any(n["lyric"] for n in chord) for voice in voices.values() for chord in voice.values()]
         # 两行的钢琴谱下面偶尔写着几个字，还是钢琴；十个音里有一个以上带歌词，才是写在钢琴谱表上的合唱
         few = sum(words) <= (len(words) / 10 if len({staff for staff, _ in voices}) > 1 else 0)
-        if few and (part.get("id") in pianos or PIANO.search(name)):
+        tool = tools.get(part.get("id"))
+        if few and tool is not None:
             lines.append(_read_piano(name, voices, dyn, wedges, pedal, clock))
-            lines[-1].key = part.get("id")
+            lines[-1].key, lines[-1].tool = part.get("id"), tool or None
+            if tool:
+                warnings.append(Text("“{name}”是乐器，不唱，用钢琴的声音弹。要它唱就写上歌词。", name=name))
             continue
         split = 0
         for (staff, voice), chords in sorted(voices.items()):
@@ -419,6 +428,22 @@ def read_tree(root, known=None):
         line.pedal = [(to_sec(a), to_sec(b)) for a, b in line.pedal]
     return Score(lines, warnings, [(to_sec(t), number) for t, number in bars],
                  {name: [to_sec(t) for t in starts] for name, starts in times.items()}, marks, meters)
+
+
+def _tool(name, program):
+    """没有歌词的声部是钢琴（0）、别的乐器（MIDI 音色，从 0 数起）还是人声（None）。
+
+    音色 1 到 8 是各种钢琴，53 到 55 是人声。很多软件不管什么声部都写 1，这时候听名字的。
+    """
+    number = int(program) - 1 if program.isdigit() else -1
+    other = 8 <= number < 128 and number not in (52, 53, 54)
+    if PIANO.search(name):
+        return 0
+    if VOICE.search(name) and not TOOL.search(name) and number not in range(32, 40):
+        return None
+    if TOOL.search(name) or other:
+        return number if other else 0 if number == 0 and re.search("keyboard|键盘", name, re.I) else TOOL_SOUND
+    return 0 if 0 <= number < 8 else None
 
 
 def _time_sign(time):
@@ -527,6 +552,7 @@ def _guess_pedal(notes, bars):
 
 
 SHORT = .125                                 # 颤音、波音里的一个音有几拍
+TOOL_SOUND = 48                               # 不知道是什么音色的乐器，导出 MIDI 时写成弦乐
 ROLL = .08                                   # 琶音里一个音比前一个晚几拍
 STACCATO, ACCENT = {"staccato", "staccatissimo", "spiccato"}, {"accent", "strong-accent"}
 
@@ -643,12 +669,12 @@ def _strength(note):
     return float(note.get("dynamics")) * .9 if note.get("dynamics") else None
 
 
-def _read_again(measure, known, divisions, fifths, begin, verse, voices, dyn, wedges, pedal, tempos, times):
+def _read_again(measure, known, divisions, fifths, shift, begin, verse, voices, dyn, wedges, pedal, tempos, times):
     """读一个小节，记到后面这几样里，返回小节结束的时间。读过的就用上次的，只挪一下时间。"""
-    seen, how = {} if known is None else known[id(measure)], (divisions, fifths, verse)
+    seen, how = {} if known is None else known[id(measure)], (divisions, fifths, shift, verse)
     if how not in seen:
         fresh = {}, {}, {}, [], [], {}
-        seen[how] = _read_measure(measure, divisions, fifths, 0.0, verse, *fresh), fresh
+        seen[how] = _read_measure(measure, divisions, fifths, shift, 0.0, verse, *fresh), fresh
     length, found = seen[how]
     for key, chords in found[0].items():
         mine = voices.setdefault(key, {})
@@ -664,7 +690,7 @@ def _read_again(measure, known, divisions, fifths, begin, verse, voices, dyn, we
     return begin + length
 
 
-def _read_measure(measure, divisions, fifths, begin, verse, voices, dyn, wedges, pedal, tempos, times):
+def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, wedges, pedal, tempos, times):
     now = longest = last_start = begin
     roll = tremolo = None
     signs, waiting, graces = set(), {}, []           # waiting 是还没等到主音的倚音
@@ -699,7 +725,7 @@ def _read_measure(measure, divisions, fifths, begin, verse, voices, dyn, wedges,
                 group = waiting.setdefault(voice_key(el), [])
                 if el.find("chord") is None or not group:
                     group.append([])
-                group[-1].append(dict(id=el.get("id"), midi=_midi(el.find("pitch")), short=el.find("grace").get("slash") == "yes",
+                group[-1].append(dict(id=el.get("id"), midi=_midi(el.find("pitch")) + shift, short=el.find("grace").get("slash") == "yes",
                                       strength=_strength(el)))
         elif el.tag == "note" and el.find("cue") is None:
             length = float(el.findtext("duration") or 0) / divisions
@@ -742,7 +768,7 @@ def _read_measure(measure, divisions, fifths, begin, verse, voices, dyn, wedges,
                     last = k + 1 == len(pieces)
                     # 和弦里只有带记号的那个音在动，别的音一直按着
                     moved = _neighbour(pitch, step, fifths) if step and own else 0
-                    add(main + at, start + length if last else main + pieces[k + 1][0], _midi(pitch) + moved,
+                    add(main + at, start + length if last else main + pieces[k + 1][0], _midi(pitch) + shift + moved,
                         tie=not own if k else not graces and any(t.get("type") == "stop" for t in el.findall("tie")),
                         breath=last and bool(signs & {"breath-mark", "caesura"}), staccato=len(pieces) == 1 and bool(signs & STACCATO),
                         accent=not k and bool(signs & ACCENT), tremolo=tremolo if len(pieces) == 1 and not graces else None, **words)
