@@ -89,7 +89,7 @@ class Score:
 
     @cached_property                         # 界面每画一个音符都要用到，不能每次都从头数一遍
     def end(self):
-        return max(line.end for line in self.lines)
+        return max((line.end for line in self.lines), default=self.bars[-1][0] + 4 if self.bars else 4)       # 还没写音的空白谱子
 
 
 def seats(lines):
@@ -116,7 +116,12 @@ def load_tree(path):
     if path.suffix.lower() in (".mscz", ".mscx"):
         with tempfile.TemporaryDirectory() as folder:
             return _load_xml(_convert(path, Path(folder) / "score.musicxml"))
-    return _load_xml(path)
+    root = _load_xml(path)
+    for lyric in root.iter("lyric"):         # Finale 把第二段写成 part1verse2 这样
+        verse = re.fullmatch(r"part\d+verse(\d)", lyric.get("number", ""))
+        if verse:
+            lyric.set("number", verse[1])
+    return root
 
 
 def _find_musescore():
@@ -265,7 +270,7 @@ def read_tree(root):
     order = _play_order([p.findall("measure") for p in parts], warnings)
 
     for part in parts:
-        name = names.get(part.get("id"), part.get("id"))
+        name = " ".join(names.get(part.get("id"), part.get("id")).split()) or part.get("id")      # 有的软件把名字分成几行写
         measures = part.findall("measure")
         units, d, fifths = [], 1, 0          # 每个小节里一拍分成几份、是几个升降号
         for m in measures:
@@ -292,8 +297,6 @@ def read_tree(root):
                 which = f" {staff}-{voice}" + (f"-{i + 1}" if size > 1 else "") if len(voices) > 1 or size > 1 else ""
                 lines.append(Line(name + which, _pick_line(chords, i),
                                   _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which))
-    if not lines:
-        raise ScoreError(Text("谱子里没有可以唱的声部。"))
 
     _fill_missing_lyrics([line for line in lines if not line.piano], warnings)
     to_sec = _tempo_map(tempos)

@@ -27,6 +27,10 @@ You need a Mac with an Apple chip (M1 or later) and macOS 14 or later. Intel Mac
 2. The first time, macOS says it can't verify the app. Click Done, then go to System Settings → Privacy & Security and click Open Anyway. The app is not notarized by Apple. If macOS says that it contains malware, stop and tell the author in [Issues](../../issues).
 3. Everything else is the same as on Windows, with `⌘` in place of `Ctrl`.
 
+## Writing a score from scratch
+
+Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo and number of bars. Pick a note length and press `A` to `G` to write one note after another. Bars are added when you reach the end.
+
 ## Editing the score
 
 - Several scores can be open at once, one tab each. Drop files onto the window or press `Ctrl` + `O`. `Ctrl` + `Tab` goes to the next tab and `Ctrl` + `W` closes one. You can edit one score while another is being sung, and copy notes from one to another.

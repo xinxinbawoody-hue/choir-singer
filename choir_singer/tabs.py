@@ -21,6 +21,7 @@ class Work:
         self.rows, self.unknown, self.lost = [], [], []
         self.history = self.saved_state = None
         self.export_choice = None            # 上次导出到哪里、叫什么名字
+        self.new = False                     # 刚新建的，还没存过；path 只是给它起的名字
         self.stamp, self.changed = None, False       # 谱子文件的修改时间、是不是在别处改过了
         self.quality_choice, self.latin_choice, self.tuning_choice = 1, 0, 0
         self.backup, self.backed = Backup(), None    # 自动备份，和上次备份时的样子
@@ -40,7 +41,7 @@ class Work:
 
     @property
     def name(self):
-        return self.path.name if self.path else t("打开谱子")
+        return (self.path.stem if self.new else self.path.name) if self.path else t("打开谱子")
 
 
 def same_file(a, b):

@@ -7,8 +7,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from choir_singer import link, pedal, repeats, settings
+from choir_singer import blank, link, pedal, repeats, settings
 from choir_singer.document import Document, EditError
+from choir_singer.render import default_voice
 from choir_singer.score import load_tree, read_tree
 from choir_singer.tabs import same_file, shorten, titles
 
@@ -29,6 +30,31 @@ class TabsTest(unittest.TestCase):
     def test_one_file_written_two_ways(self):
         self.assertTrue(same_file(EXAMPLE, EXAMPLE.parent / ".." / "examples" / EXAMPLE.name))
         self.assertFalse(same_file(EXAMPLE, EXAMPLE.with_name("wanfeng-zh.musicxml")))
+
+
+class BlankTest(unittest.TestCase):
+    def test_every_kind_can_be_opened_and_written(self):
+        for kind, parts in blank.KINDS.items():
+            with self.subTest(kind):
+                d = Document(blank.make(parts, "送别", "某人", -3, (6, 8), 72, 5))
+                score = read_tree(d.root)
+                self.assertEqual((score.lines, score.warnings, len(score.bars)), ([], [], 5))
+                self.assertGreater(score.end, score.bars[-1][0])
+                for p in range(len(parts)):
+                    d.change(d.write_note, next(n for n, place in d.place.items() if place == (p, 0)), "G", "eighth")
+                lines = read_tree(d.root).lines
+                self.assertEqual([line.piano for line in lines], [clef is None for _, clef in parts])
+                self.assertAlmostEqual(lines[0].notes[0].end, 60 / 72 / 2, 3)
+                self.assertEqual({sum(e.length for e in d.events(d.measure(p, 0), "1")) for p in range(len(parts))}, {3 * d.divisions(0, 0)})
+
+    def test_file_names(self):
+        self.assertEqual(blank.file_name(" 送别: 第1/2版? "), "送别 第1 2版")
+        self.assertEqual(blank.file_name("..."), "新谱子")
+
+    def test_voices_follow_the_names(self):
+        low = lambda name: SimpleNamespace(name=name, piano=False, middle=50)
+        self.assertEqual([default_voice(low(name)) for name in ("女低", "Alto 2", "男高", "Voice")], ["qixuan", "qixuan", "tiger", "tiger"])
+        self.assertEqual(default_voice(SimpleNamespace(name="Tenor", piano=False, middle=72)), "tiger")
 
 
 class PedalTest(unittest.TestCase):
