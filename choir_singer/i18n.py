@@ -435,6 +435,13 @@ ENGLISH = {
         "Change tempo",
     "换速度…":
         "Change tempo…",
+    "同时打开几份谱子": "Several scores at once",
+    "“文件 → 打开谱子”、最右边的“＋”，或者把一份或几份谱子拖进窗口，都可以再打开。每份一个标签，点标签换过去，点 × 关掉，Ctrl+Tab 换到下一份。":
+        "Use File → Open, the + at the far right, or drop one or more scores onto the window. Each gets a tab: click it to switch, × to close, Ctrl+Tab for the next one.",
+    "标签上的 • 是有改动没保存。一份谱子在演唱时，可以去看、去改另一份；一份里复制的音可以贴到另一份。":
+        "A • on a tab means unsaved changes. While one score is being sung you can look at and edit another. Notes copied in one score can be pasted into another.",
+    "让软件自己加踏板线：“音符”菜单里的“自动加踏板”，或者先选中钢琴的一段再点“记号”里的那个。它按和声换踏板，加完可以像自己画的一样改，不满意就撤回。":
+        "Let the app add pedal lines: “Add pedal automatically” in the Notes menu, or select part of the piano first and use the one in Marks. It changes the pedal with the harmony. Edit the lines like your own, or undo.",
     "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。":
         "Unsaved changes are backed up automatically. If the app closes unexpectedly, it offers to restore them next time.",
     "没有写速度，按每分钟 90 拍唱":
