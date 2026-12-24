@@ -40,7 +40,7 @@ from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
 from .staffview import SPACES, NoteKey, StaffView
-from .system import CTRL, MAC, keep_input_method_out, no_black, sweep, turned
+from .system import CTRL, MAC, keep_input_method_out, keep_still, no_black, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, fold, on_recolor, shade)
@@ -95,7 +95,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.sketches, self.patches = Errands(), Errands()
         self.player = Player(self.mixer)
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
-        self.was_playing = self.notice_open = False
+        self.was_playing = False
         self._build()
         self.drop_target_register(DND_FILES)
         self.dnd_bind("<<DropEnter>>", lambda e: self._highlight(True) or e.action)
@@ -132,6 +132,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if sys.platform == "win32":
             self.bind("<Configure>", self._grown, add="+")
             no_black(self, lambda: shade(PAGE))
+            keep_still(self)
         if MAC:
             self._mac_menu()
         self.after(80, self._poll)
@@ -318,7 +319,6 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.hint.bind("<Button-1>", lambda e: self._fold_notice())
         self._show_title()
         self.notes = ctk.CTkFrame(self.drop, fg_color="transparent")
-        self.notice = self._label(self.notes, size=12, color=SOFT, justify="left", height=0, wraplength=980)
         self.octave = self._label(self.notes, size=12, color=ACCENT, justify="left", height=0, wraplength=980, cursor="hand2")
         self.octave.bind("<Button-1>", lambda e: self.lower(check.too_high(self.document)))
         self._show_notice()
@@ -488,6 +488,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.staff.focus()
             self.staff.move_to(self.timeline.position)
         if hasattr(self, "status") and self.status.winfo_exists():
+            self._show_bottom()
             self.tell(self._hint())
 
     def _place_headers(self):
@@ -621,7 +622,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 strip.grid(row=row, sticky="ew", pady=(10 if row == 4 else 14, 0))
             else:
                 strip.grid_forget()
-        if on:
+        self.staff.show_bottom(on)
+        if on or self.view == "staff":       # 五线谱的工具栏上有按钮
             self.handle.grid_forget()
         else:
             self.handle.grid(row=5, sticky="e", padx=6, pady=(4, 0))
@@ -767,20 +769,31 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             texts.append((t("同一批人，分开时平分：{names}。", names=same) if same else "") + (t("只印一行时一起唱：{names}。", names=near) if near else "")
                          + t("不对的话，在“谱子 → 分开又合起来的声部”里改"))
             short.append(t("有声部分开又合起来"))
-        self.hint.configure(text=("▾  " if self.notice_open else "▸  ") + " · ".join(short) if short else "")
+        self.notice = texts
+        self.hint.configure(text="▸  " + " · ".join(short) if short else "")
         high = check.too_high(self.document)
-        for label, words in ((self.notice, "\n".join(texts) if self.notice_open else ""), (self.octave, check.high_words(self.document, high) + t("点这里改成低八度") if high else "")):
-            if words != label.cget("text"):
-                label.configure(text=words)
-                label.pack(anchor="w") if words else label.pack_forget()
-        if self.notice.cget("text") or high:
+        words = check.high_words(self.document, high) + t("点这里改成低八度") if high else ""
+        if words != self.octave.cget("text"):
+            self.octave.configure(text=words)
+            self.octave.pack(anchor="w") if words else self.octave.pack_forget()
+        if high:
             self.notes.grid(row=1, columnspan=2, sticky="w", padx=20, pady=(0, 4))
         else:
             self.notes.grid_forget()
 
     def _fold_notice(self):
-        self.notice_open = not self.notice_open
-        self._show_notice()
+        """展开或收起提示。它浮在谱子上面，不把下面的东西往下推：几十个按钮一起挪，慢一点的电脑上看得见它们一个一个重画。"""
+        if self.popup and self.popup.owner is self.hint:
+            popup.close(self)
+            return
+        popup.close(self)
+        card = popup.Popup(self, self.hint)
+        for words in self.notice:
+            card.say(words, 620)
+        turn = lambda sign: self.hint.winfo_exists() and self.hint.configure(text=sign + self.hint.cget("text")[1:])
+        card.on_close = lambda: turn("▸")
+        turn("▾")
+        card.show(self.hint.winfo_rootx(), self.hint.winfo_rooty() + self.hint.winfo_height() + 4)
 
     def _switch_language(self, name):
         """换语言：重新画一遍界面，保留已经打开的谱子和做过的选择。"""

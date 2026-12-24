@@ -31,6 +31,10 @@ class Choices:
         """一格一个选项，像 pp p mp mf。items 是 (文字, 做什么)。plain 是普通的字，不是谱上的斜体。"""
         self._add(self._draw_grid, items, columns, title, picked, plain)
 
+    def say(self, words, room):
+        """一段话，最宽 room。"""
+        self._add(self._draw_words, words, room)
+
     def _add(self, *block):
         if self.board is None:
             self.board = tk.Canvas(self, background=shade(CARD), highlightthickness=0, borderwidth=0)
@@ -46,6 +50,12 @@ class Choices:
         for draw, *rest in self.blocks:
             high += draw(high, wide, *rest)[1]
         self.board.configure(width=wide, height=high)
+
+    def _draw_words(self, top, wide, words, room):
+        px, c = lambda n: round(n * self.s), self.board
+        text = c.create_text(px(16), top + px(9), text=words, font=self.font(12), fill=shade(INK), anchor="nw", width=px(room))
+        box = c.bbox(text)
+        return box[2] + px(16), box[3] - top + px(9)
 
     def _draw_rows(self, top, wide, items):
         """从 top 往下画，画成 wide 宽。返回 (至少要多宽, 多高)。"""
@@ -254,7 +264,16 @@ class Dialog(ctk.CTkToplevel):
 
     def __init__(self, app):
         super().__init__(app, fg_color=PAGE)
-        veil(self)
+        if sys.platform == "win32":
+            self.attributes("-alpha", 0.0)
+            self.after(10, self._reveal)
+
+    def _reveal(self):
+        """里面的东西放好了，窗口也真的出来了，再叫它画完露出来。"""
+        if self.winfo_viewable():
+            veil(self)
+        else:
+            self.after(10, self._reveal)
 
 
 places = {}                                  # 小窗口上次拖到了哪里（相对主窗口），下次还在那里打开
