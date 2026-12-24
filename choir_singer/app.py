@@ -672,6 +672,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         if self.score:
             self.staff.close_entry()
+            self.headers.finish_typing()
+            self._settle()                   # 刚改的先读好，画到一半时控件还没有齐
         i18n.use(chosen)
         i18n.save()
         for work in self.works:              # 别的谱子也要重新画一遍界面
@@ -692,11 +694,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _dropped(self, event):
         self._highlight(False)
         paths = [Path(p) for p in self.tk.splitlist(event.data)]
-        scores = [p for p in paths if p.suffix.lower() in SCORES]
+        scores = [p for p in paths if p.suffix.lower() in SCORES or p.suffix.lower() == ".pdf"]
         if paths:
-            if any(p.suffix.lower() == ".pdf" for p in paths):
-                self.status.configure(text=t("PDF 不能直接打开。请先把它转成 MusicXML，再拖进来"))
-            elif not scores:
+            if not scores:
                 self.status.configure(text=t("这不是谱子文件。请拖入 .choir、.mscz、.musicxml、.mxl 或 .xml。"))
             if scores:
                 self.after_idle(self.open_files, scores)     # 先让拖拽结束，不然资源管理器会等着
@@ -705,7 +705,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     # ---------- 操作 ----------
     def choose_score(self):
         self.open_files(filedialog.askopenfilenames(title=t("选择文件"), filetypes=[
-            (t("乐谱"), " ".join("*" + s for s in SCORES)), (t("所有文件"), "*.*")]))
+            (t("乐谱"), " ".join("*" + s for s in (*SCORES, *([".pdf"] if link.converter() else [])))), (t("所有文件"), "*.*")]))
 
     # ---------- 同时打开几份 ----------
     def open_page(self):
@@ -721,8 +721,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         return self.works[-1]
 
     def open_files(self, paths):
-        """打开这几份谱子，每份一个标签。已经开着的就换过去。"""
-        self.waiting += [(Path(path), None) for path in paths]
+        """打开这几份谱子，每份一个标签。已经开着的就换过去。PDF 交给转谱软件。"""
+        paths = [Path(path) for path in paths]
+        for path in paths:
+            if path.suffix.lower() == ".pdf":
+                self.status.configure(text=t("已经交给 PDF 转谱软件。转好以后，在它的窗口里点一下就能用本软件打开") if link.convert(path) else
+                                      t("PDF 不能直接打开。请先把它转成 MusicXML，再拖进来"))
+        self.waiting += [(path, None) for path in paths if path.suffix.lower() != ".pdf"]
         self._open_next()
 
     def _open_next(self):

@@ -490,7 +490,7 @@ class StaffView:
         color, g = shade(ACCENT), self.gap
         for name in self.selected:
             i = self._page_of(name)
-            if i is None:
+            if i is None or name not in self.app.document.notes:       # 换了谱子，新的样子还没有画出来
                 continue
             page = self.pages[i]
             x, y, row = page.spots[name]
