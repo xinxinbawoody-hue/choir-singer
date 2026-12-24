@@ -656,10 +656,10 @@ class Document:
         """改长短。变短时后面补休止符；变长时盖住后面的音，超出小节就用延音线连到下一小节。"""
         p, m, voice, event = self.event(name)
         beats = VALUES[value] * (2 - Fraction(1, 2 ** dots))
+        if event.tuplet:
+            return self._set_in_tuplet(name, beats, value, dots)
         length = self._cells(p, m, beats)
         p, m, voice, event = self.event(name)
-        if event.tuplet:
-            raise EditError(Text("三连音这类音符暂时不能改长短"))
         notes = event.notes
         for note in notes:
             self._untie(note, "start")
@@ -1232,16 +1232,76 @@ class Document:
         self._beam(p, m, voice)
         return [name]
 
-    def _join_triplet(self, p, m, voice, event):
-        group, found = [], None
+    def _set_in_tuplet(self, name, beats, value, dots):
+        """改三连音里一个音的长短。整组占的时间不变：变长时盖住组里后面的音，变短时后面补休止符。"""
+        p, m, voice, event = self.event(name)
+        change = event.notes[0].find("time-modification")
+        ratio = Fraction(int(change.findtext("normal-notes")), int(change.findtext("actual-notes")))
+        size = self._cells(p, m, beats * ratio)
+        p, m, voice, event = self.event(name)
+        group = self._tuplet_of(p, m, voice, event)
+        if not group or any(ET.tostring(e.notes[0].find("time-modification")) != ET.tostring(change) for e in group if e.tuplet) or not all(
+                e.tuplet for e in group):
+            raise EditError(Text("这组连音太复杂，暂时不能改长短"))
+        if event.start + size > group[-1].end:
+            raise EditError(Text("放不下了：这个音不能超出这一组三连音"))
+        if size == event.length:
+            return [name]
+        measure, staff, end = self.measure(p, m), staff_of(event.notes[0]), event.start + size
+        covered = [e for e in group if event.start < e.start < end]
+        after = max([event, *covered], key=lambda e: e.end).end - end
+        unit, rests = self.divisions(p, m) * ratio, []
+        for length, kind, _ in self._pieces(end - group[0].start, after, unit, False) if after else ():
+            rest = ET.Element("note")
+            self._make_rest(rest, voice, staff)
+            put(rest, "duration", str(length)), put(rest, "type", kind)
+            note_change = copy.deepcopy(change)
+            rest.insert(list(rest).index(rest.find("type")) + 1, note_change)
+            rests.append(rest)
+        for note in event.notes:
+            self._untie(note, "start")
+            drop(note, "duration", "type", "dot")
+            put(note, "duration", str(size)), put(note, "type", value)
+            for _ in range(dots):
+                put(note, "dot")
+        brackets = [(n, x) for e in group for n in e.notes for x in n.findall("notations/tuplet")]
+        first = next(x for _, x in brackets if x.get("type") == "start")
+        for note, item in brackets:
+            self._remove_notation(note, item)
+        for e in covered:
+            for note in e.notes:
+                if note is e.notes[0]:
+                    self._drop_graces(note)
+                self._untie(note, "stop"), self._untie(note, "start"), self._unslur(note)
+                measure.remove(note)
+        place = max(i for i, x in enumerate(measure) if any(x is n for n in event.notes)) + 1
+        for k, rest in enumerate(rests):
+            measure.insert(place + k, rest)
+        kept = [e for e in group if e not in covered]
+        last = kept[-1].notes[0] if kept[-1] is not event or not rests else rests[-1]
+        for note, kind in ((kept[0].notes[0], "start"), (last, "stop")):
+            notations = note.find("notations")
+            item = ET.SubElement(notations if notations is not None else put(note, "notations"), "tuplet", {**first.attrib, "type": kind})
+            item.extend(first if kind == "start" else ())
+        self._index()
+        self._beam(p, m, voice)
+        self._write_accidentals(p, m)
+        return [name]
+
+    def _tuplet_of(self, p, m, voice, event):
+        """这个音在哪一组连音里：组里所有的音；找不到就是 None。"""
+        group = []
         for e in self.events(self.measure(p, m), voice):
             kinds = {x.get("type") for n in e.notes for x in n.findall("notations/tuplet")}
             if "start" in kinds:
                 group = []
             group.append(e)
             if "stop" in kinds and any(x.start == event.start for x in group):
-                found = group
-                break
+                return group
+        return None
+
+    def _join_triplet(self, p, m, voice, event):
+        found = self._tuplet_of(p, m, voice, event)
         total = Fraction(sum(e.length for e in found or ()), self.divisions(p, m))
         value = next((v for v, size in VALUES.items() if size == total), None)
         if value is None or not all(e.tuplet for e in found):

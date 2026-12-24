@@ -321,7 +321,6 @@ ENGLISH = {
     "请先点选一个音符": "Please select a note first",
     "请先点选一个音符或休止符": "Please select a note or rest first",
     "超出范围了": "That is out of range",
-    "三连音这类音符暂时不能改长短": "The length of tuplet notes cannot be changed yet",
     "三连音暂时不能复制": "Tuplets cannot be copied yet",
     "会盖住三连音的一部分，暂时不能这样改": "This would cover part of a tuplet, which is not possible yet",
     "这个长短写不出来": "This length cannot be written",
@@ -442,6 +441,8 @@ ENGLISH = {
     "音准": "Tuning",
     "自然": "Natural",
     "更准": "Closer to pitch",
+    "这组连音太复杂，暂时不能改长短": "This tuplet is too complex to change note lengths in yet",
+    "放不下了：这个音不能超出这一组三连音": "No room: the note cannot go beyond this tuplet",
     "反复": "Repeats",
     "“音符”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。":
         "Repeats, endings and D.C.… in the Notes menu: select some notes, then click the sign to add. Playing and singing follow them.",

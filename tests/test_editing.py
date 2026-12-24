@@ -217,6 +217,26 @@ class PhrasingTest(unittest.TestCase):
         self.assertEqual(tune(d), before)
         self.assertIsNone(d.root.find(".//time-modification"))
 
+    def test_lengths_inside_a_triplet(self):
+        d = document(FOUR)
+        a = self.names(d)
+        d.change(d.triplet, a[1])            # 一拍分成三个八分音符
+        d.change(d.write_note, d.around(a[1], 1), "E", "eighth")
+        d.change(d.set_length, a[1], "quarter")
+        times = lambda: [x[:3] for x in tune(d)[1:4]]
+        self.assertEqual(times(), [(1, 1.667, 62), (2, 3, 64), (3, 4, 65)])
+        self.assertEqual([x.get("type") for x in d.root.iter("tuplet")], ["start", "stop"])
+        d.change(d.write_note, d.around(a[1], 1), "E", "eighth")
+        self.assertEqual(times(), [(1, 1.667, 62), (1.667, 2, 64), (2, 3, 64)])
+        d.change(d.set_length, a[1], "16th")
+        self.assertEqual(times(), [(1, 1.167, 62), (1.667, 2, 64), (2, 3, 64)])
+        with self.assertRaises(EditError):
+            d.change(d.set_length, a[1], "half")
+        self.assertEqual(times()[0], (1, 1.167, 62))
+        d.change(d.triplet, a[1])            # 还能合回一个音
+        self.assertEqual(times()[0], (1, 2, 62))
+        self.assertIsNone(d.root.find(".//time-modification"))
+
     def test_grace_note_takes_time_and_the_lyric_from_the_main_note(self):
         d = document(FOUR)
         a, before = self.names(d), tune(d)
