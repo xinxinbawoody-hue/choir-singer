@@ -5,6 +5,7 @@
 import copy
 import itertools
 import re
+import uuid
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -26,6 +27,14 @@ ORDER = ["grace", "cue", "chord", "pitch", "unpitched", "rest", "duration", "tie
 
 
 ATTRIBUTES = ["divisions", "key", "time", "staves", "part-symbol", "instruments", "clef", "staff-details", "transpose"]
+
+
+LINE = "line-break-"                         # 用户自己加的换行，写在 <print> 的编号里，和 MuseScore 排版时自动写的分开
+
+
+def own_break(item):
+    """这个 <print> 是不是用户自己加的换行。"""
+    return (item.get("id") or "").startswith(LINE)
 
 
 class EditError(Exception):
@@ -126,6 +135,10 @@ class Snapshot:
         keep = lambda i, bar: bar if near <= i <= last or i < first and re.search("<(attributes|wedge|pedal)", bar) else "<measure />"
         return Snapshot(self.head, tuple((name, tuple(keep(i, bar) for i, bar in enumerate(bars[:last + 2]))) for name, bars in self.parts))
 
+    def breaks(self):
+        """用户让哪些小节从新的一行开始。"""
+        return {m for m, bar in enumerate(self.parts[0][1]) if f'<print id="{LINE}' in bar} if self.parts else set()
+
     def differs(self, other):
         """和另一版比，哪些小节不一样；小节数或者声部的名字变了就是 None。"""
         if self.head != other.head or [len(bars) for _, bars in self.parts] != [len(bars) for _, bars in other.parts]:
@@ -210,10 +223,11 @@ class Document:
         self.texts = {}                      # 小节内容的指纹 -> 它的文字
         self.numbers = itertools.count(1)
         self._index()
-        self._write_head()
+        self.write_head()
         self._keep()
 
-    def _write_head(self):
+    def write_head(self):
+        """声部前面的内容（标题、作者、声部名字）改了以后，重新记下来。"""
         front = ET.Element(self.root.tag, self.root.attrib)
         front.extend([item for item in self.root if item.tag != "part"])
         front.text = "\n"                    # 保证写成有头有尾的样子
@@ -460,6 +474,10 @@ class Document:
     def text(self):
         """完整的 MusicXML 文字，MuseScore 能打开。"""
         root = copy.deepcopy(self.root)
+        if self.xml.breaks():                # 有自己定的换行，原来自动排的那些就不要了，不然两种会混在一起
+            for item in root.iter("print"):
+                if not own_break(item):
+                    item.attrib.pop("new-system", None)
         ET.indent(root)
         text = ET.tostring(root, encoding="unicode")
         return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 '
@@ -525,7 +543,7 @@ class Document:
             short.text = _short(name)
         for tag in ("part-name-display", "part-abbreviation-display"):
             drop(about, tag)
-        self._write_head()
+        self.write_head()
         return []
 
     # ---------- 音高 ----------
@@ -1298,6 +1316,19 @@ class Document:
             part.insert(list(part).index(old) + 1, new)
         self._renumber()
         self._index()
+        return [name]
+
+    def toggle_break(self, name):
+        """选中的小节后面换到下一行；已经换了就取消。"""
+        _, at = self.place[name]
+        after = [measures[at + 1] for part in self.parts if at + 1 < len(measures := part.findall("measure"))]
+        if not after:
+            raise EditError(Text("后面没有小节了，不用换行"))
+        old = [(measure, item) for measure in after for item in measure.findall("print") if own_break(item)]
+        for measure, item in old:
+            measure.remove(item)
+        for measure in after if not old else ():
+            measure.insert(0, ET.Element("print", {"id": LINE + uuid.uuid4().hex[:12], "new-system": "yes"}))
         return [name]
 
     def delete_measure(self, name):

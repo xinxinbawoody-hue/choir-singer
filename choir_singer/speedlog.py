@@ -26,7 +26,7 @@ class SpeedLog:
         """began 开始的修改，要第 number 次排版的结果。时间都是 time.time()，几个进程里是同一个钟。"""
         self.edits[number] = began, time.time()
 
-    def shown(self, number, steps, scale, entire):
+    def shown(self, number, steps, scale):
         """画出来了。steps 是各个进程做了什么：[(做什么, 开始, 结束)]。"""
         if number not in self.edits:
             return
@@ -34,7 +34,7 @@ class SpeedLog:
         self.edits = {k: v for k, v in self.edits.items() if k > number}
         since = lambda at: f"{(at - began) * 1000:.0f}"
         parts = ", ".join(f"{what} {since(a)}-{since(b)}" for what, a, b in sorted(steps, key=lambda s: s[1]))
-        self.note(f"edit shown {since(time.time())} ms (asked {since(sent)}, {parts}), zoom {scale:.2f}{', whole row' if entire else ''}")
+        self.note(f"edit shown {since(time.time())} ms (asked {since(sent)}, {parts}), zoom {scale:.2f}")
 
     def save(self):
         """接着写在文件后面；太长就从头来。"""

@@ -36,6 +36,8 @@
 - 选中音以后点“记号”，可以加 p、f、渐强渐弱和踏板线。点谱上的 p、f 可以换；点渐强渐弱或踏板线，拖两头的圆点改长短，按 `Delete` 删掉。
 - 只想改一个音的力度：选中它，在工具栏的“力度”里填 1 到 127。空着就跟着谱上的 p、f 走。
 - 点“音量控制”（或按 `F10`），右边会出现每个声部的音量、静音、独奏、人数和声音，再点一次收起来。抓住它顶上那一条往外拖，或者点“单独放”，就变成一个可以随便放的小窗口；点“放回右边栏”又回到右边。
+- 点第一页最上面的标题或作者就能改（也在“音符 → 标题和作者…”里）：标题、副标题、作词、作曲、编曲。导出的 MusicXML 里也有。
+- 换行：选中一个音按回车，后面的小节就从新的一行开始，行尾会出现 ↵；同样再按一次取消。
 - 翻到别处找不到播放的位置时，点播放键旁边的“回到光标”。
 - 谱子像纸一样一页一页固定不变，放大缩小不会重新排版。“视图 → 和窗口一样宽”恢复成正好放下一页。
 - `Shift` + 点击或 `Shift` + 方向键选一段，`Ctrl` + `C`、`X`、`V` 复制、剪切、粘贴，可以贴到别的声部。
@@ -82,7 +84,7 @@
 | [PC-NSF-HiFiGAN](https://github.com/openvpi/vocoders)（绮萱用的声码器） | OpenVPI | CC BY-NC-SA 4.0，仅限非商业用途 |
 | [YDP Grand Piano](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html)（默认的钢琴） | FreePats | CC BY 3.0，公开发布作品时注明来源 |
 
-五线谱由 [Verovio](https://www.verovio.org/)（LGPL-3.0）排版，由 [resvg](https://github.com/linebender/resvg)（MIT 或 Apache-2.0）画成图片。
+五线谱由 [Verovio](https://www.verovio.org/)（LGPL-3.0）排版，由 [Skia](https://skia.org/)（BSD-3-Clause，通过 [skia-python](https://github.com/kyamagu/skia-python)）直接画在窗口里。按钮上的图案由 [resvg](https://github.com/linebender/resvg)（MIT 或 Apache-2.0）画。
 
 这些声音都由作者免费提供。请先看完条款再使用。其中有的仅限非商业用途，所以用绮萱或 TIGER 做的作品**不能商用**。完整条款以作者的页面为准。
 
@@ -110,12 +112,14 @@ Copyright (C) 2026 Woody (xinxinbawoody-hue)
 | `choir_singer/score.py` | 读谱：什么时候、唱什么音、唱什么字、多响 |
 | `choir_singer/document.py` | 改谱子：音高、长短、歌词、小节 |
 | `choir_singer/marks.py` | 强弱记号、渐强渐弱、踏板线和单独一个音的力度 |
+| `choir_singer/heading.py` | 谱头：标题、作词、作曲 |
 | `choir_singer/popup.py` | 顶端菜单和弹出来的小面板 |
 | `choir_singer/fonts.py` | 谱子上的字体 |
 | `choir_singer/backup.py` | 自动备份 |
 | `choir_singer/speedlog.py` | 记下改谱子用了多久，只存在自己电脑里 |
 | `choir_singer/signatures.py` | 换调号和拍号 |
-| `choir_singer/engraving.py` | 把谱子排成五线谱的图片 |
+| `choir_singer/engraving.py` | 把谱子排成五线谱 |
+| `choir_singer/drawing.py` | 把排好的五线谱画到窗口里 |
 | `choir_singer/staffview.py` | 五线谱界面 |
 | `choir_singer/signdialog.py` | 换调号和拍号的窗口 |
 | `choir_singer/menus.py` | 顶端的菜单和“怎么写谱” |
