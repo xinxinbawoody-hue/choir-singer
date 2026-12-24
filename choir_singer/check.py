@@ -91,6 +91,7 @@ def show(app):
         if not found:
             return
         card = ctk.CTkScrollableFrame(holder, width=430, height=min(48 * len(found), 380), fg_color=CARD, corner_radius=10)
+        card._scrollbar.configure(height=0)      # 不然它自己至少有 200 高
         card.pack(fill="both", expand=True)
         for at, bar, name, what, ref in found[:MOST]:
             line = ctk.CTkLabel(card, text=t("第 {number} 小节", number=bar) + (f" · {name}" if name else "") + "\n" + what, justify="left", anchor="w",

@@ -53,8 +53,9 @@ def ask(app, rows, folder, name):
         return field
 
     heading(t("轨道"))
-    tall = box.winfo_screenheight() / ctk.ScalingTracker.get_widget_scaling(app) - 650      # 矮的屏幕也要看得到最下面的按钮
+    tall = box.winfo_screenheight() / ctk.ScalingTracker.get_widget_scaling(app) - 540      # 矮的屏幕也要看得到最下面的按钮
     card = ctk.CTkScrollableFrame(page, width=430, height=min(34 * (len(rows) + 2), 300, max(tall, 68)), fg_color=CARD, corner_radius=10)
+    card._scrollbar.configure(height=0)      # 不然它自己至少有 200 高
     card.pack(fill="x", pady=(0, 16))
     ticks, learn, learning = [], [], None
 
