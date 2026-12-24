@@ -39,6 +39,17 @@ def main():
     a.bind("<Configure>", resized, add="+")
     if kind == "composited":
         a.after(3000, lambda: U.SetWindowLongW(top(), -20, U.GetWindowLongW(top(), -20) | 0x02000000))
+    def zooms(k=0):
+        import time
+        if not a.score or not a.staff.pages or a.staff.busy: a.after(300, zooms); return
+        q = []
+        for i in range(12):
+            t = time.time(); a.staff.set_zoom(1.15 if i < 6 else 1 / 1.15, (300, 200)); a.staff.canvas.after_cancel(a.staff.zooming); a.staff._rescale((300, 200)); a.update_idletasks(); q.append(round((time.time() - t) * 1000))
+        r = []
+        for i in range(12):
+            t = time.time(); a.staff._scroll("scroll", 60, "units"); a.update_idletasks(); r.append(round((time.time() - t) * 1000))
+        a.speed.note(f"zoom {q} scroll {r} {a.staff.canvas.winfo_width()}x{a.staff.canvas.winfo_height()}"); a.speed.save()
+    a.after(9000, zooms)
     a.mainloop()
 if __name__ == "__main__":
     main()

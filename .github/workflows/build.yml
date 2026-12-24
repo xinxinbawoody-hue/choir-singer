@@ -17,10 +17,13 @@ jobs:
       - run: pip install -r requirements.txt
       - shell: pwsh
         run: |
-          python probe/shot.py base idle fill cover redraw redrawfill composited | Tee-Object out.txt
+          python probe/shot.py base | Tee-Object out.txt
           Write-Host ("::notice::" + ((Get-Content out.txt | Where-Object { $_ -notmatch " back " }) -join "%0A"))
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: shots
           path: shots
+      - if: always()
+        shell: pwsh
+        run: Write-Host ("::notice::" + ((Get-Content "$env:LOCALAPPDATA/ChoirSinger/speed.txt") -join "%0A"))
