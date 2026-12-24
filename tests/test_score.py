@@ -157,6 +157,9 @@ class CheckTest(unittest.TestCase):
     def test_too_high_for_the_voice(self):
         self.assertEqual(self.found("Bass", note("C5", 4, "la")), [("1", "C5 太高了，一般唱到 E4")])
         self.assertEqual(self.found("Violin", note("C5", 4)), [])
+        high, fine = note("C5", 4, "la"), note("C4", 4, "la")
+        self.assertEqual([x for x in self.found("Bass", high, note("D5", 4, "la"), fine, note(None, 4), fine, fine, high) if "太高" in x[1]],
+                         [("1–2", "2 个音太高了，最高到 D5，一般唱到 E4"), ("7", "C5 太高了，一般唱到 E4")])
 
     def test_men_written_in_a_plain_treble_clef(self):
         def document(name, clef, step):

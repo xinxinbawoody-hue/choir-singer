@@ -48,10 +48,11 @@ def lower(document, parts):
 
 def problems(score, document):
     """[(第几秒, 小节号, 哪个声部, 说明, 音符的编号或 None)]，按先后排好。"""
-    starts, found, seen = [at for at, _ in score.bars], [], set()
+    starts, found, seen, beyond = [at for at, _ in score.bars], [], set(), {}
+    place = lambda at: max(bisect_right(starts, at + .01) - 1, 0)
 
-    def add(at, name, words, ref=None):
-        bar = score.bars[max(bisect_right(starts, at + .01) - 1, 0)][1]
+    def add(at, name, words, ref=None, bar=None):
+        bar = bar or score.bars[place(at)][1]
         key = bar, name, words               # 反复的地方只说一次，几条线唱的一样也只说一次
         if key not in seen:
             seen.add(key)
@@ -67,9 +68,7 @@ def problems(score, document):
         limits, phrase = _range(name), line.notes[0].start
         for before, n, after in zip([None, *line.notes], line.notes, [*line.notes[1:], None]):
             if limits and not limits[0] <= n.midi <= limits[1]:
-                high = n.midi > limits[1]
-                add(n.start, name, t("{note} 太高了，一般唱到 {limit}" if high else "{note} 太低了，一般唱到 {limit}",
-                                          note=pitch_name(n.midi), limit=pitch_name(limits[high])), n.ref)
+                beyond.setdefault((name, n.midi > limits[1], limits), {}).setdefault(n.ref, n)      # 反复的地方只算一次
             if before is None or n.start - before.end > .12 or pause(before):
                 phrase = n.start
             if (before is None or n.start - before.end > .3) and not n.lyric and line.key.split(" ")[0] in sung:
@@ -77,6 +76,13 @@ def problems(score, document):
             if (after is None or after.start - n.end > .12 or pause(n)) and n.end - phrase > BREATH:
                 first = next(x for x in line.notes if x.start >= phrase)
                 add(phrase, name, t("连着唱 {seconds} 秒没有地方换气，可以加换气记号", seconds=round(n.end - phrase)), first.ref)
+    for (name, high, limits), notes in beyond.items():
+        for run in _runs(sorted(notes.values(), key=lambda n: n.start), lambda n: place(n.start)):
+            worst, bars = (max if high else min)(n.midi for n in run), [score.bars[place(n.start)][1] for n in (run[0], run[-1])]
+            words = ("{note} 太高了，一般唱到 {limit}" if high else "{note} 太低了，一般唱到 {limit}") if len(run) == 1 else (
+                "{count} 个音太高了，最高到 {note}，一般唱到 {limit}" if high else "{count} 个音太低了，最低到 {note}，一般唱到 {limit}")
+            add(run[0].start, name, t(words, count=len(run), note=pitch_name(worst), limit=pitch_name(limits[high])), run[0].ref,
+                bars[0] if bars[0] == bars[1] else f"{bars[0]}–{bars[1]}")
     last = len(score.meters) - 1
     for k, (at, length, sign) in enumerate(score.meters):
         if not sign:
@@ -87,6 +93,17 @@ def problems(score, document):
         elif length < full - 1e-6 and 0 < k < last and not _split(score.meters, k, full):
             add(now, "", t("这一小节比拍号短，少了 {beats} 拍", beats=f"{full - length:g}"))
     return sorted(found, key=lambda x: x[0])
+
+
+def _runs(notes, bar):
+    """隔得不远（中间空着不到两个小节）的音放在一起说。"""
+    runs = []
+    for n in notes:
+        if runs and bar(n) - bar(runs[-1][-1]) <= 2:
+            runs[-1].append(n)
+        else:
+            runs.append([n])
+    return runs
 
 
 def _split(meters, k, full):
@@ -123,8 +140,8 @@ def show(app):
         if high:                             # 改这一处，下面一大半就没有了
             top = ctk.CTkFrame(holder, fg_color=CARD, corner_radius=10)
             top.pack(fill="x", pady=(0, 10))
-            app._label(top, high_words(app.document, high), wraplength=270, justify="left").pack(side="left", padx=12, pady=10)
-            app._button(top, t("改成低八度"), lambda: (app.lower(high), look()), main=True, width=110).pack(side="right", padx=12)
+            app._label(top, high_words(app.document, high), wraplength=240, justify="left").pack(side="left", padx=12, pady=10)
+            app._button(top, t("改成低八度"), lambda: (app.lower(high), look()), main=True, width=140).pack(side="right", padx=12)
         if not found:
             return
         card = ctk.CTkScrollableFrame(holder, width=430, height=min(48 * len(found), 380), fg_color=CARD, corner_radius=10)

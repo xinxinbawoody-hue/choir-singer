@@ -387,6 +387,8 @@ ENGLISH = {
     "没有发现问题：音都唱得到，有地方换气，歌词和小节也对得上。": "Nothing found: the notes are singable, there is room to breathe, and lyrics and bars fit.",
     "后面还有 {count} 处没有列出来，改好这些再检查一遍。": "{count} more are not listed. Fix these and check again.",
     "再检查一遍": "Check again",
+    "{count} 个音太高了，最高到 {note}，一般唱到 {limit}": "{count} notes are high, up to {note}; this voice usually goes up to {limit}",
+    "{count} 个音太低了，最低到 {note}，一般唱到 {limit}": "{count} notes are low, down to {note}; this voice usually goes down to {limit}",
     "改成低八度": "Lower an octave",
     "点这里改成低八度": " Click here to lower it an octave.",
     "“{names}”用的是普通高音谱号，好多音高得唱不到。男声一般比这样写的低八度唱。":

@@ -544,14 +544,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         keys.pack(side="left", padx=(16, 0))
         scale = ctk.ScalingTracker.get_widget_scaling(keys)
         self.transport = {}
-        for kind, command, about in (
+        for kind, command, words in (
                 ("first", self.play_from_start, t("从头播放（快捷键 Home）")), ("back", lambda: self.skip_bar(-1), t("上一小节")),
                 ("play", self.toggle, t("播放或暂停（快捷键 空格）")), ("next", lambda: self.skip_bar(1), t("下一小节")),
                 ("find", self.find_playhead, t("回到光标：翻到播放到的地方")),
                 ("loop", self.toggle_loop, t("循环：先选中一段（点第一个音，按住 Shift 点最后一个音），再点这里")),
                 ("click", self.toggle_clicks, t("节拍器：播放时打拍子，导出的音频里没有"))):
             key = self.transport[kind] = NoteKey(keys, kind, command, scale, PAGE, 40)
-            key.bind("<Enter>", lambda e, about=about: self.tell(about), add="+")
+            key.bind("<Enter>", lambda e, words=words: self.tell(words), add="+")
             key.pack(side="left", padx=2)
         self.transport["click"].press(self.clicking)
         self.time = self._label(bottom, "", 13, width=170)
