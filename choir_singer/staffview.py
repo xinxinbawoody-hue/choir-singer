@@ -102,6 +102,7 @@ class StaffView:
         self._explain(self.force, t("选中的音弹多重、唱多响：1 到 127，空着就跟着谱上的 p、f 走"), "").pack(side="left")
         self.force.bind("<Return>", lambda e: (self.canvas.focus_set(), "break")[1])
         self.force.bind("<Escape>", lambda e: (self._show_force(), self.canvas.focus_set(), "break")[2])
+        self.force.bind("<FocusIn>", lambda e: self.force.after_idle(self.force.select_range, 0, "end"), add="+")    # 直接打数字就换掉原来的
         self.force.bind("<FocusOut>", lambda e: self._take_force(), add="+")
         self._show_force()
         self.force.bind("<Up>", lambda e: self._nudge_force(5))
@@ -1276,14 +1277,14 @@ class StaffView:
                 self._fit()
                 self.drawn = self.scale
                 self.engrave_soon(1)
-        self._fit()
+        self._fit((event.width / 2, 0))      # 窗口变大变小，画面最上面的一行不动
 
-    def _fit(self):
-        """没有自己调过大小时，一页纸正好和窗口一样宽。"""
+    def _fit(self, at=None):
+        """没有自己调过大小时，一页纸正好和窗口一样宽。at 是画面里不动的那一点。"""
         if self.zoom is None and self.shown_width > 50:
-            self._zoom_to(self._fitting(self.pages[0].width / self.drawn if self.pages else self.app.paper.units[0] * SCALE / 100))
+            self._zoom_to(self._fitting(self.pages[0].width / self.drawn if self.pages else self.app.paper.units[0] * SCALE / 100), at)
         elif self.zoom is not None:
-            self._zoom_to(self.zoom * self.s)
+            self._zoom_to(self.zoom * self.s, at)
 
     def _fitting(self, width):
         """宽 width 的纸放大多少，正好和窗口一样宽。窗口很宽时，也不会比 A4 纸的 1.3 倍还大。"""
