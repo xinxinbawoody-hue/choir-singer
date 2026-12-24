@@ -61,6 +61,7 @@ class StaffView:
         self.beats = {}                      # 小节里每个时间的位置，见 _beats
         self.value, self.dots = "quarter", 0
         self.waiting = self.entry = self.drag = None
+        self.among = None                    # 按下的是选中的好几个音里的哪一个
         self.picked = self.pull = None       # 选中的记号：(记号, 第几页, 画面上的位置)；正在拖它的哪一头
         self.shown_width, self.following = 0, True
         self.path, self.starts = [], []      # 播放光标走的路：[(秒, 页, 行, x)]
@@ -370,6 +371,7 @@ class StaffView:
             if name not in self.selected or len(self.selected) < 2:
                 self.select([name])
             self.drag = event.y, 0
+            self.among = name if len(self.selected) > 1 else None
             if not self.app.player.playing:
                 self.app.sound(self.selected if name in self.selected else [name])
                 times = self.app.score.times.get(name)
@@ -424,9 +426,12 @@ class StaffView:
             self._let_go()
             return
         steps, self.drag = self.drag[1] if self.drag else 0, None
+        among, self.among = self.among, None
         if steps:
             self.move(steps=steps)
             self._mark()
+        elif among:                          # 点了选中的好几个音里的一个，又没有拖：只留这一个
+            self.select([among])
 
     def _double(self, event):
         name = None if self.writing or self.entry else self._spot_at(event)[0]
