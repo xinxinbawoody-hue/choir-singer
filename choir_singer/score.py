@@ -161,10 +161,44 @@ def _load_xml(path):
         raise ScoreError(Text("这个文件打不开，请确认它是 MuseScore 导出的 MusicXML。")) from e
 
 
-def _play_order(measures, warnings):
-    """展开反复记号，返回 [(第几小节, 第几遍)]。"""
+WORDS = (("dacapo", r"(d\.?\s?c\.?|da capo)(\s|$)"), ("dalsegno", r"(d\.?\s?s\.?|dal segno)(\s|$)"), ("tocoda", r"(to|al) (the )?coda"),
+         ("fine", r"fine\.?$"), ("coda", r"coda\.?$"), ("segno", r"segno\.?$"))
+
+
+def signposts(measure):
+    """这一小节里有哪些跳转记号：dacapo（D.C.）、dalsegno（D.S.）、segno、tocoda、coda、fine。"""
+    found = set()
+    for el in measure:
+        if el.tag not in ("direction", "sound"):
+            continue
+        told = {k for s in ([el] if el.tag == "sound" else el.findall("sound")) for k, _ in WORDS if s.get(k)}
+        if not told and el.tag == "direction":           # 有的软件只写字、画记号，没有写给播放用的说明
+            text = " ".join("".join(w.itertext()) for w in el.iter("words")).strip().lower()
+            told = {next((k for k, words in WORDS if re.match(words, text)), None)} - {None}
+            if not told:
+                told = {k for k in ("segno", "coda") if el.find(f"direction-type/{k}") is not None}
+        found |= told
+    return found - {"coda"} if "tocoda" in found else found
+
+
+def _play_order(parts, warnings):
+    """展开反复和跳转记号，返回 [(第几小节, 唱第几段歌词)]。parts 是每个声部的各小节。"""
+    measures = max(parts, key=lambda ms: sum(1 for m in ms for _ in m.iter("repeat")))
+    signs = [set() for _ in range(max(map(len, parts)))]
+    for ms in parts:                       # 跳转记号可能只写在一个声部上
+        for i, m in enumerate(ms):
+            signs[i] |= signposts(m)
+    where = lambda kind: [i for i, found in enumerate(signs) if kind in found]
+    codas = where("coda")
+    if len(codas) > 1 and not where("tocoda"):           # 两个一样的记号：从第一个跳到第二个
+        signs[codas[0]] = signs[codas[0]] - {"coda"} | {"tocoda"}
+        codas = codas[1:]
+    if where("dalsegno") and not where("segno"):
+        warnings.append(Text("谱子里写了 D.S.，但是没有找到 𝄋 记号，所以没有跳回去唱。"))
+
     order, i, start, turn, played = [], 0, 0, 1, set()
     ending = None                          # 正在经过的“跳房子”
+    jumped, sung = False, {}               # 跳回去以后不再反复；每个小节唱过几遍
     while i < len(measures):
         m = measures[i]
         if any(r.get("direction") == "forward" for r in m.iter("repeat")) and start != i:
@@ -172,14 +206,19 @@ def _play_order(measures, warnings):
         for e in m.iter("ending"):
             if e.get("type") == "start":
                 ending = {int(x) for x in re.findall(r"\d+", e.get("number", "1"))}
+                if jumped:                 # 只走最后一个结尾
+                    stop = next((k for k in range(i, len(measures)) if any(x.get("type") != "start" for x in measures[k].iter("ending"))), i)
+                    more = any(x.get("type") == "start" for n in measures[stop + 1:stop + 2] for x in n.iter("ending"))
+                    ending = {0} if more else {turn}
         closing = any(e.get("type") in ("stop", "discontinue") for e in m.iter("ending"))
         skipped = ending is not None and turn not in ending
         if not skipped:
-            order.append((i, turn))
+            sung[i] = sung.get(i, 0) + 1
+            order.append((i, sung[i] if jumped else turn))
         back = next((r for r in m.iter("repeat") if r.get("direction") == "backward"), None)
         if closing:
             ending = None
-        if back is not None and not skipped and turn < int(back.get("times") or 2) and (i, turn) not in played:
+        if back is not None and not skipped and not jumped and turn < int(back.get("times") or 2) and (i, turn) not in played:
             played.add((i, turn))
             i, turn = start, turn + 1
             continue
@@ -187,11 +226,17 @@ def _play_order(measures, warnings):
             start = i + 1
             if not any(True for x in measures[i + 1:i + 2] for _ in x.iter("ending")):
                 turn = 1
-        i += 1
-    for m in measures:
-        if any(s.get(k) for s in m.iter("sound") for k in ("dacapo", "dalsegno", "tocoda")):
-            warnings.append(Text("谱子里有 D.C. 或 D.S. 记号，目前不会跳回去唱。"))
+        if not skipped and jumped and "fine" in signs[i]:
             break
+        if not skipped and jumped and "tocoda" in signs[i] and codas and codas[0] > i:
+            i, ending, turn = codas[0], None, 1
+            continue
+        if not skipped and not jumped and signs[i] & {"dacapo", "dalsegno"}:
+            back_to = [0] if "dacapo" in signs[i] else [k for k in where("segno") if k <= i][-1:]
+            if back_to:
+                i, start, ending, turn, jumped = back_to[0], back_to[0], None, 1, True
+                continue
+        i += 1
     return order
 
 
@@ -217,8 +262,7 @@ def read_tree(root):
     parts = root.findall("part")
     if not parts:
         raise ScoreError(Text("谱子里没有声部。"))
-    order = _play_order(max((p.findall("measure") for p in parts),
-                            key=lambda ms: sum(1 for m in ms for _ in m.iter("repeat"))), warnings)
+    order = _play_order([p.findall("measure") for p in parts], warnings)
 
     for part in parts:
         name = names.get(part.get("id"), part.get("id"))

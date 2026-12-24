@@ -180,8 +180,8 @@ ENGLISH = {
     "自动导出没有成功。{hint}": "The automatic export did not work. {hint}",
     "这个文件打不开，请确认它是 MuseScore 导出的 MusicXML。":
         "This file cannot be opened. Please check that it is MusicXML exported from MuseScore.",
-    "谱子里有 D.C. 或 D.S. 记号，目前不会跳回去唱。":
-        "The score has D.C. or D.S. marks. These jumps are not supported yet.",
+    "谱子里写了 D.S.，但是没有找到 𝄋 记号，所以没有跳回去唱。":
+        "The score says D.S., but there is no 𝄋 sign, so it is not sung again from there.",
     "这种 MusicXML 格式不支持，请用 MuseScore 重新导出。":
         "This kind of MusicXML is not supported. Please export it again from MuseScore.",
     "谱子里没有声部。": "The score has no parts.",
