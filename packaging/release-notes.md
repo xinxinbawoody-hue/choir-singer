@@ -22,6 +22,8 @@
 - 很长的音唱到最后声音变没的问题修好了；几百小节的长谱子，改起来快了很多。
 - “音准”可以选“更准”：偏掉的音会往谱上的音靠，颤音还在。
 - 三连音里的音能改长短，三连音能复制粘贴。
+- 上一版选着音符时按 Ctrl+S 会画连音线而没有保存，这一版修好了。请用新版。
+- 写歌词时打字快也不会丢字母；十六分音符下面的中文歌词不再叠在一起。
 - 修好了一些写谱的毛病，例如加小节、删小节、换拍号以后留下半截延音线或踏板线。
 
 ## Windows 怎么使用
@@ -71,6 +73,8 @@
 - Very long notes no longer fade out at the end, and editing scores with hundreds of bars is much faster.
 - Tuning: an option that pulls notes that are slightly off towards the written pitch and keeps the vibrato.
 - Notes inside a triplet can change length, and triplets can be copied and pasted.
+- In the last version Ctrl+S drew a slur instead of saving while a note was selected. This is fixed, so please update.
+- Typing lyrics quickly no longer loses letters, and Chinese lyrics under sixteenth notes no longer overlap.
 - Fixed several editing problems, such as half a tie or pedal line left behind after adding or deleting a bar or changing the time signature.
 
 ## Windows

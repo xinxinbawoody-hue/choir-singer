@@ -355,8 +355,10 @@ def read_tree(root, known=None):
         if not voices:
             continue
 
-        has_lyrics = any(n["lyric"] for v in voices.values() for c in v.values() for n in c)
-        if not has_lyrics and (part.get("id") in pianos or PIANO.search(name)):
+        words = [any(n["lyric"] for n in chord) for voice in voices.values() for chord in voice.values()]
+        # 两行的钢琴谱下面偶尔写着几个字，还是钢琴；十个音里有一个以上带歌词，才是写在钢琴谱表上的合唱
+        few = sum(words) <= (len(words) / 10 if len({staff for staff, _ in voices}) > 1 else 0)
+        if few and (part.get("id") in pianos or PIANO.search(name)):
             lines.append(_read_piano(name, voices, dyn, wedges, pedal, clock))
             lines[-1].key = part.get("id")
             continue
