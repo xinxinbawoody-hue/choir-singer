@@ -1,8 +1,11 @@
 """快捷键：选着音符时，Ctrl+S 是保存，不是 s（画连线）。要有屏幕才能测。"""
+import ctypes
+import sys
+import time
 import tkinter as tk
 import unittest
 
-from choir_singer.system import COMMAND_BIT, CTRL, alone
+from choir_singer.system import COMMAND_BIT, CTRL, alone, keep_input_method_out
 
 
 class Keys(unittest.TestCase):
@@ -31,6 +34,33 @@ class Keys(unittest.TestCase):
         self.assertEqual(self.did, ["slur"])
         self.press(canvas, f"<{CTRL}-s>")
         self.assertEqual(self.did, ["slur", "save"])
+
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
+    def test_input_method_only_in_text_boxes(self):
+        user, method = ctypes.WinDLL("user32"), ctypes.WinDLL("imm32")
+        user.GetFocus.restype = method.ImmGetContext.restype = ctypes.c_void_p
+        method.ImmGetContext.argtypes, method.ImmReleaseContext.argtypes = (ctypes.c_void_p,), (ctypes.c_void_p, ctypes.c_void_p)
+        keep_input_method_out(self.root)
+        canvas = tk.Canvas(self.root, takefocus=1)
+        field, words = tk.Entry(canvas), tk.Text(self.root, height=2)
+        canvas.pack()
+        words.pack()
+        canvas.create_window(50, 50, window=field)
+        self.root.update()
+        seen = []
+        for widget in canvas, field, canvas, words, canvas, field:
+            widget.focus_force()
+            for _ in range(5):
+                self.root.update()
+                time.sleep(.02)
+            window = user.GetFocus()
+            self.assertTrue(window)
+            context = method.ImmGetContext(window)
+            seen.append(bool(context))
+            if context:
+                method.ImmReleaseContext(window, context)
+        self.assertEqual(seen, [False, True, False, True, False, True])
 
 
 class Alone(unittest.TestCase):

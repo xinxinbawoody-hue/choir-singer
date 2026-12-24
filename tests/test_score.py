@@ -62,6 +62,13 @@ class ScoreTest(unittest.TestCase):
         rest = read(("S", *words), ("B", note("C3") + note(None, 2.5) + note("D3", 1.5)))
         self.assertEqual(sung(rest.lines[1]), "春觉")
 
+    def test_a_few_words_do_not_make_the_piano_sing(self):
+        left = "<backup><duration>12</duration></backup>" + "".join(note("C3", voice=5, extra="<staff>2</staff>") for _ in range(12))
+        for words, piano in ((0, True), (2, True), (6, False)):        # 十个音里有一个以上带歌词，是写在钢琴谱表上的合唱
+            right = "".join(note("C5", lyric="啦" if i < words else "", extra="<staff>1</staff>") for i in range(12))
+            self.assertEqual({line.piano for line in read_lines(("Piano", right + left))}, {piano})
+        self.assertEqual([line.piano for line in read_lines(("Piano", note("C5", 1, "啦") + note("D5", 3)))], [False])
+
     def test_piano_keeps_both_hands_chords_and_pedal(self):
         pedal = lambda kind: f'<direction><direction-type><pedal type="{kind}"/></direction-type></direction>'
         score = read(("S", note("C5", 4, "天")),
