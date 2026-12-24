@@ -273,6 +273,10 @@ class PhrasingTest(unittest.TestCase):
         with self.assertRaises(EditError):
             d.change(d.set_length, a[1], "half")
         self.assertEqual(times()[0], (1, 1.167, 62))
+        last = d.events(d.measure(0, 0), "1")[4].notes[0].get("id")
+        d.change(d.set_length, last, "16th")  # 改短最后一个音，括号要包住后面补的休止符
+        self.assertEqual([e.notes[0].find("notations/tuplet") is not None for e in d.events(d.measure(0, 0), "1") if e.tuplet],
+                         [True] + [False] * (sum(e.tuplet for e in d.events(d.measure(0, 0), "1")) - 2) + [True])
         d.change(d.triplet, a[1])            # 还能合回一个音
         self.assertEqual(times()[0], (1, 2, 62))
         self.assertIsNone(d.root.find(".//time-modification"))

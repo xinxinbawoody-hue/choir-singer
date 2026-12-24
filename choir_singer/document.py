@@ -1293,7 +1293,7 @@ class Document:
         for k, rest in enumerate(rests):
             measure.insert(place + k, rest)
         kept = [e for e in group if e not in covered]
-        last = kept[-1].notes[0] if kept[-1] is not event or not rests else rests[-1]
+        last = rests[-1] if rests and kept[-1].start == event.start else kept[-1].notes[0]
         for note, kind in ((kept[0].notes[0], "start"), (last, "stop")):
             notations = note.find("notations")
             item = ET.SubElement(notations if notations is not None else put(note, "notations"), "tuplet", {**first.attrib, "type": kind})
@@ -1574,11 +1574,13 @@ class Document:
                 if item.tag not in ("wedge", "pedal") or item.get("type") in ("change", "continue"):
                     continue
                 if item.get("type") != "stop":
-                    opened[key] = direction, item
-                elif not opened.pop(key, None):
+                    opened.setdefault(key, []).append((direction, item))
+                elif opened.get(key):
+                    opened[key].pop()
+                else:
                     kept.append((direction, item))
         at = max((i + 1 for i, x in enumerate(beside) if x.tag in ("print", "attributes")), default=0) if following else len(beside)
-        for i, (direction, item) in enumerate(kept + list(opened.values())):
+        for i, (direction, item) in enumerate(kept + [x for found in opened.values() for x in found]):
             new = ET.Element("direction", direction.attrib)
             ET.SubElement(new, "direction-type").append(item)
             new.extend(direction.findall("staff"))
