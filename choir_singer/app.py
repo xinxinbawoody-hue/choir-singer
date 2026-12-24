@@ -683,10 +683,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         paths = [Path(p) for p in self.tk.splitlist(event.data)]
         scores = [p for p in paths if p.suffix.lower() in SCORES]
         if paths:
+            if any(p.suffix.lower() == ".pdf" for p in paths):
+                self.status.configure(text=t("PDF 不能直接打开。请先把它转成 MusicXML，再拖进来"))
+            elif not scores:
+                self.status.configure(text=t("这不是谱子文件。请拖入 .choir、.mscz、.musicxml、.mxl 或 .xml。"))
             if scores:
                 self.after_idle(self.open_files, scores)     # 先让拖拽结束，不然资源管理器会等着
-            else:
-                self.status.configure(text=t("这不是谱子文件。请拖入 .choir、.mscz、.musicxml、.mxl 或 .xml。"))
         return event.action
 
     # ---------- 操作 ----------
@@ -901,6 +903,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def load_score(self, path, lost=None, again=None):
         """在后台读一份谱子，读好了交给 _open。lost 是它的备份文件：内容从备份里读。again 是重新读哪一份。"""
         path, self.loading = Path(path), True
+        self.reading = path.name
         self.status.configure(text=t("正在读谱……"))
         stamp = modified(path)               # 先记时间再读：读的时候又改了，也能发现
 
@@ -923,8 +926,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.loading = False
         if again and again is self.work:
             self._busy(False)
-        self.status.configure(text=t("没有完成"))
-        messagebox.showerror(t("合唱谱演唱"), reason)
+        self.status.configure(text=t("“{name}”没有打开", name=self.reading))
+        messagebox.showerror(t("合唱谱演唱"), f"{self.reading}\n\n{reason}")
         self._open_next()
 
     def _watch(self):

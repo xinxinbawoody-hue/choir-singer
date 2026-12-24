@@ -1,0 +1,112 @@
+"""同时打开几份谱子、自动加踏板、别的软件送谱子来打开。"""
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from choir_singer import link, pedal, settings
+from choir_singer.document import Document, EditError
+from choir_singer.score import load_tree, read_tree
+from choir_singer.tabs import same_file, shorten, titles
+
+EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
+
+
+class TabsTest(unittest.TestCase):
+    def test_same_names_show_their_folder(self):
+        works = [SimpleNamespace(path=Path(p), name=Path(p).name) for p in ("a/song.xml", "b/song.xml", "b/other.xml")]
+        self.assertEqual(titles(works), ["song.xml  ·  a", "song.xml  ·  b", "other.xml"])
+
+    def test_long_names_keep_both_ends(self):
+        self.assertEqual(shorten("short.xml", lambda s: len(s) < 12), "short.xml")
+        short = shorten("a very long name of a song.musicxml", lambda s: len(s) <= 14)
+        self.assertLessEqual(len(short), 14)
+        self.assertTrue(short.startswith("a very") and short.endswith("xml"), short)
+
+    def test_one_file_written_two_ways(self):
+        self.assertTrue(same_file(EXAMPLE, EXAMPLE.parent / ".." / "examples" / EXAMPLE.name))
+        self.assertFalse(same_file(EXAMPLE, EXAMPLE.with_name("wanfeng-zh.musicxml")))
+
+
+class PedalTest(unittest.TestCase):
+    def setUp(self):
+        self.document = Document(load_tree(EXAMPLE))
+        self.piano = len(self.document.parts) - 1
+
+    def spans(self):
+        return [line for line in read_tree(self.document.root).lines if line.piano][0].pedal
+
+    def test_added_lines_are_read_back_and_do_not_overlap(self):
+        pedal.clear(self.document, self.piano)
+        self.assertEqual(pedal.written(self.document, self.piano), 0)
+        count = pedal.add(self.document, self.piano)
+        self.assertGreater(count, 7)         # 每小节至少换一次
+        self.assertEqual(pedal.written(self.document, self.piano), count)
+        spans = self.spans()
+        self.assertEqual(len(spans), count)
+        self.assertTrue(all(a < b for a, b in spans))
+        self.assertTrue(all(b <= c + 1e-6 for (_, b), (c, _) in zip(spans, spans[1:])))
+
+    def test_own_lines_are_kept_unless_replaced(self):
+        before = pedal.written(self.document, self.piano)
+        self.assertGreater(before, 0)
+        pedal.add(self.document, self.piano)
+        self.assertGreaterEqual(pedal.written(self.document, self.piano), before)
+        count = pedal.add(self.document, self.piano, replace=True)
+        self.assertEqual(pedal.written(self.document, self.piano), count)
+
+    def test_nothing_to_pedal(self):
+        with self.assertRaises(EditError):
+            pedal.add(self.document, self.piano, chosen=set())
+
+    def test_change_when_the_harmony_changes(self):
+        note = lambda at, midi: (at, at + 1, midi, False, False, (int(at // 4), at % 4), (int(at // 4), at % 4 + 1))
+        c, g = (48, 60, 64, 67), (43, 59, 62, 67)
+        notes = [note(at, midi) for at in range(4) for midi in (c if at < 2 else g)]
+        self.assertEqual([start for start, _ in pedal.plan(notes, [0])], [(0, 0), (0, 2)])
+        notes = [note(at, midi) for at in range(4) for midi in c]
+        self.assertEqual(len(pedal.plan(notes, [0])), 1)
+        self.assertEqual(pedal.plan([(*n[:4], True, *n[5:]) for n in notes], [0]), [])        # 断音不踩
+
+
+class LinkTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        patch = mock.patch.object(settings, "app_folder", lambda: self.folder)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(self.let_go)
+        link.held = None
+
+    def let_go(self):
+        if link.held:
+            link.held.close()
+        link.held = None
+
+    def test_no_window_means_open_it_yourself(self):
+        self.assertFalse(link.hand_over([EXAMPLE]))
+
+    def test_the_open_window_gets_the_files(self):
+        link.announce()
+        self.assertTrue(json.loads((self.folder / "program.json").read_text("utf-8"))["command"])
+        done = []
+        other = threading.Thread(target=lambda: done.append(link.hand_over([EXAMPLE, "谱子.musicxml"])))
+        other.start()
+        found = []
+        while other.is_alive():
+            found += link.take()
+        self.assertEqual((done, found), ([True], [EXAMPLE.absolute(), Path("谱子.musicxml").absolute()]))
+
+    def test_a_window_that_does_not_answer(self):
+        link.announce()
+        self.assertFalse(link.hand_over([EXAMPLE], patience=.1))
+        self.assertEqual(link.take(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

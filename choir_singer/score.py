@@ -109,6 +109,10 @@ def read_score(path):
 def load_tree(path):
     """读出 MusicXML 的内容；MuseScore 自己的文件先请 MuseScore 转一下。"""
     path = Path(path)
+    if not path.is_file():
+        raise ScoreError(Text("找不到这个文件，可能已经移走或者删掉了。"))
+    if path.suffix.lower() == ".pdf":
+        raise ScoreError(Text("PDF 不能直接打开。请先把它转成 MusicXML，再拖进来"))
     if path.suffix.lower() in (".mscz", ".mscx"):
         with tempfile.TemporaryDirectory() as folder:
             return _load_xml(_convert(path, Path(folder) / "score.musicxml"))
