@@ -107,10 +107,8 @@ def _people(rows, parts, score):
                     row.people = now[id(row)]
     if any(now[id(row)] != max(1, round(teams.PEOPLE / len(mine))) for mine in old.values() for row in mine):
         for mine in old.values():
-            together = len({now[id(row)] for row in mine}) == 1
-            for row in mine:
-                row.team = row.section = teams.own(row.line) if together else row.line.key
-                row.people = now[id(row)] * (len(mine) if together else 1)
+            for row in mine:                 # 同一行谱上的几条线合成一批，总人数不变
+                row.team, row.section, row.people = teams.own(row.line), teams.own(row.line), sum(now[id(other)] for other in mine)
 
 
 def same_curve(a, b):

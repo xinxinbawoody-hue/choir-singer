@@ -13,7 +13,7 @@ from unittest import mock
 import numpy as np
 import soundfile as sf
 
-from choir_singer import backup, draft, heading, session, settings
+from choir_singer import backup, draft, heading, session, settings, teams
 from choir_singer.app import Base, Row
 from choir_singer.document import Document, EditError, midi_of, pitch_of, syllables
 from choir_singer.drawing import paint, read_path, read_row, save_pdf
@@ -24,7 +24,7 @@ from choir_singer.mixer import SR, Mixer, Track
 from choir_singer.paper import OWN, Paper
 from choir_singer.player import Player
 from choir_singer.render import Countdown, _double, _pitch
-from choir_singer.score import Line, Note, load_tree, read_tree
+from choir_singer.score import Line, Note, Score, load_tree, read_tree
 from choir_singer.signatures import METERS, fifths_at, set_key, set_time, signs, transpose
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
@@ -756,6 +756,14 @@ class SessionTest(unittest.TestCase):
             keep.drop()
             self.assertEqual((backup.lost(), list((Path(folder) / "backup").iterdir())), ([], []))
             self.assertFalse(keep.write("歌.musicxml", "<a/>", dict(parts={})))
+
+    def test_old_head_counts_of_two_lines_on_one_staff(self):
+        make = lambda k: Row(Line(f"S {k}", [Note(0, 1, 60, "la")], part=("P1", "1"), key=f"P1 1-{k}"), "#000000")
+        rows, score = [make(1), make(2)], Score([], [], [(0.0, "1")])
+        parts = {name: dict(voice="", volume=1, people=n, muted=False, solo=False) for name, n in zip(session.names(rows), (4, 3))}
+        session._people(rows, parts, score)
+        self.assertEqual([(row.people, row.team) for row in rows], [(7, rows[0].team)] * 2)
+        teams.share(rows, score)
 
     def test_project_keeps_the_score_and_the_settings(self):
         row = Row(Line("S", [Note(0, 1, 60, "la")], written=[(0.0, .85)]), "#000000")
