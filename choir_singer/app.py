@@ -104,7 +104,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.bind("<Configure>", self._moved, add="+")
         for keys, action in (("s", self.save_project), ("o", self.open_page), ("n", self.new_score), ("w", self.close_work), ("e", self.export_audio), ("p", self.export_pdf),
                              ("g", self.go_to_bar)):
-            self.bind(f"<{CTRL}-{keys}>", lambda e, action=action: action())
+            for key in keys, keys.upper():       # 大写的是开着大写锁定
+                self.bind(f"<{CTRL}-{key}>", lambda e, action=action: action())
         for keys, step in (("<Control-Tab>", 1), ("<Control-Shift-Tab>", -1), ("<Control-ISO_Left_Tab>", -1)):
             try:
                 self.bind(keys, lambda e, step=step: (self.next_work(step), "break")[1])
@@ -115,7 +116,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.bind("<Home>", lambda e: isinstance(self.focus_get(), tk.Entry) or self.play_from_start())
         self.protocol("WM_DELETE_WINDOW", self.leave)
         self.bind("<Button-1>", lambda e: self.score and self.headers.finish_typing(), add="+")
-        for keys, step in ((f"<{CTRL}-z>", -1), (f"<{CTRL}-y>", 1), (f"<{CTRL}-Shift-Z>", 1), (f"<{CTRL}-Shift-z>", 1)):
+        for keys, step in ((f"<{CTRL}-z>", -1), (f"<{CTRL}-Z>", -1), (f"<{CTRL}-y>", 1), (f"<{CTRL}-Y>", 1), (f"<{CTRL}-Shift-Z>", 1), (f"<{CTRL}-Shift-z>", 1)):
             self.bind(keys, lambda e, step=step: self.undo(step))
         for keys, factor in (("plus", 1.5), ("equal", 1.5), ("KP_Add", 1.5), ("minus", 1 / 1.5), ("KP_Subtract", 1 / 1.5)):
             self.bind(f"<{keys}>", lambda e, factor=factor: self.zoom(factor))
@@ -657,7 +658,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if version != before:
             self.document.go_to(version)
             self.staff.changed(self._bars_since(before))
-            self.staff.select(self.staff.selected)
+            self.document.chosen[before] = self.staff.selected
+            self.staff.select(self.document.chosen.get(version, self.staff.selected))        # 选回当时选着的音，可以接着用键盘改
             if states == self._state()[1]:   # 只是谱子变了：先画，停手再读旋律
                 self._settle_soon()
             else:
@@ -1140,6 +1142,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.document.go_to(before)
             self.tell(t(str(e)))
             return None
+        self.document.chosen[before] = self.staff.selected
         changed = self._bars_since(before)
         self.staff.changed(changed, began)   # 排版在别的进程里，和下面的读谱同时进行
         try:

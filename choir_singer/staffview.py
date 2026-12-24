@@ -22,7 +22,7 @@ from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, del
 from .popup import Popup, ToolWindow, close as close_popup
 from .score import HANZI
 from .signdialog import ask_sign, ask_tempo, ask_transpose
-from .system import CTRL, Picture, density, turned
+from .system import CTRL, Picture, alone, density, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
 VERSE = 2.2                                  # 每段歌词之间隔多少，是五线谱两条线距离的几倍
@@ -151,17 +151,23 @@ class StaffView:
             "<Prior>": lambda: self._scroll("scroll", -self.canvas.winfo_height() + 60, "units"),
             "<Next>": lambda: self._scroll("scroll", self.canvas.winfo_height() - 60, "units"),
             f"<{CTRL}-Home>": lambda: self._scroll("moveto", 0), f"<{CTRL}-End>": lambda: self._scroll("moveto", 1),
-            "<Delete>": self.delete, "<BackSpace>": self.delete, "<period>": self.toggle_dot, "<Key-t>": self.tie, "<Key-s>": self.slur, "<Key-x>": self.flip,
-            f"<{CTRL}-l>": self.write_words, f"<{CTRL}-c>": self.copy, f"<{CTRL}-x>": self.cut, f"<{CTRL}-v>": self.paste,
-            "<Return>": self.toggle_break, "<Escape>": self._escape, "<Key-n>": self.toggle_writing, "<Key-N>": self.toggle_writing,
+            "<Delete>": self.delete, "<BackSpace>": self.delete,
+            "<Return>": self.toggle_break, "<Escape>": self._escape,
         }.items():
             c.bind(keys, lambda e, action=action: (action(), "break")[1])
+        for letter, action in {"l": self.write_words, "c": self.copy, "x": self.cut, "v": self.paste}.items():
+            for key in letter, letter.upper():               # 大写的是开着大写锁定
+                c.bind(f"<{CTRL}-{key}>", lambda e, action=action: (action(), "break")[1])
+        c.bind("<period>", alone(self.toggle_dot))
+        for letter, action in {"t": self.tie, "s": self.slur, "x": self.flip, "n": self.toggle_writing}.items():
+            c.bind(f"<Key-{letter}>", alone(action))
+            c.bind(f"<Key-{letter.upper()}>", alone(action))
         for key, value in KEYS.items():
-            c.bind(f"<Key-{key}>", lambda e, value=value: (self.set_length(value), "break")[1])
+            c.bind(f"<Key-{key}>", alone(lambda value=value: self.set_length(value)))
         for letter in LETTERS:
-            c.bind(f"<Key-{letter.lower()}>", lambda e, letter=letter: (self.write(letter), "break")[1])
-            c.bind(f"<Key-{letter}>", lambda e, letter=letter: (self.write(letter), "break")[1])      # 开着大写锁定
-            c.bind(f"<Shift-Key-{letter}>", lambda e, letter=letter: (self.add_above(letter), "break")[1])
+            for key in letter, letter.lower():
+                c.bind(f"<Key-{key}>", alone(lambda letter=letter: self.write(letter)))
+                c.bind(f"<Shift-Key-{key}>", alone(lambda letter=letter: self.add_above(letter)))
 
     def _spot_at(self, event):
         """鼠标下面的音：编号，没有就是 None。同时返回点在哪一页、哪一行。"""

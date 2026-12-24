@@ -15,6 +15,8 @@ from PIL import Image
 
 from .fonts import CHINESE
 
+ROOM = "\u2005\u2009"                       # Verovio 不知道汉字有多宽，留的位置不到一个字；后面垫一点空白才不会叠在一起。画的时候去掉
+
 LINK = "{http://www.w3.org/1999/xlink}href"
 BOLD, ITALIC = {"ending", "fing", "reh", "tempo"}, {"dir", "dynam", "mNum"}      # 和 Verovio 写在样式表里的一样
 SERIF = "Times New Roman" if sys.platform in ("win32", "darwin") else "Liberation Serif"
@@ -265,7 +267,7 @@ def _collect(text, matrix, bold, italic, texts):
 
         def add(words):
             if words and not ("\n" in words and not words.strip()):      # 只是为了排得好看的空白
-                spots[-1][3].append((re.sub(r"\s+", " ", words), size * matrix.getScaleX(), family, bold, italic))
+                spots[-1][3].append((re.sub(r"\s+", " ", words.replace(ROOM, "")), size * matrix.getScaleX(), family, bold, italic))
         add(e.text)
         for child in e:
             walk(child, size, family, bold, italic)

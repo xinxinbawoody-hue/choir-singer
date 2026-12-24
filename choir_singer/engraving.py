@@ -17,7 +17,7 @@ from xml.sax.saxutils import escape
 
 from . import heading
 from .document import own_break
-from .drawing import read_row
+from .drawing import ROOM, read_row
 from .fonts import CHINESE, single
 
 LINK = "{http://www.w3.org/1999/xlink}href"
@@ -99,6 +99,9 @@ class Page:
         return down
 
 
+WIDE = re.compile("[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff01-\uff60]")          # 汉字、假名、谚文
+
+
 def tidy(root):
     """去掉原来的分页和坐标，只留下用户自己加的换行；改正 Verovio 不认识的写法。"""
     for credit in root.findall("credit"):    # 谱头由界面自己写
@@ -125,6 +128,9 @@ def tidy(root):
                 item.attrib.pop(name, None)
             if item.tag == "pedal" and item.get("type") == "resume":
                 item.set("type", "start")
+            if item.tag == "lyric":
+                for text in item.findall("text"):
+                    text.text = WIDE.sub(lambda found: found[0] + ROOM, text.text or "")
     return root
 
 
