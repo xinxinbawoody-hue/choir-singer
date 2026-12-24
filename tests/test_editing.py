@@ -148,6 +148,25 @@ class PhrasingTest(unittest.TestCase):
         with self.assertRaises(EditError):
             d.change(d.slur, self.names(d)[-1:])
 
+    def test_chord_notes_without_a_voice(self):
+        """有些软件只给和弦的第一个音写声部和谱表。"""
+        first = note("E3", 4, "whole").replace("<voice>1", "<voice>3").replace("</note>", "<staff>2</staff></note>")
+        root = document(first + note("G3", 4, "whole").replace("<note>", "<note><chord/>").replace("<voice>1</voice>", "")).root
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.musicxml"
+            path.write_text(ET.tostring(root, encoding="unicode"), "utf-8")
+            d = Document(load_tree(path))
+        upper = list(d.notes)[1]
+        self.assertEqual([x.tag for x in d.notes[upper]], ["chord", "pitch", "duration", "voice", "type", "staff"])
+        self.assertEqual(len(d.event(upper)[3].notes), 2)
+
+    def test_a_tie_ends_before_the_next_begins(self):
+        """MuseScore 按先后读，反过来写会丢掉后一条连音线。"""
+        d = document(note("C4") + note("C4") + note("C4", 2, "half"))
+        d.tie(list(d.notes)[:3])
+        middle = list(ET.fromstring(d.text()).iter("note"))[1]
+        self.assertEqual([x.get("type") for x in middle.iter("tied")], ["stop", "start"])
+
     def test_tie_joins_the_chosen_notes(self):
         d = document(FOUR, EMPTY)
         a = self.names(d)
