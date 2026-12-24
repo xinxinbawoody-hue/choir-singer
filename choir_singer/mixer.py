@@ -10,6 +10,7 @@ import soundfile as sf
 from scipy.signal import butter, fftconvolve, lfilter, sosfilt
 
 from .i18n import t
+from .system import put
 
 SR = 44100
 REVERB_SECONDS = 1.8
@@ -190,6 +191,6 @@ def _write(path, block, length):
         with sf.SoundFile(half, "w", SR, 2, **extra) as f:
             for at in range(0, length, SR):
                 f.write(np.clip(block(at)[:length - at], -1, 1))
-        half.replace(path)
+        put(half, path)
     finally:
         half.unlink(missing_ok=True)

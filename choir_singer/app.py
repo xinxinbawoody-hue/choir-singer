@@ -1349,7 +1349,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         try:
             session.save_project(path, self.document.text(), self.rows, **self.work.choices)
         except OSError as e:
-            messagebox.showerror(t("合唱谱演唱"), str(e))
+            messagebox.showerror(t("合唱谱演唱"), t("没有存成。") + "\n\n" + about.explain(e))
             return False
         self.document.saved, self.saved_state = self.document.version, self._settings()
         self._drop_backup()
@@ -1388,7 +1388,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         try:
             path.write_text(self.document.text(), "utf-8")
         except OSError as e:
-            messagebox.showerror(t("合唱谱演唱"), str(e))
+            messagebox.showerror(t("合唱谱演唱"), t("没有存成。") + "\n\n" + about.explain(e))
             return
         if path == self.path:
             self.stamp = modified(path)
@@ -1409,7 +1409,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         try:
             path.write_bytes(midi.write(self.score, [row.line for row in self.rows if row.line.piano or not piano]))
         except OSError as e:
-            messagebox.showerror(t("合唱谱演唱"), str(e))
+            messagebox.showerror(t("合唱谱演唱"), t("没有存成。") + "\n\n" + about.explain(e))
             return
         self.tell(t("MIDI 存好了：{name}", name=path.name))
 
@@ -1890,7 +1890,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             except (ScoreError, piano.PianoError, voices.DownloadError) as e:
                 fail(t(str(e)))
             except OSError as e:
-                fail(str(e))
+                fail(about.explain(e))
             except Exception:
                 about.remember(*sys.exc_info())
                 fail(t("出错了，请把下面的内容发给开发者：") + "\n\n" + traceback.format_exc()[-1500:])

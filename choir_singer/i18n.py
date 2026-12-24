@@ -403,6 +403,11 @@ ENGLISH = {
     "钢琴": "piano",
     "MIDI 存好了：{name}": "MIDI saved: {name}",
     "导出 MusicXML（给 MuseScore）…": "Export MusicXML (for MuseScore)…",
+    "没有存成。": "It was not saved.",
+    "找不到“{name}”。它或者它的文件夹可能被移走、改名或删掉了。": "“{name}” was not found. It or its folder may have been moved, renamed or deleted.",
+    "“{name}”用不了：可能正被别的软件开着，或者这个文件夹不让写。请关掉那个软件，或者换个文件夹再试。":
+        "“{name}” cannot be used: another program may have it open, or this folder does not allow writing. Close that program or choose another folder.",
+    "磁盘满了。请删掉一些东西，或者换个地方再试。": "The disk is full. Delete something or choose another place.",
     "这个工程文件打不开，可能已经损坏。": "This project file cannot be opened. It may be damaged.",
     "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。": "Ctrl+S saves a project file (.choir) with the score, volumes, dynamics and singer counts, so you can carry on next time.",
     "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”；要给 DAW 或者钢琴软件用，选“导出 MIDI”。":

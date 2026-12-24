@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 
 from . import i18n, settings
+from .system import put
 
 KEPT = 200                                   # 最多记多少份谱子
 
@@ -120,7 +121,7 @@ def write_project(path, score, given):
         with zipfile.ZipFile(half, "w", zipfile.ZIP_DEFLATED) as file:
             file.writestr("score.musicxml", score)
             file.writestr("settings.json", json.dumps(dict(version=1, **given), ensure_ascii=False))
-        half.replace(path)
+        put(half, path)
     finally:
         half.unlink(missing_ok=True)
 

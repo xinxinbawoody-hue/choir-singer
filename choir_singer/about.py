@@ -1,4 +1,5 @@
 """关于这个软件：现在是哪一版、有没有新版本、出过什么错。"""
+import errno
 import json
 import os
 import platform
@@ -10,6 +11,7 @@ import time
 import traceback
 import urllib.request
 import webbrowser
+from pathlib import Path
 
 import customtkinter as ctk
 
@@ -45,6 +47,18 @@ def look():
 # ---------- 出错记录 ----------
 def errors():
     return app_folder() / "errors.txt"
+
+
+def explain(error):
+    """文件读不了、存不了的原因，用平常的话说。"""
+    name = Path(error.filename).name.replace(".part", "") if isinstance(error.filename, (str, os.PathLike)) else ""
+    if isinstance(error, FileNotFoundError):
+        return t("找不到“{name}”。它或者它的文件夹可能被移走、改名或删掉了。", name=name)
+    if isinstance(error, PermissionError):
+        return t("“{name}”用不了：可能正被别的软件开着，或者这个文件夹不让写。请关掉那个软件，或者换个文件夹再试。", name=name)
+    if error.errno == errno.ENOSPC or getattr(error, "winerror", None) == 112:
+        return t("磁盘满了。请删掉一些东西，或者换个地方再试。")
+    return str(error)
 
 
 def remember(kind, value, trace):

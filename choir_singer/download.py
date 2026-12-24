@@ -6,7 +6,7 @@ import urllib.error
 import urllib.request
 
 from .i18n import Text
-from .system import certificates
+from .system import certificates, put
 
 TRIES = 4                                    # 连着几次一点都没下到，就先停下来
 
@@ -22,7 +22,7 @@ def fetch(url, file, progress=lambda got, total: None, cancelled=lambda: False, 
         had = part.stat().st_size if part.exists() else 0
         try:
             if _more(url, part, had, progress, cancelled):
-                part.replace(file)
+                put(part, file)
                 return
         except urllib.error.HTTPError as e:
             if e.code == 416 and had:        # 留下的部分比整个文件还长，不能用
