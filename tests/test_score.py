@@ -1,7 +1,10 @@
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from choir_singer import check, i18n
+from choir_singer.document import Document
 from choir_singer.score import ScoreError, load_tree, read_score, read_tree
 
 
@@ -132,6 +135,39 @@ class ScoreTest(unittest.TestCase):
             path.write_text("不是乐谱", "utf-8")
             with self.assertRaises(ScoreError):
                 read_score(path)
+
+
+class CheckTest(unittest.TestCase):
+    """四四拍，每拍 1 秒。"""
+    def setUp(self):
+        self.addCleanup(i18n.use, i18n.current)
+        i18n.use("zh")
+
+    def found(self, name, *bars):
+        xml = (f'<score-partwise><part-list><score-part id="P"><part-name>{name}</part-name></score-part></part-list><part id="P">'
+               '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>'
+               '<direction><sound tempo="60"/></direction>')
+        document = Document(ET.fromstring(xml + "".join(f'{body}</measure><measure number="{k}">' for k, body in enumerate(bars, 2)).rsplit("<", 1)[0] +
+                                          "</part></score-partwise>"))
+        return [(bar, words) for _, bar, _, words, _ in check.problems(read_tree(document.root), document)]
+
+    def test_nothing_wrong(self):
+        self.assertEqual(self.found("Soprano", note("C5", 3, "la") + note(None), note("D5", 4, "la")), [])
+
+    def test_too_high_for_the_voice(self):
+        self.assertEqual(self.found("Bass", note("C5", 4, "la")), [("1", "C5 太高了，一般唱到 E4")])
+        self.assertEqual(self.found("Violin", note("C5", 4)), [])
+
+    def test_nowhere_to_breathe(self):
+        long = [note("C5", 4, "la")] * 4
+        self.assertEqual(self.found("Soprano", *long), [("1", "连着唱 16 秒没有地方换气，可以加换气记号")])
+        for mark in "<articulations><breath-mark/></articulations>", "<fermata/>":
+            long[1] = note("C5", 4, "la", extra=f"<notations>{mark}</notations>")
+            self.assertEqual(self.found("Soprano", *long), [])
+
+    def test_missing_words_and_wrong_bars(self):
+        bars = [note("C5", 4, "la"), note(None, 1) + note("D5", 3), note("C5", 5, "la"), note("C5", 4, "la")]
+        self.assertEqual(self.found("Soprano", *bars), [("2", "休止以后的第一个音没有歌词"), ("3", "这一小节比拍号长，多了 1 拍")])
 
 
 class LoadTest(unittest.TestCase):

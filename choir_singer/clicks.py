@@ -41,24 +41,26 @@ class Clicks:
         self.beats = beats(score)
         self.starts = [round(at * SR) for at, _ in self.beats]
 
-    def add(self, out, start):
-        """out 是从 start 开始的一小段声音，把落在里面的节拍加上去。"""
+    def add(self, out, start, speed=1):
+        """out 是从 start 开始的一小段声音，把落在里面的节拍加上去。speed 是放多快。"""
         for i in range(bisect_left(self.starts, start - LENGTH), len(self.starts)):
-            at = self.starts[i] - start
+            at = round((self.starts[i] - start) / speed)
             if at >= len(out):
                 break
+            if at <= -LENGTH:                # 放慢时，前面的可能已经响完了
+                continue
             sound = (STRONG if self.beats[i][1] else WEAK)[max(-at, 0):len(out) - at]
             out[max(at, 0):max(at, 0) + len(sound)] += sound
 
 
-def count_in(score, seconds, block):
+def count_in(score, seconds, block, speed=1):
     """从 seconds 开始播放以前数的一小节。前面补一点静音，凑成整段，数完正好接上。"""
     beat = score.beat(seconds)
     at, length, sign = next((bar for bar in reversed(score.meters) if bar[0] <= beat + 1e-3), (0, 4, (4, 4)))
     step = pulse(sign, length)
     bar = max(round((sign[0] * 4 / sign[1] if sign else length) / step), 1)
     count = bar if bar > 2 else bar * 2      # 八六拍一小节只有两下，太快就开始了：数两小节
-    gap = round((score.seconds(beat + 1e-3) - score.seconds(beat)) * 1000 * step * SR)
+    gap = round((score.seconds(beat + 1e-3) - score.seconds(beat)) * 1000 * step * SR / speed)
     out = np.zeros((-(-gap * count // block) * block, 2), np.float32)
     for i in range(count):
         first = len(out) - (count - i) * gap

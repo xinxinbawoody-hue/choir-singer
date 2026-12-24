@@ -20,7 +20,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (backup, blank, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup,
+from . import (backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup,
                session, settings, voices)
 from .cache import Cache
 from .clicks import Clicks, count_in
@@ -83,6 +83,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.space_choice = saved if saved in range(len(SPACES)) else 1
         self.keep_wait = self.settle_wait = None         # 排着队的：保存设置、读出改过的旋律
         self.staff_busy = False
+        self.checking = None                 # 检查结果的窗口
         self.view = settings.get("view") if settings.get("view") in VIEWS else "staff"
         self.side_open = settings.get("side") is not False
         self.side_out, self.side_window = settings.get("side_out") is True, None         # 音量控制是不是单独一个小窗口
@@ -101,7 +102,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.bind("<Button-1>", lambda e: popup.close(self, e), add="+")
         self.bind("<Escape>", lambda e: popup.close(self))
         self.bind("<Configure>", self._moved, add="+")
-        for keys, action in (("s", self.save_project), ("o", self.open_page), ("n", self.new_score), ("w", self.close_work), ("e", self.export_audio), ("p", self.export_pdf)):
+        for keys, action in (("s", self.save_project), ("o", self.open_page), ("n", self.new_score), ("w", self.close_work), ("e", self.export_audio), ("p", self.export_pdf),
+                             ("g", self.go_to_bar)):
             self.bind(f"<{CTRL}-{keys}>", lambda e, action=action: action())
         for keys, step in (("<Control-Tab>", 1), ("<Control-Shift-Tab>", -1), ("<Control-ISO_Left_Tab>", -1)):
             try:
@@ -781,6 +783,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.player.pause()
         self.player.set_loop()
         popup.close(self)
+        if self.checking:                    # 里面说的是这一份谱子
+            self.checking.destroy()
+            self.checking = None
         if not self.score:
             self.page.destroy()
             if len(self.works) > 1:          # 没用上的空白页不留着
@@ -1535,7 +1540,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.player.pause()
         else:
             self.player.clicks = Clicks(self.score) if self.clicking else None
-            self.player.play(count_in(self.score, self._start_at(), BLOCK) if self.counting else None)
+            self.player.play(count_in(self.score, self._start_at(), BLOCK, self.player.speed) if self.counting else None)
 
     def _start_at(self):
         """按下播放会从第几秒开始。"""
@@ -1554,6 +1559,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 work.widgets["transport"]["click"].press(self.clicking)
         self.player.set_clicks(Clicks(self.score) if self.clicking and self.score else None)
         self.tell(t("播放时会打拍子") if self.clicking else t("节拍器关了"))
+
+    def set_speed(self, percent):
+        """放慢播放，音高不变。只影响听，不影响谱子和导出的音频。"""
+        self.player.set_speed(percent / 100)
+        self.tell(t("恢复原来的速度") if percent == 100 else t("放慢到 {percent}%，音高不变。导出的音频还是原来的速度", percent=percent))
 
     def toggle_counting(self):
         """播放以前先数一小节。"""
@@ -1622,6 +1632,33 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _slide(self, fraction):
         self._seek(fraction * self.score.end)
+
+    def go_to(self, seconds, name=None):
+        """翻到某个时间；name 是那里要选中的音。"""
+        if not self.score:
+            return
+        self._seek(min(seconds, self.score.end))
+        if self.view == "staff":
+            if name in self.document.notes:
+                self.staff.select([name], show=True)
+            else:
+                self.staff.find_playhead()
+
+    def go_to_bar(self):
+        """问要去第几小节。"""
+        if not self.score:
+            return
+        number = check.ask_bar(self)
+        if number:
+            place = next((at for at, name in self.score.bars if name == number), None)
+            self.go_to(place) if place is not None else self.tell(t("没有第 {number} 小节", number=number))
+
+    def check(self):
+        """检查谱子。结果的窗口只开一个。"""
+        if self.score:
+            if self.checking and self.checking.winfo_exists():
+                self.checking.destroy()
+            self.checking = check.show(self)
 
     def _seek(self, seconds, show=True):
         self.timeline.following = True
