@@ -99,6 +99,13 @@ ENGLISH = {
     "底栏里的效果和音准": "Quality and tuning in the bottom bar",
     "最底下的说明文字": "Hint line at the very bottom",
     "打开或收起最下面的演唱和播放那几行": "Show or hide the bottom rows for singing and playing",
+    "先点一个音，文字就写在它上面": "Click a note first; the text is written above it",
+    "文字…": "Text…",
+    "写文字（表情、速度）…": "Add text (expression, tempo)…",
+    "谱子上的文字": "Text on the score",
+    "例如 dolce、More intense、渐弱。写 rit.、accel.、a tempo、cresc.、dim. 或者 Andante 这样的速度，唱的时候会照着做；别的字只显示在谱子上。":
+        "For example dolce or More intense. The singers follow rit., accel., a tempo, cresc., dim. and tempo words such as Andante; other text is only shown.",
+    "去掉这些字": "Remove this text",
     "停止演唱": "Stop singing",
     "“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。":
         "The View menu can hide the whole bottom bar (or press F9), the quality row or the hint line, to show more of the score. While it is hidden, Sing is in the Play menu, and Space still plays and pauses.",

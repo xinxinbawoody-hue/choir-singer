@@ -268,12 +268,13 @@ class Dialog(ctk.CTkToplevel):
             self.attributes("-alpha", 0.0)
             self.after(10, self._reveal)
 
-    def _reveal(self):
-        """里面的东西放好了，窗口也真的出来了，再叫它画完露出来。"""
-        if self.winfo_viewable():
+    def _reveal(self, tries=0, before=None):
+        """窗口真的出来了，大小也定了，再叫它画完露出来。最多等半秒。"""
+        size = self.winfo_width(), self.winfo_height(), self.winfo_reqwidth(), self.winfo_reqheight()
+        if tries > 50 or self.winfo_viewable() and size == before and size[0] >= size[2] and size[1] >= size[3]:
             veil(self)
         else:
-            self.after(10, self._reveal)
+            self.after(10, self._reveal, tries + 1, size)
 
 
 places = {}                                  # 小窗口上次拖到了哪里（相对主窗口），下次还在那里打开

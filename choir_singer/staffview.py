@@ -17,11 +17,11 @@ from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of, sylla
 from .drawing import paint
 from .engraving import GAP, SCALE
 from .i18n import Text, t
-from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength,
+from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength, set_words,
                     strength, stretch, tempo_word)
 from .popup import Popup, ToolWindow, close as close_popup
 from .score import HANZI
-from .signdialog import ask_rehearsal, ask_sign, ask_tempo, ask_transpose
+from .signdialog import ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_words
 from .system import CTRL, Picture, alone, density, own_clicks, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
@@ -359,6 +359,10 @@ class StaffView:
             return
         name, *_ = self._spot_at(event)
         found = None if name else self._mark_at(event)
+        if found and found[0].kind == "words":
+            self._unpick()
+            self.canvas.after_idle(lambda: self.edit_words(found[0]))
+            return
         if found and found[0].kind == "rehearsal":
             self._unpick()
             self.canvas.after_idle(lambda: self.change_sign("rehearsal", found[0].start))
@@ -710,7 +714,7 @@ class StaffView:
         word = lambda text: lambda: self._edit(list(self.selected), lambda d, names=names(): tempo_word(d, names, text))
         box.grid_of([(t("渐慢 rit."), word("rit.")), (t("渐快 accel."), word("accel.")), (t("回原速 a tempo"), word("a tempo"))], 3,
                     t("速度变化，从选中的第一个音开始；再点一次就去掉"), plain=True)
-        box.grid_of([(t("排练记号 A、B、C1…"), lambda: self.change_sign("rehearsal"))], 1, plain=True)
+        box.grid_of([(t("排练记号 A、B、C1…"), lambda: self.change_sign("rehearsal")), (t("文字…"), self.edit_words)], 2, plain=True)
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
                      (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
@@ -832,7 +836,7 @@ class StaffView:
 
     def _written(self, i, drawn):
         """画出来的记号是谱子里的哪一个：同一种里，离得最近的那个。"""
-        kind, row, _, x0, y0, x1, y1 = drawn
+        kind, row, said, x0, y0, x1, y1 = drawn
         page, document = self.pages[i], self.app.document
         staves, bars = page.systems[row].staves, page.bars[row]
         table = [(p, str(k + 1)) for p in range(len(document.parts)) for k in range(document.staves(p))]
@@ -842,7 +846,7 @@ class StaffView:
         for p in range(len(document.parts)):
             for mark in self._marks(p):
                 until = mark.end or mark.start
-                if mark.kind != kind or (p, mark.staff) not in table or mark.start[0] > bars[-1] or until[0] < bars[0]:
+                if mark.kind != kind or kind == "words" and mark.text != said or (p, mark.staff) not in table or mark.start[0] > bars[-1] or until[0] < bars[0]:
                     continue
                 top, bottom = staves[table.index((p, mark.staff))]
                 away = max(top - y1, y0 - bottom, 0)
@@ -1108,6 +1112,18 @@ class StaffView:
             self.typing = False
             if self._edit([name], action, sound=False, quick=False):
                 self.app.tell(words)
+        self.canvas.focus_set()
+
+    def edit_words(self, mark=None):
+        """改谱子上的一处文字，或者在选中的音上面写新的。"""
+        self.close_entry()
+        names = list(self.selected)
+        if not mark and not names:
+            self.app.tell(t("先点一个音，文字就写在它上面"))
+            return
+        text = ask_words(self.app, mark.text if mark else None)
+        if text is not None and text != (mark.text if mark else ""):
+            self._edit([True] if mark else names, lambda d: set_words(d, mark, text) if mark else add_words(d, names, text), sound=False)
         self.canvas.focus_set()
 
     def _first_bar(self):

@@ -391,3 +391,39 @@ def ask_rehearsal(app, document, chosen, first, there=None):
     words.select_range(0, "end")
     app.wait_window(box)
     return answer[0] if answer else None
+
+
+def ask_words(app, now=None):
+    """写谱子上的文字。now 是原来的字，没有就是新写。返回新的字，"" 是去掉，None 是不改。"""
+    box, answer = Dialog(app), []
+    box.title(t("谱子上的文字"))
+    box.transient(app)
+    box.resizable(False, False)
+    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
+    page, typed = ctk.CTkFrame(box, fg_color="transparent"), ctk.StringVar(box, now or "")
+    page.pack(padx=26, pady=22)
+    words = ctk.CTkEntry(page, width=420, height=34, corner_radius=8, border_width=1, font=app._font(), fg_color=CARD,
+                         border_color=EDGE, text_color=INK, textvariable=typed)
+    words.pack(fill="x", pady=(0, 10))
+    app._label(page, t("例如 dolce、More intense、渐弱。写 rit.、accel.、a tempo、cresc.、dim. 或者 Andante 这样的速度，唱的时候会照着做；别的字只显示在谱子上。"),
+               12, color=SOFT, wraplength=420, justify="left").pack(anchor="w")
+
+    def finish(text):
+        if text or now:
+            answer.append(text)
+            box.destroy()
+    buttons = ctk.CTkFrame(page, fg_color="transparent")
+    buttons.pack(fill="x", pady=(16, 0))
+    enter = lambda: typed.get().strip() and finish(" ".join(typed.get().split()))
+    app._button(buttons, t("好"), enter, main=True, width=110).pack(side="right")
+    app._button(buttons, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
+    if now:
+        app._button(buttons, t("去掉这些字"), lambda: finish(""), width=120).pack(side="left")
+    box.bind("<Return>", lambda e: enter())
+    box.bind("<Escape>", lambda e: box.destroy())
+    box.wait_visibility()
+    box.grab_set()
+    words.focus_set()
+    words.select_range(0, "end")
+    app.wait_window(box)
+    return answer[0] if answer else None
