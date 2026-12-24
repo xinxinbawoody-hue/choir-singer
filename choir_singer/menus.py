@@ -49,7 +49,8 @@ HELP = (
         "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。",
         "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”；要给 DAW 或者钢琴软件用，选“导出 MIDI”。")),
     ("音量", ("点“音量控制”（或按 F10），右边会出现每个声部的音量、静音 M、独奏 S、人数和声音。再点一次收起来。",)),
-    ("播放", ("空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。",)),
+    ("播放", ("空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。",
+            "点节拍器，播放时会打拍子。“播放”菜单里还可以选“播放以前先数一小节”。这些声音不会进导出的音频。")),
 )
 
 
@@ -103,7 +104,9 @@ def _contents(app):
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,
                 (t("上一小节"), "", lambda: app.skip_bar(-1)), (t("下一小节"), "", lambda: app.skip_bar(1)),
                 (t("回到光标"), "", app.find_playhead),
-                (tick(app.looping, t("循环选中的一段")), "", app.toggle_loop)]))]
+                (tick(app.looping, t("循环选中的一段")), "", app.toggle_loop), None,
+                (tick(app.clicking, t("节拍器")), "", app.toggle_clicks),
+                (tick(app.counting, t("播放以前先数一小节")), "", app.toggle_counting)]))]
     return found + [(t("帮助"), [(t("怎么写谱"), "F1", app.show_help)])]
 
 

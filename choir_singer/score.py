@@ -98,6 +98,10 @@ class Score:
             now += (after - at) * 60 / bpm
         return at + (seconds - now) * bpm / 60
 
+    def seconds(self, beat):
+        """第几拍是第几秒。"""
+        return _tempo_map(self.tempos)(beat)
+
     @cached_property                         # 界面每画一个音符都要用到，不能每次都从头数一遍
     def end(self):
         return max((line.end for line in self.lines), default=self.bars[-1][0] + 4 if self.bars else 4)       # 还没写音的空白谱子

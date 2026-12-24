@@ -22,6 +22,7 @@ from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import backup, blank, draft, exporting, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup, session, settings, voices
 from .cache import Cache
+from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
 from .drawing import paint, save_pdf
 from .engraving import Engraver, hurry
@@ -29,7 +30,8 @@ from .headers import Headers
 from .history import History
 from .i18n import Text, t
 from .lyrics import has_latin
-from .player import Player
+from .mixer import SR
+from .player import BLOCK, Player
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
 from .score import ScoreError, _find_musescore, balanced_people, load_tree, read_tree, seats
 from .singer import Bank
@@ -87,6 +89,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.banks, self.bank_lock, self.bank_used = {}, threading.Lock(), 0
         self.sketches, self.patches = Errands(), Errands()
         self.player = Player(self.mixer)
+        self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
         self.was_playing = False
         self._build()
         self.drop_target_register(DND_FILES)
@@ -524,10 +527,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 ("first", self.play_from_start, t("从头播放（快捷键 Home）")), ("back", lambda: self.skip_bar(-1), t("上一小节")),
                 ("play", self.toggle, t("播放或暂停（快捷键 空格）")), ("next", lambda: self.skip_bar(1), t("下一小节")),
                 ("find", self.find_playhead, t("回到光标：翻到播放到的地方")),
-                ("loop", self.toggle_loop, t("循环：先选中一段（点第一个音，按住 Shift 点最后一个音），再点这里"))):
+                ("loop", self.toggle_loop, t("循环：先选中一段（点第一个音，按住 Shift 点最后一个音），再点这里")),
+                ("click", self.toggle_clicks, t("节拍器：播放时打拍子，导出的音频里没有"))):
             key = self.transport[kind] = NoteKey(keys, kind, command, scale, PAGE, 40)
             key.bind("<Enter>", lambda e, about=about: self.tell(about), add="+")
             key.pack(side="left", padx=2)
+        self.transport["click"].press(self.clicking)
         self.time = self._label(bottom, "", 13, width=170)
         self.time.pack(side="left", padx=(12, 8))
         self.folder_button = self._button(bottom, t("打开文件夹"), lambda: open_path(self.result.parent), width=110)
@@ -1166,6 +1171,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._refresh_mixer()
         self.timeline.move_to(min(place, score.end))
         self.staff.retime()
+        if self.clicking:
+            self.player.set_clicks(Clicks(score))
         self._show_title()
         self._show_time()
         self._sketch()
@@ -1510,7 +1517,35 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.timeline.following = self.staff.following = True
         if self.looping:
             self._set_loop()
-        self.player.toggle()
+        if self.player.playing or self.player.starting:
+            self.player.pause()
+        else:
+            self.player.clicks = Clicks(self.score) if self.clicking else None
+            self.player.play(count_in(self.score, self._start_at(), BLOCK) if self.counting else None)
+
+    def _start_at(self):
+        """按下播放会从第几秒开始。"""
+        player = self.player
+        if player.loop and not player.loop[0] <= player.position < player.loop[1]:
+            return player.loop[0] / SR
+        return 0 if player.position >= self.mixer.length else player.seconds
+
+    def toggle_clicks(self):
+        """节拍器。"""
+        self.clicking = not self.clicking
+        settings.put("clicks", self.clicking)
+        self.transport["click"].press(self.clicking)
+        for work in self.works:              # 别的谱子收起来的按钮也跟着变
+            if work.widgets:
+                work.widgets["transport"]["click"].press(self.clicking)
+        self.player.set_clicks(Clicks(self.score) if self.clicking and self.score else None)
+        self.tell(t("播放时会打拍子") if self.clicking else t("节拍器关了"))
+
+    def toggle_counting(self):
+        """播放以前先数一小节。"""
+        self.counting = not self.counting
+        settings.put("count_in", self.counting)
+        self.tell(t("播放以前会先数一小节") if self.counting else t("不再数预备拍"))
 
     def find_playhead(self):
         """翻到播放到的地方。"""
