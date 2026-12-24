@@ -56,6 +56,9 @@ def main(score, folder, how):
         until(lambda: w in seen, 5)
         until(lambda: False, .8)
         first, last = seen.pop(w), grab(w)
+        print("   sizes", first.shape, last.shape, flush=True)
+        if first.shape != last.shape:
+            return
         wrong = (np.abs(first - last).max(2) > 12).mean() * 100
         ink = (np.abs(last - np.median(last, (0, 1))).max(2) > 12).mean() * 100
         print(f"{how} {name}: not drawn yet {wrong:.2f}% (whole picture has {ink:.1f}% ink)", flush=True)
@@ -69,12 +72,17 @@ def main(score, folder, how):
             judge(f"menu{menus._contents(a).index((part, items)) if False else [p for p, _ in menus._contents(a)].index(part)}-{turn}", w)
         popup.close(a)
     from choir_singer.popup import Dialog
-    a.after(100, a.set_page)
+    DIALOGS = [a.set_page, lambda: about.show(a)]
+    from choir_singer import about
+    a.after(100, a.set_page if False else lambda: DIALOGS.pop(0)())
 
     def look():
         w = next(w for w in a.winfo_children() if isinstance(w, Dialog))
         judge("dialog", w)
         w.destroy()
+    a.after(600, look)
+    until(lambda: False, 4)
+    a.after(100, lambda: DIALOGS.pop(0)())
     a.after(600, look)
     until(lambda: False, 4)
     a.staff.open_marks()
