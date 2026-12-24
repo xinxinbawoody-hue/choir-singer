@@ -56,7 +56,8 @@ def default_voice(line):
     """名字里写了是男声还是女声就照着来；看不出来的，中间音高低于中央 C 上方的 E 就默认用男声。"""
     if line.piano:
         return "piano"
-    men, women = (re.search(words, line.name, re.I) for words in (r"tenor|baritone|\bbass\b|男", r"soprano|alto|女"))
+    men, women = (re.search(words, line.whole, re.I) for words in (r"tenor|baritone|\bbass\b|男|^(t|b|ten|bar)\.? ?\d?$",
+                                                                  r"soprano|alto|女|^(s|a|sop|alt|mez)\.? ?\d?$"))
     return "tiger" if men and not women or bool(men) == bool(women) and line.middle < 63 else "qixuan"
 
 

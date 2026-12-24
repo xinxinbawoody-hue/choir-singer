@@ -129,7 +129,7 @@ class SingerTest(unittest.TestCase):
     def test_every_voice_can_be_loaded_and_defaults_stay(self):
         self.assertEqual(set(VOICES) - {"piano"}, set(LAYOUTS))
         for middle, voice in ((72, "qixuan"), (64, "qixuan"), (60, "tiger"), (48, "tiger")):
-            self.assertEqual(default_voice(SimpleNamespace(name="", piano=False, middle=middle)), voice)
+            self.assertEqual(default_voice(SimpleNamespace(whole="", piano=False, middle=middle)), voice)
 
 
 def tiny_soundfont():

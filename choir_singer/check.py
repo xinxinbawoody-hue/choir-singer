@@ -10,8 +10,8 @@ from .i18n import t
 from .theme import CARD, EDGE, INK, PAGE, QUIET, SOFT
 
 # 合唱里一般唱得到的最低和最高的音。名字里写着哪个声部就按哪个
-RANGES = [(r"mezzo|女中", 57, 77), (r"soprano|女高|\bS\d?\b", 59, 81), (r"alto|女低|\bA\d?\b", 53, 74), (r"tenor|男高|\bT\d?\b", 47, 69),
-          (r"baritone|男中", 43, 67), (r"bass|男低|\bB\d?\b", 39, 64)]
+RANGES = [(r"mezzo|女中|^mez\b", 57, 77), (r"soprano|女高|^(S|sop)\.? ?\d?$", 59, 81), (r"alto|女低|^(A|alt)\.? ?\d?$", 53, 74),
+          (r"tenor|男高|^(T|ten)\.? ?\d?$", 47, 69), (r"baritone|男中|^bar\.? ?\d?$", 43, 67), (r"\bbass\b|男低|^B\.? ?\d?$", 39, 64)]
 BREATH = 14                                  # 一口气最多唱几秒
 MOST = 200                                   # 最多列出几条
 
