@@ -179,6 +179,7 @@ class Headers:
         field.bind("<FocusOut>", lambda e: close())
         # 输入时，空格、加减号、Ctrl+Z 是在改数字，不是在操作整个窗口
         field.bindtags((str(field), "Entry", "all"))
+        self.canvas.update_idletasks()               # 放上去了才接得住键盘
         field.focus_set()
 
     def type_name(self, row):

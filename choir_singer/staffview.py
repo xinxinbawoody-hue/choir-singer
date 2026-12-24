@@ -1120,6 +1120,7 @@ class StaffView:
         typed.trace_add("write", fit)
         entry.typed = typed
         fit()
+        self.canvas.update_idletasks()       # 框真的放上去了才接得住键盘；不然打得快的人，前几个字母会变成写音的命令
         entry.focus_set()
         self.entry = entry, name, words, joined, verse
         go = lambda step, joined=False: (self._next_word(step, joined), "break")[1]
