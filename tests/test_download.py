@@ -3,8 +3,9 @@ import tempfile
 import threading
 import unittest
 import zipfile
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from socketserver import TCPServer
 from unittest import mock
 
 from choir_singer import voices
@@ -45,11 +46,11 @@ class DownloadTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.file = Path(folder.name) / "voice.zip"
         Server.plan, Server.asked, Server.ranges, Server.data = [], [], True, DATA
-        server = HTTPServer(("127.0.0.1", 0), Server)
+        server = TCPServer(("127.0.0.1", 0), Server)          # HTTPServer 会去查电脑的名字，苹果电脑就弹窗问“能不能找网络上的设备”
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        self.url = f"http://127.0.0.1:{server.server_port}/"
+        self.url = f"http://127.0.0.1:{server.server_address[1]}/"
 
     def fetch(self, **more):
         fetch(self.url, self.file, wait=lambda seconds: None, **more)

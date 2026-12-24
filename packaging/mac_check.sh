@@ -31,5 +31,5 @@ grep -q "score drawn" "$log" && ! grep -q "failed" "$log" || { echo "五线谱�
 osascript -e 'quit app "ChoirSinger"'
 sleep 4
 shot quit 1
-pgrep -x ChoirSinger > /dev/null && echo "::warning::退出后还在运行" || echo "::notice::退出正常"
-exit 0
+if pgrep -x ChoirSinger > /dev/null; then echo "软件没有退出"; exit 1; fi
+echo "::notice::退出正常"
