@@ -18,7 +18,14 @@ class Text:
 
     def __str__(self):
         words = self.key if current == "zh" else ENGLISH.get(self.key, self.key)
-        return keys(words).format(**{k: str(v) if isinstance(v, Text) else v for k, v in self.values.items()})
+        words = keys(words).format(**{k: str(v) if isinstance(v, Text) else v for k, v in self.values.items()})
+        return _single(words) if current == "en" and self.values.get("count") == 1 else words
+
+
+def _single(words):
+    """英文里数目是 1 的时候不用复数：1 notes are → 1 note is。"""
+    words = re.sub(r"\b1 (note|sharp|flat|page|place|pedal line)s\b( are\b)?", lambda m: f"1 {m[1]}" + (" is" if m[2] else ""), words)
+    return words.replace("1 people", "1 person").replace("1 more are", "1 more is")
 
 
 def t(key, **values):
@@ -494,7 +501,7 @@ ENGLISH = {
     "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 取消":
         "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Down arrow: second verse. Esc: cancel",
     "正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 取消":
-        "Writing verse {number}, sung the {number}. time through. Space: next note. Up arrow: previous verse. Esc: cancel",
+        "Writing verse {number}, sung on pass {number}. Space: next note. Up arrow: previous verse. Esc: cancel",
     "线，画在选中的一段音下面": "Lines, over the selected notes",
     "自动": "Auto",
     "记号": "Marks",

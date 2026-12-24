@@ -58,7 +58,8 @@ def install(voice_id, progress=lambda fraction: None, cancelled=lambda: False):
     """下载并解压。中途断了或者取消了，下好的部分留着，再来一次就接着下。"""
     info, folder = VOICES[voice_id], voices_folder() / voice_id
     folder.mkdir(parents=True, exist_ok=True)
-    need, free = info.size_mb * 3e6, shutil.disk_usage(folder).free          # 压缩包和解压出来的要同时放得下
+    had = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())    # 上次下好的，不用再占一次
+    need, free = info.size_mb * 3e6 - had, shutil.disk_usage(folder).free    # 压缩包和解压出来的要同时放得下
     if free < need:
         raise DownloadError(Text("硬盘空间不够：装“{name}”要空出 {need} GB，现在只剩 {free} GB。", name=t(info.name),
                                  need=f"{need / 1e9:.1f}", free=f"{free / 1e9:.1f}"))
