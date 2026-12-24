@@ -248,7 +248,7 @@ ENGLISH = {
     "同一拍要写两个音（和弦）：“写音”开着的时候，在原有的音上面或下面再点一下；或者选中那个音，按 Shift 加音名键，例如 Shift+E。":
         "Two notes on one beat (a chord): with “Write” on, click above or below the existing note, or select the note and press Shift with a letter, e.g. Shift+E.",
     "也可以点一下休止符，再按 C D E F G A B 键，会一个接一个往后写。": "Or click a rest and press the keys C D E F G A B to write one note after another.",
-    "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符。": "Click a note and press the up and down arrows (with Ctrl: an octave), or drag it. Delete turns it into a rest.",
+    "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符；选中一段再按，零碎的休止符会合成一个。": "Click a note and press the up and down arrows (with Ctrl: an octave), or drag it. Delete turns it into a rest; with a range selected, small rests are joined into one.",
     "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。按 X 让符干朝上或者朝下。":
         "To change the length, click the note, then a note value in the toolbar, or press 3 to 7. X flips the stem up or down.",
     "翻转符干": "Flip stem",
