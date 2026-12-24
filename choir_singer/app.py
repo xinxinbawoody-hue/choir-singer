@@ -1221,7 +1221,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.clicking:
             self.player.set_clicks(Clicks(score))
         self._show_title()
-        self._show_notice()
+        if self.notice.cget("text"):         # 本来没有的，写着写着冒出来会把谱子往下推
+            self._show_notice()
         self._show_time()
         self._sketch()
         self._sing_soon()

@@ -388,6 +388,7 @@ ENGLISH = {
     "没有发现问题：音都唱得到，有地方换气，歌词和小节也对得上。": "Nothing found: the notes are singable, there is room to breathe, and lyrics and bars fit.",
     "后面还有 {count} 处没有列出来，改好这些再检查一遍。": "{count} more are not listed. Fix these and check again.",
     "再检查一遍": "Check again",
+    "写了音以后，每个声部的声音、音量和人数在这里调。": "Once there are notes, set each part’s voice, volume and number of singers here.",
     "别的软件的谱子（要装有 MuseScore）": "Other scores (needs MuseScore)",
     "{count} 个音太高了，最高到 {note}，一般唱到 {limit}": "{count} notes are high, up to {note}; this voice usually goes up to {limit}",
     "{count} 个音太低了，最低到 {note}，一般唱到 {limit}": "{count} notes are low, down to {note}; this voice usually goes down to {limit}",

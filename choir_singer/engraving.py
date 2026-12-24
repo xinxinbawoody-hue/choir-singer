@@ -482,7 +482,7 @@ def _work(asked, done):
         tools.setOptions(dict(
             pageWidth=width, pageHeight=height, adjustPageHeight=False, scale=SCALE, xmlIdSeed=1,
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none", mnumInterval=1,
-            pageMarginLeft=110, pageMarginRight=110, pageMarginTop=150, pageMarginBottom=110, minLastJustification=.8,
+            pageMarginLeft=110, pageMarginRight=110, pageMarginTop=150, pageMarginBottom=110, minLastJustification=.8, measureMinWidth=30,
             lyricWordSpace=look[0], fontText=measured(look[3][1])) | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
