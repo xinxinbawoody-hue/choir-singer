@@ -754,9 +754,14 @@ class SessionTest(unittest.TestCase):
             choices, _ = session.restore(path, [fresh], saved)
             self.assertEqual((text.decode(), choices["quality"], fresh.volume, fresh.people), ("<a>啊</a>", 0, .5, 7))
             self.assertEqual([p.name for p in Path(folder).iterdir()], ["歌.choir"])
-            path.write_bytes(b"broken")
-            with self.assertRaises(ValueError):
-                session.open_project(path)
+            session.save_project(path, "啊" * 9 + "abcdefg" * 99, [row], quality=0)
+            whole = bytearray(path.read_bytes())
+            at = whole.index(b"score.musicxml") + 16
+            whole[at:at + 9] = b"\xff" * 9        # 压缩的内容坏了，外壳还在
+            for damaged in (bytes(whole), b"broken"):
+                path.write_bytes(damaged)
+                with self.assertRaises(ValueError):
+                    session.open_project(path)
 
 
 class SmallThingsTest(unittest.TestCase):

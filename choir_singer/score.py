@@ -7,6 +7,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from bisect import bisect_right
 from dataclasses import dataclass, field
 from functools import cache, cached_property
@@ -229,7 +230,7 @@ def _load_xml(path):
         if root.tag != "score-partwise":
             raise KeyError(root.tag)
         return root
-    except (ET.ParseError, KeyError, StopIteration, OSError) as e:
+    except (ET.ParseError, zipfile.BadZipFile, zlib.error, EOFError, KeyError, StopIteration, OSError) as e:
         raise ScoreError(Text("这个文件打不开。请在打谱软件里导出成 MusicXML，再打开导出的文件。")) from e
 
 

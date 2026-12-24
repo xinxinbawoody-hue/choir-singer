@@ -1005,8 +1005,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                     raise ScoreError(Text("这个工程文件打不开，可能已经损坏。")) from e
             else:
                 root = load_tree(path)
-            document = Document(root)
-            return "score", (path, document, document.score(), stamp, saved, lost, again)
+            try:
+                document = Document(root)
+                score = document.score()
+            except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError) as e:       # 缺了音高、数字写成了别的……
+                about.remember(*sys.exc_info())
+                raise ScoreError(Text("这份谱子里有写错的内容，读不了。请用 MuseScore 打开它，重新导出成 MusicXML 再试。\n（{reason}）",
+                                      reason=f"{type(e).__name__}: {e}")) from e
+            return "score", (path, document, score, stamp, saved, lost, again)
         self._work(work, "not read")
 
     def _not_read(self, again, reason):

@@ -5,6 +5,7 @@ import os
 import sys
 import time
 import zipfile
+import zlib
 from pathlib import Path
 
 from . import i18n, settings
@@ -134,5 +135,5 @@ def open_project(path):
             if not isinstance(settings_, dict) or not isinstance(settings_.get("parts"), dict):
                 raise ValueError(path)
             return file.read("score.musicxml"), settings_
-    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError) as e:
+    except (zipfile.BadZipFile, zlib.error, EOFError, KeyError, UnicodeDecodeError) as e:
         raise ValueError(path) from e
