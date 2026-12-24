@@ -704,7 +704,7 @@ class StaffView:
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
                      (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
-                     (t("延长记号  𝄐"), self.fermata), (t("琶音（和弦）"), self.roll), (t("翻转符干"), self.flip)], 3,
+                     (t("延长记号"), self.fermata), (t("琶音（和弦）"), self.roll), (t("翻转符干"), self.flip)], 3,
                     t("唱法和连音，加在选中的音上；已经有了就去掉"), plain=True)
         box.grid_of([(t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
                      (t("上波音"), sign("inverted-mordent")), (t("下波音"), sign("mordent")), (t("回音"), sign("turn"))], 3,

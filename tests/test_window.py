@@ -1,4 +1,5 @@
 """打开真的窗口，用鼠标和键盘的事件点一遍：点一下才打开的输入框，打得进字。要有屏幕才能测。"""
+import os
 import tempfile
 import time
 import tkinter as tk
@@ -6,6 +7,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from PIL import ImageGrab
+
+from choir_singer import i18n
 from choir_singer.app import App
 from choir_singer.headers import COUNT, LEVEL, NAME
 from choir_singer.timeline import ROW
@@ -88,6 +92,33 @@ class WindowTest(unittest.TestCase):
         self.click(headers.canvas, *at(NAME), twice=True)
         self.typed("Low")
         self.assertEqual(self.app.rows[1].line.name, "Low")
+
+
+    def test_marks_and_repeats_panels(self):
+        """面板里的按钮点了有用；设了 CHECK_PICTURES 就截图，好看看 Windows 上的字。"""
+        staff, name = self.app.staff, self.notes[6]
+        staff.select([name])
+        for open_panel in staff.open_marks, staff.open_repeats:
+            open_panel()
+            self.assertTrue(self.wait(lambda: staff.panel and staff.panel.ready))
+            if folder := os.environ.get("CHECK_PICTURES"):
+                staff.panel.attributes("-topmost", True)
+                self.wait(lambda: False, .5)
+                x, y = staff.panel.winfo_rootx(), staff.panel.winfo_rooty()
+                Path(folder).mkdir(exist_ok=True)
+                ImageGrab.grab((x, y, x + staff.panel.winfo_width(), y + staff.panel.winfo_height())).save(Path(folder) / f"{open_panel.__name__}.png")
+            if open_panel == staff.open_marks:
+                self.press(staff.panel, "fermata")
+                self.assertTrue(self.wait(lambda: self.app.document.notes[name].find("notations/fermata") is not None))
+        staff.close_marks()
+        self.app.undo(-1)
+
+    def press(self, panel, words):
+        words = {words, *[zh for zh, en in i18n.ENGLISH.items() if en.lower() == words]}
+        cells = [panel]
+        for cell in cells:
+            cells += cell.winfo_children()
+        next(c for c in cells if c.winfo_class() == "Label" and c.cget("text").lower() in words).event_generate("<ButtonRelease-1>")
 
 
 if __name__ == "__main__":

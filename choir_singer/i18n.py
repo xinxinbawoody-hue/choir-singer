@@ -589,8 +589,8 @@ ENGLISH = {
         "Accent",
     "换气":
         "Breath",
-    "延长记号  𝄐":
-        "Fermata  𝄐",
+    "延长记号":
+        "Fermata",
     "渐慢 rit.":
         "rit.",
     "渐快 accel.":
