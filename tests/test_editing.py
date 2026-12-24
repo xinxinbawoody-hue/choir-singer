@@ -487,6 +487,15 @@ class DraftTest(unittest.TestCase):
         self.assertEqual(read_tree(saved).lines[0].pedal, read_tree(d.root).lines[0].pedal)
 
 
+def unbroken():
+    """示例谱子，去掉它自己的换行。"""
+    root = load_tree(EXAMPLE)
+    for measure in root.iter("measure"):
+        for item in measure.findall("print"):
+            measure.remove(item)
+    return Document(root)
+
+
 class EngravingTest(unittest.TestCase):
     def test_every_note_has_a_place(self):
         d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (2, "#000000", "#FFFFFF", (None, None), Paper().units)
@@ -546,7 +555,7 @@ class EngravingTest(unittest.TestCase):
     def test_paper_and_pdf(self):
         self.assertEqual((Paper().units, Paper("A4", True, 200).units), ((3260, 4611), (2305, 1630)))
         self.assertEqual([round(v) for v in Paper("Letter").points], [612, 792])
-        d, engraver = Document(load_tree(EXAMPLE)), Engraver()
+        d, engraver = unbroken(), Engraver()
         self.addCleanup(engraver.close)
         counts = []
         for paper in (Paper(), Paper("A5", size=160), Paper(OWN, size=60, width=400, height=300)):
@@ -566,7 +575,7 @@ class EngravingTest(unittest.TestCase):
 
     def test_heading_and_line_breaks(self):
         """有谱头时五线谱往下挪；自己定的换行照做，单独重排一行也还在原处。"""
-        d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (2, "#000000", "#FFFFFF", (None, None), Paper().units)
+        d, engraver, look = unbroken(), Engraver(), (2, "#000000", "#FFFFFF", (None, None), Paper().units)
         self.addCleanup(engraver.close)
         d.change(heading.write, d, dict.fromkeys(heading.FIELDS, ""))
         rows = lambda pages: [sorted({d.place[n][1] for n, s in p.spots.items() if s[2] == r}) for p in pages for r in range(len(p.systems))]

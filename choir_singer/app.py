@@ -800,6 +800,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         else:
             self._build()
         self._resume()
+        (self.staff.canvas if self.score and self.view == "staff" else self).focus_set()     # 键盘不能还留在上一份谱子上
 
     def next_work(self, step=1):
         if len(self.works) > 1:

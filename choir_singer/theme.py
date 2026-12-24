@@ -1,6 +1,7 @@
 """颜色和字体。每个颜色都是 (浅色模式, 深色模式)，跟随系统。"""
 import re
 import sys
+from functools import lru_cache
 
 import customtkinter as ctk
 
@@ -23,6 +24,14 @@ PARTS = (("#CF4A74", "#EE7A9C"), ("#C9801E", "#EDB04F"), ("#23897A", "#4FC0AD"),
 PIANO = ("#5B6880", "#A9B5CA")
 
 
+def _ours(self, widget, check=ctk.CTkScrollableFrame._check_if_valid_scroll):
+    """滚轮在系统自己的窗口（例如选文件的）上面转的时候，控件只有名字，customtkinter 会出错。"""
+    return not isinstance(widget, str) and check(self, widget)
+
+
+ctk.CTkScrollableFrame._check_if_valid_scroll = _ours
+
+
 def shade(pair):
     return pair[1] if ctk.get_appearance_mode() == "Dark" else pair[0]
 
@@ -42,14 +51,15 @@ def on_recolor(widget, draw):
 
 def fold(words, width, font):
     """中文自己分行：Tk 遇到空格就换行，中英文混在一起时会留下很短的一行。标点不放在一行的开头。"""
-    lines = []
+    lines, wide = [], font.__dict__.setdefault("wide", lru_cache(None)(font.measure))        # 每种字只量一次，量字宽很慢
     for paragraph in words.split("\n"):
-        line = ""
+        line, long = "", 0
         for piece in re.findall(r"“?(?:[A-Za-z0-9♯♭#+./_%-]+|.)[，。、；：？！）”…]*", paragraph):
-            if line and font.measure((line + piece).rstrip()) > width:
+            if line and long + wide(piece.rstrip()) > width:
                 lines.append(line.rstrip())
-                line = piece.lstrip()
-            else:
-                line += piece
+                line, long = "", 0
+                piece = piece.lstrip()
+            line += piece
+            long += wide(piece)
         lines.append(line)
     return "\n".join(lines)

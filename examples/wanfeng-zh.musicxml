@@ -2,7 +2,7 @@
 <!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
 <score-partwise version="3.1">
   <work>
-    <work-title>晚风（测试）</work-title>
+    <work-title>晚风</work-title>
     </work>
   <identification>
     <encoding>
@@ -40,7 +40,7 @@
     <lyric-font font-family="FreeSerif" font-size="11"/>
     </defaults>
   <credit page="1">
-    <credit-words default-x="595.275" default-y="1627.09" justify="center" valign="top" font-size="24">晚风（测试）</credit-words>
+    <credit-words default-x="595.275" default-y="1627.09" justify="center" valign="top" font-size="24">晚风</credit-words>
     </credit>
   <part-list>
     <score-part id="P1">
@@ -444,6 +444,7 @@
         </note>
       </measure>
     <measure number="5" width="360.95">
+      <print id="line-break-example5" new-system="yes"/>
       <print new-page="yes">
         <system-layout>
           <system-margins>
@@ -994,6 +995,7 @@
         </note>
       </measure>
     <measure number="5" width="360.95">
+      <print id="line-break-example5" new-system="yes"/>
       <print new-page="yes">
         <staff-layout number="1">
           <staff-distance>110.35</staff-distance>
@@ -1540,6 +1542,7 @@
         </note>
       </measure>
     <measure number="5" width="360.95">
+      <print id="line-break-example5" new-system="yes"/>
       <print new-page="yes">
         <staff-layout number="1">
           <staff-distance>112.62</staff-distance>
@@ -2084,6 +2087,7 @@
         </note>
       </measure>
     <measure number="5" width="360.95">
+      <print id="line-break-example5" new-system="yes"/>
       <print new-page="yes">
         <staff-layout number="1">
           <staff-distance>107.62</staff-distance>
@@ -3091,6 +3095,7 @@
         </direction>
       </measure>
     <measure number="5" width="360.95">
+      <print id="line-break-example5" new-system="yes"/>
       <print new-page="yes">
         <staff-layout number="1">
           <staff-distance>121.80</staff-distance>
