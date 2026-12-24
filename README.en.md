@@ -57,6 +57,7 @@ Changes are played at once with a simple sound. A second or two after you stop, 
 ## Mixing
 
 - Every part has volume, mute, solo and a number of singers. The number only changes the loudness, so nothing has to be sung again.
+- When a part divides into several staves and joins again later, the same people sing it throughout: they share out while it is divided and all sing the remaining staff when it joins, so the balance holds. This is recognised when a score is opened; Score → Parts that divide and join lets you choose which staves share their people.
 - The curve under each part is its loudness: click to add a point, drag it, right-click to delete it.
 - The piano follows the pedal marks in the score. You can load your own SF2 piano sound.
 

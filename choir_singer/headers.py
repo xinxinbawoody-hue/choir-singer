@@ -8,6 +8,7 @@ from tkinter.font import Font
 import customtkinter as ctk
 from customtkinter.windows.widgets.core_widget_classes import DropdownMenu
 
+from . import teams
 from .i18n import t
 from .system import own_clicks
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
@@ -100,7 +101,7 @@ class Headers:
             for box, sign in ((FEWER, "－"), (MORE, "＋")):
                 self._box(box, top, self._shade_of(r, box), 6, tag)
                 text((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, sign, INK, 11, anchor="center")
-            text(across, 74, t("{count} 人", count=row.people), INK, 11, anchor="center")
+            text(across, 74, t("共 {count} 人" if len(teams.mates(row, self.rows)) > 1 else "{count} 人", count=row.people), INK, 11, anchor="center")
         elif has_pedal(row.line):
             down = row.line.pedalled
             self._box(PEDAL, top, row.color if down else self._shade_of(r, PEDAL), 6, tag)
@@ -173,7 +174,7 @@ class Headers:
             if number is None:
                 return
             if box == COUNT:
-                row.set_people(min(max(round(number), 1), CROWD))
+                self._count(row, round(number))
             else:
                 row.set_volume(0.0 if number <= -60 else 10 ** (min(number, HIGHEST) / 20))
             self.refresh(row)
@@ -188,6 +189,12 @@ class Headers:
         field.bindtags((str(field), "Entry", "all"))
         self.canvas.update_idletasks()               # 放上去了才接得住键盘
         field.focus_set()
+
+    def _count(self, row, number):
+        """人数是这一批的总数，同一批的几行一起变。"""
+        for mate in teams.mates(row, self.rows):
+            mate.set_people(min(max(number, 1), CROWD))
+            self.refresh(mate)
 
     def type_name(self, row):
         """改这个声部的名字。"""
@@ -217,8 +224,7 @@ class Headers:
         elif box in (LEVEL, COUNT):
             return self._type(target[0], row, box)
         elif box in (FEWER, MORE):
-            row.set_people(min(max(row.people + (1 if box == MORE else -1), 1), CROWD))
-            self.refresh(row)
+            self._count(row, row.people + (1 if box == MORE else -1))
             return self.on_volume()
         elif row.locked:
             return

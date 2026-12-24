@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -13,7 +14,9 @@ import numpy as np
 import soundfile as sf
 
 from choir_singer.lyrics import church, guess_reading, to_sounds
-from choir_singer import piano
+from choir_singer import piano, teams
+from choir_singer.app import Row
+from choir_singer.document import Document
 from choir_singer.cache import Cache
 from choir_singer.exporting import file_names, practices
 from choir_singer.headers import decibels, read_number
@@ -21,7 +24,7 @@ from choir_singer.history import History
 from choir_singer.mixer import Mixer, Track
 from choir_singer.player import Player
 from choir_singer.render import Cancelled, Job, default_voice, positions, render
-from choir_singer.score import Line, Note, balanced_people, seats
+from choir_singer.score import Line, Note, Score, load_tree, read_tree, seats
 from choir_singer.singer import FRAME, LAYOUTS, SR, fit_durations, split_long, split_phrases, tune
 from choir_singer.timeline import clip, drag, grab
 from choir_singer.voices import VOICES, parse_dictionary
@@ -389,11 +392,59 @@ class PianoTest(unittest.TestCase):
 
 
 class PeopleTest(unittest.TestCase):
-    def test_a_part_that_is_not_split_gets_as_many_people(self):
-        lines = [Line(name, notes("长"), part=part) for name, part in (("S1", "S"), ("S2", "S"), ("A", "A"))]
-        self.assertEqual((balanced_people(lines), seats(lines)), ([2, 2, 4], [0, 1, 0]))
-        lines = [Line("S", notes("长")), Line("A", notes("长"))]
-        self.assertEqual((balanced_people(lines), seats(lines)), ([4, 4], [0, 0]))
+    def rows(self, lines, bars=8, hides=False):
+        """每小节两秒。lines 是 {名字: (第一小节到最后一小节唱不唱, 有哪几小节没印)}。"""
+        made = []
+        for k, (name, (sings, gone)) in enumerate(lines.items()):
+            made.append(Line(name.strip("'"), [Note(2 * i, 2 * i + 1.9, 60, "la") for i, c in enumerate(sings) if c == "#"], part=(f"P{k}", "1"), key=f"P{k}",
+                             away=[(2 * i, 2 * i + 2) for i in gone]))
+        score = Score(made, [], [(2 * i, str(i + 1)) for i in range(bars)], hides=hides)
+        guessed, rows = teams.guess(score), [Row(line, "") for line in made]
+        for row in rows:
+            row.team = guessed[teams.own(row.line)]
+        for row in rows:
+            row.people = teams.people(rows, score)[row.team]
+        teams.share(rows, score)
+        return rows
+
+    def at(self, row, bar):
+        """第 bar 小节里这一行有几个人在唱。"""
+        return round(float(np.interp(2 * bar + 1, *zip(*row.share))) * row.people, 2)
+
+    def test_singers_join_the_other_staff_when_theirs_is_not_printed(self):
+        one, two, three, alto = self.rows({"T": ("########", []), "T'": ("####.##.", [7]), "T''": ("..##....", [0, 1, 4, 5, 6, 7]), "A": ("########", [])}, hides=True)
+        self.assertEqual((one.people, three.people, alto.people), (8, 8, 4))       # 平时是两行
+        self.assertEqual([self.at(one, i) for i in range(8)], [4, 4, 2.67, 2.67, 4, 4, 4, 8])      # 第 5 小节印着休止符：真的休息
+        self.assertEqual([self.at(two, 0), self.at(two, 2), self.at(three, 3), self.at(alto, 7)], [4, 2.67, 2.67, 4])
+
+    def test_long_silence_counts_as_joining_when_the_score_does_not_say(self):
+        one, two = self.rows({"T": ("########", []), "T'": ("##.#....", [])})
+        self.assertEqual([self.at(one, i) for i in (0, 2, 3, 5)], [4, 4, 4, 8])
+        one, two = self.rows({"Tenor 1": ("########", []), "Tenor 2": ("##.#....", [])})      # 名字分得清楚：不猜
+        self.assertEqual((one.team != two.team, self.at(one, 5)), (True, 4))
+
+    def test_two_voices_on_one_staff(self):
+        root = ET.fromstring('''<score-partwise><part-list><score-part id="P1"><part-name>S</part-name></score-part></part-list><part id="P1">
+            <measure number="1"><attributes><divisions>1</divisions></attributes><note><pitch><step>A</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><lyric><text>la</text></lyric></note></measure>
+            <measure number="2"><note><pitch><step>A</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice></note><backup><duration>4</duration></backup>
+                <note><pitch><step>F</step><octave>4</octave></pitch><duration>4</duration><voice>2</voice></note></measure></part></score-partwise>''')
+        score = read_tree(root)
+        rows = [Row(line, "") for line in score.lines]
+        teams.share(rows, score)
+        self.assertEqual([round(float(np.interp(at, *zip(*rows[0].share))), 2) for at in (1, 4)], [1, .5])
+        self.assertEqual(seats(score.lines), [0, 1])
+
+    def test_hidden_rests_survive_saving(self):
+        note = lambda extra: f'<note{extra}><rest measure="yes"/><duration>4</duration><voice>1</voice></note>'
+        text = ('<score-partwise><part-list><score-part id="P1"><part-name>T</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>'
+                '<note><pitch><step>A</step><octave>3</octave></pitch><duration>4</duration><voice>1</voice><lyric><text>la</text></lyric></note></measure>'
+                f'<measure number="2">{note(" print-object=\"no\"")}</measure><measure number="3">{note("")}</measure></part></score-partwise>')
+        for _ in range(2):
+            document = Document(ET.fromstring(text))
+            self.assertIsNone(document.root.find(".//note[@print-object]"))         # 在软件里看得见，才能点
+            score, text = document.score(), document.text()
+            self.assertEqual((score.hides, len(score.lines[0].away)), (True, 1))
+            self.assertEqual(text.count('print-object="no"'), 1)
 
     def test_typed_numbers(self):
         self.assertEqual([read_number(w) for w in ("-3.5", "−6 dB", "＋2", "4人", "1,5", "abc", "")], [-3.5, -6, 2, 4, 1.5, None, None])

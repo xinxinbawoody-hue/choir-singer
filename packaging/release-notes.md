@@ -4,6 +4,7 @@
 
 ## 这一版有什么新的
 - 可以同时打开几份谱子，每份一个标签；已经开着谱子时，也能把文件拖进来打开。一份在演唱时，可以去改另一份。
+- 声部中间分开、后面又合起来的谱子，同一批人总数不变：分开时平分，合起来时都去唱剩下的那一行。哪几行是同一批人，可以自己定。
 - 可以新建空白谱子，从头写歌。
 - 可以导出练唱音轨：每个声部一份，自己的声部响，别的轻。
 - 播放时可以打开节拍器，也可以先数一小节再开始，或者放慢到 50% 到 90% 跟着练，音高不变。
@@ -60,6 +61,7 @@
 
 ## What's new
 - Several scores can be open at once, one tab each. You can also drop a file onto the window while another score is open, and edit one score while another is being sung.
+- Parts that divide and later join again keep their balance: the same people share out while divided and sing together when joined. You can choose which staves share their people.
 - Start a new, blank score and write your own song.
 - Practice tracks: export one mix per part, with that part loud and the others soft.
 - A metronome and an optional one-bar count-in for playback, and slower playback (50–90%) at the same pitch for practice.
