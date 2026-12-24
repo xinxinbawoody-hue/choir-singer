@@ -1,6 +1,7 @@
 """弹出来的小面板和小窗口：顶端菜单、力度记号的选择都用它。点别处或按 Esc 就收起。"""
 import sys
 import tkinter as tk
+import tkinter.font as tkfont
 
 import customtkinter as ctk
 
@@ -9,9 +10,13 @@ from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, QUIET, SOFT, 
 
 
 class Choices:
-    """面板里的各种选项。Popup 和 Sheet 都有。"""
+    """面板里的各种选项。Popup 和 Sheet 都有。
+
+    全部画在一块画布上，一次贴到屏幕上。以前每个字是一个部件，慢一点的电脑上看得见它们一个一个冒出来。
+    """
 
     room = 0                                 # 小标题最宽多少，再长就换行；0 是不换
+    board = None
 
     def font(self, size=13, **kw):
         return FONT, -round(size * self.s), *kw.get("style", ())
@@ -20,60 +25,98 @@ class Choices:
         """一行一个选项。items 是 (文字, 快捷键, 做什么)，None 是分隔线，只有文字的是小标题。
 
         做什么是 None 就点不了；文字前面有 ✓ 的是现在的选择。"""
-        px = lambda n: round(n * self.s)
-        tk.Frame(self, background=shade(CARD), height=px(5)).pack(fill="x")
-        for item in items:
-            if item is None:
-                tk.Frame(self, background=shade(EDGE), height=1).pack(fill="x", padx=px(12), pady=px(5))
-                continue
-            if isinstance(item, str):
-                tk.Label(self, text=item, font=self.font(11), background=shade(CARD), foreground=shade(SOFT), anchor="w").pack(
-                    fill="x", padx=px(14), pady=(px(3), 0))
-                continue
-            words, key, action = item
-            row = tk.Frame(self, background=shade(CARD), cursor="hand2" if action else "")
-            row.pack(fill="x", padx=px(5))
-            picked = words.startswith("✓")
-            mark = tk.Label(row, text="✓" if picked else "", width=2, font=self.font(12), foreground=shade(ACCENT))
-            label = tk.Label(row, text=words.lstrip("✓"), font=self.font(), anchor="w", foreground=shade(INK if action else EDGE))
-            short = tk.Label(row, text=keys(key), font=self.font(12), anchor="e", foreground=shade(SOFT if action else EDGE))
-            mark.pack(side="left", ipady=px(5))
-            label.pack(side="left", padx=(0, px(36)))
-            short.pack(side="right", padx=(0, px(12)))
-            parts = row, mark, label, short
-
-            def paint(color, parts=parts):
-                for part in parts:
-                    part.configure(background=shade(color))
-            paint(CARD)
-            if action:
-                row.bind("<Enter>", lambda e, paint=paint: paint(QUIET))
-                row.bind("<Leave>", lambda e, paint=paint: paint(CARD))
-                for part in parts:
-                    part.bind("<ButtonRelease-1>", lambda e, action=action: self.choose(action))
-        tk.Frame(self, background=shade(CARD), height=px(5)).pack(fill="x")
+        self._add(self._draw_rows, items)
 
     def grid_of(self, items, columns, title="", picked=None, plain=False):
         """一格一个选项，像 pp p mp mf。items 是 (文字, 做什么)。plain 是普通的字，不是谱上的斜体。"""
-        px = lambda n: round(n * self.s)
-        if title:
-            tk.Label(self, text=title, font=self.font(11), background=shade(CARD), foreground=shade(SOFT), anchor="w", justify="left",
-                     wraplength=self.room and px(self.room)).pack(fill="x", padx=px(12), pady=(px(8), 0))
-        box = tk.Frame(self, background=shade(CARD))
-        box.pack(padx=px(8), pady=px(6))
-        for i, (words, action) in enumerate(items):
-            on = words == picked
-            look = dict(background=shade(ACCENT if on else QUIET), foreground=shade(ON_ACCENT if on else INK))
-            cell = tk.Label(box, text=words, width=0 if plain else 4, cursor="hand2",
-                            font=self.font(13) if plain else ("Times New Roman", -px(18), "bold italic"), **look)
-            end = plain and i == len(items) - 1 and i % columns == 0 and columns > 1        # 最后剩一个就占满一行
-            cell.grid(row=i // columns, column=i % columns, columnspan=columns if end else 1, padx=px(3), pady=px(3), ipady=px(4 if plain else 2), ipadx=px(8 if plain else 0),
-                      sticky="ew")
-            if not on:
-                cell.bind("<Enter>", lambda e, cell=cell: cell.configure(background=shade(EDGE)))
-                cell.bind("<Leave>", lambda e, cell=cell: cell.configure(background=shade(QUIET)))
-            cell.bind("<ButtonRelease-1>", lambda e, action=action: self.choose(action))
+        self._add(self._draw_grid, items, columns, title, picked, plain)
 
+    def _add(self, *block):
+        if self.board is None:
+            self.board = tk.Canvas(self, background=shade(CARD), highlightthickness=0, borderwidth=0)
+            self.board.pack(fill="both", expand=True)
+            self.board.bind("<Motion>", lambda e: self._point(self._spot(e.x, e.y)))
+            self.board.bind("<Leave>", lambda e: self._point(None))
+            self.board.bind("<ButtonRelease-1>", self._release)
+            self.blocks, self.spots, self.lit = [], [], None
+        self.blocks.append(block)
+        wide, high = max(draw(0, 0, *rest)[0] for draw, *rest in self.blocks), 0        # 先画一遍量宽度，再按最宽的那块画
+        self.board.delete("all")
+        self.spots, self.lit = [], None      # spots：[(框, 做什么, 平时的底色, 指着时的底色, 文字)]
+        for draw, *rest in self.blocks:
+            high += draw(high, wide, *rest)[1]
+        self.board.configure(width=wide, height=high)
+
+    def _draw_rows(self, top, wide, items):
+        """从 top 往下画，画成 wide 宽。返回 (至少要多宽, 多高)。"""
+        px, c = lambda n: round(n * self.s), self.board
+        words, small = tkfont.Font(c, self.font()), tkfont.Font(c, self.font(12))
+        head = tkfont.Font(c, self.font(11)).metrics("linespace") + 4 + px(3)
+        y, need, tall = top + px(5), 0, words.metrics("linespace") + 4 + 2 * px(5)
+        for item in items:
+            if item is None:
+                c.create_line(px(12), y + px(5), wide - px(12), y + px(5), fill=shade(EDGE))
+                y += 2 * px(5) + 1
+            elif isinstance(item, str):
+                text = c.create_text(px(16), y + px(3) + 2, text=item, font=self.font(11), fill=shade(SOFT), anchor="nw")
+                need = max(need, c.bbox(text)[2] + px(14))
+                y += head
+            else:
+                name, key, action = item
+                middle, bare = y + tall / 2, name.lstrip("✓")
+                if action:
+                    self._button((px(5), y, wide - px(5), y + tall), action, CARD, QUIET, bare)
+                if bare != name:
+                    c.create_text(px(16), middle, text="✓", font=self.font(12), fill=shade(ACCENT))
+                c.create_text(px(28), middle, text=bare, font=self.font(), fill=shade(INK if action else EDGE), anchor="w")
+                c.create_text(wide - px(18), middle, text=keys(key), font=self.font(12), fill=shade(SOFT if action else EDGE), anchor="e")
+                need = max(need, px(28) + words.measure(bare) + px(38) + small.measure(keys(key)) + px(18))
+                y += tall
+        return need, y + px(5) - top
+
+    def _draw_grid(self, top, wide, items, columns, title, picked, plain):
+        px, c, y = lambda n: round(n * self.s), self.board, top
+        if title:
+            text = c.create_text(px(13), y + px(8), text=title, font=self.font(11), fill=shade(SOFT), anchor="nw", width=self.room and px(self.room))
+            y = c.bbox(text)[3]
+        y += px(6)
+        look = self.font() if plain else ("Times New Roman", -px(18), "bold italic")
+        font = tkfont.Font(c, look)
+        tall = font.metrics("linespace") + 2 + 2 * px(5 if plain else 2)
+        cells = [font.measure(words) + 2 * px(9) if plain else max(font.measure("0000"), font.measure(words)) + 2 for words, _ in items]
+        alone = plain and columns > 1 and len(items) % columns == 1        # 最后剩一个就占满一行
+        widths = [max(cells[k:len(cells) - alone:columns], default=0) + 2 * px(3) for k in range(columns)]
+        full, left = sum(widths), max((wide - sum(widths)) // 2, px(8))
+        for i, (words, action) in enumerate(items):
+            row, k = divmod(i, columns)
+            x, y0 = left + sum(widths[:k]), y + row * (tall + 2 * px(3)) + px(3)
+            right = left + (full if alone and i == len(items) - 1 else sum(widths[:k + 1])) - px(3)
+            on = words == picked
+            self._button((x + px(3), y0, right, y0 + tall), action, ACCENT if on else QUIET, ACCENT if on else EDGE, words)
+            c.create_text((x + px(3) + right) / 2, y0 + tall / 2, text=words, font=look, fill=shade(ON_ACCENT if on else INK))
+        rows = -(-len(items) // columns)
+        return full + 2 * px(8), y + rows * (tall + 2 * px(3)) + px(6) - top
+
+    def _button(self, box, action, rest, lit, words):
+        self.board.create_rectangle(*box, width=0, fill=shade(rest), tags=f"box{len(self.spots)}")
+        self.spots.append((box, action, rest, lit, words))
+
+    def _spot(self, x, y):
+        return next((k for k, (box, *_) in enumerate(self.spots) if box[0] <= x < box[2] and box[1] <= y < box[3]), None)
+
+    def _point(self, k):
+        """鼠标指着第几个选项。"""
+        if k != self.lit:
+            for which, look in (self.lit, 2), (k, 3):
+                if which is not None:
+                    self.board.itemconfigure(f"box{which}", fill=shade(self.spots[which][look]))
+            self.lit = k
+            self.board.configure(cursor="" if k is None else "hand2")
+
+    def _release(self, event):
+        k = self._spot(event.x, event.y)
+        if k is not None:
+            self.choose(self.spots[k][1])
     def choose(self, action):
         close(self.app)
         action()
@@ -113,12 +156,20 @@ class Popup(Choices, tk.Toplevel):
         x = max(min(x, app.winfo_rootx() + app.winfo_width() - self.winfo_reqwidth() - 4), app.winfo_rootx() + 4)
         y = max(min(y, app.winfo_rooty() + app.winfo_height() - self.winfo_reqheight() - 4), app.winfo_rooty() + 4)
         self.geometry(f"+{x}+{y}")
-        veil(self)
+        veil(self, self._alone)
         self.deiconify()
         self.lift()
         self.update_idletasks()
-        if self.before:
-            self.before.destroy()
+
+    def _alone(self):
+        """新的露出来了，才收上一个菜单，中间不会空一下。"""
+        before, self.before = self.before, None
+        if before:
+            before.destroy()
+
+    def destroy(self):
+        self._alone()
+        super().destroy()
 
 
 class Sheet(Choices, tk.Frame):
@@ -166,7 +217,7 @@ class ToolWindow(tk.Toplevel):
         y = max(min(y, up + max(self.winfo_vrootheight(), self.winfo_screenheight()) - high - round(80 * self.inside.s)), up)
         self.geometry(f"{wide}x{high}+{x}+{y}" if self.tall else f"+{x}+{y}")
         self._dark()
-        veil(self, 20)
+        veil(self)
         self.deiconify()
         self.after(300, self._settled)
 
@@ -203,7 +254,7 @@ class Dialog(ctk.CTkToplevel):
 
     def __init__(self, app):
         super().__init__(app, fg_color=PAGE)
-        veil(self, 40)
+        veil(self)
 
 
 places = {}                                  # 小窗口上次拖到了哪里（相对主窗口），下次还在那里打开
