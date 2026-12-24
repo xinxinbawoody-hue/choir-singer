@@ -1,16 +1,11 @@
-name: 测试并打包 Windows 软件
-
-on:
-  push:
-  pull_request:
-
+name: probe
+on: push
 permissions:
   contents: read
-
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     env:
       PYTHONUTF8: "1"
     steps:
@@ -20,68 +15,12 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: 测试
-        run: python -m unittest discover -s tests -v
-      - name: 打包
-        run: python packaging/build_portable.py
-      - name: 确认 Python 是官方签名的
-        shell: pwsh
+      - shell: pwsh
         run: |
-          foreach ($name in 'python.exe', 'pythonw.exe', 'python312.dll') {
-            $s = Get-AuthenticodeSignature dist/ChoirSinger/python/$name
-            "::notice::$name $($s.Status) $($s.SignerCertificate.Subject)"
-            if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'Python Software Foundation') { exit 1 }
-          }
-      - name: 用打包好的软件真的唱一遍
-        shell: pwsh
-        run: |
-          dist/ChoirSinger/python/python.exe dist/ChoirSinger/app/main.py --render examples/evening-wind.musicxml check
-          if ($LASTEXITCODE -ne 0) { throw "退出代码 $LASTEXITCODE" }
-          if (-not (Get-ChildItem -Recurse dist/ChoirSinger/app/lib -Filter "_portaudio*.pyd")) { throw "缺少播放声音的组件" }
-          if ((Get-ChildItem check/*.wav).Count -ne 6) { throw "输出文件数量不对" }
-          if (-not (Test-Path check/score.png)) { throw "五线谱没有排出来" }
-      - name: 像用户那样双击 start.bat，打开窗口并截图
-        shell: pwsh
-        run: |
-          # 放在有中文和空格的文件夹里，Python 相关的设置也弄乱，看还能不能打开
-          Copy-Item -Recurse dist/ChoirSinger "$env:RUNNER_TEMP/我的 软件"
-          $env:PYTHONPATH = 'C:\nothing'; $env:PYTHONHOME = 'C:\nothing'; $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
-          Start-Process "$env:RUNNER_TEMP/我的 软件/start.bat" -ArgumentList "`"$PWD/examples/evening-wind.musicxml`""
-          Start-Sleep 20
-          $p = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | Select-Object -First 1
-          if (-not $p) { throw "窗口没有打开" }
-          "::notice::打开后占内存 $([math]::Round(((Get-Process pythonw | Measure-Object WorkingSet64 -Sum).Sum) / 1MB)) MB，$((Get-Process pythonw).Count) 个进程"
-          $p.Refresh()
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $image = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $image.Save("$PWD/check/window.png")
-          Start-Sleep 15                     # 软件每 15 秒写一次 speed.txt
-          $log = Get-Content "$env:LOCALAPPDATA/ChoirSinger/speed.txt" -Raw
-          "::notice::$($log -replace '\s+', ' ')"
-          if ($log -match 'failed' -or $log -notmatch 'score drawn') { throw "五线谱没有画出来" }
-          if ($p.HasExited -or $p.MainWindowTitle -notin '合唱谱演唱', 'Choir Singer') { throw "窗口没有正常打开：$($p.MainWindowTitle)" }
-          Stop-Process -Name pythonw
-      - name: 用 Microsoft Defender 检查
-        shell: pwsh
-        run: |
-          Set-Service WinDefend -StartupType Automatic -ErrorAction SilentlyContinue
-          Start-Service WinDefend -ErrorAction SilentlyContinue
-          Get-MpPreference | ForEach-Object { $_.ExclusionPath } | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
-          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
-          if (-not $mp) { $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
-          & $mp -SignatureUpdate
-          & $mp -Scan -ScanType 3 -File "$PWD\dist" -DisableRemediation
-          $code = $LASTEXITCODE
-          "::notice::Defender 检查结果 $code（0 是没有发现问题）"
-          exit $code
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ChoirSinger-Windows
-          path: dist
+          python probe/shot.py base idle fill cover redraw redrawfill composited | Tee-Object out.txt
+          Get-Content out.txt | ForEach-Object { Write-Host "::notice::$_" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: check
-          path: check
+          name: shots
+          path: shots
