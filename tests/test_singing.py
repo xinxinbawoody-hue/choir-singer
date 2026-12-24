@@ -98,7 +98,7 @@ class SingerTest(unittest.TestCase):
     def test_church_latin(self):
         for word, wanted in (("Grátia", "g r aa t s iy aa"), ("cælum", "ch eh l uw m"), ("Agnus", "aa n y uw s"), ("mihi", "m iy k iy"), ("Jesu", "y eh s uw"),
                              ("requiem", "r eh k w iy eh m"), ("excelsis", "eh k sh eh l s iy s"), ("Israel", "iy s r aa eh l"), ("hostia", "ao s t iy aa"),
-                             ("alleluia", "aa l eh l uw y aa"), ("poëta", "p ao eh t aa"), ("..", "")):
+                             ("alleluia", "aa l eh l uw y aa"), ("exsultate", "eh k s uw l t aa t eh"), ("noel", "n ao eh l"), ("poëta", "p ao eh t aa"), ("..", "")):
             self.assertEqual(" ".join(church(word)), wanted)
 
     def test_guessing_how_to_read_the_letters(self):
