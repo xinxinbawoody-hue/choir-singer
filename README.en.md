@@ -13,7 +13,7 @@ You need 64-bit Windows 10 or 11. Python is not required.
 2. Drop a MuseScore file (`.mscz`) or a MusicXML file onto the window. There are two samples in the `examples` folder.
 3. You can press ▶ before anything is sung, to hear the melody with a simple sound.
 4. On the Tracks page, choose a voice for each part and start singing. The first time, about 1 GB of voices is downloaded.
-5. When it is done, press ▶ (or the space bar) to listen. Export the audio as WAV or MP3: the full mix or single parts.
+5. When it is done, press ▶ (or the space bar) to listen. Export the audio as WAV or MP3: the full mix, single parts, or practice tracks (one per part, with that part loud and the others soft).
 
 A song takes from a few minutes to tens of minutes, depending on your computer and the number of parts. Phrases that were sung are remembered (up to 1 GB on disk), so after a change only the changed phrases are sung again.
 
@@ -40,7 +40,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - `Shift` + click selects a range and `Ctrl` + click adds or removes one note. `Ctrl` + `C`, `X`, `V` copy, cut and paste.
 - Click a lyric to change it, or double-click a note to write one. Space goes to the next note, `-` continues the word on the next note and `_` at the end adds an extender line. The down arrow goes to the next verse.
 - Marks opens a small window with dynamics, hairpins, pedal lines, slurs, articulations, triplets, ornaments and breath marks.
-- The Notes menu has key and time signatures, tempo, bars, repeats and jumps (D.C., D.S., Fine, Coda), automatic pedal for the piano, part names, and the title and composer.
+- The Notes menu has transposing the whole score, key and time signatures, tempo, bars, repeats and jumps (D.C., D.S., Fine, Coda), automatic pedal for the piano, part names, and the title and composer.
 - `Enter` starts a new line after the selected bar.
 - `Ctrl` + `Z` undoes and `Ctrl` + `Y` redoes. `Ctrl` + `S` saves a project file (`.choir`) with the score and the mix. Unsaved changes are backed up automatically.
 - `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore. Your original file is never changed.

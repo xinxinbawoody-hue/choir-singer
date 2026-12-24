@@ -110,6 +110,11 @@ def midi_of(note):
     return 12 * (octave + 1) + SEMITONES[step] + alter
 
 
+def pitch_name(midi):
+    """给人看的音名，例如 60 是 C4。"""
+    return ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")[midi % 12] + str(midi // 12 - 1)
+
+
 @dataclass(frozen=True)
 class Snapshot:
     """谱子某一刻的样子，按小节存成文字。没改过的小节各版共用同一份文字，所以存得快，也占不了多少内存。"""
