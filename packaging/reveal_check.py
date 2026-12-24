@@ -48,7 +48,7 @@ def main(score, folder, how):
     a.geometry("1400x850+20+20")
     until(lambda: False, 2)
     a.load_score(Path(score))
-    until(lambda: a.staff.pages and all(a.staff.pages))
+    until(lambda: getattr(a, "score", None) and hasattr(a, "staff") and a.staff.pages and all(a.staff.pages))
     until(lambda: False, 1)
     a.lift()
 
