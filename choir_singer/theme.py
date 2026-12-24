@@ -1,4 +1,5 @@
 """颜色和字体。每个颜色都是 (浅色模式, 深色模式)，跟随系统。"""
+import re
 import sys
 
 import customtkinter as ctk
@@ -37,3 +38,18 @@ def on_recolor(widget, draw):
     recolor = lambda mode: draw()
     ctk.AppearanceModeTracker.add(recolor, widget)
     widget.bind("<Destroy>", lambda e: e.widget is widget and ctk.AppearanceModeTracker.remove(recolor), add="+")
+
+
+def fold(words, width, font):
+    """中文自己分行：Tk 遇到空格就换行，中英文混在一起时会留下很短的一行。标点不放在一行的开头。"""
+    lines = []
+    for paragraph in words.split("\n"):
+        line = ""
+        for piece in re.findall(r"“?(?:[A-Za-z0-9♯♭#+./_%-]+|.)[，。、；：？！）”…]*", paragraph):
+            if line and font.measure((line + piece).rstrip()) > width:
+                lines.append(line.rstrip())
+                line = piece.lstrip()
+            else:
+                line += piece
+        lines.append(line)
+    return "\n".join(lines)

@@ -42,7 +42,7 @@ from .staffview import SPACES, NoteKey, StaffView
 from .system import CTRL, MAC, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
-                    QUIET_PRESSED, SOFT, on_recolor, shade)
+                    QUIET_PRESSED, SOFT, fold, on_recolor, shade)
 from .timeline import ROW, RULER, Timeline
 
 SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显示时再翻译
@@ -180,7 +180,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         return ctk.CTkFont(FONT, size, "bold" if bold else "normal")
 
     def _label(self, parent, text="", size=13, bold=False, color=INK, **kw):
-        return ctk.CTkLabel(parent, text=text, font=self._font(size, bold), text_color=color, **kw)
+        font = self._font(size, bold)
+        if text and kw.get("wraplength") and i18n.current == "zh":
+            text = fold(text, kw["wraplength"], font)
+            kw["wraplength"] += 30
+        return ctk.CTkLabel(parent, text=text, font=font, text_color=color, **kw)
 
     def _button(self, parent, text, command, main=False, **kw):
         look = (dict(fg_color=ACCENT, hover_color=PRESSED, text_color=ON_ACCENT, text_color_disabled=ON_ACCENT_OFF) if main

@@ -3,9 +3,10 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
-from choir_singer import i18n, settings
+from choir_singer import i18n, settings, theme
 from choir_singer.app import LATIN, QUALITY, SKIP, SKIP_PIANO, VIEWS
 from choir_singer.menus import HELP
 from choir_singer.staffview import NAMES, SPACES
@@ -44,6 +45,18 @@ class LanguageTest(unittest.TestCase):
             i18n.use("zh")
             i18n.load()
             self.assertEqual(i18n.current, "en")
+
+
+class FoldTest(unittest.TestCase):
+    def test_chinese_fills_the_line(self):
+        font = SimpleNamespace(measure=lambda words: sum(1 if c < "\x7f" else 2 for c in words))
+        found = theme.fold("按住 Shift 再点另一个音，中间的就都选中了。\n好", 20, font).split("\n")
+        self.assertEqual("".join(found).replace(" ", ""), "按住Shift再点另一个音，中间的就都选中了。好")
+        self.assertEqual(found[-1], "好")
+        for line in found:
+            self.assertLessEqual(font.measure(line), 20)
+            self.assertNotIn(line[0], "，。")
+        self.assertIn("Shift", found[0])
 
 
 if __name__ == "__main__":
