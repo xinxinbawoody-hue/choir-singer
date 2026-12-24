@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import tkinter as tk
 import tkinter.font
 from collections import deque
@@ -191,6 +192,17 @@ def tell_failure(words):
 
 for kind in tkinter.font.Font, tk.Variable, tk.Image, ImageTk.PhotoImage, Picture:
     _delete_on_main(kind)
+
+
+def put(half, path):
+    """写好的临时文件换成正式的名字。OneDrive 或杀毒软件会把刚写的文件占住一会儿，等一等再试。"""
+    for wait in .05, .1, .2, .4, .8, None:
+        try:
+            return half.replace(path)
+        except PermissionError:
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def app_folder():

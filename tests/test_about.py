@@ -1,4 +1,5 @@
 """新版本和出错记录。"""
+import errno
 import sys
 import tempfile
 import unittest
@@ -6,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from choir_singer import about
+from choir_singer.system import put
 
 
 class AboutTest(unittest.TestCase):
@@ -26,6 +28,23 @@ class AboutTest(unittest.TestCase):
                     about.remember(type(e), e, e.__traceback__)
             text = about.errors().read_text("utf-8")
         self.assertTrue(all(words in text for words in ("first", "second", about.VERSION, "test_about")))
+
+    def test_reasons_in_plain_words(self):
+        gone, locked, full = (OSError(code, "x", "C:/歌/春.choir.part") for code in (errno.ENOENT, errno.EACCES, errno.ENOSPC))
+        self.assertIn("“春.choir”", about.explain(gone))
+        self.assertIn("“春.choir”", about.explain(locked))
+        self.assertNotIn("Errno", about.explain(full))
+
+    def test_a_file_held_for_a_moment_is_still_saved(self):
+        tries = []
+
+        class Half:
+            def replace(self, path):
+                tries.append(path)
+                if len(tries) < 3:
+                    raise PermissionError
+        put(Half(), "a")
+        self.assertEqual(tries, ["a"] * 3)
 
 
 if __name__ == "__main__":
