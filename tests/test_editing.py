@@ -257,6 +257,21 @@ class PhrasingTest(unittest.TestCase):
         self.assertEqual([x.get("type") for x in d.root.iter("tuplet")], ["start", "stop"] * 2)
         self.assertEqual(d.lyric(bar[4].notes[0].get("id")), d.lyric(a[0]))
 
+    def test_new_time_signature_next_to_ties_and_triplets(self):
+        bar = "".join(f"<note><pitch><step>{x}</step><octave>4</octave></pitch><duration>1</duration></note>" for x in "CDEF")
+        d = document("<attributes><divisions>1</divisions></attributes>" + bar + "</measure><measure number='2'>" + bar.replace("C<", "F<", 1))
+        a = self.names(d)
+        d.change(d.tie, [a[3]])
+        d.change(set_time, d, a[0], 3, 4, 0)     # 只改第一小节：分成两小节，后面补了休止符
+        self.assertEqual(d.root.findall(".//tie"), [])
+        d = document(FOUR)
+        a = self.names(d)
+        d.change(d.set_length, a[0], "half")
+        d.change(d.triplet, a[2])
+        d.change(d.triplet, d.change(d.set_length, a[0], "whole")[0])
+        with self.assertRaises(EditError):       # 新的小节线会落在三连音中间
+            d.change(set_time, d, a[0], 2, 4)
+
     def test_lengths_inside_a_triplet(self):
         d = document(FOUR)
         a = self.names(d)
