@@ -652,16 +652,23 @@ def _loudness(marks, wedges):
 
 
 def _fill_missing_lyrics(lines, warnings):
-    """某个声部没写歌词时，借用同时开始的其他声部的字；借不到就唱“啊”。"""
+    """某个声部没写歌词时，借用同时开始的其他声部的字；借不到就唱“啊”。
+
+    别人在这个音中间换了字，就放到下一个音上（最多晚一拍），不然词里会少一个音节。
+    """
     source = {}
     for line in lines:
         for n in line.notes:
             if n.lyric:
                 source.setdefault(n.start, (n.lyric, n.joined))
+    starts = sorted(source)
     for line in lines:
         if not any(n.lyric for n in line.notes):
+            before = -1
             for n in line.notes:
-                n.lyric, n.joined = source.get(n.start, (None, False))
+                missed = next((at for at in starts[bisect_right(starts, max(before, n.start - 1 - 1e-6)):] if at <= n.start), None)
+                n.lyric, n.joined = source.get(n.start) or source.get(missed, (None, False))
+                before = n.start
             borrowed = any(n.lyric for n in line.notes)
             warnings.append(Text("“{name}”没有歌词，借用了其他声部的歌词。" if borrowed
                                  else "“{name}”没有歌词，会全部唱“啊”。", name=line.name))

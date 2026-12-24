@@ -55,6 +55,12 @@ class ScoreTest(unittest.TestCase):
                      ("B", note("C3") + note("D3")), ("钢琴", note("C4", 2)))
         self.assertEqual([(sung(l), l.piano) for l in score.lines], [("天地", False), ("天地", False), ("-", True)])
         self.assertEqual(len(score.warnings), 1)
+        # 别人在长音中间换的字，晚一点也要唱出来；休止里错过的不补
+        words = [note("C5", 1, x) for x in "春眠不觉晓"]
+        late = read(("S", *words), ("B", note("C3", 1.5) + note("D3", 1.5) + note("E3", 2)))
+        self.assertEqual(sung(late.lines[1]), "春眠觉")
+        rest = read(("S", *words), ("B", note("C3") + note(None, 2.5) + note("D3", 1.5)))
+        self.assertEqual(sung(rest.lines[1]), "春觉")
 
     def test_piano_keeps_both_hands_chords_and_pedal(self):
         pedal = lambda kind: f'<direction><direction-type><pedal type="{kind}"/></direction-type></direction>'
