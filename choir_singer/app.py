@@ -34,7 +34,7 @@ from .lyrics import guess_reading, has_latin
 from .mixer import SR, safe_name
 from .player import BLOCK, Player
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
-from .score import OTHERS, ScoreError, _find_musescore, balanced_people, load_tree, seats
+from .score import DRUMS, OTHERS, ScoreError, _find_musescore, balanced_people, band, load_tree, seats
 from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
@@ -1309,7 +1309,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         stop = self.live = threading.Event()
         stop.running = True
-        jobs = [Job(row.line, sound_file(row.voice) if row.line.piano else row.voice, row.pan, row.seat) for row in rows]
+        jobs = [Job(row.line, sound_file(row.voice, row.line) if row.line.piano else row.voice, row.pan, row.seat) for row in rows]
         lines, recipes = [row.line for row in rows], [self._recipe(row) for row in rows]
         singers, steps, real = list(QUALITY.values())[self.quality_choice]
         latin, seconds, steady = list(LATIN.values())[self.latin_choice], self.score.end, self._steady
@@ -1526,7 +1526,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                                stop.is_set)
             countdown = Countdown()
             singing_progress = lambda fraction, text: progress(fraction, text + countdown.left(fraction))
-            jobs = [Job(row.line, sound_file(row.voice) if row.line.piano else row.voice, row.pan, row.seat) for row in rows]
+            jobs = [Job(row.line, sound_file(row.voice, row.line) if row.line.piano else row.voice, row.pan, row.seat) for row in rows]
             finished = lambda part, track: self.messages.put(("part", (rows[part], track, recipes[part])))
             return "sung", ([], render(jobs, seconds, singers, steps, real, latin, singing_progress, singing, stop.is_set,
                                        finished=finished, cache=Cache(voices.app_folder() / "cache"), load_bank=self._bank,
@@ -1546,7 +1546,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if voice == "browse":
             path = filedialog.askopenfilename(title=t("选择钢琴音源"), filetypes=[(t("SF2 音源"), "*.sf2")])
             if path:
-                settings.put("piano", path)
+                if not row.line.tool:
+                    settings.put("piano", path)
                 voice = "sf2:" + path
             else:
                 voice = row.voice
@@ -1752,7 +1753,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._busy(True)
 
         def work():
-            sound = piano.play(row.line, sound_file(voice), length)
+            sound = piano.play(row.line, sound_file(voice, row.line), length)
             return "sung", ([(row, type(track)(row.line, sound, balance=track.balance), recipe)], None)
         self._work(work)
 
@@ -2109,7 +2110,7 @@ class Row:
         self.sketching = None                # 后台正在用哪个声音做简单音色
         self.voice = default_voice(line)     # 空字符串表示不唱
         saved = settings.get("piano")
-        if line.piano and saved and Path(saved).exists():
+        if line.piano and not (line.tool and band()) and saved and Path(saved).exists():
             self.voice = "sf2:" + saved
 
     def choices(self):
@@ -2117,7 +2118,7 @@ class Row:
         if not self.line.piano:
             return [(k, t(v.name)) for k, v in voices.VOICES.items() if v.sings] + [("", t(SKIP))]
         files = {p for p in (settings.get("piano"), self.voice[4:] if self.voice.startswith("sf2:") else None) if p}
-        return [("piano", t(voices.VOICES["piano"].name)), *(("sf2:" + p, Path(p).stem) for p in sorted(files)),
+        return [("piano", t("MuseScore 的乐器声音") if self.line.tool and band() else t(voices.VOICES["piano"].name)), *(("sf2:" + p, Path(p).stem) for p in sorted(files)),
                 ("browse", t("选择 SF2 音源…")), ("", t(SKIP_PIANO))]
 
     @property
@@ -2126,7 +2127,7 @@ class Row:
 
     @property
     def range(self):
-        return low_high(self.line)
+        return low_high(self.line) if self.line.tool != DRUMS else ""
 
     @property
     def silent(self):
@@ -2253,10 +2254,12 @@ def clock(seconds):
     return f"{int(seconds) // 60}:{int(seconds) % 60:02}"
 
 
-def sound_file(voice):
-    """钢琴音源文件的位置。"""
+def sound_file(voice, line):
+    """钢琴或者乐器的音源文件在哪里。"""
     if voice.startswith("sf2:"):
         return voice[4:]
+    if line.tool and band():
+        return band()
     return next((voices.voices_folder() / "piano" / "bank").rglob("*.sf2"))
 
 
@@ -2276,7 +2279,7 @@ def sing_without_window(path, out):
     for k in {default_voice(line) for line in score.lines}:
         if not voices.is_installed(k):
             voices.install(k)
-    jobs = [Job(line, sound_file("piano") if line.piano else default_voice(line), pan, seat)
+    jobs = [Job(line, sound_file("piano", line) if line.piano else default_voice(line), pan, seat)
             for line, pan, seat in zip(score.lines, positions(score.lines), seats(score.lines))]
     mixer = Work().mixer
     mixer.tracks, _ = render(jobs, score.end, singers=1, steps=4)

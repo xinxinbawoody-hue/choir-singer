@@ -1,6 +1,6 @@
 """把谱子存成 MIDI，给 DAW 或者别的钢琴软件用。速度、拍号、踏板、歌词和每个音的力度都带上。"""
 from .piano import touch
-from .score import level_at, velocity
+from .score import DRUMS, level_at, velocity
 
 TICKS = 480                                  # 一拍分成几格
 AAHS = 52                                    # 通用 MIDI 里的人声“啊”
@@ -60,7 +60,7 @@ def _force(line, note):
 def _part(score, name, lines, channel):
     """一个声部一条轨。声部里有几条线的合在一起，齐唱的音只写一次。"""
     tick = lambda seconds: round(score.beat(seconds) * TICKS)
-    events = [(0, 0, _meta(3, name.encode("utf-8"))), (0, 1, bytes([192 | channel, lines[0].tool or 0 if lines[0].piano else AAHS]))]
+    events = [(0, 0, _meta(3, name.encode("utf-8"))), (0, 1, bytes([192 | channel, (lines[0].tool or 0) % DRUMS if lines[0].piano else AAHS]))]
     notes, words = {}, {}
     for line in lines:
         for n in line.notes:
@@ -92,6 +92,6 @@ def write(score, lines=None):
     first += [(at, 0, _meta(88, bytes([count, unit.bit_length() - 1, 24, 8]))) for at, (count, unit) in _signs(score)]
     tracks = [_track(first)]
     for i, group in enumerate(parts.values()):
-        channel = i % 15
-        tracks.append(_part(score, group[0].name.rsplit(" ", 1)[0] if len(group) > 1 else group[0].name, group, channel + (channel > 8)))
+        channel = 9 if group[0].tool == DRUMS else i % 15 + (i % 15 > 8)          # 第 10 个通道（9）留给打击乐
+        tracks.append(_part(score, group[0].name.rsplit(" ", 1)[0] if len(group) > 1 else group[0].name, group, channel))
     return b"MThd" + (6).to_bytes(4, "big") + b"".join(n.to_bytes(2, "big") for n in (1, len(tracks), TICKS)) + b"".join(tracks)

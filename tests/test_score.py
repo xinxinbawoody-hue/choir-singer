@@ -2,11 +2,12 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest import mock
 
-from choir_singer import check, i18n
+from choir_singer import check, i18n, midi
 from choir_singer.document import Document
 from choir_singer.marks import tempo_word
-from choir_singer.score import ScoreError, _tool, level_at, load_tree, read_score, read_tree
+from choir_singer.score import DRUMS, ScoreError, _tool, level_at, load_tree, read_score, read_tree
 
 
 def note(p, d=1, lyric="", chord=False, voice=1, extra="", syllabic="single"):
@@ -160,10 +161,18 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(sung(score.lines[2]), "天地")
         self.assertIn("Violin", str(score.warnings[0]))
 
-    def test_percussion_is_mentioned(self):
-        drum = "<note><unpitched><display-step>C</display-step><display-octave>5</display-octave></unpitched><duration>2</duration><voice>1</voice></note>"
-        score = read(("S", note("C5", 2, "天")), ("Drumset", drum))
-        self.assertEqual((len(score.lines), "Drumset" in str(score.warnings[0])), (1, True))
+    def test_percussion_needs_the_sounds_of_musescore(self):
+        head = '<score-partwise><part-list><score-part id="P"><part-name>Drumset</part-name><midi-instrument id="P-I36"><midi-unpitched>36</midi-unpitched>' \
+               '</midi-instrument></score-part></part-list><part id="P"><measure number="1"><attributes><divisions>1</divisions></attributes>'
+        hit = "<note><unpitched><display-step>C</display-step><display-octave>5</display-octave></unpitched><duration>1</duration>{}<voice>1</voice></note>"
+        text = head + hit.format('<instrument id="P-I36"/>') + hit.format("") + "</measure></part></score-partwise>"
+        with mock.patch("choir_singer.score.band", lambda: None):
+            score = read_tree(ET.fromstring(text))
+        self.assertEqual((score.lines, "Drumset" in str(score.warnings[0])), ([], True))
+        with mock.patch("choir_singer.score.band", lambda: "MS Basic.sf3"):
+            score = read_tree(ET.fromstring(text))
+        self.assertEqual(([n.midi for n in score.lines[0].notes], score.lines[0].tool), ([35, 38], DRUMS))
+        self.assertIn(bytes([0x99, 35]), midi.write(score))
 
     def test_transposing_instruments_sound_where_they_should(self):
         shift = "<attributes><transpose><chromatic>-2</chromatic><octave-change>-1</octave-change></transpose></attributes>"
