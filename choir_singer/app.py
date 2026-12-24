@@ -1243,6 +1243,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         shape, place, zoom = [row.line.name for row in self.rows], self.timeline.position, self.timeline.zoom
         drawn = [row for row in self.rows if row.edited]
         self._use_rows(score, dict(zip(keys(self.rows), self.rows)))
+        teams.share(self.rows, score)        # 多写了一行或者空出一行，人数跟着重新分
         lost = [row.line.name for row in drawn if row in self.rows and not row.edited]
         if lost:
             self.tell(t("谱子的强弱记号改过了，这些声部用回谱子上的力度：{names}", names=", ".join(lost)))
