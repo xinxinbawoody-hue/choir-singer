@@ -46,7 +46,8 @@ def main(score):
         a.player.playing = False
         calls.append("pause")
     a.player.play, a.player.pause = play, pause
-    a.mixer.tracks = [1]
+    until(lambda: all(r.track for r in a.rows if r.voice), 30)
+    wait(.5)
     for k in a.transport.values():
         k.enable(True)
 
@@ -68,7 +69,6 @@ def main(score):
         wait(.15)
 
     def check(name):
-        a.mixer.tracks = a.mixer.tracks or [1]
         a.player.playing, n = False, len(calls)
         key()
         one = len(calls) - n
@@ -168,7 +168,55 @@ def main(score):
     a.show_view("staff")
     wait(1)
     check("staff again")
+    windows(a, user, wait, page, check)
     os._exit(0)
+
+
+def windows(a, user, wait, page, check):
+    """“钢琴高级选项”最小化、跟着主窗口最小化再回来：是不是还在，是不是黑的。"""
+    from PIL import ImageGrab
+    user.GetParent.restype = user.GetForegroundWindow.restype = ctypes.c_void_p
+    handle = lambda w: ctypes.c_void_p(user.GetParent(ctypes.c_void_p(w.winfo_id())))
+    folder = Path("shots" + os.environ.get("RUN", ""))
+    folder.mkdir(exist_ok=True)
+
+    def look(name):
+        box = a.piano_box
+        there = box is not None and box.winfo_exists() and box.winfo_viewable()
+        dark = None
+        ImageGrab.grab().save(folder / f"{name}.png".replace(" ", "-").replace(",", ""))
+        if there:
+            x, y = box.winfo_rootx(), box.winfo_rooty()
+            shot = ImageGrab.grab((x, y, x + box.winfo_width(), y + box.winfo_height())).convert("L")
+            dark = round(sum(shot.histogram()[:12]) / (shot.width * shot.height), 2)
+        print("window", name.ljust(34), "there", there, box.state(), "iconic", bool(user.IsIconic(handle(box))), "black part", dark, flush=True)
+    page()
+    a.piano_options()
+    wait(1.2)
+    style = user.GetWindowLongW(handle(a.piano_box), -16)
+    print("window minimize button", bool(style & 0x20000), "tool window", bool(user.GetWindowLongW(handle(a.piano_box), -20) & 0x80), flush=True)
+    look("open")
+    if style & 0x20000:
+        user.PostMessageW(handle(a.piano_box), 0x112, 0xF020, 0)
+        for t in .05, .1, .3, 1, 2:
+            wait(t)
+            look(f"options minimized, {t}")
+        page()
+        look("then page clicked")
+        a.piano_options()
+        wait(1)
+        look("asked for again")
+    for turn in range(2):
+        user.PostMessageW(handle(a), 0x112, 0xF020, 0)
+        wait(1)
+        look(f"all minimized {turn}")
+        user.PostMessageW(handle(a), 0x112, 0xF120, 0)
+        for t in .05, .1, .3, 1:
+            wait(t)
+            look(f"all back {turn}, {t}")
+    check("after minimizing all")
+    page()
+    check("then page")
 
 
 if __name__ == "__main__":
