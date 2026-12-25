@@ -9,7 +9,7 @@ from unittest import mock
 
 from PIL import ImageGrab
 
-from choir_singer import i18n, settings
+from choir_singer import i18n, popup, settings
 from choir_singer.app import App
 from choir_singer.headers import COUNT, LEVEL, NAME
 from choir_singer.timeline import ROW
@@ -109,6 +109,95 @@ class WindowTest(unittest.TestCase):
             for key in app.transport.values():
                 self.assertEqual(min(app.tk.call(str(key.image), "get", key.image.size[0] // 2, 3)) > 128, look == "light", key.kind)
         app.staff.close_marks()
+
+    def test_automatic_pedal_on_the_score(self):
+        app = self.app
+        piano = lambda: next(r for r in app.rows if r.line.piano)
+        drawn = lambda: len(app.staff.canvas.find_withtag("auto"))
+        line = piano().line                  # 谱子上写了踏板：照写的踩，不另外画
+        self.assertTrue(line.own and line.pedalled and line.pedal == line.own)
+        self.assertEqual(drawn(), 0)
+        app._own_pedal(piano(), True)
+        self.assertEqual(piano().line.pedal, piano().line.auto)
+        self.assertGreater(drawn(), 0)
+        app.undo(-1)
+        self.assertEqual(piano().line.pedal, piano().line.own)
+        self.assertEqual(drawn(), 0)
+        app.clear_pedal()                    # 没写踏板：打开自动的才踩，才画
+        self.assertTrue(self.wait(lambda: piano().line.guessed))
+        self.assertFalse(piano().line.pedalled)
+        app._pedal(piano())
+        self.assertGreater(drawn(), 0)
+        app._pedal(piano())
+        self.assertEqual(drawn(), 0)
+        while app.history.can_undo:
+            app.undo(-1)
+        self.assertTrue(self.wait(lambda: piano().line.own))
+
+    def test_the_sound_goes_on_in_another_tab(self):
+        app = self.app
+        one = app.work
+
+        def play(lead=None):
+            app.player.playing = True
+
+        def pause():
+            app.player.playing = False
+        with mock.patch.object(app.player, "play", play), mock.patch.object(app.player, "pause", pause):
+            self.wait(lambda: all(r.track for r in app.rows if r.voice), 20)
+            app.toggle()
+            self.assertTrue(app.sounding)
+            app.load_score(EXAMPLE.with_name("wanfeng-zh.musicxml"))
+            self.wait(lambda: app.work is not one and app.score and app.staff.pages, 30)
+            self.assertTrue(app.player.playing)
+            self.assertFalse(app.sounding)
+            app.toggle()                     # 先停下正在放的那一份
+            self.assertFalse(app.player.playing)
+            two = app.work
+            app.switch_to(one)
+            app.toggle()
+            app.switch_to(two)
+            self.assertTrue(app.player.playing)
+            app.switch_to(one)
+            self.assertTrue(app.sounding)
+            app.toggle()
+            app.close_work(two)
+            self.wait(lambda: app.work is one and app.staff.pages)
+
+    def test_keys_work_after_a_menu_closes(self):
+        app = self.app
+        app.staff.canvas.focus_force()
+        self.wait(lambda: False, .1)
+        box = popup.Popup(app)
+        box.rows([("x", "", lambda: None)])
+        box.show(app.winfo_rootx() + 50, app.winfo_rooty() + 50)
+        box.focus_force()
+        self.wait(lambda: False, .1)
+        popup.close(app)
+        self.wait(lambda: False, .2)
+        self.assertTrue(app.focus_widget())
+
+    def test_a_menu_closes_from_the_piano_options(self):
+        app = self.app
+        app.piano_options()
+        panel = app.piano_box
+        self.wait(panel.winfo_viewable)
+
+        def menu():
+            box = popup.Popup(app)
+            box.rows([("x", "", lambda: None)])
+            box.show(app.winfo_rootx() + 5, app.winfo_rooty() + 5)
+        menu()
+        panel.page.event_generate("<Button-1>", x=5, y=5)
+        self.assertIsNone(app.popup)
+        menu()
+        panel.focus_force()
+        self.wait(lambda: False, .2)
+        panel.event_generate("<Escape>")     # 先收菜单，再按才关窗口
+        self.assertIsNone(app.popup)
+        self.assertTrue(panel.winfo_exists())
+        panel.event_generate("<Escape>")
+        self.assertFalse(panel.winfo_exists())
 
     def test_marks_and_repeats_panels(self):
         """面板里的按钮点了有用；设了 CHECK_PICTURES 就截图，好看看 Windows 上的字。"""

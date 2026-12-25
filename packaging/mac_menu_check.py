@@ -68,6 +68,9 @@ def main(score, folder, busy, options):
         spots = [f"{w.winfo_rootx() + w.winfo_width() // 2},{w.winfo_rooty() + w.winfo_height() // 2}" for w in find(a)]
         print("menus", spots, windows(), flush=True)
         yield 1
+        if options == "2":                   # 开着高级选项和菜单，点它里面，再把窗口最小化
+            yield from small(spots)
+            return
         if options == "1":
             a.piano_options()
             yield 2
@@ -109,6 +112,62 @@ def main(score, folder, busy, options):
             yield 1
             report("escape at the end")
         a.working = False
+        os._exit(0)
+
+    def native(w):
+        every = mac.ask(P, mac.ask(P, mac.objc.objc_getClass(b"NSApplication"), b"sharedApplication"), b"windows")
+        pick = ctypes.CFUNCTYPE(P, P, P, L)(mac.send)
+        for i in range(mac.ask(L, every, b"count")):
+            one = pick(every, mac.objc.sel_registerName(b"objectAtIndex:"), i)
+            if round(mac.ask(sharp.Rect, one, b"frame").wide) == w.winfo_width():
+                return one
+
+    def tell(w, what):
+        ctypes.CFUNCTYPE(None, P, P, P)(mac.send)(native(w), mac.objc.sel_registerName(what), None)
+
+    def small(spots):
+        a.piano_options()
+        yield 2
+        report("options")
+        box = a.piano_box
+        style = mac.ask(L, native(box), b"styleMask")
+        print("style", style, "can minimize", bool(style & 4), flush=True)
+        mouse(f"c:{spots[4]}")
+        yield 1.5
+        report("menu over options")
+        mouse(f"c:{box.winfo_rootx() + 20},{box.winfo_rooty() + box.winfo_height() - 8}")
+        yield 1.5
+        report("clicked in options")
+        mouse(f"c:{spots[1]}")
+        yield 1.5
+        mouse("kp:esc")
+        yield 1
+        report("menu then escape")
+        if not box.winfo_exists():
+            a.piano_options()
+            yield 1.5
+            box = a.piano_box
+        if a.popup is None:
+            mouse(f"c:{spots[4]}")
+            yield 1.5
+        for turn in range(2):
+            tell(box, b"performMiniaturize:")
+            for k in range(4):
+                yield .7
+                print("options state", box.state(), flush=True)
+                report(f"options minimized {turn}{k}")
+            box.deiconify()
+            yield 1.5
+            report(f"options back {turn}")
+        if a.popup is None:
+            mouse(f"c:{spots[4]}")
+            yield 1.5
+        tell(a, b"miniaturize:")
+        yield 2.5
+        report("all minimized")
+        a.deiconify()
+        yield 2.5
+        report("all back")
         os._exit(0)
     steps = play()
 

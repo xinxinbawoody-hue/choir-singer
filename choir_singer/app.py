@@ -769,7 +769,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 row.swap_track()
                 self._sketch()
                 self._refresh_mixer()
-            if state[1:5] != before[1:5]:    # 恢复原来的力度、踏板或真人感
+            if state[1:6] != before[1:6]:    # 恢复原来的力度、踏板或真人感
                 self._replay(row)
         self._show_mix()
         self._show_history()
@@ -1922,7 +1922,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _follow(self):
         """每秒约 30 次，让播放线跟着声音走。"""
         self.speed.tick()
-        if self.popup and not in_front():    # 换到别的软件去了，菜单不能还浮在上面
+        if self.popup and (not in_front() or self.state() == "iconic"):      # 换到别的软件去了，菜单不能还浮在上面
             popup.close(self)
         if self.player.trouble:
             trouble, self.player.trouble = self.player.trouble, None
@@ -1961,6 +1961,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _replay(self, row):
         """人声的力度马上生效；钢琴要重新弹一遍。弹过的留着，换回来马上就能听；没弹过的在后台弹，弹好以前先放原来的。"""
         self.headers.refresh(row)
+        if row.line.piano:
+            self.staff.draw_pedal()
         if self.piano_box and self.piano_box.winfo_exists():
             self.piano_box.refresh()
         if not row.line.piano or not row.track or self.working:
@@ -2095,7 +2097,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for row in self.rows:
             if row.line.piano and not row.line.tool:
                 row.line.pedalled = True
+                row.line.use_auto(False)     # 写上去了，就按写的弹
                 self.headers.refresh(row)
+        self.staff.draw_pedal()
         self.tell(t("加了 {count} 条踏板线，不满意可以拖它的两头，或者按 Ctrl+Z 撤回", count=sum(added)))
 
     def clear_pedal(self):
@@ -2118,7 +2122,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _pedal(self, row):
         row.line.pedalled = not row.line.pedalled
         self._edited(row)
-        self.tell(t("踏板打开了") if row.line.pedalled else t("踏板关掉了"))
+        self.tell(t("踏板关掉了") if not row.line.pedalled else t(AUTO_PEDAL) if row.line.drawn else t("踏板打开了，照谱子上写的踩"))
+
+    def _own_pedal(self, row, over):
+        """谱子上写了踏板时，换成自动的，或者换回写的。"""
+        if over == row.line.over and row.line.pedalled:
+            return
+        row.line.use_auto(over)
+        row.line.pedalled = True
+        self._edited(row)
+        self.tell(t(AUTO_PEDAL) if over else t("踏板照谱子上写的踩"))
 
     def _lively(self, row):
         row.line.lively = not row.line.lively
@@ -2410,6 +2423,7 @@ class Base:
     recipe: tuple | None
 
 
+AUTO_PEDAL = "自动踏板打开了，谱子上用虚线标出来。想自己改，就点“记号 → 自动加踏板”，把它写到谱子上"
 TAKES = 500_000_000                          # 一架钢琴弹过的几份一共最多占多少内存
 
 
@@ -2488,11 +2502,12 @@ class Row:
     def state(self):
         """可以撤回的设置。"""
         # 力度曲线没动过就记成 None：跟着谱子上的强弱记号走
-        return self.voice, tuple(self.line.loudness) if self.edited else None, self.line.pedalled, self.line.lively, self.line.style, self.reverb, self.volume, self.people, self.muted, self.solo, self.team, self.section
+        return self.voice, tuple(self.line.loudness) if self.edited else None, self.line.pedalled, self.line.over, self.line.lively, self.line.style, self.reverb, self.volume, self.people, self.muted, self.solo, self.team, self.section
 
     @state.setter
     def state(self, state):
-        self.voice, loudness, self.line.pedalled, self.line.lively, self.line.style, self.reverb, self.volume, self.people, self.muted, self.solo, self.team, self.section = state
+        self.voice, loudness, self.line.pedalled, over, self.line.lively, self.line.style, self.reverb, self.volume, self.people, self.muted, self.solo, self.team, self.section = state
+        self.line.use_auto(over)
         self.line.loudness = list(self.original if loudness is None else loudness)
         self.apply()
 
@@ -2505,6 +2520,7 @@ class Row:
             line.loudness = self.line.loudness
         if line.pedal and self.line.pedal and line.guessed == self.line.guessed:       # 刚写上踏板线，就按写的来
             line.pedalled = self.line.pedalled
+            line.use_auto(self.line.over)
         line.lively, line.style = self.line.lively, self.line.style
         if draft.compare(self.line.notes, line.notes):
             self.takes = []

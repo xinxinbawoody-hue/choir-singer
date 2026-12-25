@@ -61,6 +61,9 @@ class Line:
     pedal: list = field(default_factory=list)                     # 踩下踏板的时间段 (开始, 结束)
     pedalled: bool = True                                         # 用户可以关掉踏板
     guessed: bool = False                                         # 谱子上没写踏板，pedal 是按和声猜的
+    own: list = field(default_factory=list)                       # 谱子上写的踏板
+    auto: list = field(default_factory=list)                      # 按和声自动踩的踏板
+    over: bool = False                                            # 谱子上写了踏板，用户还是要用自动的
     written: list = field(default_factory=list)                   # 谱子原来的 loudness，用户改了力度也留着
     part: object = None                                           # 同一个声部拆成几条线时，它们的这个值相同
     tool: int | None = None                                       # 不是钢琴的乐器：MIDI 音色从 0 数起是第几号
@@ -74,6 +77,16 @@ class Line:
     def whole(self):
         """所在声部的名字：去掉拆成几条线时加的编号。"""
         return self.name.rsplit(" ", 1)[0] if " " in self.key else self.name
+
+    def use_auto(self, over):
+        """谱子上写了踏板时，用写的还是用自动的。没写的只有自动的。"""
+        self.over = bool(over and self.own)
+        self.pedal = list(self.own if self.own and not self.over else self.auto)
+
+    @property
+    def drawn(self):
+        """要不要把自动踏板画在谱子上。"""
+        return self.piano and self.pedalled and bool(self.pedal) and (self.guessed or self.over)
 
     @property
     def end(self):
@@ -474,8 +487,9 @@ def read_tree(root, known=None):
     marks = _hold(marks, [(at, at + what.length) for at, what in tempos if isinstance(what, Hold) and what.length])
     to_sec = _tempo_map(marks)
     for line in lines:
-        if line.piano and not line.pedal:    # 没写踏板：先不踩，用户打开时按和声换踏板
-            line.pedal, line.pedalled, line.guessed = _guess_pedal(line.notes, [at for at, _ in bars]), False, True
+        if line.piano:                       # 没写踏板：先不踩，用户打开时按和声换踏板
+            line.own, line.auto = line.pedal, _guess_pedal(line.notes, [at for at, _ in bars])
+            line.pedalled, line.guessed = bool(line.own), not line.own
         if line.piano:
             line.grid = [(to_sec(at), at, length) for at, length, _ in meters]
         else:
@@ -487,7 +501,8 @@ def read_tree(root, known=None):
             n.start, n.end = to_sec(n.start), to_sec(n.end)
         line.loudness = [(to_sec(t), v) for t, v in line.loudness]
         line.written = list(line.loudness)
-        line.pedal = [(to_sec(a), to_sec(b)) for a, b in line.pedal]
+        line.own, line.auto = ([(to_sec(a), to_sec(b)) for a, b in spans] for spans in (line.own, line.auto))
+        line.use_auto(False)
         line.away = [(to_sec(a), to_sec(b)) for a, b in line.away]
     return Score(lines, warnings, [(to_sec(t), number) for t, number in bars],
                  {name: [to_sec(t) for t in starts] for name, starts in times.items()}, marks, meters, hides)

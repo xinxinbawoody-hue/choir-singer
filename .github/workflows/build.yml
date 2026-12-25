@@ -25,7 +25,7 @@ jobs:
           brew install -q cliclick
           git worktree add ../before dc277af
           for app in "$PWD/../before" "$PWD"; do
-            for how in "1 1" "0 1" "1 0"; do
+            for how in "0 2" "1 2"; do
               echo "== $app $how"
               APP="$app" python packaging/mac_menu_check.py examples/wanfeng-zh.musicxml "check/$(basename "$app")" $how || true
             done

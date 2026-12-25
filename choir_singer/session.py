@@ -35,7 +35,7 @@ def names(rows):
 def pack(rows, **choices):
     """所有设置，写成能存进 JSON 的样子。"""
     parts = {name: dict(voice=row.voice, volume=row.volume, people=row.people, team=row.team, section=row.section, muted=row.muted, solo=row.solo,
-                        pedalled=row.line.pedalled, lively=row.line.lively, style=asdict(row.line.style), reverb=row.reverb, guessed=row.line.guessed, written=row.line.written, loudness=row.line.loudness if row.edited else None)
+                        pedalled=row.line.pedalled, lively=row.line.lively, style=asdict(row.line.style), reverb=row.reverb, guessed=row.line.guessed, over=row.line.over, written=row.line.written, loudness=row.line.loudness if row.edited else None)
              for name, row in zip(names(rows), rows)}
     return dict(parts=parts, **choices)
 
@@ -78,6 +78,7 @@ def restore(path, rows, score, given=None):
                 row.reverb = float(saved.get("reverb", 1))
             if row.line.pedal and saved.get("guessed", row.line.guessed) == row.line.guessed:         # 刚写上踏板线，就按写的来
                 row.line.pedalled = bool(saved["pedalled"])
+                row.line.use_auto(bool(saved.get("over")))
             if saved["loudness"]:
                 if same_curve(saved["written"], row.line.written):
                     row.line.loudness = [(float(at), float(level)) for at, level in saved["loudness"]]

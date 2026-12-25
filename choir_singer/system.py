@@ -206,6 +206,17 @@ def app_folder():
     return Path.home() / ".local" / "share" / "choir-singer"
 
 
+def only_close(window):
+    """小窗口的标题栏只留一个关闭按钮。单独最小化以后，它会自己跳回来，而且是黑的；等着回答的窗口最小化了，主窗口就点不动了。要在露出来以前叫。"""
+    try:
+        if sys.platform == "win32":
+            window.attributes("-toolwindow", True)
+        elif sys.platform == "darwin":
+            window.tk.call("::tk::unsupported::MacWindowStyle", "style", window, "document", "closeBox")
+    except tk.TclError:
+        pass                                 # 别的系统没有这个
+
+
 def no_black(window, color):
     """Windows 上从最小化恢复时，窗口先是一整块黑的，部件再一个一个画上去。
 

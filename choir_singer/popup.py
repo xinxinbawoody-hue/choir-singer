@@ -5,7 +5,7 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from .system import keys, veil
+from .system import keys, only_close, veil
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, QUIET, SOFT, shade
 
 
@@ -205,14 +205,14 @@ class ToolWindow(tk.Toplevel):
         self.withdraw()
         self.app, self.name, self.tall = app, name, tall
         self.title(title)
+        only_close(self)
         self.transient(app)                  # 总在主窗口上面，跟着它一起最小化
-        if sys.platform == "win32":
-            self.attributes("-toolwindow", True)
         self.resizable(False, tall)
         self.protocol("WM_DELETE_WINDOW", on_close)
         self.inside = Sheet(app, self)
         self.inside.pack(fill="both", expand=True)
         self.bind("<Key>", self._pass_on)
+        self.bind("<Button-1>", lambda e: close(app, e), add="+")            # 主窗口的菜单开着时，点这里也算点了别处
         self.bind("<Configure>", self._moved)
         self.ready = False
 
@@ -264,6 +264,8 @@ class Dialog(ctk.CTkToplevel):
 
     def __init__(self, app):
         super().__init__(app, fg_color=PAGE)
+        only_close(self)
+        self.bind("<Button-1>", lambda e: close(app, e), add="+")
         if sys.platform == "win32":
             self.attributes("-alpha", 0.0)
             self.after(10, self._reveal)
