@@ -25,15 +25,8 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: |
-          git worktree add ../before 51ed6dc
-          $env:APP = "$pwd/../before"; python packaging/step_check.py examples/evening-wind.musicxml before
-          $env:APP = "$pwd"; python packaging/step_check.py examples/evening-wind.musicxml now
+          git worktree add ../before dc277af
+          $env:APP = "$pwd/../before"; python packaging/space_check.py examples/evening-wind.musicxml
+          echo "---- now"
+          $env:APP = "$pwd"; python packaging/space_check.py examples/evening-wind.musicxml
         timeout-minutes: 6
-      - run: python packaging/expose_check.py examples/evening-wind.musicxml
-        if: always()
-        timeout-minutes: 3
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots-${{ matrix.os }}
-          path: shots
