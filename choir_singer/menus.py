@@ -11,7 +11,7 @@ from .headers import has_pedal
 from .staffview import SPACES
 from .system import MAC
 from .tabs import titles
-from .theme import CARD, FONT, INK, PAGE, QUIET, QUIET_PRESSED, SOFT, fold, on_recolor, shade
+from .theme import CARD, FONT, INK, LOOKS, PAGE, QUIET, QUIET_PRESSED, SOFT, fold, on_recolor, shade
 
 HELP = (
     ("写音", (
@@ -124,7 +124,8 @@ def _contents(app):
                 (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
                 (t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
                 (t("谱子上的字体…"), "", app.choose_fonts if editing else None), None, t("歌词间距"),
-                *((tick(i == app.space_choice, t(name)), "", lambda i=i: app.choose_space(i)) for i, name in enumerate(SPACES))]),
+                *((tick(i == app.space_choice, t(name)), "", lambda i=i: app.choose_space(i)) for i, name in enumerate(SPACES)), None, t("外观"),
+                *((tick(app.look == look, t(name)), "", lambda look=look: app.choose_look(look)) for look, name in LOOKS)]),
             (t("播放"), [(t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(idle, [
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,
                 (t("上一小节"), "", lambda: app.skip_bar(-1)), (t("下一小节"), "", lambda: app.skip_bar(1)),
@@ -133,6 +134,7 @@ def _contents(app):
                 (tick(app.clicking, t("节拍器")), "", app.toggle_clicks),
                 *((tick(on, t(words)), "", lambda row=row, change=change: change(row)) for row in app.rows[:] if has_pedal(row.line)
                   for on, words, change in ((row.line.lively, "钢琴弹得更像真人", app._lively), (row.line.pedalled, "钢琴踩踏板", app._pedal))),
+                *([(t("钢琴高级选项…"), "", app.piano_options)] if any(has_pedal(row.line) for row in app.rows) else []),
                 (tick(app.counting, t("播放以前先数一小节")), "", app.toggle_counting), None, t("放慢练习"),
                 *((tick(round(app.player.speed * 100) == k, f"{k}%"), "", lambda k=k: app.set_speed(k)) for k in (100, 90, 80, 70, 60, 50))]))]
     return found + [(t("帮助"), [(t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]

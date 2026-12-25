@@ -1,6 +1,7 @@
 """颜色和字体。每个颜色都是 (浅色模式, 深色模式)，跟随系统。"""
 import re
 import sys
+import tkinter as tk
 from functools import lru_cache
 
 import customtkinter as ctk
@@ -30,6 +31,33 @@ def _ours(self, widget, check=ctk.CTkScrollableFrame._check_if_valid_scroll):
 
 
 ctk.CTkScrollableFrame._check_if_valid_scroll = _ours
+
+
+def _tell_all(cls):
+    """换颜色时通知每个控件。通知到一半可能有控件关掉，customtkinter 原来的写法会漏掉后面的。"""
+    for draw in list(cls.callback_list):
+        if draw in cls.callback_list:
+            try:
+                draw("Dark" if cls.appearance_mode else "Light")
+            except Exception:                # 正好在这时关掉了，别的还要接着换
+                pass
+
+
+ctk.AppearanceModeTracker.update_callbacks = classmethod(_tell_all)
+
+
+LOOKS = (("system", "跟随系统"), ("light", "浅色"), ("dark", "深色"))
+
+
+def set_look(window, look):
+    """整个软件用浅色、深色，还是跟着系统。苹果电脑上窗口最上面那一条也要一起变。"""
+    look = look if look in dict(LOOKS) else "system"
+    ctk.set_appearance_mode(look)
+    if sys.platform == "darwin":
+        try:
+            window.tk.call("::tk::unsupported::MacWindowStyle", "appearance", window, {"light": "aqua", "dark": "darkaqua"}.get(look, "auto"))
+        except tk.TclError:
+            pass
 
 
 def shade(pair):

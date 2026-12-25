@@ -3,6 +3,9 @@
 **第三个测试版，支持 Windows 和 Mac。** 打开 MuseScore 的合唱谱，软件会把每个声部连歌词一起唱出来，钢琴伴奏也一起弹。支持中文和英文，可以直接在五线谱上改谱子，边改边听。
 
 ## 这一版有什么新的
+- 钢琴更好听了：力度变化和 MuseScore 里一样，也有了厅堂混响。点“真人感”，伴奏会像真人弹的那样有起伏；“踏板”会按和声换，音符密的地方早一点松开。
+- 钢琴高级选项：起伏、段落对比、左右手、松紧、踏板踩多久、混响都可以自己调，播放中就能来回比较。
+- 中英文混着唱时，英文词后面紧跟着中文，字不会再错开一个音。
 - 可以同时打开几份谱子，每份一个标签；已经开着谱子时，也能把文件拖进来打开。一份在演唱时，可以去改另一份。
 - 声部中间分开、后面又合起来的谱子，人数不会乱：Tenor 1 分成几行时总人数不变，几行平分；整个男高音只剩一行时，大家一起唱。怎么分可以自己定。
 - 老式英文（seest、fadeth、perceiv'st 这类）会读了，不认识的词少了很多；谱子上漏了连字符的词也会接起来。
@@ -10,6 +13,7 @@
 - 底部的控制栏和说明文字可以藏起来（点“底栏”、按 F9 或用“视图”菜单），标题下面的提示默认收成一行。
 - 谱子上的文字（dolce、More intense、rit. 这类）点一下就能改，也可以加新的。
 - 菜单和小窗口一次全部出现，不再一项一项叠出来。
+- 可以选浅色、深色或跟随系统（“视图”菜单）。在 Mac 的高清屏上，五线谱和按钮图案都是清楚的。
 - 排练记号（带方框的 A、B、C1）可以加、改字、去掉：点它就能改，加新的按 Ctrl+M。
 - 窗口从最小化恢复时，不再先黑一下。
 - 可以新建空白谱子，从头写歌。
@@ -67,6 +71,9 @@
 **Third test version, for Windows and Mac.** Choir Singer opens a MuseScore choir score, sings every part with its lyrics (English and Chinese) and plays the piano part. You can edit the score and listen as you go.
 
 ## What's new
+- A better piano: loudness follows the key strength as in MuseScore, and there is a hall reverb. Human gives the accompaniment the rise and fall of a real player, and Pedal changes with the harmony and lifts early in busy passages.
+- Piano options: adjust rise and fall, contrast between sections, the hands, timing, how long the pedal is held and the reverb, and compare while the music plays.
+- When a Chinese word directly follows an English one, the lyrics no longer slip by one note.
 - Several scores can be open at once, one tab each. You can also drop a file onto the window while another score is open, and edit one score while another is being sung.
 - Parts that divide and later join again keep their balance: Tenor 1 keeps its total while it is spread over several staves, and when only one tenor staff is left, all the tenors sing it. You can change the grouping.
 - Archaic English (seest, fadeth, perceiv'st and the like) is now read, so far fewer words are unknown. Words that lack a hyphen in the score are joined.
@@ -74,6 +81,7 @@
 - The bottom bar and the hint line can be hidden (Bottom bar button, F9 or the View menu), and the notice under the title is folded to one line.
 - Text on the score (dolce, More intense, rit. and so on) can be changed with a click, and new text can be added.
 - Menus and dialogs appear all at once instead of item by item.
+- Choose light, dark or the system's look in the View menu. On a Mac with a Retina screen, the score and the buttons are sharp.
 - Rehearsal marks (the boxed A, B, C1) can be added, changed and removed: click one to change it, press Ctrl+M to add one.
 - The window no longer flashes black when it is restored from the taskbar.
 - Start a new, blank score and write your own song.
