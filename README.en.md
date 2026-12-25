@@ -61,7 +61,7 @@ Changes are played at once with a simple sound. A second or two after you stop, 
 - When a part divides into several staves and joins again later, the same people sing it throughout: Tenor 1 keeps its total while it is spread over several staves, and when only one tenor staff is left, all the tenors sing it. This is recognised when a score is opened; Score → Parts that divide and join lets you choose which staves share their people.
 - To see more of the score, click “Hide bottom bar” in the lower right corner (or press `F9`); click it again to bring the bar back. The View menu can also hide just the quality row or the hint line. Meanwhile Space still plays, and Sing is in the Play menu.
 - The curve under each part is its loudness: click to add a point, drag it, right-click to delete it.
-- The piano follows the pedal marks in the score. **Pedal** turns it on or off; without marks it changes with the harmony and lifts early in busy passages. **Human** adds the rise and fall of a real player without changing the score. You can load your own SF2 piano sound.
+- The piano follows the pedal marks in the score. **Pedal** turns it on or off; without marks it changes with the harmony and lifts early in busy passages. **Human** adds the rise and fall of a real player without changing the score. The **…** beside it opens Piano options: rise and fall, contrast between sections, which hand stands out, timing, how long the pedal is held, and reverb. You can switch back and forth while the music plays. You can load your own SF2 piano sound.
 
 ## Good to know
 
