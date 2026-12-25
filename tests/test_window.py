@@ -9,7 +9,7 @@ from unittest import mock
 
 from PIL import ImageGrab
 
-from choir_singer import i18n
+from choir_singer import i18n, settings
 from choir_singer.app import App
 from choir_singer.headers import COUNT, LEVEL, NAME
 from choir_singer.timeline import ROW
@@ -93,6 +93,20 @@ class WindowTest(unittest.TestCase):
         self.typed("Low")
         self.assertEqual(self.app.rows[1].line.name, "Low")
 
+
+    def test_light_and_dark(self):
+        """换了颜色，谱子和开着的面板都要跟着换，下次打开还是这个。"""
+        app = self.app
+        self.addCleanup(app.choose_look, "system")
+        app.staff.open_marks()
+        for look in "dark", "light":
+            app.choose_look(look)
+            self.wait(lambda: False, .5)
+            self.assertEqual(settings.get("look"), look)
+            for paper in app.staff.canvas, app.staff.panel:
+                bright = sum(app.winfo_rgb(paper.cget("background"))) / 3 / 65535
+                self.assertEqual(bright > .5, look == "light", paper)
+        app.staff.close_marks()
 
     def test_marks_and_repeats_panels(self):
         """面板里的按钮点了有用；设了 CHECK_PICTURES 就截图，好看看 Windows 上的字。"""

@@ -1662,9 +1662,10 @@ class StaffView:
 
     def _recolor(self):
         self.canvas.configure(background=shade(PAGE))
-        for key in self.keys.values():
-            key.redraw()
         self.engrave_soon()
+        opened = self.close_marks()          # 面板上的字是画上去的，换颜色要重新开
+        if opened:
+            self.canvas.after_idle(self.open_repeats if opened == "repeats" else self.open_marks)
 
     def set_zoom(self, factor, at=None):
         """放大或缩小。at 是画面里不动的那一点，没有就是中间。"""
@@ -1910,6 +1911,7 @@ class NoteKey(tk.Label):
         self.bind("<Button-1>", lambda e: self.usable and command())
         self.bind("<Enter>", lambda e: self._hover(True))
         self.bind("<Leave>", lambda e: self._hover(False))
+        on_recolor(self, self.redraw)
         self.redraw()
 
     def _hover(self, over):
