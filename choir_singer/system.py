@@ -90,8 +90,11 @@ def density():
         objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
         send = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
         get = lambda kind, thing, name: ctypes.CFUNCTYPE(kind, ctypes.c_void_p, ctypes.c_void_p)(send)(thing, objc.sel_registerName(name))
-        screen = get(ctypes.c_void_p, objc.objc_getClass(b"NSScreen"), b"mainScreen")
-        return max(1, round(get(ctypes.c_double, screen, b"backingScaleFactor"))) if screen else 1
+        screens = get(ctypes.c_void_p, objc.objc_getClass(b"NSScreen"), b"screens")
+        pick = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long)(send)
+        screens = [pick(screens, objc.sel_registerName(b"objectAtIndex:"), i) for i in range(get(ctypes.c_long, screens, b"count"))]
+        # 接了几块屏幕就按最清楚的那块画，窗口拖到哪块都不糊
+        return max([1] + [round(get(ctypes.c_double, screen, b"backingScaleFactor")) for screen in screens])
     except (OSError, AttributeError):
         return 1
 

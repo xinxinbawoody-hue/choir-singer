@@ -115,6 +115,18 @@ class StaffView:
         self._explain(self.bottom_button, t("打开或收起最下面的演唱和播放那几行"), "F9").pack(side="right", padx=(0, 8))
         self.about = ctk.CTkLabel(tools, text="", font=self.app._font(12), text_color=SOFT, anchor="w")
         self.about.pack(side="left", padx=(14, 8), fill="x", expand=True)
+        tools.bind("<Configure>", lambda e: self._fit_tools(tools, e.width), add="+")
+
+    def _fit_tools(self, tools, wide):
+        """窗口窄得放不下时，先不要“底栏”按钮：右下角还有一个一样的，挤掉半个字更难看。"""
+        packed = [x for x in tools.winfo_children() if x.winfo_manager() and x is not self.bottom_button and x is not self.about]
+        room = lambda x: x.winfo_reqwidth() + sum(p for p in _both(x.pack_info()["padx"]))
+        fits = sum(map(room, packed)) + self.bottom_button.winfo_reqwidth() + 8 * self.s <= wide
+        if fits != bool(self.bottom_button.winfo_manager()):
+            if fits:
+                self.bottom_button.pack(side="right", padx=(0, 8), after=self.side_button)
+            else:
+                self.bottom_button.pack_forget()
 
     def show_side(self, on):
         self.side_button.configure(fg_color=QUIET_PRESSED if on else QUIET)
@@ -1842,6 +1854,11 @@ class StaffView:
 
     def focus(self):
         self.canvas.focus_set()
+
+
+def _both(pad):
+    """左右各留多宽。Tk 给的可能是一个数，也可能是两个。"""
+    return pad if isinstance(pad, tuple) else (pad, pad)
 
 
 def _x_of(points, at):
