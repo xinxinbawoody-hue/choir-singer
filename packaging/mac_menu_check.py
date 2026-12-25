@@ -68,6 +68,25 @@ def main(score, folder, busy, options):
         spots = [f"{w.winfo_rootx() + w.winfo_width() // 2},{w.winfo_rooty() + w.winfo_height() // 2}" for w in find(a)]
         print("menus", spots, windows(), flush=True)
         yield 1
+        if options == "3":                   # 主窗口最小化再回来，小窗口和菜单是不是空的
+            a.piano_options()
+            yield 1.5
+            a.staff.open_marks()
+            yield 1.5
+            mouse(f"c:{spots[4]}")
+            yield 1.5
+            report("everything open")
+            for turn in range(3):
+                a.iconify() if turn < 2 else tell(a, b"miniaturize:")
+                for k in range(3):
+                    yield .6
+                    print("state", a.state(), a.piano_box.state(), flush=True)
+                    report(f"main minimized {turn}{k}")
+                a.deiconify()
+                for k in range(2):
+                    yield .8
+                    report(f"main back {turn}{k}")
+            os._exit(0)
         if options == "2":                   # 开着高级选项和菜单，点它里面，再把窗口最小化
             yield from small(spots)
             return
