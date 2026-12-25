@@ -25,9 +25,9 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: |
-          git worktree add ../before c09ce34
-          $env:APP = "$pwd/../before"; python packaging/bar_check.py examples/evening-wind.musicxml before
-          $env:APP = "$pwd"; python packaging/bar_check.py examples/evening-wind.musicxml now
+          git worktree add ../before 51ed6dc
+          $env:APP = "$pwd/../before"; python packaging/step_check.py examples/evening-wind.musicxml before
+          $env:APP = "$pwd"; python packaging/step_check.py examples/evening-wind.musicxml now
         timeout-minutes: 6
       - run: python packaging/expose_check.py examples/evening-wind.musicxml
         if: always()
