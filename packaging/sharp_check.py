@@ -12,34 +12,42 @@ os.environ["CHOIR_SINGER_DENSITY"] = "2"                 # 换不成高清屏的
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent)]
 
 
-def fine_screen():
-    """把屏幕换成高清的模式（一个点四个像素），有就换。"""
-    cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
-    cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
-    P, L = ctypes.c_void_p, ctypes.c_long
-    for lib, name, back, *kinds in ((cg, "CGMainDisplayID", ctypes.c_uint32), (cg, "CGDisplayCopyAllDisplayModes", P, ctypes.c_uint32, P),
-                                    (cg, "CGDisplayModeGetWidth", ctypes.c_size_t, P), (cg, "CGDisplayModeGetPixelWidth", ctypes.c_size_t, P),
-                                    (cg, "CGDisplayModeGetHeight", ctypes.c_size_t, P), (cg, "CGDisplaySetDisplayMode", ctypes.c_int, ctypes.c_uint32, P, P),
-                                    (cf, "CFArrayGetCount", L, P), (cf, "CFArrayGetValueAtIndex", P, P, L),
-                                    (cf, "CFDictionaryCreate", P, P, P, P, L, P, P)):
-        getattr(lib, name).restype, getattr(lib, name).argtypes = back, kinds
-    names = (P * 1)(P.in_dll(cg, "kCGDisplayShowDuplicateLowResolutionModes"))
-    values = (P * 1)(P.in_dll(cf, "kCFBooleanTrue"))
-    wish = cf.CFDictionaryCreate(None, names, values, 1, None, None)
-    screen = cg.CGMainDisplayID()
-    modes = cg.CGDisplayCopyAllDisplayModes(screen, wish)
-    modes = [cf.CFArrayGetValueAtIndex(modes, i) for i in range(cf.CFArrayGetCount(modes))]
-    look = lambda m: (cg.CGDisplayModeGetWidth(m), cg.CGDisplayModeGetHeight(m), cg.CGDisplayModeGetPixelWidth(m))
-    print("modes", sorted({look(m) for m in modes}), flush=True)
-    fine = [m for m in modes if look(m)[2] == 2 * look(m)[0]]
-    if fine:
-        best = max(fine, key=look)
-        print("fine screen", look(best), cg.CGDisplaySetDisplayMode(screen, best, None), flush=True)
-        time.sleep(3)
+def second_screen():
+    """接上一块虚拟的高清屏（一个点四个像素），返回它的左上角和编号。只在检查时用，软件自己不用。"""
+    from choir_singer import sharp
+    mac = sharp.Mac()
+    cg, objc = mac.cg, mac.objc
+    P, U, D = ctypes.c_void_p, ctypes.c_uint32, ctypes.c_double
+
+    class Size(ctypes.Structure):
+        _fields_ = [("wide", D), ("high", D)]
+
+    def send(back, thing, name, *pairs):
+        return ctypes.CFUNCTYPE(back, P, P, *[k for k, _ in pairs])(mac.send)(thing, objc.sel_registerName(name), *[v for _, v in pairs])
+    new = lambda name: send(P, objc.objc_getClass(name), b"alloc")
+    about = send(P, new(b"CGVirtualDisplayDescriptor"), b"init")
+    queue = ctypes.addressof(ctypes.c_char.in_dll(ctypes.CDLL(None), "_dispatch_main_q"))
+    send(None, about, b"setQueue:", (P, queue))
+    send(None, about, b"setName:", (P, send(P, objc.objc_getClass(b"NSString"), b"stringWithUTF8String:", (ctypes.c_char_p, b"Fine"))))
+    for name, value in (b"setMaxPixelsWide:", 2560), (b"setMaxPixelsHigh:", 1600), (b"setProductID:", 1), (b"setVendorID:", 1), (b"setSerialNum:", 1):
+        send(None, about, name, (U, value))
+    send(None, about, b"setSizeInMillimeters:", (Size, Size(300, 190)))
+    screen = send(P, new(b"CGVirtualDisplay"), b"initWithDescriptor:", (P, about))
+    mode = send(P, new(b"CGVirtualDisplayMode"), b"initWithWidth:height:refreshRate:", (U, 1280), (U, 800), (D, 60))
+    settings = send(P, new(b"CGVirtualDisplaySettings"), b"init")
+    send(None, settings, b"setHiDPI:", (U, 1))
+    send(None, settings, b"setModes:", (P, send(P, objc.objc_getClass(b"NSArray"), b"arrayWithObject:", (P, mode))))
+    print("virtual screen", bool(screen), send(ctypes.c_bool, screen, b"applySettings:", (P, settings)), flush=True)
+    number = send(U, screen, b"displayID")
+    time.sleep(3)
+    cg.CGDisplayBounds.restype, cg.CGDisplayBounds.argtypes = sharp.Rect, [U]
+    box = cg.CGDisplayBounds(number)
+    print("bounds", box.x, box.y, box.wide, box.high, flush=True)
+    return round(box.x), round(box.y)
 
 
 def main(score, folder):
-    fine_screen()
+    left, top = second_screen()
     from choir_singer import app as A, sharp
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -51,40 +59,25 @@ def main(score, folder):
         while not done() and time.time() < end:
             a.update()
             time.sleep(.004)
-    a.geometry(f"{min(1000, a.winfo_screenwidth() - 20)}x{min(640, a.winfo_screenheight() - 60)}+10+30")
+    a.geometry(f"1100x700+{left + 20}+{top + 30}")
     until(lambda: False, 2)
     a.load_score(Path(score))
     until(lambda: getattr(a, "score", None) and hasattr(a, "staff") and a.staff.pages and all(a.staff.pages))
     until(lambda: False, 2)
     a.lift()
     print("tk", a.tk.call("info", "patchlevel"), "sharp", bool(a.staff.photo.native), len(sharp.pictures), flush=True)
-    mac = sharp.mac
-    objc, ask = mac.objc, mac.ask
-    send = lambda back, thing, name, *pairs: ctypes.CFUNCTYPE(back, ctypes.c_void_p, ctypes.c_void_p, *[k for k, _ in pairs])(mac.send)(
-        thing, objc.sel_registerName(name), *[v for _, v in pairs])
-    P, L, B, D = ctypes.c_void_p, ctypes.c_long, ctypes.c_bool, ctypes.c_double
-    string = lambda words: send(P, objc.objc_getClass(b"NSString"), b"stringWithUTF8String:", (ctypes.c_char_p, words))
+    a.geometry(f"+{left + 20}+{top + 30}")
+    until(lambda: False, 1)
+    from choir_singer.system import density
+    os.environ.pop("CHOIR_SINGER_DENSITY")
+    density.cache_clear()
+    print("density here", density(), "window at", a.winfo_rootx(), a.winfo_rooty(), flush=True)
+    os.environ["CHOIR_SINGER_DENSITY"] = "2"
+    density.cache_clear()
 
-    def big():
-        application = ask(P, objc.objc_getClass(b"NSApplication"), b"sharedApplication")
-        windows = ask(P, application, b"windows")
-        for i in range(ask(L, windows, b"count")):
-            window = send(P, windows, b"objectAtIndex:", (L, i))
-            view = ask(P, window, b"contentView")
-            box = ask(sharp.Rect, view, b"bounds")
-            if box.wide > 700:
-                break
-        wide, high = int(box.wide), int(box.high)
-        rep = send(P, ask(P, objc.objc_getClass(b"NSBitmapImageRep"), b"alloc"),
-                   b"initWithBitmapDataPlanes:pixelsWide:pixelsHigh:bitsPerSample:samplesPerPixel:hasAlpha:isPlanar:colorSpaceName:bytesPerRow:bitsPerPixel:",
-                   (P, None), (L, wide * 2), (L, high * 2), (L, 8), (L, 4), (B, True), (B, False), (P, string(b"NSDeviceRGBColorSpace")), (L, 0), (L, 0))
-
-        class Size(ctypes.Structure):
-            _fields_ = [("wide", D), ("high", D)]
-        send(None, rep, b"setSize:", (Size, Size(box.wide, box.high)))
-        send(None, view, b"cacheDisplayInRect:toBitmapImageRep:", (sharp.Rect, box), (P, rep))
-        data = send(P, rep, b"representationUsingType:properties:", (L, 4), (P, ask(P, objc.objc_getClass(b"NSDictionary"), b"dictionary")))
-        return ctypes.string_at(ask(P, data, b"bytes"), ask(L, data, b"length"))
+    def shoot(name):
+        for screen in 1, 2:
+            os.system(f"screencapture -x -D{screen} '{folder}/{name}-{screen}.png'")
     for look in "light", "dark":
         a.choose_look(look)
         until(lambda: False, 2)
@@ -97,14 +90,11 @@ def main(score, folder):
             told.append((get(context).a, box.wide, box.high))
             drawing(context, box, image)
         sharp.mac.CGContextDrawImage = draw
-        (folder / f"{look}.png").write_bytes(big())
-        print(look, "drawn", told, flush=True)
-        told.clear()
         a.staff._show(fresh=True)
         until(lambda: False, .3)
         print(look, "redrawn", told, flush=True)
         sharp.mac.CGContextDrawImage = drawing
-        os.system(f"screencapture -x '{folder}/{look}-screen.png'")
+        shoot(look)
     began = time.time()
     for _ in range(20):
         a.staff._show(fresh=True)
@@ -116,8 +106,7 @@ def main(score, folder):
     until(lambda: False, .5)
     a.staff._show(fresh=True)
     until(lambda: False, .5)
-    (folder / "zoomed.png").write_bytes(big())
-    os.system(f"screencapture -x '{folder}/zoomed-screen.png'")
+    shoot("zoomed")
     os._exit(0)
 
 

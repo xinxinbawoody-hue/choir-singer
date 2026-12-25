@@ -106,6 +106,8 @@ class WindowTest(unittest.TestCase):
             for paper in app.staff.canvas, app.staff.panel:
                 bright = sum(app.winfo_rgb(paper.cget("background"))) / 3 / 65535
                 self.assertEqual(bright > .5, look == "light", paper)
+            for key in app.transport.values():
+                self.assertEqual(min(app.tk.call(str(key.image), "get", key.image.size[0] // 2, 3)) > 128, look == "light", key.kind)
         app.staff.close_marks()
 
     def test_marks_and_repeats_panels(self):
