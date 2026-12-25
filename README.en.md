@@ -35,7 +35,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 
 ## Editing the score
 
-- Several scores can be open at once, one tab each. Drop files onto the window or press `Ctrl` + `O`. `Ctrl` + `Tab` goes to the next tab and `Ctrl` + `W` closes one. You can edit one score while another is being sung, and copy notes from one to another.
+- Several scores can be open at once, one tab each. Drop files onto the window or press `Ctrl` + `O`. `Ctrl` + `Tab` goes to the next tab and `Ctrl` + `W` closes one. While a score plays you can switch to another tab: the sound goes on, and ► marks the tab that is playing. Space stops it; press it again to play the score you are looking at. You can edit one score while another is being sung, and copy notes from one to another.
 - Click a note to select it. Drag it, or press `↑` `↓` to move it by a semitone (with `Ctrl` by an octave), or press `A` to `G`.
 - `3` to `7` set the length, `.` adds a dot, `T` ties, `S` slurs, `X` flips the stem and `Delete` deletes, as in MuseScore.
 - To write notes, press `N`, choose a length and click on the staff. Click above or below an existing note to make a chord.
@@ -62,7 +62,7 @@ Changes are played at once with a simple sound. A second or two after you stop, 
 - To see more of the score, click “Hide bottom bar” in the lower right corner (or press `F9`); click it again to bring the bar back. The View menu can also hide just the quality row or the hint line. Meanwhile Space still plays, and Sing is in the Play menu.
 - Light or dark: choose Light, Dark or Same as the system in the View menu. At first it follows your computer.
 - The curve under each part is its loudness: click to add a point, drag it, right-click to delete it.
-- The piano follows the pedal marks in the score. **Pedal** turns it on or off; without marks it changes with the harmony and lifts early in busy passages. **Human** adds the rise and fall of a real player without changing the score. The **…** beside it opens Piano options: rise and fall, contrast between sections, which hand stands out, timing, how long the pedal is held, and reverb. You can switch back and forth while the music plays. You can load your own SF2 piano sound.
+- The piano follows the pedal marks in the score. **Pedal** turns it on or off; without marks it changes with the harmony and lifts early in busy passages. This automatic pedal is drawn under the piano as a coloured dashed line; it is not written into the score or the PDF. If the score has its own pedal marks, you can still choose Automatic under **…**. To write pedal yourself, select piano notes and use Marks → Add pedal line. **Human** adds the rise and fall of a real player without changing the score. The **…** beside it opens Piano options: rise and fall, contrast between sections, which hand stands out, timing, how long the pedal is held, and reverb. You can switch back and forth while the music plays. You can load your own SF2 piano sound.
 
 ## Good to know
 

@@ -6,7 +6,7 @@ import customtkinter as ctk
 from .feel import Style
 from .i18n import t
 from .popup import Dialog
-from .theme import ACCENT, EDGE, PRESSED, SOFT
+from .theme import ACCENT, CARD, EDGE, INK, PRESSED, QUIET, QUIET_PRESSED, SOFT
 
 # (名字, Style 里的哪一项, 最小, 最大, 两头各是什么意思)
 HUMAN = (("起伏", "wave", 0, 2, "平稳", "起伏大"), ("段落对比", "contrast", 0, 1, "照谱面", "对比强"),
@@ -46,6 +46,11 @@ class Panel(Dialog):
         for item in HUMAN:
             self._slider(*item)
         self.pedal = self._switch("踏板", lambda: app._pedal(row))
+        self.source = ctk.CTkSegmentedButton(page, values=[t("谱上写的"), t("自动的")], command=lambda words: app._own_pedal(row, words == t("自动的")),
+                                             font=app._font(12), text_color=INK, fg_color=QUIET, unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED,
+                                             selected_color=CARD, selected_hover_color=CARD)
+        self.source.grid(row=self.at, column=0, columnspan=4, sticky="w", pady=(2, 4))         # 谱子上写了踏板才有得选
+        self.at += 1
         for item in PEDAL:
             self._slider(*item)
         self._words(t("混响"), bold=True)
@@ -132,6 +137,8 @@ class Panel(Dialog):
         line = self.row.line
         for switch, on in ((self.human, line.lively), (self.pedal, line.pedalled)):
             switch.select() if on else switch.deselect()
+        self.source.set(t("自动的") if line.over else t("谱上写的"))
+        self.source.grid() if line.own else self.source.grid_remove()
         for field, slider in self.sliders.items():
             slider.set(self.row.reverb if field == "reverb" else getattr(line.style, field))
         self.solo.configure(text=t("听全部") if self.row.solo else t("只听钢琴"))

@@ -34,10 +34,10 @@ def has_pedal(line):
 
 
 class Headers:
-    def __init__(self, parent, rows, on_voice, on_mix, on_reset, on_volume, on_pedal, on_lively, on_options, title, on_name):
+    def __init__(self, parent, rows, on_voice, on_mix, on_reset, on_volume, on_pedal, on_lively, on_options, title, on_name, on_space=lambda: None):
         self.rows, self.on_voice, self.on_mix, self.on_reset, self.on_volume = rows, on_voice, on_mix, on_reset, on_volume
         self.on_options = on_options
-        self.on_pedal, self.on_lively, self.typing, self.title, self.on_name = on_pedal, on_lively, None, title, on_name
+        self.on_pedal, self.on_lively, self.typing, self.title, self.on_name, self.on_space = on_pedal, on_lively, None, title, on_name, on_space
         self.s = ctk.ScalingTracker.get_widget_scaling(parent)
         self.held = self.over = self.menu = None
         self.canvas = tk.Canvas(parent, width=round(WIDTH * self.s), height=10, highlightthickness=0, borderwidth=0)
@@ -185,6 +185,8 @@ class Headers:
         field.bind("<Return>", lambda e: close())
         field.bind("<KP_Enter>", lambda e: close())
         field.bind("<Escape>", lambda e: close(False))
+        if box != NAME:                      # 数字里没有空格，按了就是想播放或暂停
+            field.bind("<space>", lambda e: (close(), self.canvas.focus_set(), self.on_space(), "break")[3])
         field.bind("<FocusOut>", lambda e: close())
         # 输入时，空格、加减号、Ctrl+Z 是在改数字，不是在操作整个窗口
         field.bindtags((str(field), "Entry", "all"))
