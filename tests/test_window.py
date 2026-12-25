@@ -177,6 +177,28 @@ class WindowTest(unittest.TestCase):
         self.wait(lambda: False, .2)
         self.assertTrue(app.focus_widget())
 
+    def test_a_menu_closes_from_the_piano_options(self):
+        app = self.app
+        app.piano_options()
+        panel = app.piano_box
+        self.wait(panel.winfo_viewable)
+
+        def menu():
+            box = popup.Popup(app)
+            box.rows([("x", "", lambda: None)])
+            box.show(app.winfo_rootx() + 5, app.winfo_rooty() + 5)
+        menu()
+        panel.page.event_generate("<Button-1>", x=5, y=5)
+        self.assertIsNone(app.popup)
+        menu()
+        panel.focus_force()
+        self.wait(lambda: False, .2)
+        panel.event_generate("<Escape>")     # 先收菜单，再按才关窗口
+        self.assertIsNone(app.popup)
+        self.assertTrue(panel.winfo_exists())
+        panel.event_generate("<Escape>")
+        self.assertFalse(panel.winfo_exists())
+
     def test_marks_and_repeats_panels(self):
         """面板里的按钮点了有用；设了 CHECK_PICTURES 就截图，好看看 Windows 上的字。"""
         staff, name = self.app.staff, self.notes[6]

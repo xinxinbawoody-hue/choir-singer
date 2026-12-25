@@ -5,7 +5,7 @@ import customtkinter as ctk
 
 from .feel import Style
 from .i18n import t
-from .popup import Dialog
+from .popup import Dialog, close
 from .theme import ACCENT, CARD, EDGE, INK, PRESSED, QUIET, QUIET_PRESSED, SOFT
 
 # (名字, Style 里的哪一项, 最小, 最大, 两头各是什么意思)
@@ -63,7 +63,7 @@ class Panel(Dialog):
         self.solo = app._button(keys, "", self._only, width=110)
         self.solo.pack(side="left", padx=10)
         app._button(keys, t("恢复默认"), self._reset, width=110).pack(side="right")
-        self.bind("<Escape>", lambda e: self.destroy())
+        self.bind("<Escape>", lambda e: close(app) or self.destroy())
         self.bind("<space>", lambda e: app.toggle())
         self.refresh()
 
