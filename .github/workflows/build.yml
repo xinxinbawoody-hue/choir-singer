@@ -1,19 +1,8 @@
-name: 测试并打包 Windows 和 Mac 软件
-
-on:
-  push:
-  pull_request:
-
+name: 清晰度
+on: push
 permissions:
   contents: read
-
-# 又推了新的，旧的就不用打包了：苹果的机器很少，要排队
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-<<<<<<< HEAD
   sharp:
     strategy:
       fail-fast: false
@@ -21,19 +10,11 @@ jobs:
         system: [macos-26, macos-15]
     runs-on: ${{ matrix.system }}
     timeout-minutes: 15
-=======
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 40
-    env:
-      PYTHONUTF8: "1"
->>>>>>> claude/divisi
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-<<<<<<< HEAD
       - run: |
           grep -v tinysoundfont requirements.txt > most.txt
           pip install -q -r most.txt
@@ -44,61 +25,7 @@ jobs:
           python packaging/mac_menu_check.py examples/wanfeng-zh.musicxml check 1
         timeout-minutes: 5
       - uses: actions/upload-artifact@v4
-        with:
-          name: ChoirSinger-Windows
-          path: dist
->>>>>>> claude/divisi
-      - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: check
+          name: sharp-${{ matrix.system }}
           path: check
-  mac:
-    # 两个系统各打包、检查一遍。GitHub 上 M 系列的 Mac 有时没有空的，有一个成功就能用
-    strategy:
-      fail-fast: false
-      matrix:
-        system: [macos-15, macos-26]
-    runs-on: ${{ matrix.system }}
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: 安装组件
-        # tinysoundfont 声明要 PyAudio，只有播放时才用得到；苹果电脑上播放用 sounddevice
-        run: |
-          grep -v tinysoundfont requirements.txt > most.txt
-          pip install -r most.txt
-          pip install --no-deps tinysoundfont
-          python -c "import tkinter; print('::notice::Tk', tkinter.Tcl().call('info', 'patchlevel'))"
-      - name: 测试
-        run: python -m unittest discover -s tests -v
-      - name: 打包
-        run: pyinstaller --noconfirm packaging/mac.spec
-      - name: 压缩，再解压出来检查
-        run: |
-          cd dist
-          ditto -c -k --sequesterRsrc --keepParent ChoirSinger.app ChoirSinger-Mac.zip
-          mkdir "我的 软件"
-          ditto -x -k ChoirSinger-Mac.zip "我的 软件"
-          codesign --verify --deep --strict "我的 软件/ChoirSinger.app"
-          min=$(find "我的 软件" -type f \( -name '*.dylib' -o -name '*.so' -o -path '*/MacOS/*' -o -name Python \) -exec otool -l {} + | awk '/LC_BUILD_VERSION/{b=1} b&&/minos/{print $2;b=0}' | sort -V | tail -1)
-          echo "::notice::$(lipo -archs "我的 软件/ChoirSinger.app/Contents/MacOS/ChoirSinger"), needs macOS $min or later, $(du -h ChoirSinger-Mac.zip | cut -f1)"
-      - name: 组件都能用
-        run: |
-          "dist/我的 软件/ChoirSinger.app/Contents/MacOS/ChoirSinger" --check | tee parts.txt
-          grep -q "https 200" parts.txt
-          echo "::notice::$(tr '\n' ';' < parts.txt)"
-      - name: 打开窗口，操作几下并截图
-        run: bash packaging/mac_check.sh "dist/我的 软件/ChoirSinger.app"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: check-${{ matrix.system }}
-          path: check
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ChoirSinger-Mac-${{ matrix.system }}
-          path: dist/ChoirSinger-Mac.zip
