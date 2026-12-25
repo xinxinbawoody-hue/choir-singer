@@ -73,19 +73,31 @@ def main(score, folder, busy, options):
             yield 1.5
             a.staff.open_marks()
             yield 1.5
-            mouse(f"c:{spots[4]}")
-            yield 1.5
+            a.piano_box.geometry("+0+120")
+            a.staff.panel.geometry("+600+60")
+            yield 1
             report("everything open")
-            for turn in range(3):
-                a.iconify() if turn < 2 else tell(a, b"miniaturize:")
-                for k in range(3):
-                    yield .6
-                    print("state", a.state(), a.piano_box.state(), flush=True)
-                    report(f"main minimized {turn}{k}")
+
+            def filled(name):
+                """每个小窗口露着的那一块里，和底色不一样的点占多少；空的是 0。"""
+                subprocess.run(["screencapture", "-x", "/tmp/all.png"])
+                from PIL import Image
+                shot = Image.open("/tmp/all.png").convert("L")
+                k = shot.width / a.winfo_screenwidth()
+                parts = []
+                for left, top, right, low in ((30, 170, 480, 600), (640, 110, 1000, 600)):
+                    piece = shot.crop([round(v * k) for v in (left, top, right, low)])
+                    counts = piece.histogram()
+                    parts.append(round(1 - max(counts) / sum(counts), 3))
+                print("ok " if min(parts) > .03 else "BAD", name, "filled", parts, flush=True)
+            filled("open")
+            for turn in range(8):
+                a.iconify()
+                yield 1.5
                 a.deiconify()
-                for k in range(2):
-                    yield .8
-                    report(f"main back {turn}{k}")
+                yield 2
+                filled(f"main back {turn}")
+                report(f"main back {turn}")
             os._exit(0)
         if options == "2":                   # 开着高级选项和菜单，点它里面，再把窗口最小化
             yield from small(spots)
