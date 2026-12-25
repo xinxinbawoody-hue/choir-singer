@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import butter, fftconvolve, lfilter, sosfilt
+from scipy.signal import butter, fftconvolve, lfilter, oaconvolve, resample_poly, sosfilt
 
 from .i18n import t
 from .system import put
@@ -31,8 +31,15 @@ class Track:
         angle = (pan + 1) * np.pi / 4        # 单声道的按站位分到左右：人声，还有简单音色的钢琴
         wide = lambda sound: sound[:, None] * np.array([np.cos(angle), np.sin(angle)], np.float32) if sound.ndim == 1 else sound
         # 只听钢琴时不用给人声让位：音源本来是什么声音就是什么声音，回声也多一些
-        self.alone = self._pack(_reverb(wide(plain) * self.balance, True, .22)) if line.piano else None
-        sound = _reverb(wide(sound) * self.balance, line.piano)
+        self.alone = self.echo = self.alone_echo = None
+        self.reverb = 1.0                    # 钢琴的混响调大调小，马上就能听到，所以回声和琴声分开存
+        sound = wide(sound) * self.balance
+        if line.piano:
+            plain = wide(plain) * self.balance
+            self.alone, self.alone_echo = self._pack(plain), self._pack(_echo(plain))
+            self.echo = self._pack(_echo(sound, True))
+        else:
+            sound = _reverb(sound)
         # 存成 16 位整数，长曲子能省一半内存
         self.sound, self.scale = self._pack(sound)
 
@@ -41,16 +48,28 @@ class Track:
         scale = max(float(np.abs(sound).max()), 1e-9) / 32767
         return np.round(sound / scale).astype(np.int16), scale
 
-    def with_sound(self, line, sound):
-        """同样的设置，换上另一份声音。"""
+    @property
+    def size(self):
+        """占多少内存。"""
+        return self.sound.nbytes + sum(x[0].nbytes for x in (self.alone, self.echo, self.alone_echo) if x)
+
+    def with_sound(self, line, sound, moved=None):
+        """同样的设置，换上另一份声音。moved 是 (原来在哪里, 现在在哪里)：从那里开始，后面的声音整体移动了。"""
         new = copy.copy(self)
         new.line, new.sound, new.alone = line, sound, None
+        if self.echo and moved and moved[0] != moved[1]:
+            (echo, scale), (old, now) = self.echo, (x // 2 for x in moved)
+            keep = echo[:min(old, now)]
+            new.echo = np.concatenate([keep, np.zeros((max(now - len(keep), 0), 2), np.int16), echo[old:]]), scale
         return new
 
     def block(self, start, count, alone=False):
         """alone 是只有钢琴在响。"""
-        sound, scale = self.alone if alone and self.alone else (self.sound, self.scale)
+        alone = alone and self.alone
+        sound, scale = self.alone if alone else (self.sound, self.scale)
         part = sound[start:start + count]
+        if self.echo and self.reverb:
+            part = part + _between(self.alone_echo if alone else self.echo, start, len(part)) * (self.reverb / scale)
         # 人声各唱各的，不会整齐地叠在一起：人数翻倍，音量大约只增加 3 分贝
         crowd = 1 if self.line.piano else (self.people / PEOPLE) ** .5
         gain = np.full(len(part), scale * self.volume * crowd, np.float32)
@@ -87,24 +106,66 @@ def _make_room(sound):
 
 
 @lru_cache
-def _hall(piano):
-    """厅堂的回声。钢琴的音又密又短，回声里的低音和高音都要少，不然会糊成一片沙沙声。"""
+def _hall():
+    """人声的厅堂回声。"""
     count = int(REVERB_SECONDS * SR)
     room = np.random.default_rng(1).normal(size=(count, 2)) * np.exp(-6.9 * np.arange(count) / count)[:, None]
-    if piano:
-        room = sosfilt(butter(2, (250, 3500), "band", fs=SR, output="sos"), room, axis=0)
-    else:
-        room = np.stack([np.convolve(room[:, c], np.ones(6) / 6, "same") for c in (0, 1)], 1)
+    room = np.stack([np.convolve(room[:, c], np.ones(6) / 6, "same") for c in (0, 1)], 1)
     return (room / np.sqrt((room ** 2).sum(0))).astype(np.float32)
 
 
-def _reverb(sound, piano, amount=None):
-    """加一点厅堂混响。"""
-    amount = amount or (.14 if piano else .22)
+def _reverb(sound):
+    """给人声加一点厅堂混响。"""
     out = sound.astype(np.float32).copy()
     for c in (0, 1):
-        out[:, c] += amount * fftconvolve(sound[:, c], _hall(piano)[:, c])[:len(out)]
+        out[:, c] += .22 * fftconvolve(sound[:, c], _hall()[:, c])[:len(out)]
     return out
+
+
+# 钢琴的回声：(频率, 有多响, 多少秒以后听不见)。大小、长短、宽窄都照着 MuseScore 自带的混响量出来的
+ROOM = ((90, .31, 2.0), (180, .22, 2.0), (350, .155, 1.9), (700, .21, 1.9), (1400, .205, 1.8), (2800, .22, 1.6), (5600, .18, 1.1))
+THIN = (0, .35, .7, .7, .7, .7, .35)         # 和人声一起响时，回声里的低音和高音都要少，不然会糊成一片
+
+
+@lru_cache
+def _room(thin=False):
+    """左右两边的琴声各自传到左右两只耳朵：[采样, 从哪边来, 到哪边去]。用一半的采样率，回声里没有那么高的音。"""
+    rate, spread = SR // 2, np.random.default_rng(1)
+    count = int(2.4 * rate)
+    now, pitch = np.arange(count) / rate, np.maximum(np.fft.rfftfreq(count, 1 / rate), 1)
+    noise = np.fft.rfft(spread.normal(size=(count, 2, 2)), axis=0)
+    room = np.zeros((count, 2, 2))
+    begin = np.where(now < .022, 0, 1 - np.exp(-(now - .022) / .02))         # 过一小会儿才有回声
+    for k, (center, level, seconds) in enumerate(ROOM):
+        away = np.log2(pitch / center)
+        near = np.clip(1 - np.abs(away), 0, 1)
+        if k == 0:
+            near = np.where(away < 0, np.clip(1 + away / 1.5, 0, 1), near)
+        fade = begin * np.exp(-6.9 * (np.maximum(now - .2, 0) / seconds + np.minimum(now, .2) / 4))
+        band = np.fft.irfft(noise * np.sqrt(near)[:, None, None], count, axis=0) * fade[:, None, None]
+        room += band * (level * (THIN[k] if thin else 1) / np.sqrt((fade ** 2).sum()))
+    return room.astype(np.float32)
+
+
+def _echo(sound, thin=False):
+    """钢琴的回声，不含琴声本身。采样率是琴声的一半。"""
+    half = resample_poly(sound, 1, 2, axis=0).astype(np.float32)
+    room, out = _room(thin), np.zeros_like(half)
+    for side in (0, 1):
+        for ear in (0, 1):
+            out[:, ear] += oaconvolve(half[:, side], room[:, side, ear])[:len(out)]
+    return out
+
+
+def _between(echo, start, count):
+    """从一半采样率的回声里取一段，中间的采样取两边的平均。"""
+    sound, scale = echo
+    first = start // 2
+    part = sound[first:first + count // 2 + 2].astype(np.float32) * scale
+    part = np.concatenate([part, np.zeros((count // 2 + 2 - len(part), 2), np.float32)])
+    out = np.repeat(part, 2, 0)
+    out[1:-1:2] = (part[:-1] + part[1:]) / 2
+    return out[start % 2:start % 2 + count]
 
 
 @dataclass
@@ -126,17 +187,22 @@ class Mixer:
     def __init__(self):
         self.tracks = []
         self.master = 1.0
+        self.leaving = None                  # 播放中换了一份声音：下一小段里从这几条旧的淡出
 
     @property
     def length(self):
         return max((len(track.sound) for track in self.tracks), default=0)
 
-    def audible(self):
-        solo = any(track.solo for track in self.tracks)
-        return [track for track in self.tracks if not track.muted and (track.solo or not solo)]
+    def audible(self, tracks=None):
+        tracks = self.tracks if tracks is None else tracks
+        solo = any(track.solo for track in tracks)
+        return [track for track in tracks if not track.muted and (track.solo or not solo)]
 
     def block(self, start, count):
-        return self._sum(self.audible(), start, count) * self.master
+        out, (leaving, self.leaving) = self._sum(self.audible(), start, count), (self.leaving, None)
+        if leaving:
+            out += (self._sum(self.audible(leaving), start, count) - out) * np.linspace(1, 0, count, dtype=np.float32)[:, None]
+        return out * self.master
 
     def _practice(self, how, start, count):
         tracks = [track for track in self.tracks if not track.muted or how.mine(track)]

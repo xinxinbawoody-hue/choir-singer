@@ -81,4 +81,4 @@ def patch(base, line, changed, pan=0.0):
     if ramp > 0:                             # 前面的真唱不要突然断掉
         old[:ramp] += base.sound[a:a + ramp] * np.linspace(1, 0, ramp)[:, None]
     sound[a:a + len(fresh)] = np.clip(old + (fresh * fade[:, None])[:len(part)], -32767, 32767)
-    return base.with_sound(line, sound)
+    return base.with_sound(line, sound, (old_b, new_b))

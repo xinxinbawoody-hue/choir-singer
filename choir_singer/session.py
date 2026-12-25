@@ -6,10 +6,12 @@ import sys
 import time
 import zipfile
 import zlib
+from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 
 from . import i18n, settings, teams
+from .feel import Style
 from .system import put
 
 KEPT = 200                                   # 最多记多少份谱子
@@ -33,7 +35,7 @@ def names(rows):
 def pack(rows, **choices):
     """所有设置，写成能存进 JSON 的样子。"""
     parts = {name: dict(voice=row.voice, volume=row.volume, people=row.people, team=row.team, section=row.section, muted=row.muted, solo=row.solo,
-                        pedalled=row.line.pedalled, lively=row.line.lively, guessed=row.line.guessed, written=row.line.written, loudness=row.line.loudness if row.edited else None)
+                        pedalled=row.line.pedalled, lively=row.line.lively, style=asdict(row.line.style), reverb=row.reverb, guessed=row.line.guessed, written=row.line.written, loudness=row.line.loudness if row.edited else None)
              for name, row in zip(names(rows), rows)}
     return dict(parts=parts, **choices)
 
@@ -71,6 +73,9 @@ def restore(path, rows, score, given=None):
             row.volume = float(saved["volume"])
             row.muted, row.solo = bool(saved["muted"]), bool(saved["solo"])
             row.line.lively = row.line.piano and bool(saved.get("lively"))
+            if row.line.piano:
+                row.line.style = Style(**{k: float(v) for k, v in saved.get("style", {}).items() if k in Style.__dataclass_fields__})
+                row.reverb = float(saved.get("reverb", 1))
             if row.line.pedal and saved.get("guessed", row.line.guessed) == row.line.guessed:         # 刚写上踏板线，就按写的来
                 row.line.pedalled = bool(saved["pedalled"])
             if saved["loudness"]:
