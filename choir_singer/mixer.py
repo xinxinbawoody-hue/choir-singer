@@ -24,28 +24,36 @@ class Track:
         self.line, self.draft = line, False  # draft：还不是真唱，只是简单的音色
         self.volume, self.people, self.muted, self.solo = 1.0, PEOPLE, False, False
         self.share = [(0.0, 1.0)]            # 这一行在每个时刻占这一批人的几分之几：[(秒, 比例)]
+        plain = sound
         if line.piano:
             sound = _make_room(sound)
         self.balance = balance or _balance(sound, .08 if line.piano else .1)
-        if sound.ndim == 1:                  # 人声是单声道：按站位分到左右
-            angle = (pan + 1) * np.pi / 4
-            sound = sound[:, None] * np.array([np.cos(angle), np.sin(angle)], np.float32)
-        sound = _reverb(sound * self.balance, line.piano)
+        angle = (pan + 1) * np.pi / 4        # 单声道的按站位分到左右：人声，还有简单音色的钢琴
+        wide = lambda sound: sound[:, None] * np.array([np.cos(angle), np.sin(angle)], np.float32) if sound.ndim == 1 else sound
+        # 只听钢琴时不用给人声让位：音源本来是什么声音就是什么声音，回声也多一些
+        self.alone = self._pack(_reverb(wide(plain) * self.balance, True, .22)) if line.piano else None
+        sound = _reverb(wide(sound) * self.balance, line.piano)
         # 存成 16 位整数，长曲子能省一半内存
-        self.scale = max(float(np.abs(sound).max()), 1e-9) / 32767
-        self.sound = np.round(sound / self.scale).astype(np.int16)
+        self.sound, self.scale = self._pack(sound)
+
+    @staticmethod
+    def _pack(sound):
+        scale = max(float(np.abs(sound).max()), 1e-9) / 32767
+        return np.round(sound / scale).astype(np.int16), scale
 
     def with_sound(self, line, sound):
         """同样的设置，换上另一份声音。"""
         new = copy.copy(self)
-        new.line, new.sound = line, sound
+        new.line, new.sound, new.alone = line, sound, None
         return new
 
-    def block(self, start, count):
-        part = self.sound[start:start + count]
+    def block(self, start, count, alone=False):
+        """alone 是只有钢琴在响。"""
+        sound, scale = self.alone if alone and self.alone else (self.sound, self.scale)
+        part = sound[start:start + count]
         # 人声各唱各的，不会整齐地叠在一起：人数翻倍，音量大约只增加 3 分贝
         crowd = 1 if self.line.piano else (self.people / PEOPLE) ** .5
-        gain = np.full(len(part), self.scale * self.volume * crowd, np.float32)
+        gain = np.full(len(part), scale * self.volume * crowd, np.float32)
         if not self.line.piano:              # 钢琴的强弱已经弹在声音里了
             times, levels = zip(*self.line.loudness)
             now = (start + np.arange(len(part))) / SR
@@ -90,11 +98,12 @@ def _hall(piano):
     return (room / np.sqrt((room ** 2).sum(0))).astype(np.float32)
 
 
-def _reverb(sound, piano):
+def _reverb(sound, piano, amount=None):
     """加一点厅堂混响。"""
+    amount = amount or (.14 if piano else .22)
     out = sound.astype(np.float32).copy()
     for c in (0, 1):
-        out[:, c] += (.14 if piano else .22) * fftconvolve(sound[:, c], _hall(piano)[:, c])[:len(out)]
+        out[:, c] += amount * fftconvolve(sound[:, c], _hall(piano)[:, c])[:len(out)]
     return out
 
 
@@ -150,8 +159,9 @@ class Mixer:
     @staticmethod
     def _sum(tracks, start, count, gain=lambda track: 1):
         out = np.zeros((count, 2), np.float32)
+        alone = all(track.line.piano for track in tracks)
         for track in tracks:
-            part = track.block(start, count) * gain(track)
+            part = track.block(start, count, alone) * gain(track)
             out[:len(part)] += part
         return out
 

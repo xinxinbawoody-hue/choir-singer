@@ -10,6 +10,7 @@ import zipfile
 import zlib
 from bisect import bisect_right
 from dataclasses import dataclass, field
+from fractions import Fraction
 from functools import cache, cached_property
 from pathlib import Path
 
@@ -41,10 +42,11 @@ class Note:
     joined: bool = False       # 英文：和前一个音节属于同一个单词
     breath: bool = False       # 音符后面有换气记号
     accent: bool = False
-    staccato: bool = field(default=False, compare=False)          # 人声里的断音；结束时间已经算进去了
+    staccato: bool = field(default=False, compare=False)          # 断音；结束时间已经算进去了
     stressed: bool = field(default=False, compare=False)          # 人声里的重音：只影响音量，不用重新唱
     ref: str | None = field(default=None, compare=False)           # 在 MusicXML 里的编号
     strength: float | None = None              # 钢琴：谱子里给这个音单独写的按键力度（1 到 127）
+    hand: str = field(default="1", compare=False)                  # 钢琴：写在第几行谱上，也就是哪只手
     push: float | None = field(default=None, compare=False)        # 人声：单独写的力度。只影响音量，不用重新唱
 
 
@@ -62,6 +64,8 @@ class Line:
     part: object = None                                           # 同一个声部拆成几条线时，它们的这个值相同
     tool: int | None = None                                       # 不是钢琴的乐器：MIDI 音色从 0 数起是第几号
     key: str = ""                                                 # 声部编号加上是第几条线：改了名字也不变
+    lively: bool = False                                          # 钢琴：弹得更像真人，怎么弹在 feel.py
+    grid: list = field(default_factory=list)                      # 钢琴：每个小节 (开始的秒数, 第几拍开始, 几拍长)
     away: list = field(default_factory=list)                      # 谱上没有印这一行的时间段 (开始, 结束)：人去唱同一批的别的行了
 
     @property
@@ -470,7 +474,9 @@ def read_tree(root, known=None):
     for line in lines:
         if line.piano and not line.pedal:    # 没写踏板：先不踩，用户打开时按和声换踏板
             line.pedal, line.pedalled, line.guessed = _guess_pedal(line.notes, [at for at, _ in bars]), False, True
-        if not line.piano:
+        if line.piano:
+            line.grid = [(to_sec(at), at, length) for at, length, _ in meters]
+        else:
             for n, after in zip(line.notes, line.notes[1:] + [None]):
                 if n.staccato and (after is None or after.lyric or after.start > n.end + 1e-6):      # 一字多音的中间不断开
                     n.end = n.start + (n.end - n.start) * .55
@@ -543,7 +549,7 @@ def velocity(level, accent=False):
 def _read_piano(name, voices, dyn, wedges, pedal, end):
     """两行谱合成一条线。强弱记号常常只写在两行中间，所以两只手共用。"""
     notes = []
-    for chords in voices.values():
+    for (staff, _), chords in voices.items():
         held = {}                            # 每个键上一次弹下的音，用来接连音线
         for start, chord in _struck(sorted(chords.items())):
             for n in chord:
@@ -552,7 +558,7 @@ def _read_piano(name, voices, dyn, wedges, pedal, end):
                     last.end = n["end"]
                     continue
                 stop = start + (n["end"] - start) * (.5 if n["staccato"] else 1)
-                held[n["midi"]] = Note(start, stop, n["midi"], accent=n["accent"], strength=n["strength"], ref=n["id"])
+                held[n["midi"]] = Note(start, stop, n["midi"], accent=n["accent"], strength=n["strength"], ref=n["id"], hand=staff, staccato=n["staccato"])
                 notes.append(held[n["midi"]])
     down, spans = None, []
     for t, kind in pedal:
@@ -606,17 +612,12 @@ def _repeat(chords, start, end, unit):
 
 
 def _guess_pedal(notes, bars):
-    """每小节换一次踏板，低音换了也换一次。"""
-    changes, bass, bars = [], None, sorted(bars)
-    lowest = {}
-    for n in notes:
-        lowest[n.start] = min(n.midi, lowest.get(n.start, 127))
-    for at, midi in sorted(lowest.items()):
-        new_bar = changes and bisect_right(bars, at) != bisect_right(bars, changes[-1])
-        if not changes or new_bar or midi < 53 and midi % 12 != bass:
-            changes.append(at)
-            bass = midi % 12
-    return list(zip(changes, changes[1:] + [max(n.end for n in notes)]))
+    """谱上没写踏板时怎么踩：和“自动加踏板”用同一个办法。这时时间的单位还是拍。"""
+    from . import pedal                      # 那边也要用这个文件，所以到这里才读
+    exact = lambda at: Fraction(at).limit_denominator(960)
+    timed = [(exact(n.start), exact(n.end)) for n in notes]
+    return [(float(a), float(b)) for a, b in pedal.plan(
+        sorted((a, b, n.midi, False, n.staccato, a, b) for n, (a, b) in zip(notes, timed)), [exact(at) for at in sorted(bars)]) if b > a]
 
 
 SHORT = .125                                 # 颤音、波音里的一个音有几拍

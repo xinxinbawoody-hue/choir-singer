@@ -51,6 +51,7 @@ class StaffView:
         self.selected, self.anchor, self.typing = [], None, False
         self.printing = None, None           # 正在排、准备导出的那一次，和排好后做什么
         self.writing = False                 # 正在用鼠标写音
+        self.placing = False                 # 要写文字，正等着点一个音
         self.panel = None                    # 开着的“记号”面板
         self.breaks = set()                  # 上次排版时，用户让哪些小节从新的一行开始
         self.titles = None, []               # 谱头：(哪一版谱子, 每行字放在哪里)
@@ -163,7 +164,7 @@ class StaffView:
             "<Return>": self.toggle_break, "<Escape>": self._escape,
         }.items():
             c.bind(keys, lambda e, action=action: (action(), "break")[1])
-        for letter, action in {"l": self.write_words, "c": self.copy, "x": self.cut, "v": self.paste}.items():
+        for letter, action in {"l": self.write_words, "c": self.copy, "x": self.cut, "v": self.paste, "t": self.edit_words}.items():
             for key in letter, letter.upper():               # 大写的是开着大写锁定
                 c.bind(f"<{CTRL}-{key}>", lambda e, action=action: (action(), "break")[1])
         c.bind("<period>", alone(self.toggle_dot))
@@ -193,7 +194,9 @@ class StaffView:
         """先退出写音，再按一次取消选择。"""
         if close_popup(self.app):
             return
-        if self.writing:
+        if self.placing:
+            self._place_words(False)
+        elif self.writing:
             self.toggle_writing()
         elif not self.close_marks():
             self.select([])
@@ -291,7 +294,7 @@ class StaffView:
         c.delete("ghost")
         if not self.writing:
             picked = self._end_at(event)
-            c.configure(cursor="sb_h_double_arrow" if picked else "hand2" if self._mark_at(event) or "title" in c.gettags("current") else "xterm" if self._word_at(event) else "")
+            c.configure(cursor="crosshair" if self.placing else "sb_h_double_arrow" if picked else "hand2" if self._mark_at(event) or "title" in c.gettags("current") else "xterm" if self._word_at(event) else "")
             return
         target = None if self.app.working else self._target(event)
         if target:
@@ -344,6 +347,15 @@ class StaffView:
         self.close_entry()
         self._take_force()                   # 填了力度没按回车，就点了别处
         self.canvas.focus_set()
+        if self.placing:                     # 正等着点一个音，好在上面写字
+            self._place_words(False)
+            name, i, row = self._spot_at(event)
+            name = name or row is not None and self._empty_at(event, i, row)
+            if name:
+                self._unpick()
+                self.select([name])
+                self.canvas.after_idle(self.edit_words)
+                return
         if more:
             self._choose_more(event, more)
             return
@@ -708,13 +720,14 @@ class StaffView:
         add = lambda action: lambda: self._edit(list(self.selected), action, sound=False)
         names = lambda: list(self.selected)
         box.grid_of([(x, add(lambda d, x=x: set_dynamic(d, names(), x))) for x in DYNAMICS + MORE_DYNAMICS], 6, t("强弱，写在选中的第一个音那里"))
+        box.grid_of([(t("写文字（表情、速度）…"), self.edit_words)], 1, t("文字，写在选中的音上面，例如 dolce、More intense"), plain=True)
         line = lambda text: add(lambda d: add_line(d, names(), text))
         box.grid_of([(t("渐强  ＜"), line("crescendo")), (t("渐弱  ＞"), line("diminuendo")), (t("踏板线"), line("pedal")),
                      (t("自动加踏板"), self.app.auto_pedal), (t("歌词延长线（加上或去掉）"), self.toggle_extend)], 3, t("线，画在选中的一段音下面"), plain=True)
         word = lambda text: lambda: self._edit(list(self.selected), lambda d, names=names(): tempo_word(d, names, text))
         box.grid_of([(t("渐慢 rit."), word("rit.")), (t("渐快 accel."), word("accel.")), (t("回原速 a tempo"), word("a tempo"))], 3,
                     t("速度变化，从选中的第一个音开始；再点一次就去掉"), plain=True)
-        box.grid_of([(t("排练记号 A、B、C1…"), lambda: self.change_sign("rehearsal")), (t("文字…"), self.edit_words)], 2, plain=True)
+        box.grid_of([(t("排练记号 A、B、C1…"), lambda: self.change_sign("rehearsal"))], 1, plain=True)
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
                      (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
@@ -1119,12 +1132,18 @@ class StaffView:
         self.close_entry()
         names = list(self.selected)
         if not mark and not names:
-            self.app.tell(t("先点一个音，文字就写在它上面"))
+            self._place_words(True)
             return
         text = ask_words(self.app, mark.text if mark else None)
         if text is not None and text != (mark.text if mark else ""):
             self._edit([True] if mark else names, lambda d: set_words(d, mark, text) if mark else add_words(d, names, text), sound=False)
         self.canvas.focus_set()
+
+    def _place_words(self, on):
+        """没选中音就要写文字：等用户点一个音。"""
+        self.placing = on
+        self.canvas.configure(cursor="crosshair" if on else "")
+        self.app.tell(t("现在点一个音，文字就写在它上面。不写了按 Esc") if on else "")
 
     def _first_bar(self):
         """画面里最上面那一行从第几小节开始。"""
@@ -1622,6 +1641,12 @@ class StaffView:
             self._draw_breaks()
             self._mark(self.drag[1] if self.drag else 0)
         self.move_to(self.app.timeline.position)
+
+    def ready(self):
+        """马上要藏起底栏了：后面那一段要是还没有画好，现在就画。"""
+        hidden = self.app.under_bottom()
+        if self.shown and not self.away and self.shown[3] < self.canvas.winfo_height() + hidden:
+            self._show(spare=hidden)
 
     def _prepare(self):
         """闲下来时，把底栏后面的那一段也先画好：藏起底栏的时候，谱子马上就在那里。"""

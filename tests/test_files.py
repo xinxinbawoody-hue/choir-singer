@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -98,6 +99,14 @@ class PedalTest(unittest.TestCase):
         notes = [note(at, midi) for at in range(4) for midi in c]
         self.assertEqual(len(pedal.plan(notes, [0])), 1)
         self.assertEqual(pedal.plan([(*n[:4], True, *n[5:]) for n in notes], [0]), [])        # 断音不踩
+
+    def test_lifts_early_when_running_notes_would_blur(self):
+        half = Fraction(1, 2)
+        bass = [(Fraction(0), Fraction(4), 48, False, False, 0, 4)]
+        run = lambda midis: bass + [(k * half, (k + 1) * half, midi, False, False, k * half, (k + 1) * half) for k, midi in enumerate(midis)]
+        self.assertEqual(pedal.plan(run((60, 64, 67, 72, 67, 64, 60, 64)), [0]), [(0, 4)])
+        spans = pedal.plan(run((60, 62, 64, 65, 67, 69, 71, 72)), [0])
+        self.assertTrue(spans and all(up - down < 3 for down, up in spans))
 
 
 class RepeatsTest(unittest.TestCase):

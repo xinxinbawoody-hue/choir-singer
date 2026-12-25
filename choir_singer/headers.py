@@ -21,7 +21,7 @@ MUTE, SOLO = (216, 10, 242, 34), (246, 10, 272, 34)
 SLIDER = (180, 42, 272, 58)
 FEWER, MORE = (180, 63, 202, 85), (250, 63, 272, 85)
 COUNT, LEVEL = (204, 63, 248, 85), (192, 88, 260, 104)       # 点一下可以输入数字
-PEDAL = (180, 63, 272, 85)
+PEDAL, LIVELY = (180, 63, 225, 85), (227, 63, 272, 85)
 RESET = (10, 80, 168, 98)
 LOUDEST = 2.0                                # 滑块最右边；直接输入可以更大
 HIGHEST = 12                                 # 最多能输入多少分贝
@@ -34,9 +34,9 @@ def has_pedal(line):
 
 
 class Headers:
-    def __init__(self, parent, rows, on_voice, on_mix, on_reset, on_volume, on_pedal, title, on_name):
+    def __init__(self, parent, rows, on_voice, on_mix, on_reset, on_volume, on_pedal, on_lively, title, on_name):
         self.rows, self.on_voice, self.on_mix, self.on_reset, self.on_volume = rows, on_voice, on_mix, on_reset, on_volume
-        self.on_pedal, self.typing, self.title, self.on_name = on_pedal, None, title, on_name
+        self.on_pedal, self.on_lively, self.typing, self.title, self.on_name = on_pedal, on_lively, None, title, on_name
         self.s = ctk.ScalingTracker.get_widget_scaling(parent)
         self.held = self.over = self.menu = None
         self.canvas = tk.Canvas(parent, width=round(WIDTH * self.s), height=10, highlightthickness=0, borderwidth=0)
@@ -103,9 +103,9 @@ class Headers:
                 text((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, sign, INK, 11, anchor="center")
             text(across, 74, t("共 {count} 人" if len(teams.mates(row, self.rows)) > 1 else "{count} 人", count=row.people), INK, 11, anchor="center")
         elif has_pedal(row.line):
-            down = row.line.pedalled
-            self._box(PEDAL, top, row.color if down else self._shade_of(r, PEDAL), 6, tag)
-            text(across, 74, t("踏板：开") if down else t("踏板：关"), ON_ACCENT if down else SOFT, 11, anchor="center")
+            for box, words, on in ((PEDAL, t("踏板"), row.line.pedalled), (LIVELY, t("真人感"), row.line.lively)):
+                self._box(box, top, row.color if on else self._shade_of(r, box), 6, tag)
+                text((box[0] + box[2]) / 2, 74, words, ON_ACCENT if on else SOFT, 11, anchor="center")
         self._box(LEVEL, top, self._shade_of(r, LEVEL) if self.over == (r, LEVEL) else CARD, 5, tag)
         text(across, 96, decibels(row.volume), INK if self.over == (r, LEVEL) else SOFT, 11, anchor="center")
         if row.edited:
@@ -129,7 +129,7 @@ class Headers:
         r = int(y // ROW)
         if not 0 <= r < len(self.rows):
             return None
-        for box in (NAME, MUTE, SOLO, MENU, SLIDER) + (LEVEL,) + ((FEWER, MORE, COUNT) if not self.rows[r].line.piano else (PEDAL,) if has_pedal(self.rows[r].line) else ()) + ((RESET,) if self.rows[r].edited else ()):
+        for box in (NAME, MUTE, SOLO, MENU, SLIDER) + (LEVEL,) + ((FEWER, MORE, COUNT) if not self.rows[r].line.piano else (PEDAL, LIVELY) if has_pedal(self.rows[r].line) else ()) + ((RESET,) if self.rows[r].edited else ()):
             if box[0] <= x <= box[2] and box[1] <= y - r * ROW <= box[3]:
                 return r, box
         return None
@@ -232,6 +232,8 @@ class Headers:
             return self.on_reset(row)
         elif box == PEDAL:
             return self.on_pedal(row)
+        elif box == LIVELY:
+            return self.on_lively(row)
         else:
             return self._open_menu(target[0], row)
         self.on_mix()

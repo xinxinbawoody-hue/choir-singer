@@ -1,6 +1,7 @@
 """给钢琴自动写踏板线：和声换了才换踏板，写在谱子上，可以像自己画的一样修改。"""
 from bisect import bisect_left, bisect_right
 from fractions import Fraction
+from functools import lru_cache
 
 from .document import EditError, midi_of
 from .i18n import Text
@@ -10,6 +11,7 @@ CHORDS = ((0, 4, 7), (0, 3, 7), (0, 3, 6), (0, 4, 8), (0, 4, 7, 10), (0, 4, 7, 1
           (0, 5, 7), (0, 2, 7), (0, 2, 4, 7), (0, 2, 3, 7))
 SHAPES = [frozenset((root + x) % 12 for x in chord) for root in range(12) for chord in CHORDS]
 CHANGE = .9                                  # 换一次踏板的代价：和声差得不多，就不为它多换一次
+MUD = 2.0                                    # 一次踏板里叠着多少挨着的音就算糊了。会弹琴的人自己写的踏板，十次里有九次不到 2.5
 OFFBEAT = .6                                 # 不在拍子上换，再加一点
 
 
@@ -62,37 +64,78 @@ def plan(notes, bars):
     places = [at for at in sorted(onsets) if (at - bar_of[at]) % half == 0]
     if not places:
         return []
-    forced = {at for at in places if at == bar_of[at]}
     played = [n for n in notes if not n[3]]
     starts, end = [n[0] for n in played], max(n[1] for n in notes)
     between = lambda start, stop: played[bisect_left(starts, start):bisect_left(starts, stop)]
-    best = {places[0]: (0.0, None)}          # 到这里为止最小的代价，和上一次在哪里换
-    for j in range(1, len(places) + 1):
-        stop = places[j] if j < len(places) else end + 1
-        choices = []
-        for i in range(j - 1, -1, -1):
-            start = places[i]
-            price = _cost(between(start, stop))[0] + CHANGE + (OFFBEAT if (start - bar_of[start]) % 1 else 0)
-            choices.append((best[start][0] + price, start))
-            if start in forced or stop - start > 8:
-                break                        # 每小节第一拍有音就换一次
-        best[stop] = min(choices)
-    cuts, at = [], end + 1
-    while at is not None:
-        cuts.append(at)
-        at = best[at][1]
-    cuts.reverse()
+    # 每小节第一拍有音就换一次，所以可以一段一段分开算；算过的记着，改一个音只要重算那一段
+    first = [i for i, at in enumerate(places) if not i or at == bar_of[at]] + [len(places)]
+    cuts = []
+    for i, j in zip(first, first[1:]):
+        begin, stop = places[i], places[j] if j < len(places) else end + 1
+        inside = tuple((n[0] - begin, n[1] - begin, n[2]) for n in between(begin, stop))
+        spots = tuple((at - begin, (at - bar_of[at]) % 1 == 0) for at in places[i:j])
+        cuts += [begin + at for at in _divide(inside, spots, stop - begin)]
+    cuts.append(end + 1)
     found, last, k = [], notes[0], 0         # last：到这里为止响得最久的音
     for start, stop in zip(cuts, cuts[1:]):
         inside = between(start, stop)
         while k < len(notes) and notes[k][0] < stop:
             last, k = max(last, notes[k], key=lambda n: n[1]), k + 1
-        if sum(n[4] for n in inside) * 2 > len(inside) or _cost(inside)[1] > .3 and len(inside) > 3:
-            continue                         # 断音不踩；一串音阶踩了会糊
-        if stop > end or stop - last[1] >= half:             # 后面有休止：音停了就松开
-            found.append((onsets[start][5], last[6]))
-        else:
-            found.append((onsets[start][5], onsets[stop][5]))
+        if sum(n[4] for n in inside) * 2 > len(inside):
+            continue                         # 断音不踩
+        for down, up in _clear_air(inside, bar_of):
+            if up is not None:
+                found.append((onsets[down][5], onsets[up][5]))
+            elif stop > end or stop - last[1] >= half:       # 后面有休止：音停了就松开
+                found.append((onsets[down][5], last[6]))
+            else:
+                found.append((onsets[down][5], onsets[stop][5]))
+    return found
+
+
+@lru_cache(4000)
+def _divide(notes, places, end):
+    """这一段里在哪几个地方换踏板最好。notes 是 [(从第几拍, 到第几拍, 音高)]，places 是可以换的地方 [(第几拍, 是不是正拍)]。"""
+    starts = [n[0] for n in notes]
+    best = {places[0][0]: (0.0, None)}       # 到这里为止最小的代价，和上一次在哪里换
+    for j in range(1, len(places) + 1):
+        stop = places[j][0] if j < len(places) else end
+        choices = []
+        for start, beat in reversed(places[:j]):
+            price = _cost(notes[bisect_left(starts, start):bisect_left(starts, stop)])[0] + CHANGE + (0 if beat else OFFBEAT)
+            choices.append((best[start][0] + price, start))
+            if stop - start > 8:
+                break
+        best[stop] = min(choices)
+    cuts, at = [], best[end][1]
+    while at is not None:
+        cuts.append(at)
+        at = best[at][1]
+    return cuts[::-1]
+
+
+def _clear_air(notes, bar_of):
+    """踏板会让已经松手的音接着响。挨着的音（相差一两个半音）叠得太多就糊了：在那之前松开，到下一个正拍再踩。
+
+    返回 [(什么时候踩, 什么时候松)]，不用提前松的是 None。
+    """
+    found, down, ringing, mud = [], notes[0][0], [], 0.0
+    for start, end, midi, *_ in notes:
+        if down is None:
+            if (start - bar_of[start]) % 1:
+                continue
+            down, ringing, mud = start, [], 0.0
+        near = [min(midi, other) for until, other in ringing if until <= start and abs(other - midi) in (1, 2)]
+        mud += max((1.6 if low < 55 else 1 if low < 72 else .5 for low in near), default=0)
+        if mud > MUD:
+            if start - down >= Fraction(1, 2):               # 刚踩下就要松，不如不踩
+                found.append((down, start))
+            down, ringing = (start, [(end, midi)]) if (start - bar_of[start]) % 1 == 0 else (None, [])
+            mud = 0.0
+            continue
+        ringing.append((end, midi))
+    if down is not None and notes[-1][1] - down >= Fraction(1, 2):
+        found.append((down, None))
     return found
 
 

@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import tinysoundfont
 
+from . import feel
 from .i18n import Text
 from .score import DRUMS, velocity
 
@@ -29,11 +30,26 @@ def hold_with_pedal(notes, pedal):
     return ends
 
 
-def touch(line, note):
-    """这个音弹多重。谱子里单独写了力度的照着弹，再加上用户在力度曲线上的改动。"""
+def touch(line, note, more=0):
+    """这个音弹多重。谱子里单独写了力度的照着弹，再加上用户在力度曲线上的改动。more 是像真人那样弹时加减的。"""
     level = lambda points: velocity(float(np.interp(note.start, *zip(*points))), note.accent)
     now = level(line.loudness)
+    if more:
+        return int(np.clip(round(now + more), 1, 127))
     return now if note.strength is None else int(np.clip(round(note.strength) + now - level(line.written), 1, 127))
+
+
+def performed(line, held=True):
+    """每个音实际什么时候按下、什么时候松开、力度加减多少：[(音, 开始, 结束, 加减)]。held 是踩着踏板时算不算声音延续。"""
+    ends = hold_with_pedal(line.notes, line.pedal if line.pedalled else []) if held else [n.end for n in line.notes]
+    if not line.lively:
+        return [(n, n.start, end, 0) for n, end in zip(line.notes, ends)]
+    made = []
+    for n, end, (more, late, early) in zip(line.notes, ends, feel.play(line)):
+        start = max(n.start + late, 0)
+        # 踏板托着的音不受手指早松开的影响
+        made.append((n, start, max(end - (early if end <= n.end else 0) - .002, start + .02), more))
+    return made
 
 
 def _openable(path):
@@ -47,7 +63,7 @@ def _openable(path):
 
 def play(line, soundfont, length, cancelled=lambda: False):
     """返回立体声波形，长度是 length 个采样。"""
-    synth = tinysoundfont.Synth(gain=0, samplerate=SR)
+    synth, played = tinysoundfont.Synth(gain=0, samplerate=SR), performed(line)
     try:
         sound = synth.sfload(_openable(str(soundfont)))
         # 大多数钢琴音源放在 0 号位置；不是的话用找到的第一个
@@ -55,12 +71,18 @@ def play(line, soundfont, length, cancelled=lambda: False):
         order = [line.tool, *range(128)] if line.tool and line.tool != DRUMS else range(128)
         bank, preset = next(((b, p) for b in ((128,) if line.tool == DRUMS else (0, 1, 8, 128)) for p in order if synth.sfpreset_name(sound, b, p)), (0, 0))
         synth.program_select(0, sound, bank, preset)
+        # 按音源格式的规定（MuseScore 也是这样），轻的音还要再轻一倍。这个组件少算了一半，
+        # 所以每种力度用一个单独的通道，在通道音量上补回来：通道音量是三次方的
+        for strength in {touch(line, n, more) for n, _, _, more in played}:
+            synth.program_select(strength, sound, bank, preset)
+            synth.control_change(strength, 7, max(round(127 * (strength / 127) ** (1 / 3)), 1))
     except Exception as e:
         raise PianoError(Text("这个音源打不开：{name}", name=soundfont)) from e
     events = []
-    for n, end in zip(line.notes, hold_with_pedal(line.notes, line.pedal if line.pedalled else [])):
-        events.append((int(n.start * SR), 1, n.midi, touch(line, n)))
-        events.append((int(end * SR), 0, n.midi, 0))
+    for n, start, end, more in played:
+        strength = touch(line, n, more)
+        events.append((int(start * SR), 1, n.midi, strength))
+        events.append((int(end * SR), 0, n.midi, strength))
     events.sort()
     out, at, i = np.zeros((length, 2), np.float32), 0, 0
     while at < length:
@@ -68,7 +90,7 @@ def play(line, soundfont, length, cancelled=lambda: False):
             raise InterruptedError
         while i < len(events) and events[i][0] <= at:
             _, on, key, strength = events[i]
-            synth.noteon(0, key, strength) if on else synth.noteoff(0, key)
+            synth.noteon(strength, key, strength) if on else synth.noteoff(strength, key)
             i += 1
         stop = min(length, at + BLOCK, events[i][0] if i < len(events) else length)
         out[at:stop] = np.frombuffer(bytes(synth.generate(stop - at)), np.float32).reshape(-1, 2)
