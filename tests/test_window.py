@@ -196,6 +196,9 @@ class WindowTest(unittest.TestCase):
         panel.event_generate("<Escape>")     # 先收菜单，再按才关窗口
         self.assertIsNone(app.popup)
         self.assertTrue(panel.winfo_exists())
+        self.wait(lambda: False, .2)
+        panel.focus_force()
+        self.wait(lambda: False, .2)
         panel.event_generate("<Escape>")
         self.assertFalse(panel.winfo_exists())
 
