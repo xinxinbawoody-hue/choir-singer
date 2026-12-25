@@ -1922,7 +1922,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _follow(self):
         """每秒约 30 次，让播放线跟着声音走。"""
         self.speed.tick()
-        if self.popup and not in_front():    # 换到别的软件去了，菜单不能还浮在上面
+        if self.popup and (not in_front() or self.state() == "iconic"):      # 换到别的软件去了，菜单不能还浮在上面
             popup.close(self)
         if self.player.trouble:
             trouble, self.player.trouble = self.player.trouble, None

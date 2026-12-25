@@ -212,6 +212,7 @@ class ToolWindow(tk.Toplevel):
         self.inside = Sheet(app, self)
         self.inside.pack(fill="both", expand=True)
         self.bind("<Key>", self._pass_on)
+        self.bind("<Button-1>", lambda e: close(app, e), add="+")            # 主窗口的菜单开着时，点这里也算点了别处
         self.bind("<Configure>", self._moved)
         self.ready = False
 
@@ -264,6 +265,7 @@ class Dialog(ctk.CTkToplevel):
     def __init__(self, app):
         super().__init__(app, fg_color=PAGE)
         only_close(self)
+        self.bind("<Button-1>", lambda e: close(app, e), add="+")
         if sys.platform == "win32":
             self.attributes("-alpha", 0.0)
             self.after(10, self._reveal)
