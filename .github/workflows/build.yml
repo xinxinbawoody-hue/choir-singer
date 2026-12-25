@@ -17,10 +17,14 @@ jobs:
           python-version: "3.12"
       - run: |
           grep -v tinysoundfont requirements.txt > most.txt
-          pip install -q -r most.txt
+          pip install -q -r most.txt pyinstaller
           pip install -q --no-deps tinysoundfont
-      - run: python packaging/sharp_check.py examples/wanfeng-zh.musicxml check
-        timeout-minutes: 4
+      - name: 把检查程序照正式软件那样打包，再运行
+        run: |
+          cp packaging/sharp_check.py main.py
+          pyinstaller --noconfirm packaging/mac.spec > pack.txt 2>&1 || (tail -30 pack.txt; exit 1)
+          dist/ChoirSinger.app/Contents/MacOS/ChoirSinger examples/wanfeng-zh.musicxml "$PWD/check"
+        timeout-minutes: 12
       - uses: actions/upload-artifact@v4
         if: always()
         with:
