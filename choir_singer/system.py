@@ -215,6 +215,7 @@ def only_close(window):
             window.tk.call("::tk::unsupported::MacWindowStyle", "style", window, "document", "closeBox")
     except tk.TclError:
         pass                                 # 别的系统没有这个
+    fill_back(window)
 
 
 def no_black(window, color):
@@ -276,15 +277,43 @@ def in_front():
         return window is None or owner.value == os.getpid()                  # 正在切换的一瞬间没有窗口在前面
     if MAC:
         try:
-            objc = ctypes.CDLL("/usr/lib/libobjc.dylib")
-            objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
-            objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
-            send = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
-            get = lambda kind, thing, name: ctypes.CFUNCTYPE(kind, ctypes.c_void_p, ctypes.c_void_p)(send)(thing, objc.sel_registerName(name))
-            return get(ctypes.c_bool, get(ctypes.c_void_p, objc.objc_getClass(b"NSApplication"), b"sharedApplication"), b"isActive")
+            ask, program = cocoa()
+            return ask(ctypes.c_bool, program, b"isActive")
         except (OSError, AttributeError):
             return True
     return True
+
+
+@lru_cache(1)
+def cocoa():
+    """苹果电脑：返回 (向系统里的一样东西问一句话的函数, 这个软件)。ask(回答的种类, 问谁, 问什么, 参数的种类, 参数)。"""
+    objc = ctypes.CDLL("/usr/lib/libobjc.dylib")
+    objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
+    objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
+    send = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
+
+    def ask(kind, thing, name, *given):
+        kinds, values = given[::2], given[1::2]
+        return ctypes.CFUNCTYPE(kind, ctypes.c_void_p, ctypes.c_void_p, *kinds)(send)(thing, objc.sel_registerName(name), *values)
+    return ask, ask(ctypes.c_void_p, objc.objc_getClass(b"NSApplication"), b"sharedApplication")
+
+
+def paint_all():
+    """苹果电脑：把这个软件的每个窗口都重新画一遍。"""
+    try:
+        ask, program = cocoa()
+        windows = ask(ctypes.c_void_p, program, b"windows")
+        for i in range(ask(ctypes.c_long, windows, b"count")):
+            view = ask(ctypes.c_void_p, ask(ctypes.c_void_p, windows, b"objectAtIndex:", ctypes.c_long, i), b"contentView")
+            ask(None, view, b"setNeedsDisplay:", ctypes.c_bool, True)
+    except (OSError, AttributeError):
+        pass
+
+
+def fill_back(window):
+    """苹果电脑上，主窗口最小化以后再打开，小窗口有时只剩一个空框，里面没有画回来。窗口露出来以后再画几遍。"""
+    if MAC:
+        window.bind("<Map>", lambda e: e.widget is window and [window._root().after(wait, paint_all) for wait in (80, 400, 1200)], add="+")
 
 
 def veil(window, then=lambda: None):
