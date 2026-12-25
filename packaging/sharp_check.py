@@ -3,6 +3,7 @@
 python packaging/sharp_check.py 谱子 文件夹
 """
 import ctypes
+import multiprocessing
 import os
 import sys
 import time
@@ -111,4 +112,5 @@ def main(score, folder):
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()         # 打包以后，帮忙的进程也从这里开始
     main(*sys.argv[1:])
