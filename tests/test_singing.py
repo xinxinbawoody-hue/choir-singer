@@ -18,6 +18,7 @@ from choir_singer import draft, piano, teams
 from choir_singer.app import Row
 from choir_singer.document import Document
 from choir_singer.cache import Cache
+from choir_singer.feel import Style
 from choir_singer.exporting import file_names, practices
 from choir_singer.headers import decibels, read_number
 from choir_singer.history import History
@@ -77,6 +78,18 @@ class LyricsTest(unittest.TestCase):
         self.assertEqual((unknown, all(sounds)), ([], True))
         self.assertEqual(spell("take,Death's")[1], [])
         self.assertEqual(spell("blorgth,", "blorgth", "blorgth!")[1], ["blorgth"])      # 同一个词只说一次
+
+    def test_every_character_stays_on_its_own_note(self):
+        """中英文紧挨着、一字多音、漏了连字符，混在一起也不能错开一个音。"""
+        random = np.random.default_rng(1)
+        pieces = (["长"], ["两"], ["soul"], ["Hal", "+le"], ["-"], ["Con", "sumed"], ["ri", "+ri", "+rise"], ["+两"])
+        for _ in range(300):
+            line = [x for k in random.integers(0, len(pieces), 12) for x in pieces[k]]
+            for word, sound in zip(line, spell(*line)[0]):
+                if word.strip("+") in "长两":
+                    self.assertIn(sound, [("l", "y ang")] if "两" in word else [("ch", "ang"), ("zh", "ang")], line)
+                elif word == "-":
+                    self.assertIsNone(sound)
 
     def test_ordinary_words_are_not_stutters(self):
         self.assertEqual(spell("Ma", "+ma")[0], [("m", "aa"), ("m", "ax")])
@@ -365,7 +378,7 @@ class PlayingTest(unittest.TestCase):
 
     def test_all_muted_export_is_silent(self):
         for track in self.mixer.tracks:
-            track.sound[:] = 0
+            track.volume = 0
         self.mixer.measure()
         self.assertEqual(self.mixer.master, 1)
 
@@ -388,6 +401,9 @@ class PianoTest(unittest.TestCase):
             for strength in (40, 80):
                 line = Line("P", [Note(0, 1, 60, strength=strength)], [(0, .85)], piano=True, written=[(0, .85)])
                 loud.append(piano.play(line, path, SR // 2).std())
+            lines = [Line("P", [Note(0, .9, 60, strength=n)], [(0, .85)], piano=True, written=[(0, .85)]) for n in (90, 40, 40)]
+            _, second, third = piano.play_all(lines, path, SR)               # 音源只打开一次，前一遍不影响后一遍
+            np.testing.assert_allclose(second, third, atol=1e-4)
         self.assertAlmostEqual(20 * np.log10(loud[1] / loud[0]), 12, delta=.5)
 
     def test_piano_alone_is_not_thinned_for_the_singers(self):
@@ -402,6 +418,47 @@ class PianoTest(unittest.TestCase):
         self.assertGreater(mixer.block(SR // 2, SR).std(), together * 1.3)
         rough = draft.track(Line("P", [Note(0, 1, 60)], piano=True), 2)       # 刚打开谱子时的简单音色是单声道的
         self.assertEqual(rough.block(0, SR, alone=True).shape, (SR, 2))
+
+    def test_reverb_follows_the_slider_and_has_no_seams(self):
+        wave = np.zeros((SR * 4, 2), np.float32)
+        wave[SR // 2:SR // 2 + 4000] = np.random.default_rng(1).normal(size=(4000, 2)) * .1
+        track = Track(Line("P", [], piano=True), wave)
+        whole = track.block(0, SR * 3, alone=True)
+        parts = np.concatenate([track.block(at, min(777, SR * 3 - at), alone=True) for at in range(0, SR * 3, 777)])
+        np.testing.assert_allclose(parts, whole, atol=1e-6)
+        tail = lambda: np.abs(track.block(SR, SR, alone=True)).max()
+        usual = tail()
+        track.reverb = 2
+        self.assertAlmostEqual(tail() / usual, 2, 2)
+        track.reverb = 0
+        self.assertEqual(tail(), 0)
+
+    def test_switching_the_piano_fades(self):
+        """播放中换一种弹法，声音不能突然跳一下。"""
+        tracks = [Track(Line("S", [], [(0, .85)]), np.full(SR, level, np.float32), balance=1) for level in (.2, -.2)]
+        mixer = Mixer()
+        mixer.tracks, mixer.leaving = tracks[1:], tracks[:1]
+        first, second = tracks[0].block(0, 1), tracks[1].block(2048, 1)
+        out = np.concatenate([mixer.block(at, 1024) for at in (SR // 2, SR // 2 + 1024)])
+        self.assertLess(np.abs(np.diff(out, axis=0)).max(), .01)
+        self.assertTrue(np.sign(out[0, 0]) == np.sign(first[0, 0]) != np.sign(out[-1, 0]) == np.sign(second[0, 0]))
+
+    def test_piano_options(self):
+        notes = [Note(at / 2, at / 2 + .4, midi, hand=hand) for at in range(32) for midi, hand in ((45, "2"), (69 + at % 3, "1"))]
+        line = Line("P", notes, [(0, .5), (8, .5), (8.01, 1.1)], piano=True, pedal=[(0, 2)], written=[(0, .85)], grid=[(at, at * 2, 4) for at in range(0, 16, 2)])
+        hands = lambda: [np.mean([piano.touch(line, n, more) for n, *_, more in piano.performed(line) if n.hand == hand]) for hand in "12"]
+        halves = lambda: [np.mean([piano.touch(line, n, more) for n, *_, more in piano.performed(line) if (n.start < 8) == first]) for first in (True, False)]
+        line.lively = True
+        right, left = hands()
+        soft, loud = halves()
+        line.style = Style(hands=1)
+        self.assertGreater(hands()[0] - hands()[1], right - left + 15)
+        line.style = Style(contrast=1)
+        self.assertGreater(halves()[1] - halves()[0], (loud - soft) * 1.5)
+        line.style = Style(wave=0, loose=0)
+        self.assertTrue(all(begin == n.start and not more for n, begin, _, more in piano.performed(line)))
+        line.lively, line.style = False, Style(hold=.5)
+        self.assertEqual(piano.pressed(line), [(0, 1)])
 
     def test_lively_piano_moves_a_little_and_keeps_written_strengths(self):
         chords = [Note(at / 2, at / 2 + .4, midi, hand=hand, strength=50 if at == 3 else None)

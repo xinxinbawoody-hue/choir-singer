@@ -14,6 +14,7 @@ from fractions import Fraction
 from functools import cache, cached_property
 from pathlib import Path
 
+from .feel import Style
 from .i18n import Text
 
 STEP = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
@@ -65,6 +66,7 @@ class Line:
     tool: int | None = None                                       # 不是钢琴的乐器：MIDI 音色从 0 数起是第几号
     key: str = ""                                                 # 声部编号加上是第几条线：改了名字也不变
     lively: bool = False                                          # 钢琴：弹得更像真人，怎么弹在 feel.py
+    style: Style = Style()                                        # 钢琴：真人感和踏板的高级选项
     grid: list = field(default_factory=list)                      # 钢琴：每个小节 (开始的秒数, 第几拍开始, 几拍长)
     away: list = field(default_factory=list)                      # 谱上没有印这一行的时间段 (开始, 结束)：人去唱同一批的别的行了
 

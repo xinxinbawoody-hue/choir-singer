@@ -39,13 +39,18 @@ def touch(line, note, more=0):
     return now if note.strength is None else int(np.clip(round(note.strength) + now - level(line.written), 1, 127))
 
 
+def pressed(line):
+    """踏板实际踩着的时间段。"""
+    return [(a, a + (b - a) * line.style.hold) for a, b in line.pedal] if line.pedalled else []
+
+
 def performed(line, held=True):
     """每个音实际什么时候按下、什么时候松开、力度加减多少：[(音, 开始, 结束, 加减)]。held 是踩着踏板时算不算声音延续。"""
-    ends = hold_with_pedal(line.notes, line.pedal if line.pedalled else []) if held else [n.end for n in line.notes]
+    ends = hold_with_pedal(line.notes, pressed(line)) if held else [n.end for n in line.notes]
     if not line.lively:
         return [(n, n.start, end, 0) for n, end in zip(line.notes, ends)]
     made = []
-    for n, end, (more, late, early) in zip(line.notes, ends, feel.play(line)):
+    for n, end, (more, late, early) in zip(line.notes, ends, feel.play(line, [touch(line, n) for n in line.notes])):
         start = max(n.start + late, 0)
         # 踏板托着的音不受手指早松开的影响
         made.append((n, start, max(end - (early if end <= n.end else 0) - .002, start + .02), more))
@@ -63,9 +68,23 @@ def _openable(path):
 
 def play(line, soundfont, length, cancelled=lambda: False):
     """返回立体声波形，长度是 length 个采样。"""
-    synth, played = tinysoundfont.Synth(gain=0, samplerate=SR), performed(line)
+    return next(play_all([line], soundfont, length, cancelled))
+
+
+def play_all(lines, soundfont, length, cancelled=lambda: False):
+    """同一架钢琴弹好几遍：好的音源有 1 GB 多，只打开一次。一遍一遍地给出波形。"""
+    synth = tinysoundfont.Synth(gain=0, samplerate=SR)
     try:
         sound = synth.sfload(_openable(str(soundfont)))
+    except Exception as e:
+        raise PianoError(Text("这个音源打不开：{name}", name=soundfont)) from e
+    for line in lines:
+        yield _perform(synth, sound, line, soundfont, length, cancelled)
+
+
+def _perform(synth, sound, line, soundfont, length, cancelled):
+    played = performed(line)
+    try:
         # 大多数钢琴音源放在 0 号位置；不是的话用找到的第一个
         # 乐器的声部，音源里正好有它的音色就用上
         order = [line.tool, *range(128)] if line.tool and line.tool != DRUMS else range(128)
@@ -75,6 +94,7 @@ def play(line, soundfont, length, cancelled=lambda: False):
         # 所以每种力度用一个单独的通道，在通道音量上补回来：通道音量是三次方的
         for strength in {touch(line, n, more) for n, _, _, more in played}:
             synth.program_select(strength, sound, bank, preset)
+            synth.control_change(strength, 120, 0)           # 上一遍的余音不要留到这一遍
             synth.control_change(strength, 7, max(round(127 * (strength / 127) ** (1 / 3)), 1))
     except Exception as e:
         raise PianoError(Text("这个音源打不开：{name}", name=soundfont)) from e

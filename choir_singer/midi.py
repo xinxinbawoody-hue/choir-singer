@@ -1,5 +1,5 @@
 """把谱子存成 MIDI，给 DAW 或者别的钢琴软件用。速度、拍号、踏板、歌词和每个音的力度都带上。"""
-from .piano import performed, touch
+from .piano import performed, pressed, touch
 from .score import DRUMS, level_at, velocity
 
 TICKS = 480                                  # 一拍分成几格
@@ -69,7 +69,7 @@ def _part(score, name, lines, channel):
             notes[n.midi, start] = max(end, tick(until), start + 1), max(before, force)
             if n.lyric:
                 words.setdefault(start, n.lyric.partition("=")[0])
-        for down, up in line.pedal if line.pedalled else []:
+        for down, up in pressed(line):
             down, up = tick(down), tick(up)
             if up > down:
                 events.append((min(down + LIFT, up - 1) if down else 0, 4, bytes([176 | channel, 64, 127])))

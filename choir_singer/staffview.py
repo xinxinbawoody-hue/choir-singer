@@ -1642,6 +1642,12 @@ class StaffView:
             self._mark(self.drag[1] if self.drag else 0)
         self.move_to(self.app.timeline.position)
 
+    def ready(self):
+        """马上要藏起底栏了：后面那一段要是还没有画好，现在就画。"""
+        hidden = self.app.under_bottom()
+        if self.shown and not self.away and self.shown[3] < self.canvas.winfo_height() + hidden:
+            self._show(spare=hidden)
+
     def _prepare(self):
         """闲下来时，把底栏后面的那一段也先画好：藏起底栏的时候，谱子马上就在那里。"""
         if self.ahead:

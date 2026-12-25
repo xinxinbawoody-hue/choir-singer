@@ -4,6 +4,7 @@
 谱上写的强弱照旧，这里只在它上下浮动；单独写了力度的音不动；快慢最多差百分之一秒多，和合唱还是对齐的。
 """
 from bisect import bisect_right
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -13,8 +14,22 @@ LATE = .012                                  # 一个和弦整个早晚最多多
 SPREAD = .014                                # 一个和弦从第一个音到最后一个音最多多少秒
 
 
-def play(line):
-    """返回 [(力度加减多少, 晚多少秒按下, 早多少秒松开)]，和 line.notes 一一对应。同一份谱子每次都一样。"""
+@dataclass(frozen=True)
+class Style:
+    """用户在“钢琴高级选项”里调的。前四个只在真人感开着时有用，hold 只在踩踏板时有用。"""
+    wave: float = 1.0                        # 句子里的起伏有多大，0 是没有
+    contrast: float = 0.0                    # 响的段落更响、轻的段落更轻，0 是照谱上写的
+    hands: float = 0.0                       # 正数是右手突出，负数是左手突出
+    loose: float = 1.0                       # 和弦里的音错开多少、快慢松一点还是紧一点
+    hold: float = 1.0                        # 踏板踩多久：1 是踩到该换的时候，越小抬得越早，越干净
+
+
+def play(line, strengths=None):
+    """返回 [(力度加减多少, 晚多少秒按下, 早多少秒松开)]，和 line.notes 一一对应。同一份谱子每次都一样。
+
+    strengths 是照谱子弹时每个音的力度，段落对比要用。
+    """
+    style = line.style
     notes = line.notes
     if not notes:
         return []
@@ -42,16 +57,22 @@ def play(line):
     free = np.array([n.strength is None for n in notes])
     if free.any():                           # 平均下来不比原来响，不会盖过人声
         change -= change[free].mean()
-    change = np.clip(change + random.normal(0, 1.6, len(notes)), -MOST, MOST) * free
+    change = np.clip(change * style.wave + random.normal(0, 1.6, len(notes)) * min(style.loose, 1), -MOST, MOST)
+    if style.contrast and strengths:
+        strengths = np.array(strengths, float)
+        change += style.contrast * (strengths - strengths.mean())
+    if style.hands and len({n.hand for n in notes}) > 1:
+        change += style.hands * np.where([n.hand == "1" for n in notes], 12, -12)
+    change *= free
 
     late, early, drift = np.zeros(len(notes)), np.zeros(len(notes)), 0.0
     for chord in chords:
         drift = .7 * drift + random.normal(0, .0035)
-        whole = float(np.clip(drift, -LATE, LATE))
-        gap = min(SPREAD / max(len(chord) - 1, 1), .005) * random.uniform(.5, 1)
+        whole = float(np.clip(drift, -LATE, LATE)) * style.loose
+        gap = min(SPREAD / max(len(chord) - 1, 1), .005) * random.uniform(.5, 1) * style.loose
         for k, i in enumerate(chord):        # 从低到高差一点点；最上面的旋律音不等别人
             late[i] = whole + (gap * k if k < len(chord) - 1 or len(chord) < 3 else 0)
-            early[i] = random.uniform(.0, .12) * min(notes[i].end - notes[i].start, .4)
+            early[i] = random.uniform(.0, .12) * min(style.loose, 1) * min(notes[i].end - notes[i].start, .4)
     return [(float(c), float(a), float(b)) for c, a, b in zip(change, late, early)]
 
 
