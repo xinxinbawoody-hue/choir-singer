@@ -2,9 +2,7 @@
 import ctypes
 import itertools
 import os
-import shutil
 import sys
-import tempfile
 import threading
 import time
 import tkinter as tk
@@ -92,48 +90,37 @@ def density():
         objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
         send = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
         get = lambda kind, thing, name: ctypes.CFUNCTYPE(kind, ctypes.c_void_p, ctypes.c_void_p)(send)(thing, objc.sel_registerName(name))
-        screen = get(ctypes.c_void_p, objc.objc_getClass(b"NSScreen"), b"mainScreen")
-        return max(1, round(get(ctypes.c_double, screen, b"backingScaleFactor"))) if screen else 1
+        screens = get(ctypes.c_void_p, objc.objc_getClass(b"NSScreen"), b"screens")
+        pick = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long)(send)
+        screens = [pick(screens, objc.sel_registerName(b"objectAtIndex:"), i) for i in range(get(ctypes.c_long, screens, b"count"))]
+        # 接了几块屏幕就按最清楚的那块画，窗口拖到哪块都不糊
+        return max([1] + [round(get(ctypes.c_double, screen, b"backingScaleFactor")) for screen in screens])
     except (OSError, AttributeError):
         return 1
 
 
-@lru_cache(1)
-def _folder():
-    import atexit
-    folder = tempfile.mkdtemp(prefix="choir-singer-")
-    atexit.register(shutil.rmtree, folder, True)
-    return Path(folder)
-
-
 class Picture:
-    """画布或按钮上的图片。高清屏上，Tk 自己的图片会被放大一倍、变模糊，所以换成系统的图片；它只能从文件读。"""
-
-    count = 0
+    """画布或按钮上的图片。高清屏上，Tk 自己的图片会被放大一倍、变模糊，所以换成系统画的（sharp.py）。"""
 
     def __init__(self, picture, master):
         """picture 的宽和高都是屏幕上的 density() 倍。"""
-        self.size = picture.size
-        if density() == 1 or "nsimage" not in master.tk.splitlist(master.tk.call("image", "types")):
-            self.native, self.photo = None, ImageTk.PhotoImage(self._small(picture), master=master)
-            self.name = str(self.photo)
-            return
-        Picture.count += 1
-        self.tk, self.name, self.native = master.tk, f"native{Picture.count}", True
-        self.tk.call("image", "create", "nsimage", self.name, *self._options(picture))
+        self.size, self.tk, self.native = picture.size, master.tk, None
+        if density() > 1:
+            from . import sharp
+            if sharp.ready(master.tk):
+                self.native = sharp.Sharp(master.tk, picture, density())
+                self.name = self.native.name
+                return
+        self.photo = ImageTk.PhotoImage(self._small(picture), master=master)
+        self.name = str(self.photo)
 
     def _small(self, picture):
         return picture.reduce(density()) if density() > 1 else picture
 
-    def _options(self, picture):
-        file = _folder() / f"{self.name}.tif"
-        picture.save(file, dpi=(72 * density(), 72 * density()))
-        return "-source", str(file), "-as", "file", "-width", picture.width // density(), "-height", picture.height // density()
-
     def paste(self, picture):
         """换成同样大小的另一张。"""
         if self.native:
-            self.tk.call(self.name, "configure", *self._options(picture))
+            self.native.paste(picture, density())
         else:
             self.photo.paste(self._small(picture))
 
@@ -144,8 +131,7 @@ class Picture:
         if self.native:
             try:
                 self.tk.call("image", "delete", self.name)
-                (_folder() / f"{self.name}.tif").unlink(missing_ok=True)
-            except (tk.TclError, RuntimeError, OSError):
+            except (tk.TclError, RuntimeError):
                 pass                         # 窗口已经关了
 
 
