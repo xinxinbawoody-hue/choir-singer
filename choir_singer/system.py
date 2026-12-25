@@ -255,6 +255,27 @@ def keep_still(window):
     user.SetClassLongPtrW(child, -26, (user.GetClassLongPtrW(child, -26) or 0) & ~3)
 
 
+def in_front():
+    """用户正在用的是不是这个软件：切换到别的软件以后就不是了。"""
+    if sys.platform == "win32":
+        user, owner = ctypes.WinDLL("user32"), ctypes.c_uint32()
+        user.GetForegroundWindow.restype = ctypes.c_void_p
+        window = user.GetForegroundWindow()
+        user.GetWindowThreadProcessId(ctypes.c_void_p(window), ctypes.byref(owner))
+        return window is None or owner.value == os.getpid()                  # 正在切换的一瞬间没有窗口在前面
+    if MAC:
+        try:
+            objc = ctypes.CDLL("/usr/lib/libobjc.dylib")
+            objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
+            objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
+            send = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
+            get = lambda kind, thing, name: ctypes.CFUNCTYPE(kind, ctypes.c_void_p, ctypes.c_void_p)(send)(thing, objc.sel_registerName(name))
+            return get(ctypes.c_bool, get(ctypes.c_void_p, objc.objc_getClass(b"NSApplication"), b"sharedApplication"), b"isActive")
+        except (OSError, AttributeError):
+            return True
+    return True
+
+
 def veil(window, then=lambda: None):
     """新窗口刚出来时是空的，里面的东西 Windows 一个一个画，看着像一层一层叠上去。先让它透明，里面都画完了再一起露出来。
 

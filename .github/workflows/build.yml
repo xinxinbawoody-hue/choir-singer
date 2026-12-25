@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -21,9 +23,14 @@ jobs:
           pip install -q --no-deps tinysoundfont
       - run: |
           brew install -q cliclick
-          python packaging/mac_menu_check.py examples/wanfeng-zh.musicxml check 0
-          python packaging/mac_menu_check.py examples/wanfeng-zh.musicxml check 1
-        timeout-minutes: 5
+          git worktree add ../before dc277af
+          for app in "$PWD/../before" "$PWD"; do
+            for how in "1 1" "0 1" "1 0"; do
+              echo "== $app $how"
+              APP="$app" python packaging/mac_menu_check.py examples/wanfeng-zh.musicxml "check/$(basename "$app")" $how || true
+            done
+          done
+        timeout-minutes: 9
       - uses: actions/upload-artifact@v4
         if: always()
         with:

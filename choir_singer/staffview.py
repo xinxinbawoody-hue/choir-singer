@@ -102,6 +102,7 @@ class StaffView:
         self.force = ctk.CTkEntry(tools, width=58, height=32, corner_radius=8, border_width=1, border_color=EDGE, fg_color=CARD,
                                   text_color=INK, justify="center", font=self.app._font(12))
         self._explain(self.force, t("选中的音弹多重、唱多响：1 到 127，空着就跟着谱上的 p、f 走"), "").pack(side="left")
+        self.force.bind("<space>", lambda e: (self.canvas.focus_set(), self.app.after_idle(self.app.toggle), "break")[2])     # 数字里没有空格，按了就是想播放
         self.force.bind("<Return>", lambda e: (self.canvas.focus_set(), "break")[1])
         self.force.bind("<Escape>", lambda e: (self._show_force(), self.canvas.focus_set(), "break")[2])
         self.force.bind("<FocusIn>", lambda e: self.force.after_idle(self.force.select_range, 0, "end"), add="+")    # 直接打数字就换掉原来的
@@ -409,14 +410,14 @@ class StaffView:
                 self.select([name])
             self.drag = event.y, 0
             self.among = name if len(self.selected) > 1 else None
-            if not self.app.player.playing:
+            if not self.app.sounding:
                 self.app.sound(self.selected if name in self.selected else [name])
                 times = self.app.score.times.get(name)
                 if times:                    # 从选中的音开始播放
                     self.app._seek(times[0], show=False)
         else:
             self.select([])
-            if row is not None and not self.app.player.playing:
+            if row is not None and not self.app.sounding:
                 at = self._time_at(i, row, self.canvas.canvasx(event.x))
                 if at is not None:
                     self.app._seek(at, show=False)
@@ -508,7 +509,7 @@ class StaffView:
                     self.selected.append(beside)
             elif beside:
                 self.select([beside], show=True)
-                if not self.app.player.playing:
+                if not self.app.sounding:
                     self.app.sound([beside])
         except EditError as e:
             self.app.tell(t(str(e)))
@@ -1668,7 +1669,7 @@ class StaffView:
         def draw():
             self.ahead = None
             hidden = self.app.under_bottom()
-            if hidden and not self.away and not self.drag and not self.app.player.playing:
+            if hidden and not self.away and not self.drag and not self.app.sounding:
                 self._show(spare=hidden)
         self.ahead = self.canvas.after(600, draw)
 
@@ -1771,7 +1772,7 @@ class StaffView:
         if not c.canvasy(0) <= top or not bottom <= c.canvasy(c.winfo_height()):
             self._go_to_system(i, r)
         self._look_across(x)
-        if not self.app.player.playing:
+        if not self.app.sounding:
             c.delete("glimpse")
             c.create_line(x + .5 * g, top, x + .5 * g, bottom, fill=shade(ACCENT), width=2 * self.s, tags="glimpse")
             c.after(1500, lambda: c.winfo_exists() and c.delete("glimpse"))
@@ -1831,7 +1832,7 @@ class StaffView:
         """移动播放光标；follow 时画面跟着翻。只有播放的时候才画出来。"""
         place = self._place_at(seconds)
         c = self.canvas
-        if not self.app.player.playing or not place or not self.pages[place[0]]:
+        if not self.app.sounding or not place or not self.pages[place[0]]:
             c.delete("playhead")
             return
         i, r, x = place

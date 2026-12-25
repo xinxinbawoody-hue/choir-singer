@@ -87,7 +87,7 @@ class Tabs(tk.Frame):
         """有变化才重新画。"""
         app = self.app
         now = [(name, work is app.work, bool(work.document) and app.unsaved(work), work.singing and round((work.progress or (0,))[0] * 100),
-                bool(work.news)) for name, work in zip(titles(app.works), app.works)]
+                bool(work.news), app.player.playing and app.on_air is work) for name, work in zip(titles(app.works), app.works)]
         look = now, self.winfo_width()
         if look == self.shown and not force:
             return
@@ -97,15 +97,15 @@ class Tabs(tk.Frame):
         self.configure(background=shade(PAGE))
         px, plus = self._px, self._px(34)
         wide = max(px(70), min(px(self.WIDEST), (max(self.winfo_width(), px(300)) - plus) // len(now) - px(4)))
-        for i, (name, here, unsaved, sung, news) in enumerate(now):
-            self._tab(app.works[i], name, here, unsaved, sung, news).place(x=i * (wide + px(4)), y=0, width=wide, height=px(32))
+        for i, (name, here, unsaved, sung, news, sounding) in enumerate(now):
+            self._tab(app.works[i], name, here, unsaved, sung, news, sounding).place(x=i * (wide + px(4)), y=0, width=wide, height=px(32))
         add = tk.Label(self, text="＋", font=self.font, cursor="hand2", background=shade(PAGE), foreground=shade(SOFT))
         add.place(x=len(now) * (wide + px(4)), y=0, width=plus - px(4), height=px(32))
         add.bind("<Button-1>", lambda e: app.open_page())
         add.bind("<Enter>", lambda e: (add.configure(foreground=shade(INK)), app.tell(t("再打开一份谱子，现在的不会关掉"))))
         add.bind("<Leave>", lambda e: add.configure(foreground=shade(SOFT)))
 
-    def _tab(self, work, name, here, unsaved, sung, news):
+    def _tab(self, work, name, here, unsaved, sung, news, sounding):
         app, px, face = self.app, self._px, self.bold if here else self.font
         back = shade(CARD if here else QUIET)
         tab = tk.Frame(self, background=back, highlightthickness=1, highlightbackground=shade(ACCENT if here else EDGE), cursor="hand2")
@@ -119,6 +119,10 @@ class Tabs(tk.Frame):
             state = tk.Label(tab, text="✓" if sung is False else f"♪ {sung}%", font=self.font, background=back, foreground=shade(ACCENT))
             state.pack(side="right", padx=(0, px(4)))
             parts.append(state)
+        if sounding:                         # 正在播放的是这一份
+            speaker = tk.Label(tab, text="►", font=self.font, background=back, foreground=shade(ACCENT))
+            speaker.pack(side="left", padx=(px(8), 0))
+            parts.append(speaker)
         words = tk.Label(tab, font=face, anchor="w", background=back, foreground=shade(INK if here else SOFT))
         words.pack(side="left", fill="both", expand=True, padx=(px(10), 0))
         parts.append(words)

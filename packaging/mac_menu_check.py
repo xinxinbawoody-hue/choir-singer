@@ -3,6 +3,7 @@
 python packaging/mac_menu_check.py 谱子 文件夹 忙不忙(0/1)
 """
 import ctypes
+import os
 import subprocess
 import sys
 import threading
@@ -11,10 +12,10 @@ import tkinter as tk
 import traceback
 from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parent.parent)]
+sys.path[:0] = [os.environ.get("APP", str(Path(__file__).resolve().parent.parent))]
 
 
-def main(score, folder, busy):
+def main(score, folder, busy, options):
     from choir_singer import app as A, popup, sharp
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -46,9 +47,9 @@ def main(score, folder, busy):
 
     def report(name):
         tops = [w for w in a.winfo_children() if isinstance(w, tk.Toplevel) and w.winfo_viewable()]
-        seen = windows()
-        print(f"{'ok ' if len(seen) - 1 == len(tops) <= 1 else 'BAD'} {name:30} on screen {seen} tk {[(type(w).__name__, w.winfo_width(), w.winfo_height()) for w in tops]} open {a.popup is not None if hasattr(a, 'popup') else None}", flush=True)
-        subprocess.run(["screencapture", "-x", str(folder / f"{busy}-{name}.png")])
+        seen, more = windows(), a.piano_box is not None and a.piano_box.winfo_exists()
+        print(f"{'ok ' if len(seen) - 1 == len(tops) <= 1 + more else 'BAD'} {name:30} on screen {seen} tk {[(type(w).__name__, w.winfo_width(), w.winfo_height()) for w in tops]} open {a.popup is not None if hasattr(a, 'popup') else None}", flush=True)
+        subprocess.run(["screencapture", "-x", str(folder / f"{busy}{options}-{name}.png")])
 
     def play():
         """一步一步做，每一步之间让软件正常转。yield 的是等几秒。"""
@@ -67,6 +68,10 @@ def main(score, folder, busy):
         spots = [f"{w.winfo_rootx() + w.winfo_width() // 2},{w.winfo_rooty() + w.winfo_height() // 2}" for w in find(a)]
         print("menus", spots, windows(), flush=True)
         yield 1
+        if options == "1":
+            a.piano_options()
+            yield 2
+            report("piano options")
         mouse(f"c:{spots[4]}")
         yield 2
         report("one menu")
@@ -91,11 +96,20 @@ def main(score, folder, busy):
         subprocess.Popen(["osascript", "-e", 'tell application "Finder" to activate'])
         yield 3
         report("other program in front")
-        subprocess.Popen(["osascript", "-e", 'tell application "System Events" to set frontmost of (first process whose unix id is %d) to true' % __import__("os").getpid()])
+        subprocess.Popen(["osascript", "-e", 'tell application "System Events" to set frontmost of (first process whose unix id is %d) to true' % os.getpid()])
         yield 3
         report("back again")
+        if a.piano_box is not None and a.piano_box.winfo_exists():
+            mouse(f"c:{spots[4]}")
+            yield 1
+            a.piano_box.destroy()
+            yield 1
+            report("options closed under a menu")
+            mouse("kp:esc")
+            yield 1
+            report("escape at the end")
         a.working = False
-        __import__("os")._exit(0)
+        os._exit(0)
     steps = play()
 
     def step():
@@ -103,7 +117,7 @@ def main(score, folder, busy):
             wait = next(steps)
         except Exception:
             traceback.print_exc()
-            __import__("os")._exit(1)
+            os._exit(1)
         a.after(round(wait * 1000), step)
     a.after(2000, step)
     a.mainloop()

@@ -286,6 +286,9 @@ def close(app, event=None):
     if popup is None or event is not None and popup.inside(event.widget):
         return False
     app.popup = None
-    popup.on_close()
-    popup.destroy()
+    try:
+        popup.on_close()
+    finally:
+        popup.destroy()
+        app.after_idle(app.keep_keys)
     return True
