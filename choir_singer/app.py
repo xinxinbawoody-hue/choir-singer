@@ -616,12 +616,21 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _show_bottom(self):
         """按选好的样子摆底栏。正在演唱时，进度总要看得见。"""
         on = self.shown["bottom"]
+        rows = 1 if on else 3 if self.working else 4        # 藏起来：谱子一下盖到底栏上面，底栏再在下面悄悄拿走，不会留下旧的画面
+        if rows > 1 and any(strip.winfo_manager() == "grid" for strip in self.strips[:2]):
+            if self.view == "staff":
+                self.staff.ready()
+            self.drop.grid(rowspan=rows)
+            tk.Misc.lift(self.drop)
+            self.handle.grid(row=5, sticky="e", padx=0, pady=(4, 0))
+            self.update_idletasks()
         for row, (strip, show) in enumerate(zip(self.strips, (on and self.shown["effects"], on, on and self.shown["words"] or self.working)), 2):
             if show:
                 strip.place_forget()
                 strip.grid(row=row, sticky="ew", pady=(10 if row == 4 else 14, 0))
             else:
                 strip.grid_forget()
+        self.drop.grid(rowspan=rows)
         self.staff.show_bottom(on)
         self.handle.configure(text=(t("▾ 收起底栏") if on else t("▴ 显示底栏")) + ("" if MAC else "  F9"))
         if on and self.strips[2].winfo_manager():        # 放在说明那一行的右边，不另外占地方

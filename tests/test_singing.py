@@ -78,6 +78,18 @@ class LyricsTest(unittest.TestCase):
         self.assertEqual(spell("take,Death's")[1], [])
         self.assertEqual(spell("blorgth,", "blorgth", "blorgth!")[1], ["blorgth"])      # 同一个词只说一次
 
+    def test_every_character_stays_on_its_own_note(self):
+        """中英文紧挨着、一字多音、漏了连字符，混在一起也不能错开一个音。"""
+        random = np.random.default_rng(1)
+        pieces = (["长"], ["两"], ["soul"], ["Hal", "+le"], ["-"], ["Con", "sumed"], ["ri", "+ri", "+rise"], ["+两"])
+        for _ in range(300):
+            line = [x for k in random.integers(0, len(pieces), 12) for x in pieces[k]]
+            for word, sound in zip(line, spell(*line)[0]):
+                if word.strip("+") in "长两":
+                    self.assertIn(sound, [("l", "y ang")] if "两" in word else [("ch", "ang"), ("zh", "ang")], line)
+                elif word == "-":
+                    self.assertIsNone(sound)
+
     def test_ordinary_words_are_not_stutters(self):
         self.assertEqual(spell("Ma", "+ma")[0], [("m", "aa"), ("m", "ax")])
         self.assertEqual(spell("la", "+la", "+la")[0], [("l", "aa")] * 3)

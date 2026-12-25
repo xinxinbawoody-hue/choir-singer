@@ -141,8 +141,8 @@ def to_sounds(notes, bank, latin="english"):
             i += 1
         else:
             where, j = [i], i + 1            # 收集同一个单词的所有音节
-            while j < len(notes) and (not notes[j].lyric or notes[j].joined
-                                      or _letters(notes[j - 1].lyric or "").endswith("'") and _letters(notes[j].lyric) == "t"):
+            while j < len(notes) and (not notes[j].lyric or not HANZI.search(notes[j].lyric) and (
+                    notes[j].joined or _letters(notes[j - 1].lyric or "").endswith("'") and _letters(notes[j].lyric) == "t")):
                 if notes[j].lyric:
                     where.append(j)
                 j += 1
@@ -161,7 +161,8 @@ def _mended(notes):
     """漏了连字符的词接起来：Con sumed 是 consumed。后一半单独不是词、接上前面才是的，才这样做。"""
     notes, last = list(notes), None
     for i, n in enumerate(notes):
-        if not n.lyric:
+        if not n.lyric or not _letters(n.lyric):             # 汉字不是哪个英文词的后一半
+            last = i if n.lyric else last
             continue
         before = notes[last] if last is not None else None
         words, after = english_words(), next((x for x in notes[i + 1:] if x.lyric), None)
