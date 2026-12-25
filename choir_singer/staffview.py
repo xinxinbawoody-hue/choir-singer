@@ -115,6 +115,18 @@ class StaffView:
         self._explain(self.bottom_button, t("打开或收起最下面的演唱和播放那几行"), "F9").pack(side="right", padx=(0, 8))
         self.about = ctk.CTkLabel(tools, text="", font=self.app._font(12), text_color=SOFT, anchor="w")
         self.about.pack(side="left", padx=(14, 8), fill="x", expand=True)
+        tools.bind("<Configure>", lambda e: self._fit_tools(tools, e.width), add="+")
+
+    def _fit_tools(self, tools, wide):
+        """窗口窄得放不下时，先不要“底栏”按钮：右下角还有一个一样的，挤掉半个字更难看。"""
+        packed = [x for x in tools.winfo_children() if x.winfo_manager() and x is not self.bottom_button and x is not self.about]
+        room = lambda x: x.winfo_reqwidth() + sum(p for p in _both(x.pack_info()["padx"]))
+        fits = sum(map(room, packed)) + self.bottom_button.winfo_reqwidth() + 8 * self.s <= wide
+        if fits != bool(self.bottom_button.winfo_manager()):
+            if fits:
+                self.bottom_button.pack(side="right", padx=(0, 8), after=self.side_button)
+            else:
+                self.bottom_button.pack_forget()
 
     def show_side(self, on):
         self.side_button.configure(fg_color=QUIET_PRESSED if on else QUIET)
@@ -1662,9 +1674,10 @@ class StaffView:
 
     def _recolor(self):
         self.canvas.configure(background=shade(PAGE))
-        for key in self.keys.values():
-            key.redraw()
         self.engrave_soon()
+        opened = self.close_marks()          # 面板上的字是画上去的，换颜色要重新开
+        if opened:
+            self.canvas.after_idle(self.open_repeats if opened == "repeats" else self.open_marks)
 
     def set_zoom(self, factor, at=None):
         """放大或缩小。at 是画面里不动的那一点，没有就是中间。"""
@@ -1843,6 +1856,11 @@ class StaffView:
         self.canvas.focus_set()
 
 
+def _both(pad):
+    """左右各留多宽。Tk 给的可能是一个数，也可能是两个。"""
+    return pad if isinstance(pad, tuple) else (pad, pad)
+
+
 def _x_of(points, at):
     """points 是 [(第几拍, x)]，算出第 at 拍在哪里。"""
     return next((a[1] + (b[1] - a[1]) * float((at - a[0]) / (b[0] - a[0])) for a, b in zip(points, points[1:]) if at < b[0]), points[-1][1])
@@ -1910,6 +1928,7 @@ class NoteKey(tk.Label):
         self.bind("<Button-1>", lambda e: self.usable and command())
         self.bind("<Enter>", lambda e: self._hover(True))
         self.bind("<Leave>", lambda e: self._hover(False))
+        on_recolor(self, self.redraw)
         self.redraw()
 
     def _hover(self, over):

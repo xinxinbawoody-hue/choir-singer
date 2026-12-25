@@ -44,7 +44,7 @@ from .staffview import SPACES, NoteKey, StaffView
 from .system import CTRL, MAC, keep_input_method_out, keep_still, no_black, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
-                    QUIET_PRESSED, SOFT, fold, on_recolor, shade)
+                    QUIET_PRESSED, SOFT, fold, on_recolor, set_look, shade)
 from .timeline import ROW, RULER, Timeline
 
 SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显示时再翻译
@@ -86,6 +86,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.keep_wait = self.settle_wait = None         # 排着队的：保存设置、读出改过的旋律
         self.staff_busy = False
         self.checking = None                 # 检查结果的窗口
+        self.look = settings.get("look") or "system"
+        set_look(self, self.look)
         self.view = settings.get("view") if settings.get("view") in VIEWS else "staff"
         self.side_open = settings.get("side") is not False
         self.shown = {k: settings.get(f"show_{k}") is not False for k in ("bottom", "effects", "words")}      # 整个底栏、效果那一行、最底下的说明
@@ -813,6 +815,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         card.on_close = lambda: turn("▸")
         turn("▾")
         card.show(self.hint.winfo_rootx(), self.hint.winfo_rooty() + self.hint.winfo_height() + 4)
+
+    def choose_look(self, look):
+        """浅色、深色，或者跟着系统。"""
+        self.look = look
+        settings.put("look", look)
+        set_look(self, look)
 
     def _switch_language(self, name):
         """换语言：重新画一遍界面，保留已经打开的谱子和做过的选择。"""
