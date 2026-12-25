@@ -87,6 +87,16 @@ class PedalTest(unittest.TestCase):
         count = pedal.add(self.document, self.piano, replace=True)
         self.assertEqual(pedal.written(self.document, self.piano), count)
 
+    def test_written_pedal_first_then_the_users_choice(self):
+        line = next(line for line in read_tree(self.document.root).lines if line.piano)
+        self.assertTrue(line.pedalled and not line.guessed and line.pedal == line.own and not line.drawn)
+        line.use_auto(True)
+        self.assertTrue(line.over and line.pedal == line.auto and line.drawn)
+        pedal.clear(self.document, self.piano)
+        line = next(line for line in read_tree(self.document.root).lines if line.piano)
+        line.use_auto(True)                  # 没有写的，就没有要盖过去的
+        self.assertTrue(line.guessed and not line.over and line.pedal == line.auto and not line.pedalled)
+
     def test_nothing_to_pedal(self):
         with self.assertRaises(EditError):
             pedal.add(self.document, self.piano, chosen=set())

@@ -134,6 +134,8 @@ def _contents(app):
                 (tick(app.clicking, t("节拍器")), "", app.toggle_clicks),
                 *((tick(on, t(words)), "", lambda row=row, change=change: change(row)) for row in app.rows[:] if has_pedal(row.line)
                   for on, words, change in ((row.line.lively, "钢琴弹得更像真人", app._lively), (row.line.pedalled, "钢琴踩踏板", app._pedal))),
+                *((tick(row.line.over, t("踏板用自动的，不用谱上写的")), "", lambda row=row: app._own_pedal(row, not row.line.over))
+                  for row in app.rows if row.line.own and has_pedal(row.line)),
                 *([(t("钢琴高级选项…"), "", app.piano_options)] if any(has_pedal(row.line) for row in app.rows) else []),
                 (tick(app.counting, t("播放以前先数一小节")), "", app.toggle_counting), None, t("放慢练习"),
                 *((tick(round(app.player.speed * 100) == k, f"{k}%"), "", lambda k=k: app.set_speed(k)) for k in (100, 90, 80, 70, 60, 50))]))]

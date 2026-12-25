@@ -19,6 +19,7 @@ from .engraving import GAP, SCALE
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength, set_words,
                     strength, stretch, tempo_word)
+from .piano import pressed
 from .popup import Popup, ToolWindow, close as close_popup
 from .score import HANZI
 from .signdialog import ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_words
@@ -102,6 +103,7 @@ class StaffView:
         self.force = ctk.CTkEntry(tools, width=58, height=32, corner_radius=8, border_width=1, border_color=EDGE, fg_color=CARD,
                                   text_color=INK, justify="center", font=self.app._font(12))
         self._explain(self.force, t("选中的音弹多重、唱多响：1 到 127，空着就跟着谱上的 p、f 走"), "").pack(side="left")
+        self.force.bind("<space>", lambda e: (self.canvas.focus_set(), self.app.after_idle(self.app.toggle), "break")[2])     # 数字里没有空格，按了就是想播放
         self.force.bind("<Return>", lambda e: (self.canvas.focus_set(), "break")[1])
         self.force.bind("<Escape>", lambda e: (self._show_force(), self.canvas.focus_set(), "break")[2])
         self.force.bind("<FocusIn>", lambda e: self.force.after_idle(self.force.select_range, 0, "end"), add="+")    # 直接打数字就换掉原来的
@@ -409,14 +411,14 @@ class StaffView:
                 self.select([name])
             self.drag = event.y, 0
             self.among = name if len(self.selected) > 1 else None
-            if not self.app.player.playing:
+            if not self.app.sounding:
                 self.app.sound(self.selected if name in self.selected else [name])
                 times = self.app.score.times.get(name)
                 if times:                    # 从选中的音开始播放
                     self.app._seek(times[0], show=False)
         else:
             self.select([])
-            if row is not None and not self.app.player.playing:
+            if row is not None and not self.app.sounding:
                 at = self._time_at(i, row, self.canvas.canvasx(event.x))
                 if at is not None:
                     self.app._seek(at, show=False)
@@ -508,7 +510,7 @@ class StaffView:
                     self.selected.append(beside)
             elif beside:
                 self.select([beside], show=True)
-                if not self.app.player.playing:
+                if not self.app.sounding:
                     self.app.sound([beside])
         except EditError as e:
             self.app.tell(t(str(e)))
@@ -734,8 +736,10 @@ class StaffView:
         box.grid_of([(x, add(lambda d, x=x: set_dynamic(d, names(), x))) for x in DYNAMICS + MORE_DYNAMICS], 6, t("强弱，写在选中的第一个音那里"))
         box.grid_of([(t("写文字（表情、速度）…"), self.edit_words)], 1, t("文字，写在选中的音上面，例如 dolce、More intense"), plain=True)
         line = lambda text: add(lambda d: add_line(d, names(), text))
-        box.grid_of([(t("渐强  ＜"), line("crescendo")), (t("渐弱  ＞"), line("diminuendo")), (t("踏板线"), line("pedal")),
-                     (t("自动加踏板"), self.app.auto_pedal), (t("歌词延长线（加上或去掉）"), self.toggle_extend)], 3, t("线，画在选中的一段音下面"), plain=True)
+        box.grid_of([(t("渐强  ＜"), line("crescendo")), (t("渐弱  ＞"), line("diminuendo")), (t("歌词延长线（加上或去掉）"), self.toggle_extend)], 3,
+                    t("线，画在选中的一段音下面"), plain=True)
+        box.grid_of([(t("加踏板线"), line("pedal")), (t("自动加踏板"), self.app.auto_pedal), (t("去掉所有踏板线"), self.app.clear_pedal)], 3,
+                    t("钢琴踏板。先选中一段音再点“加踏板线”；点谱上的踏板线，拖两头改长短，按 Delete 删掉"), plain=True)
         word = lambda text: lambda: self._edit(list(self.selected), lambda d, names=names(): tempo_word(d, names, text))
         box.grid_of([(t("渐慢 rit."), word("rit.")), (t("渐快 accel."), word("accel.")), (t("回原速 a tempo"), word("a tempo"))], 3,
                     t("速度变化，从选中的第一个音开始；再点一次就去掉"), plain=True)
@@ -1113,6 +1117,57 @@ class StaffView:
                 if bars and bars[-1] + 1 in self.breaks:
                     c.create_text(system.right + .3 * g, page.top + system.top - 1.6 * g, text="↵", anchor="e", fill=shade(ACCENT),
                                   font=(FONT, -round(2.2 * g)), tags="break")
+
+    def draw_pedal(self):
+        """自动踏板不写在谱子里，用彩色的虚线画在钢琴下面，和谱子自己的踏板线分得清。"""
+        c, g, color = self.canvas, self.gap, shade(ACCENT)
+        c.delete("auto")
+        if not self.pages or not self.app.score:
+            return
+        for row in self.app.rows:
+            if not row.line.drawn:
+                continue
+            pieces = {}                      # 每一行谱上有哪几段：反复的地方只画一次
+            for down, up in pressed(row.line):
+                for i, r, x0, x1, first, last in self._pieces(down, up):
+                    pieces.setdefault((i, r), {}).setdefault(round(x0), (x0, x1, first, last))
+            part = self.app._part_of(row)
+            for (i, r), spans in pieces.items():
+                y = self._under(i, r, part)
+                for x0, x1, first, last in spans.values():
+                    c.create_line(x0, y, x1, y, fill=color, width=1.3 * self.s, dash=(4, 3), tags="auto")
+                    for x in [x0] * first + [x1] * last:
+                        c.create_line(x, y, x, y - .9 * g, fill=color, width=1.3 * self.s, tags="auto")
+                c.create_text(min(spans.values())[0], y + .25 * g, text=t("自动踏板"), anchor="nw", fill=color, font=(FONT, -max(round(1.5 * g), 8)), tags="auto")
+
+    def _pieces(self, down, up):
+        """从 down 秒到 up 秒画在哪里：[(第几页, 第几行谱, 左, 右, 是不是开头, 是不是结尾)]，换行就分成几段。"""
+        a, b, g = self._place_at(down), self._place_at(up - .01), self.gap
+        if not a or not b or b < a:          # 反复回到了前面：画到这一行的最后
+            b = a and (*a[:2], self.pages[a[0]].systems[a[1]].right)
+        found, at = [], a and a[:2]
+        while at and at <= b[:2]:
+            i, r = at
+            system = self.pages[i].systems[r]
+            left = a[2] if at == a[:2] else min((x for _, pi, pr, x in self.path if (pi, pr) == at), default=system.left)
+            right = b[2] - .2 * g if at == b[:2] else system.right
+            if right - left > .5 * g:
+                found.append((i, r, left, right, at == a[:2], at == b[:2]))
+            at = (i, r + 1) if r + 1 < len(self.pages[i].systems) else (i + 1, 0) if i + 1 < len(self.pages) and self.pages[i + 1].systems else None
+        return found
+
+    def _under(self, i, r, part):
+        """这一行谱上，第 part 个声部下面空着的地方有多高。"""
+        page, document, g = self.pages[i], self.app.document, self.gap
+        system = page.systems[r]
+        table = [p for p in range(len(document.parts)) for _ in range(document.staves(p))]
+        k = len(table) - 1 - table[::-1].index(part)
+        k = k if len(table) == len(system.staves) else len(system.staves) - 1
+        bottom = system.staves[k][1]
+        below = system.staves[k + 1][0] if k + 1 < len(system.staves) else None
+        things = [y + .5 * g for x, y, row in page.spots.values() if row == r] + [m[6] for m in page.marks if m[1] == r and m[0] != "extend"]
+        low = max([bottom + 1.5 * g] + [y for y in things if y > bottom and (below is None or y < below - 2 * g)]) + 1.6 * g
+        return page.top + (low if below is None else min(low, below - 1.5 * g))
 
     # ---------- 小节、拍号和调号 ----------
     def add_measure(self):
@@ -1651,6 +1706,7 @@ class StaffView:
         if fresh:
             self._draw_heading()
             self._draw_breaks()
+            self.draw_pedal()
             self._mark(self.drag[1] if self.drag else 0)
         self.move_to(self.app.timeline.position)
 
@@ -1668,7 +1724,7 @@ class StaffView:
         def draw():
             self.ahead = None
             hidden = self.app.under_bottom()
-            if hidden and not self.away and not self.drag and not self.app.player.playing:
+            if hidden and not self.away and not self.drag and not self.app.sounding:
                 self._show(spare=hidden)
         self.ahead = self.canvas.after(600, draw)
 
@@ -1771,7 +1827,7 @@ class StaffView:
         if not c.canvasy(0) <= top or not bottom <= c.canvasy(c.winfo_height()):
             self._go_to_system(i, r)
         self._look_across(x)
-        if not self.app.player.playing:
+        if not self.app.sounding:
             c.delete("glimpse")
             c.create_line(x + .5 * g, top, x + .5 * g, bottom, fill=shade(ACCENT), width=2 * self.s, tags="glimpse")
             c.after(1500, lambda: c.winfo_exists() and c.delete("glimpse"))
@@ -1793,6 +1849,7 @@ class StaffView:
         """旋律重新读过了，光标走的路也要重新算。"""
         if self.pages:
             self._trace()
+            self.draw_pedal()
 
     def _trace(self):
         """每个时刻光标应该在哪里。"""
@@ -1831,7 +1888,7 @@ class StaffView:
         """移动播放光标；follow 时画面跟着翻。只有播放的时候才画出来。"""
         place = self._place_at(seconds)
         c = self.canvas
-        if not self.app.player.playing or not place or not self.pages[place[0]]:
+        if not self.app.sounding or not place or not self.pages[place[0]]:
             c.delete("playhead")
             return
         i, r, x = place

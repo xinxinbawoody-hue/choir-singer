@@ -13,6 +13,7 @@
 - 底部的控制栏和说明文字可以藏起来（点“底栏”、按 F9 或用“视图”菜单），标题下面的提示默认收成一行。
 - 谱子上的文字（dolce、More intense、rit. 这类）点一下就能改，也可以加新的。
 - 菜单和小窗口一次全部出现，不再一项一项叠出来。
+- 可以选浅色、深色或跟随系统（“视图”菜单）。在 Mac 的高清屏上，五线谱和按钮图案都是清楚的。
 - 排练记号（带方框的 A、B、C1）可以加、改字、去掉：点它就能改，加新的按 Ctrl+M。
 - 窗口从最小化恢复时，不再先黑一下。
 - 可以新建空白谱子，从头写歌。
@@ -80,6 +81,7 @@
 - The bottom bar and the hint line can be hidden (Bottom bar button, F9 or the View menu), and the notice under the title is folded to one line.
 - Text on the score (dolce, More intense, rit. and so on) can be changed with a click, and new text can be added.
 - Menus and dialogs appear all at once instead of item by item.
+- Choose light, dark or the system's look in the View menu. On a Mac with a Retina screen, the score and the buttons are sharp.
 - Rehearsal marks (the boxed A, B, C1) can be added, changed and removed: click one to change it, press Ctrl+M to add one.
 - The window no longer flashes black when it is restored from the taskbar.
 - Start a new, blank score and write your own song.

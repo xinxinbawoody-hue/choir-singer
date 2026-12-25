@@ -41,7 +41,7 @@ from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
 from .staffview import SPACES, NoteKey, StaffView
-from .system import CTRL, MAC, keep_input_method_out, keep_still, no_black, sweep, turned
+from .system import CTRL, MAC, in_front, keep_input_method_out, keep_still, no_black, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, fold, on_recolor, set_look, shade)
@@ -97,7 +97,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.banks, self.bank_lock, self.bank_used = {}, threading.Lock(), 0
         self.sketches, self.patches, self.plays = Errands(), Errands(), Errands()
         self.play_turn, self.spare_wait, self.piano_box = 0, None, None            # 钢琴重弹：第几次、排着队的预备、高级选项的窗口
-        self.player = Player(self.mixer)
+        self.player, self.on_air = Player(self.mixer), self.work           # on_air：player 里放的是哪一份谱子，不一定是正在看的
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
         self.was_playing = False
         self._build()
@@ -124,14 +124,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.bind("<F1>", lambda e: self.show_help())
         self.bind("<F9>", lambda e: (self.toggle_shown("bottom"), "break")[1])
         self.bind("<F10>", lambda e: (self.toggle_side(), "break")[1])
-        self.bind("<Home>", lambda e: isinstance(self.focus_get(), tk.Entry) or self.play_from_start())
+        self.bind("<Home>", lambda e: isinstance(self.focus_widget(), tk.Entry) or self.play_from_start())
         self.protocol("WM_DELETE_WINDOW", self.leave)
         keep_input_method_out(self)
         self.bind("<Button-1>", lambda e: self.score and e.widget is not self.headers.canvas and self.headers.finish_typing(), add="+")
         for keys, step in ((f"<{CTRL}-z>", -1), (f"<{CTRL}-Z>", -1), (f"<{CTRL}-y>", 1), (f"<{CTRL}-Y>", 1), (f"<{CTRL}-Shift-Z>", 1), (f"<{CTRL}-Shift-z>", 1)):
             self.bind(keys, lambda e, step=step: self.undo(step))
         for keys, factor in (("plus", 1.5), ("equal", 1.5), ("KP_Add", 1.5), ("minus", 1 / 1.5), ("KP_Subtract", 1 / 1.5)):
-            self.bind(f"<{keys}>", lambda e, factor=factor: isinstance(self.focus_get(), tk.Entry) or self.zoom(factor))
+            self.bind(f"<{keys}>", lambda e, factor=factor: isinstance(self.focus_widget(), tk.Entry) or self.zoom(factor))
         self.was = self.spot = None
         if sys.platform == "win32":
             self.bind("<Configure>", self._grown, add="+")
@@ -367,7 +367,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _make_headers(self, parent, bar):
         """每个声部的声音和音量那一栏，画在 parent 里。换地方就重新画一份，设置都在各行自己身上。"""
         self.headers = Headers(parent, self.rows, self._choose_voice, self._mix_changed, self._reset, self._remember,
-                               self._pedal, self._lively, self.piano_options, self._title_of, self._rename)
+                               self._pedal, self._lively, self.piano_options, self._title_of, self._rename, self.toggle)
         self.headers.canvas.configure(yscrollcommand=bar.set)
         self._wheel(self.headers.canvas)
 
@@ -769,7 +769,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 row.swap_track()
                 self._sketch()
                 self._refresh_mixer()
-            if state[1:5] != before[1:5]:    # 恢复原来的力度、踏板或真人感
+            if state[1:6] != before[1:6]:    # 恢复原来的力度、踏板或真人感
                 self._replay(row)
         self._show_mix()
         self._show_history()
@@ -914,7 +914,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _show_work(self, work):
         """把一份谱子摆出来。看过的，界面还留着，马上就能换上。"""
         self.work = work
-        self.player.mixer = self.mixer
+        if not (self.player.playing or self.player.starting):
+            self._take_air()
         kept, work.widgets = work.widgets, None
         if kept:
             self.__dict__.update(kept)
@@ -923,16 +924,33 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         else:
             self._build()
         self._resume()
+        self._show_playing(self.player.playing)
         (self.staff.canvas if self.score and self.view == "staff" else self).focus_set()     # 键盘不能还留在上一份谱子上
+
+    def _take_air(self):
+        """以后放的是正在看的这一份。别的正在放就停下来。"""
+        if self.on_air is self.work and self.player.mixer is self.mixer:
+            return
+        self.player.pause()
+        self.player.set_loop()
+        self.on_air.position = self.player.seconds           # 回到那一份时，光标在停下来的地方
+        self.on_air, self.player.mixer = self.work, self.mixer
+        if self.score:
+            self.player.seek(self.timeline.position)
+            if self.looping:
+                self._set_loop()
+
+    @property
+    def sounding(self):
+        """正在放的就是正在看的这一份。"""
+        return self.player.playing and self.on_air is self.work
 
     def next_work(self, step=1):
         if len(self.works) > 1:
             self.switch_to(self.works[(self.works.index(self.work) + step) % len(self.works)])
 
     def _park(self):
-        """离开现在这一份：改动都读好、记好，播放停下来。"""
-        self.player.pause()
-        self.player.set_loop()
+        """离开现在这一份：改动都读好、记好。正在播放的话接着放。"""
         popup.close(self)
         if self.checking:                    # 里面说的是这一份谱子
             self.checking.destroy()
@@ -967,10 +985,15 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.unpark(work.view)
         self._show_mix()
         self.timeline.set_zoom(work.zoom)
-        self._seek(min(work.position, self.score.end), show=False)
+        if self.on_air is work:              # 离开以后它可能一直在放
+            for view in (self.timeline, self.staff):
+                view.move_to(min(self.player.seconds, self.score.end))
+        else:
+            self._seek(min(work.position, self.score.end), show=False)
         if self.looping:
             self.transport["loop"].press(True)
-            self._set_loop()
+            if self.on_air is work and not self.player.playing:
+                self._set_loop()
         if work.singing:
             self._working_look()
             self._show_progress()
@@ -1010,6 +1033,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             if not self._may_leave():
                 return
             self._park()
+            if self.on_air is work:
+                self.player.pause()
             work.backup.drop()
             if work.widgets:
                 work.widgets["page"].destroy()
@@ -1124,7 +1149,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self._may_leave():
             self._write_settings()
             self._busy(True)
-            self.player.pause()
+            if self.on_air is self.work:
+                self.player.pause()
             self.load_score(self.path, again=self.work)
 
     def load_score(self, path, lost=None, again=None):
@@ -1204,7 +1230,6 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.working, self.unknown = False, []
         if not again:
             self.result = self.export_choice = None
-            self.player.mixer = self.mixer
         self._use_rows(score, {})
         choices, self.lost = session.restore(path, self.rows, self.score, saved)
         for name, table in (("quality", QUALITY), ("latin", LATIN), ("tuning", TUNING)):
@@ -1224,6 +1249,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if fresh:
             self.page.destroy()
         self._build()
+        if not (self.player.playing or self.player.starting):
+            self._take_air()
+        self._show_playing(self.player.playing)
         self._show_mix()
         self.timeline.set_zoom(zoom)
         self._seek(min(place, score.end))
@@ -1375,7 +1403,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._refresh_mixer()
         self.timeline.move_to(min(place, score.end))
         self.staff.retime()
-        if self.clicking:
+        if self.clicking and self.on_air is self.work:
             self.player.set_clicks(Clicks(score))
         self._show_title()
         if self.hint.cget("text") or self.octave.cget("text"):         # 本来没有的，写着写着冒出来会把谱子往下推
@@ -1655,7 +1683,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         missing = [k for k in voices.VOICES if any(row.voice == k for row in rows) and not voices.is_installed(k)]
         if missing and not self._agree(missing):
             return
-        self.player.pause()
+        if self.on_air is self.work:         # 别的谱子正在放，就让它接着放
+            self.player.pause()
         self.stop.clear()
         self.staff.close_entry()
         self._stop_live()
@@ -1717,20 +1746,24 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _refresh_mixer(self):
         self.mixer.tracks = [row.track for row in self.rows if row.track]
         state = "normal" if self.mixer.tracks and not self.working else "disabled"
-        for key in self.transport.values():
-            key.enable(state == "normal")
+        for name, key in self.transport.items():
+            key.enable(state == "normal" or name == "play" and self.player.playing)
         self.save_button.configure(state=state if any(row.recipe for row in self.rows) else "disabled")
 
     def toggle(self):
+        """播放或暂停。别的谱子正在放的时候，先让它停下来。"""
+        if self.player.playing or self.player.starting:
+            self.player.pause()
+            return
+        if not self.score or not self.mixer.tracks or self.working:
+            return
         self._settle()
+        self._take_air()
         self.timeline.following = self.staff.following = True
         if self.looping:
             self._set_loop()
-        if self.player.playing or self.player.starting:
-            self.player.pause()
-        else:
-            self.player.clicks = Clicks(self.score) if self.clicking else None
-            self.player.play(count_in(self.score, self._start_at(), BLOCK, self.player.speed) if self.counting else None)
+        self.player.clicks = Clicks(self.score) if self.clicking else None
+        self.player.play(count_in(self.score, self._start_at(), BLOCK, self.player.speed) if self.counting else None)
 
     def _start_at(self):
         """按下播放会从第几秒开始。"""
@@ -1747,7 +1780,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for work in self.works:              # 别的谱子收起来的按钮也跟着变
             if work.widgets:
                 work.widgets["transport"]["click"].press(self.clicking)
-        self.player.set_clicks(Clicks(self.score) if self.clicking and self.score else None)
+        self.player.set_clicks(Clicks(self.on_air.score) if self.clicking and self.on_air.score else None)
         self.tell(t("播放时会打拍子") if self.clicking else t("节拍器关了"))
 
     def set_speed(self, percent):
@@ -1770,8 +1803,20 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.timeline.move_to(self.timeline.position, follow=True)
 
     def _space(self, event):
-        if self.score and self.mixer.tracks and not self.working and not isinstance(self.focus_get(), tk.Entry):
+        if not isinstance(self.focus_widget(), tk.Entry):
             self.toggle()
+
+    def keep_keys(self):
+        """菜单收起来以后，键盘有时哪里都不在，按什么都没有反应（Windows 上点两下同一个菜单就会这样）。把它放回谱子上。"""
+        if not self.tk.call("focus") and not self.grab_current() and in_front():
+            (self.staff.canvas if self.score and self.view == "staff" else self).focus_force()
+
+    def focus_widget(self):
+        """键盘在哪个控件上。在系统画的下拉菜单上时，tkinter 认不出来，会出错。"""
+        try:
+            return self.focus_get()
+        except KeyError:
+            return None
 
     def _bar_at(self, seconds):
         """这个时间在第几小节（按演唱的顺序数，反复会数两遍）。"""
@@ -1782,6 +1827,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         if self.looping:                     # 从头播放就是要听整首
             self.toggle_loop()
+        self._take_air()                     # 别的谱子正在放，就换成放这一份
         self._seek(0)
         if not (self.player.playing or self.player.starting):
             self.toggle()
@@ -1799,7 +1845,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.looping = not self.looping
         self.transport["loop"].press(self.looping)
         if not self.looping:
-            self.player.set_loop()
+            if self.on_air is self.work:
+                self.player.set_loop()
             self.tell(t("不再循环"))
         elif self.score:
             self._settle()
@@ -1816,7 +1863,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             own = [self.score.times[n][0] for n, (p, _) in self.document.place.items()
                    if p == row and self.score.times.get(n) and self.score.times[n][0] > last + .01]
             end = min(own, default=starts[0] if starts else self.score.end)
-        self.player.set_loop(begin, end)
+        if self.on_air is self.work:
+            self.player.set_loop(begin, end)
         if show:
             self.tell(t("循环播放选中的一段") if len(times) > 1 else t("循环播放整首；先选中一段音，就只循环那一段"))
 
@@ -1860,7 +1908,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.following = True
         self.timeline.move_to(seconds)
         self.staff.move_to(seconds, follow=show)
-        self.player.seek(seconds)
+        if self.on_air is self.work:
+            self.player.seek(seconds)
         self._show_time()
 
     def _show_time(self):
@@ -1873,6 +1922,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _follow(self):
         """每秒约 30 次，让播放线跟着声音走。"""
         self.speed.tick()
+        if self.popup and not in_front():    # 换到别的软件去了，菜单不能还浮在上面
+            popup.close(self)
         if self.player.trouble:
             trouble, self.player.trouble = self.player.trouble, None
             messagebox.showerror(t("合唱谱演唱"), str(trouble))
@@ -1880,16 +1931,27 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.player.pause()
             self.status.configure(text=t("声音设备断开了。请再按一次播放"))
         playing = self.player.playing
-        if self.score and (playing or self.was_playing):
+        if self.score and self.on_air is self.work and (playing or self.was_playing):
             for view in (self.timeline, self.staff):
                 view.move_to(min(self.player.seconds, self.score.end), follow=playing)
             self._show_time()
-            if playing != self.was_playing:
-                self.transport["play"].draw("pause" if playing else "play")
+        if playing != self.was_playing:
+            self._show_playing(playing)
         self.was_playing = playing
         if self.piano_box and self.piano_box.winfo_exists():
             self.piano_box.show_playing()
         self.after(33, self._follow)
+
+    def _show_playing(self, playing):
+        """播放键画成播放还是暂停；放的是别的谱子时，标签上看得出是哪一份，在这里也能暂停。"""
+        if not self.score:
+            if self.tabs:
+                self.tabs.refresh()
+            return
+        self.transport["play"].draw("pause" if playing else "play")
+        self._refresh_mixer()
+        if self.tabs:
+            self.tabs.refresh()
 
     def _edited(self, row):
         """力度曲线改过了。"""
@@ -1899,6 +1961,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _replay(self, row):
         """人声的力度马上生效；钢琴要重新弹一遍。弹过的留着，换回来马上就能听；没弹过的在后台弹，弹好以前先放原来的。"""
         self.headers.refresh(row)
+        if row.line.piano:
+            self.staff.draw_pedal()
         if self.piano_box and self.piano_box.winfo_exists():
             self.piano_box.refresh()
         if not row.line.piano or not row.track or self.working:
@@ -1944,7 +2008,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _swap_piano(self, row, base):
         """换上另一份弹好的钢琴。正在播放就接着放，两份之间很快地淡入淡出。"""
-        if self.player.playing:
+        if self.sounding:
             self.mixer.leaving = [copy.copy(track) for track in self.mixer.tracks]
         row.base = base
         row.fit()
@@ -2033,7 +2097,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for row in self.rows:
             if row.line.piano and not row.line.tool:
                 row.line.pedalled = True
+                row.line.use_auto(False)     # 写上去了，就按写的弹
                 self.headers.refresh(row)
+        self.staff.draw_pedal()
         self.tell(t("加了 {count} 条踏板线，不满意可以拖它的两头，或者按 Ctrl+Z 撤回", count=sum(added)))
 
     def clear_pedal(self):
@@ -2056,7 +2122,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _pedal(self, row):
         row.line.pedalled = not row.line.pedalled
         self._edited(row)
-        self.tell(t("踏板打开了") if row.line.pedalled else t("踏板关掉了"))
+        self.tell(t("踏板关掉了") if not row.line.pedalled else t(AUTO_PEDAL) if row.line.drawn else t("踏板打开了，照谱子上写的踩"))
+
+    def _own_pedal(self, row, over):
+        """谱子上写了踏板时，换成自动的，或者换回写的。"""
+        if over == row.line.over and row.line.pedalled:
+            return
+        row.line.use_auto(over)
+        row.line.pedalled = True
+        self._edited(row)
+        self.tell(t(AUTO_PEDAL) if over else t("踏板照谱子上写的踩"))
 
     def _lively(self, row):
         row.line.lively = not row.line.lively
@@ -2348,6 +2423,7 @@ class Base:
     recipe: tuple | None
 
 
+AUTO_PEDAL = "自动踏板打开了，谱子上用虚线标出来。想自己改，就点“记号 → 自动加踏板”，把它写到谱子上"
 TAKES = 500_000_000                          # 一架钢琴弹过的几份一共最多占多少内存
 
 
@@ -2426,11 +2502,12 @@ class Row:
     def state(self):
         """可以撤回的设置。"""
         # 力度曲线没动过就记成 None：跟着谱子上的强弱记号走
-        return self.voice, tuple(self.line.loudness) if self.edited else None, self.line.pedalled, self.line.lively, self.line.style, self.reverb, self.volume, self.people, self.muted, self.solo, self.team, self.section
+        return self.voice, tuple(self.line.loudness) if self.edited else None, self.line.pedalled, self.line.over, self.line.lively, self.line.style, self.reverb, self.volume, self.people, self.muted, self.solo, self.team, self.section
 
     @state.setter
     def state(self, state):
-        self.voice, loudness, self.line.pedalled, self.line.lively, self.line.style, self.reverb, self.volume, self.people, self.muted, self.solo, self.team, self.section = state
+        self.voice, loudness, self.line.pedalled, over, self.line.lively, self.line.style, self.reverb, self.volume, self.people, self.muted, self.solo, self.team, self.section = state
+        self.line.use_auto(over)
         self.line.loudness = list(self.original if loudness is None else loudness)
         self.apply()
 
@@ -2443,6 +2520,7 @@ class Row:
             line.loudness = self.line.loudness
         if line.pedal and self.line.pedal and line.guessed == self.line.guessed:       # 刚写上踏板线，就按写的来
             line.pedalled = self.line.pedalled
+            line.use_auto(self.line.over)
         line.lively, line.style = self.line.lively, self.line.style
         if draft.compare(self.line.notes, line.notes):
             self.takes = []

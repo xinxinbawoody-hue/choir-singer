@@ -206,6 +206,17 @@ def app_folder():
     return Path.home() / ".local" / "share" / "choir-singer"
 
 
+def only_close(window):
+    """小窗口的标题栏只留一个关闭按钮。单独最小化以后，它会自己跳回来，而且是黑的；等着回答的窗口最小化了，主窗口就点不动了。要在露出来以前叫。"""
+    try:
+        if sys.platform == "win32":
+            window.attributes("-toolwindow", True)
+        elif sys.platform == "darwin":
+            window.tk.call("::tk::unsupported::MacWindowStyle", "style", window, "document", "closeBox")
+    except tk.TclError:
+        pass                                 # 别的系统没有这个
+
+
 def no_black(window, color):
     """Windows 上从最小化恢复时，窗口先是一整块黑的，部件再一个一个画上去。
 
@@ -253,6 +264,27 @@ def keep_still(window):
     user.SetClassLongPtrW.argtypes = ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p
     child = window.winfo_id()                # 所有部件是同一类，改一个就都改了
     user.SetClassLongPtrW(child, -26, (user.GetClassLongPtrW(child, -26) or 0) & ~3)
+
+
+def in_front():
+    """用户正在用的是不是这个软件：切换到别的软件以后就不是了。"""
+    if sys.platform == "win32":
+        user, owner = ctypes.WinDLL("user32"), ctypes.c_uint32()
+        user.GetForegroundWindow.restype = ctypes.c_void_p
+        window = user.GetForegroundWindow()
+        user.GetWindowThreadProcessId(ctypes.c_void_p(window), ctypes.byref(owner))
+        return window is None or owner.value == os.getpid()                  # 正在切换的一瞬间没有窗口在前面
+    if MAC:
+        try:
+            objc = ctypes.CDLL("/usr/lib/libobjc.dylib")
+            objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
+            objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
+            send = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
+            get = lambda kind, thing, name: ctypes.CFUNCTYPE(kind, ctypes.c_void_p, ctypes.c_void_p)(send)(thing, objc.sel_registerName(name))
+            return get(ctypes.c_bool, get(ctypes.c_void_p, objc.objc_getClass(b"NSApplication"), b"sharedApplication"), b"isActive")
+        except (OSError, AttributeError):
+            return True
+    return True
 
 
 def veil(window, then=lambda: None):
