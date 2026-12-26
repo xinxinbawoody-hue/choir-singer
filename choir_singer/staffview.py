@@ -324,7 +324,7 @@ class StaffView:
             picked = self._end_at(event)
             c.configure(cursor="crosshair" if self.placing else "sb_h_double_arrow" if picked else "hand2" if self._mark_at(event) or "title" in c.gettags("current") else "xterm" if self._word_at(event) else "")
             return
-        target = None if self.app.working else self._target(event)
+        target = None if self.app.blocked else self._target(event)
         if target:
             *_, x, y, top, bottom = target
             color, g = blend(shade(ACCENT), shade(CARD), .35), self.gap
@@ -472,7 +472,7 @@ class StaffView:
         if self.word:
             self._drag_words(event)
             return
-        if not self.drag or self.app.working:
+        if not self.drag or self.app.blocked:
             return
         steps = round((self.drag[0] - event.y) / (self.gap / 2))
         if steps != self.drag[1]:
@@ -1156,7 +1156,7 @@ class StaffView:
         """打开窗口，改标题和作者。"""
         self.close_entry()
         document = self.app.document
-        values = None if self.app.working else heading.ask(self.app, document)
+        values = None if self.app.blocked else heading.ask(self.app, document)
         if values is not None and values != heading.read(document.root):
             self._edit([True], lambda d: heading.write(d, values), sound=False)
             self._draw_heading()             # 字先换上，五线谱要不要挪随后就到
@@ -1401,7 +1401,7 @@ class StaffView:
     def _drag_words(self, event):
         """上下拖歌词：先画出松手以后的样子。"""
         (name, verse), begun, names, _ = self.word
-        if self.app.working or abs(event.y - begun) < 4 * self.s and not self.word[3]:
+        if self.app.blocked or abs(event.y - begun) < 4 * self.s and not self.word[3]:
             return
         now = word_down(self.app.document.event(name)[3].notes[0].find("lyric"))
         there = round((now + (event.y - begun) / self.gap) * 4) / 4         # 四分之一格一停
