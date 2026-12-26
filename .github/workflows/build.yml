@@ -25,10 +25,10 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: |
-          git worktree add ../before dc277af
-          $env:RUN = "-before"; $env:APP = "$pwd/../before"; python packaging/space_check.py examples/evening-wind.musicxml
+          git worktree add ../before 14167ec
+          $env:RUN = "-before"; $env:APP = "$pwd/../before"; python packaging/word_check.py examples/evening-wind.musicxml
           echo "---- now"
-          $env:RUN = "-now"; $env:APP = "$pwd"; python packaging/space_check.py examples/evening-wind.musicxml
+          $env:RUN = "-now"; $env:APP = "$pwd"; python packaging/word_check.py examples/evening-wind.musicxml
         timeout-minutes: 9
       - uses: actions/upload-artifact@v4
         if: always()
