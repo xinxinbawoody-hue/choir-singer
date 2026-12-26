@@ -2529,7 +2529,8 @@ class Row:
         self.base, self.pan, self.seat = None, 0.0, 0
         self.track = self.recipe = None      # recipe 记录这条音轨是用什么声音和效果合成的；修补过的是 None
         self.reverb, self.takes = 1.0, []    # 钢琴的混响；最近弹过的几种弹法 [Base]，改了谱子就作废
-        self.pieces, self.filled = [], None  # 后台已经唱好的句子 [draft.fill 要的]，整个声部唱好以前先用；已经放进了哪条音轨
+        self.pieces = []                     # 后台已经唱好的句子 [draft.fill 要的]，整个声部唱好以前先用
+        self.filled = self.filling = None    # 已经放进了哪条音轨，那条音轨是从哪个 Base 复制的
         self.spare = None                    # 换声音之前的音轨，换回来时直接用
         self.fraction = self.stamp = 0       # stamp：第几次准备音轨，后台做好的旧结果靠它认出来
         self.sketching = None                # 后台正在用哪个声音做简单音色
@@ -2570,6 +2571,7 @@ class Row:
         """把已经唱好的句子放进现在的音轨里。"""
         if self.track and self.pieces and not self.recipe and self.filled is not self.track:
             self.track = self.filled = draft.roomy(self.track)
+            self.filling = self.base
             for piece in self.pieces:
                 draft.fill(self.track, *piece)
 
@@ -2577,6 +2579,7 @@ class Row:
         """谱子改过了：唱好的句子里，碰到改过的地方的不要，后面的跟着移动。changed 是 draft.compare 给的。"""
         if changed:
             begin, old_end, _, shift = changed
+            self.filled = None
             self.pieces = [x if x[1] <= begin else (x[0] + shift, x[1] + shift, x[2] + shift, x[3]) for x in self.pieces
                            if x[1] < begin - .01 or x[0] > old_end + .01]
 
@@ -2639,9 +2642,11 @@ class Row:
         changed = draft.compare(a.notes, b.notes)
         self.fraction = 1 if base.recipe else 0
         if changed is None:
-            self.track, self.recipe = base.track, base.recipe
+            if self.filled is None or self.filled is not self.track or self.filling is not base:
+                self.track = base.track      # 不然就接着用：唱好的句子已经放在里面了
+            self.recipe = base.recipe
             if base.recipe:
-                self.pieces = []
+                self.track, self.pieces = base.track, []
             self.track.line = b
             # 钢琴的力度和踏板都弹在声音里，变了就要重弹
             if b.piano and base.recipe and how(a) != how(b):
