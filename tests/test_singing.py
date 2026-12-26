@@ -241,6 +241,18 @@ class RenderTest(unittest.TestCase):
         a, b = render([Job(line, "qixuan", seat=seat) for line, seat in zip(lines, seats(lines))], 3, singers=1, load_bank=load)[0]
         self.assertFalse(np.array_equal(a.sound, b.sound))
 
+    def test_the_phrase_being_written_comes_first(self):
+        ns = [Note(at, at + 1, 60 + at, "长") for at in (0, 3, 6)]
+        lines, came = [Line("S", ns), Line("A", copy.deepcopy(ns))], []
+        sing = lambda **more: render([Job(line, "tiger") for line in lines], 8, load_bank=self.fake,
+                                     piece=lambda part, start, end, begin, track: came.append((part, start)), **more)[0]
+        tracks = sing(near=3.5, wanted=lambda part, start, end: part or start < 6)
+        self.assertEqual(came, [(0, 3), (1, 3), (1, 6), (0, 0), (1, 0)])
+        came.clear()
+        for a, b in zip(tracks, sing()):     # 先后不一样，唱出来的一样
+            np.testing.assert_array_equal(a.sound, b.sound)
+        self.assertEqual(came, [(0, 0), (0, 3), (0, 6), (1, 0), (1, 3), (1, 6)])
+
     def test_piano_goes_first_and_finished_parts_survive_an_error(self):
         kept = []
         jobs = [Job(Line("S", notes("长")), "qixuan"), Job(Line("P", notes("长"), piano=True), "没有.sf2")]

@@ -73,12 +73,14 @@ def positions(lines):
 
 def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress=lambda fraction, text: None,
            singing=lambda part, fraction: None, cancelled=lambda: False, load_bank=Bank,
-           finished=lambda part, track: None, cache=Cache(None), most=4, steady=0):
+           finished=lambda part, track: None, cache=Cache(None), most=4, steady=0, piece=None, near=None, wanted=lambda part, begin, end: True):
     """返回 (音轨列表, 不认识的词)。
 
     每个声部听起来有 singers 个人，其中 real 个是真的分别唱的，其余由他们的声音变化出来。
     progress 收到总进度（0 到 1）和说明文字；singing 收到第几个声部、这个声部唱完了多少；
     most 是最多同时唱几句，steady 是音准往谱上的音靠多少（0 到 1）。finished 收到做好的音轨，后面的声部就算出错，它也已经保住了。
+    piece 每唱好一句就收到 (第几个声部, 这一句从几秒, 到几秒, 声音从几秒开始, 只有这一句的音轨)，不用等整个声部；wanted 说哪些句子不要。
+    给了 near（第几秒），就先唱那附近的、wanted 要的句子，再从头把每个声部做完整。
     """
     progress(0, t("正在准备声音……"))
     length = int((seconds + 3) * SR)
@@ -98,11 +100,15 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
     # 每一句是一件独立的活，按顺序排队，几句同时唱
     pool = ThreadPoolExecutor(min(_together(os.cpu_count() or 2, _free_memory()), most))
     work = {}
-    for index, (job, plan) in enumerate(zip(jobs, plans)):
+    order = [(index, k) for index, plan in enumerate(plans) for k in range(len(plan))]
+    first, span = [], lambda index, k: (plans[index][k][0][0].start, plans[index][k][0][-1].end)
+    if near is not None and piece:           # 从正在写的地方往后，再回头唱前面的
+        first = sorted((x for x in order if wanted(x[0], *span(*x))), key=lambda x: (span(*x)[1] < near, abs(span(*x)[0] - near)))
+    for index, k in first + order:
         for person in range(real):
-            for key, phrase in zip(keys[index], plan):
-                if (key, person) not in work:
-                    work[key, person] = pool.submit(_sing, banks[job.voice], job, phrase, person, steps, key, cache, cancelled, steady)
+            key = keys[index][k], person
+            if key not in work:
+                work[key] = pool.submit(_sing, banks[jobs[index].voice], jobs[index], plans[index][k], person, steps, key[0], cache, cancelled, steady)
     total = max(sum(key[-1] for key, _ in work), 1e-9)
     size = {future: key[-1] for (key, _), future in work.items()}
 
@@ -117,11 +123,35 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
                 if future.done():
                     raise
 
+    def phrase(index, k):
+        """一句的声音，几个人叠好了：(从第几个采样开始, 声音)。"""
+        job, notes, text, waves = jobs[index], plans[index][k][0], t("正在唱：{part}", part=jobs[index].line.name), []
+        for person in range(singers):
+            ahead, wave = wait(work[keys[index][k], person % real], text)
+            at = notes[0].start + ahead
+            # 两条线唱同一句时是同一段声音，不变化一下就会叠成很响的一个人
+            who = job.seat * singers + person
+            # AI 唱第二遍也几乎一模一样，所以只要不是第一个人就都变一下。CHiAKi 的条款不许改音色
+            if who:
+                wave = _double(wave, who, notes, at, new_timbre=job.voice != "chiaki")
+            waves.append((int(at * SR), wave))
+        begin = min(at for at, _ in waves)
+        dry = np.zeros(max(at + len(wave) for at, wave in waves) - begin, np.float32)
+        for at, wave in waves:
+            _add(dry, wave, at - begin)
+        return begin, dry
+
+    def show(index, k, begin, dry):
+        if piece and wanted(index, *span(index, k)):
+            piece(index, *span(index, k), begin / SR, Track(jobs[index].line, np.pad(dry, (0, SR // 2)), jobs[index].pan))
+
     tracks = [None] * len(jobs)
     try:
+        for index, k in first:
+            show(index, k, *phrase(index, k))
         # 钢琴很快，放在最前面：音源有问题马上就能发现
         for index in sorted(range(len(jobs)), key=lambda i: not jobs[i].line.piano):
-            job, plan = jobs[index], plans[index]
+            job = jobs[index]
             if job.line.piano:
                 progress(0, t("正在弹：{part}", part=job.line.name))
                 tracks[index] = Track(job.line, piano.play(job.line, job.voice, length, cancelled))
@@ -129,21 +159,16 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
                 finished(index, tracks[index])
                 continue
             dry = np.zeros(length, np.float32)
-            for key, (notes, _) in zip(keys[index], plan):
-                for person in range(singers):
-                    ahead, wave = wait(work[key, person % real], t("正在唱：{part}", part=job.line.name))
-                    at = notes[0].start + ahead
-                    # 两条线唱同一句时是同一段声音，不变化一下就会叠成很响的一个人
-                    who = job.seat * singers + person
-                    # AI 唱第二遍也几乎一模一样，所以只要不是第一个人就都变一下。CHiAKi 的条款不许改音色
-                    if who:
-                        wave = _double(wave, who, notes, at, new_timbre=job.voice != "chiaki")
-                    _add(dry, wave, int(at * SR))
+            for k, key in enumerate(keys[index]):
+                begin, sound = phrase(index, k)
+                _add(dry, sound, begin)
+                if not first:
+                    show(index, k, begin, sound)
                 left[key] -= 1
                 if not left[key]:            # 后面不会再用到，腾出内存
                     for person in range(real):
                         del work[key, person]
-                singing(index, notes[-1].end / job.line.end)
+                singing(index, span(index, k)[1] / job.line.end)
             tracks[index] = Track(job.line, dry, job.pan)
             finished(index, tracks[index])
     finally:

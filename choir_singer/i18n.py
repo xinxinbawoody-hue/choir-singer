@@ -312,7 +312,24 @@ ENGLISH = {
     "加小节": "Add bar",
     "删掉选中的小节，所有声部一起删": "Delete the selected bar in every part",
     "（快捷键 {shortcut}）": " (shortcut: {shortcut})",
-    "复制了 {count} 个音，选好位置按 Ctrl+V 粘贴": "Copied {count} notes. Select a place and press Ctrl+V to paste",
+    "复制了 {count} 个音，选好位置按 Ctrl+V 粘贴；按 Ctrl+Shift+V 只粘贴歌词":
+        "Copied {count} notes. Select a place and press Ctrl+V to paste, or Ctrl+Shift+V to paste only the lyrics",
+    "只粘贴歌词": "Paste lyrics only",
+    "写谱子停手一会儿，后台就自己开始唱，唱好一句换上一句；演唱的时候也能播放，还没唱好的地方是简单音色。不想要就在“播放”菜单里关掉。":
+        "When you pause while writing, singing starts in the background and each phrase is swapped in when ready. You can play while it sings; the rest has a simple sound. Turn this off in the Play menu.",
+    "钢琴的“踏板”打开后画出来的蓝色虚线也能改：点它，拖两头的圆点或者按 Delete，整条踏板就写进谱子，由你接着改。":
+        "The blue dashed lines of the automatic pedal can be changed too: click one, drag its dots or press Delete, and the whole pedal is written in the score for you to edit.",
+    "按住歌词上下拖，那一行的歌词就一起挪；先按住 Shift 选中几个音，就只挪它们的。字后面加标点：点开就直接打。":
+        "Drag a word up or down to move all lyrics of that line; select a few notes with Shift first to move only theirs. To add punctuation, click a word and just type it.",
+    "几个声部歌词一样：选中写好的那一段按 Ctrl+C，再选中别的行（可以一次选好几行），按 Ctrl+Shift+V 只粘贴歌词。":
+        "Same words in several parts: select the notes that have them, press Ctrl+C, select the other staves (several at once is fine) and press Ctrl+Shift+V to paste only the lyrics.",
+    "休止符也一样改长短。按 Shift+S 或者工具栏里带小圆点的音符，加上跳音（断音）。":
+        "Rests change length the same way. Shift+S, or the note with a dot under it on the toolbar, adds staccato.",
+    "按住 Shift 点到另一行谱，中间几行同一段的音都会选中。按 Ctrl+C 复制、Ctrl+V 粘贴，延音线和连音线一起过去。":
+        "Shift-click a note on another staff to select that passage on every staff in between. Ctrl+C copies and Ctrl+V pastes, with ties and slurs.",
+    "先选中有歌词的一段音（按住 Shift 点头尾），按 Ctrl+C，再点另一行的第一个音":
+        "First select notes with lyrics (hold Shift and click the first and the last), press Ctrl+C, then click the first note on the other staff",
+    "给 {count} 个音写上了歌词；还有 {left} 个字，那里没有对应的音，没有写": "Wrote lyrics on {count} notes; {left} more had no note at the same time and were left out",
     "正在排五线谱……": "Drawing the score…",
     "五线谱没有排出来。可以先用“音轨”界面，播放和演唱不受影响":
         "The score could not be drawn. Please use “Tracks” for now; playing and singing still work",
@@ -339,7 +356,21 @@ ENGLISH = {
     "在五线谱上点一下就写一个音，点在原有的音上面或下面就加成和弦。上面换的长短只管下一个音，按 Esc 结束":
         "Click on the staff to write a note; click above or below an existing note to make a chord. The length you pick is for the next note. Esc: finish",
     "请点在五线谱上": "Please click on a staff",
-    "休止符：按 A 到 G 写音，或者点“写音”用鼠标写": "rest: press A to G to write a note, or click “Write” to use the mouse",
+    "休止符：按 A 到 G 写音，按上面的音符改长短": "rest: press A to G to write a note, or click a length above to change it",
+    "跳音（断音）：给选中的音加上小圆点，唱得短促分开；再按一次去掉": "Staccato: a dot on the selected notes, sung short and detached; press again to remove it",
+    "选中的音的歌词挪好了，按 Ctrl+Z 撤回": "Moved the lyrics of the selected notes. Ctrl+Z undoes it",
+    "这一行的歌词一起挪了，按 Ctrl+Z 撤回。只想挪几个字：先按住 Shift 选中那几个音，再拖它们的歌词":
+        "Moved all lyrics of this line. Ctrl+Z undoes it. To move only a few words, select their notes with Shift first, then drag one of the words",
+    "自动踏板写进谱子里了，每一段都可以改。按 Ctrl+Z 就变回自动的": "The automatic pedal is now written in the score, so every line can be changed. Ctrl+Z makes it automatic again",
+    "这是自动踏板。拖两头的圆点或者按 Delete 改这一段，整条踏板就会写进谱子，由你来改":
+        "This is the automatic pedal. Drag the dots or press Delete to change this line; the whole pedal is then written in the score for you to edit",
+    "写谱子时在后台演唱": "Sing in the background while writing",
+    "写谱子停手的时候，后台会接着唱": "Whenever you pause while writing, the singing goes on in the background",
+    "写谱子时不在后台唱了，要听就点“开始演唱”": "No more singing in the background. Click “Sing” when you want to hear it",
+    "正在后台演唱，可以继续写、继续听": "Singing in the background. You can go on writing and listening",
+    "后台唱好了": "Finished singing in the background",
+    "下面没有这么多行谱，放不下。请从更上面的一行开始粘贴": "There are not enough staves below. Paste from a higher staff",
+    "那里的五线谱上没有第二个声部，放不下": "There is no second voice on that staff to paste into",
     "点音符改音，点歌词改歌词": "Click a note to change it, click lyrics to edit them",
     "点音符改音，点歌词改歌词；要写新的音，点“写音”": "Click a note to change it, click lyrics to edit them. To add notes, click “Write”",
     "换调号": "Change key signature",
@@ -556,14 +587,12 @@ ENGLISH = {
         "Then press S for a slur, T to tie notes of the same pitch into one long note, or click Marks for more. With one note selected, it is joined to the next one.",
     "选中的音里，相邻的都不一样高，连不起来": "None of the selected neighbours have the same pitch, so they cannot be tied",
     "后面没有音，连音线画不过去": "There is no next note to slur to",
-    "请只选一个声部的音再复制": "Select notes of one part only, then copy",
     "后面的音不一样高，连不起来": "The next note has a different pitch, so they cannot be tied",
     "休止符上不能写歌词": "Rests cannot have lyrics",
     "只剩一个小节了": "This is the only bar left",
     "这个小节有反复记号，请先用“谱子”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节": "This bar has a repeat sign. Remove it first with “Repeats, endings and D.C.…” in the Score menu",
     "正在忙，等一下或者先点“停止”再改": "Busy right now. Wait a moment, or press Stop before editing",
     "正在后台重唱改过的句子，可以继续改、继续听": "Singing the changed phrases in the background. You can keep editing and listening",
-    "改过的句子唱好了": "The changed phrases are ready",
     "改过的句子没有唱好：{reason}": "The changed phrases could not be sung: {reason}",
     "改过的句子还没重唱完，请稍等，或者点“开始演唱”": "The changed phrases are not ready yet. Please wait, or press Sing",
     "改": "edited",

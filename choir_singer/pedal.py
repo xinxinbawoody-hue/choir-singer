@@ -5,7 +5,7 @@ from functools import lru_cache
 
 from .document import EditError, midi_of
 from .i18n import Text
-from .marks import _remove, _scan, _write_line
+from .marks import Mark, _remove, _scan, _write_line
 
 CHORDS = ((0, 4, 7), (0, 3, 7), (0, 3, 6), (0, 4, 8), (0, 4, 7, 10), (0, 4, 7, 11), (0, 3, 7, 10), (0, 3, 6, 10), (0, 3, 6, 9),
           (0, 5, 7), (0, 2, 7), (0, 2, 4, 7), (0, 2, 3, 7))
@@ -137,6 +137,12 @@ def _clear_air(notes, bar_of):
     if down is not None and notes[-1][1] - down >= Fraction(1, 2):
         found.append((down, None))
     return found
+
+
+def spans(document, p):
+    """自动踏板踩在哪几段，写成谱子上的记号那样，text 是 automatic。"""
+    staff = str(document.staves(p))
+    return [Mark("pedal", "automatic", p, staff, a, b) for a, b in plan(*_notes(document, p))]
 
 
 def written(document, p, chosen=None):

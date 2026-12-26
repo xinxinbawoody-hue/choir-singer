@@ -39,9 +39,11 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Click a note to select it. Drag it, or press `↑` `↓` to move it by a semitone (with `Ctrl` by an octave), or press `A` to `G`.
 - `3` to `7` set the length, `.` adds a dot, `T` ties, `S` slurs, `X` flips the stem and `Delete` deletes, as in MuseScore.
 - To write notes, press `N`, choose a length and click on the staff. Click above or below an existing note to make a chord.
-- `Shift` + click selects a range and `Ctrl` + click adds or removes one note. `Ctrl` + `C`, `X`, `V` copy, cut and paste.
+- `Shift` + click selects a range and `Ctrl` + click adds or removes one note. `Shift` + click on another staff selects the passage on every staff in between. `Ctrl` + `C`, `X`, `V` copy, cut and paste, with ties and slurs. `Shift` + `S` adds staccato.
 - Click a lyric to change it, or double-click a note to write one. Space goes to the next note, `-` continues the word on the next note and `_` at the end adds an extender line. The down arrow goes to the next verse.
 - Paste a whole passage of lyrics on a note and it is spread over the following notes, one syllable each. Split words with hyphens (`eve-ning`); more hyphens hold a syllable longer (`ah--`).
+- Lyrics move away from stems by themselves. Drag a word up or down to move the whole line; select a few notes first to move only theirs. To add punctuation, click a word and type it.
+- Same words in several parts: copy the notes that have them, select the other staves and press `Ctrl` + `Shift` + `V` to paste only the lyrics.
 - If a word is sung with the wrong sound, add an equals sign and the right one: a word that sounds the same (`read=red`), or pinyin for a Chinese character (`地=de`). The score does not show that part.
 - Marks opens a small window with dynamics, hairpins, pedal lines, slurs, articulations, triplets, ornaments and breath marks.
 - The Score menu has transposing the whole score, key and time signatures, tempo, bars, repeats and jumps (D.C., D.S., Fine, Coda), part names, rehearsal marks (`Ctrl` + `M`), page setup, and the title and composer. Automatic pedal for the piano is in the Notes menu.
@@ -53,7 +55,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - For practice, turn on the metronome next to the play buttons, choose Play → Count in one bar before playing, or slow playback down to 50–90% at the same pitch. None of this changes exported audio.
 - `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore, and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
 
-Changes are played at once with a simple sound. A second or two after you stop, the phrase is sung again in the background and replaces it.
+Changes are played at once with a simple sound. A second or two after you stop writing, the piano and the voices (once downloaded) are rendered in the background, starting where you are writing, and each finished phrase replaces the simple sound. You can turn this off in the Play menu. You can also play while **Sing** is working.
 
 ## Mixing
 
@@ -62,7 +64,7 @@ Changes are played at once with a simple sound. A second or two after you stop, 
 - To see more of the score, click “Hide bottom bar” in the lower right corner (or press `F9`); click it again to bring the bar back. The View menu can also hide just the quality row or the hint line. Meanwhile Space still plays, and Sing is in the Play menu.
 - Light or dark: choose Light, Dark or Same as the system in the View menu. At first it follows your computer.
 - The curve under each part is its loudness: click to add a point, drag it, right-click to delete it.
-- The piano follows the pedal marks in the score. **Pedal** turns it on or off; without marks it changes with the harmony and lifts early in busy passages. This automatic pedal is drawn under the piano as a coloured dashed line; it is not written into the score or the PDF. If the score has its own pedal marks, you can still choose Automatic under **…**. To write pedal yourself, select piano notes and use Marks → Add pedal line. **Human** adds the rise and fall of a real player without changing the score. The **…** beside it opens Piano options: rise and fall, contrast between sections, which hand stands out, timing, how long the pedal is held, and reverb. You can switch back and forth while the music plays. You can load your own SF2 piano sound.
+- The piano follows the pedal marks in the score. **Pedal** turns it on or off; without marks it changes with the harmony and lifts early in busy passages. This automatic pedal is drawn under the piano as a coloured dashed line; it is not written into the score or the PDF. Click a dashed line and drag its dots, or press `Delete`, and the pedal is written in the score for you to edit. If the score has its own pedal marks, you can still choose Automatic under **…**. To write pedal yourself, select piano notes and use Marks → Add pedal line. **Human** adds the rise and fall of a real player without changing the score. The **…** beside it opens Piano options: rise and fall, contrast between sections, which hand stands out, timing, how long the pedal is held, and reverb. You can switch back and forth while the music plays. You can load your own SF2 piano sound.
 
 ## Good to know
 

@@ -16,7 +16,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from . import heading
-from .document import own_break
+from .document import own_break, word_down
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, single
 
@@ -29,6 +29,8 @@ GAP = .18                                    # 五线谱两条线的距离，是
 SCALE = 38                                   # Verovio 的大小；看着多大由界面另外放大
 PEDAL_GAP = 136                              # 前后两条踏板线之间至少隔多少（SVG 里的单位）
 BOTTOM = 80                                  # 一页最下面留多少空
+SPACE = 180                                  # 两条线之间的距离（SVG 里的单位）
+LYRIC_AIR = 70                               # 歌词和上面的符干、符头之间至少隔多少（SVG 里的单位）
 ABOVE = 29.6                                 # 每行谱上面留多少地方给速度、排练号这些
 
 
@@ -52,6 +54,7 @@ class Page:
     hollow: set = field(default_factory=set)             # 二分音符和全音符：符头是空心的
     words: dict = field(default_factory=dict)            # 编号 -> 歌词的 (x, y)
     marks: list = field(default_factory=list)            # 强弱、渐强渐弱和踏板：[(种类, 第几行谱, 这一行的第几小节（歌词延长线是哪个音）, 左, 上, 右, 下)]
+    downs: dict = field(default_factory=dict)            # 编号 -> 它的歌词往下挪了多少（SVG 里的单位），从上一行接过来的延长线记在 None 里
     systems: list = field(default_factory=list)
     bars: list = field(default_factory=list)             # 每一行有哪些小节，由界面填
     top: float = 0                                       # 在整份谱子里从哪里开始
@@ -100,6 +103,11 @@ class Page:
 
 
 WIDE = re.compile("[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff01-\uff60]")          # 汉字、假名、谚文
+
+
+def words_down(root):
+    """用户挪过的歌词：音的编号 -> 往下挪了几格。"""
+    return {note.get("id"): down for note in root.iter("note") for lyric in note.findall("lyric")[:1] if (down := word_down(lyric))}
 
 
 def tidy(root):
@@ -242,8 +250,75 @@ def excerpt(root, first, last, before=None):
     return root
 
 
-def read_svg(text):
-    """从排好的一页里找出音符、歌词和每行谱的位置。"""
+def _word_downs(system, moved):
+    """一行谱里的歌词要往下挪多少（SVG 里的单位）：碰到符干、符头的，整行让开；再加上用户自己挪的。
+
+    返回 ({verse 的编号: 多少}, {音的编号: 多少}, [从上一行接过来的延长线各是多少])。
+    """
+    lines, spanning, now, k = {}, [], None, -1               # 第几条五线谱 -> (占着地方的东西, 歌词)
+    numbers = lambda text: [float(x) for x in re.findall(r"-?[\d.]+", text or "")]
+    owner, together = None, set()
+    for g in system.iter(SVG + "g"):
+        kind = (g.get("class") or "").split()
+        kind = kind[0] if kind else ""
+        if kind == "measure":
+            k = -1
+        elif kind == "staff":
+            k += 1
+            now = lines.setdefault(k, ([], []))
+        elif kind == "chord":                # 和弦里的歌词算在第一个音上
+            notes = [n.get("id") for n in g.iter(SVG + "g") if (n.get("class") or "").split()[:1] == ["note"]]
+            owner, together = notes[0] if notes else None, set(notes)
+        elif kind == "note" and g.get("id") not in together:
+            owner = g.get("id")
+        elif kind == "stem":
+            for x in g.findall(SVG + "path"):
+                x0, y0, x1, y1 = (numbers(x.get("d")) + [0] * 4)[:4]
+                now[0].append((x0, x1, min(y0, y1), max(y0, y1)))
+        elif kind == "beam":
+            for x in g.findall(SVG + "polygon"):
+                v = numbers(x.get("points"))
+                now[0].append((min(v[::2]), max(v[::2]), min(v[1::2]), max(v[1::2])))
+        elif kind in ("notehead", "artic"):
+            for use in g.iter(SVG + "use"):
+                v = numbers((use.get("transform") or "").partition(")")[0])
+                if len(v) == 2:
+                    half = 90 if kind == "notehead" else 60
+                    now[0].append((v[0], v[0] + 230, v[1] - half, v[1] + half))
+        elif kind == "verse":
+            text = next((x for x in g.iter(SVG + "text") if x.get("y")), None)
+            if text is not None:
+                now[1].append((g.get("id"), owner, float(text.get("x")), float(text.get("y")), "".join(text.itertext()).strip()))
+        elif kind == "syl" and "spanning" in g.get("class"):
+            spanning.append(next((float(x.get("y")) for x in g.findall(SVG + "rect")), 0))
+    verses, notes, levels = {}, {}, []
+    for k, (ink, words) in lines.items():
+        need, room = 0, 2 * SPACE            # 要让多少；最多能让多少，再往下就碰到下一条五线谱上的音了
+        under = lines.get(k + 1, ((), ()))[0]
+        for _, _, x, y, said in words:
+            wide = sum(405 if WIDE.match(c) else 210 for c in said)
+            top = y - (345 if WIDE.search(said) else 300)
+            near = lambda ink: [spot[2:] for spot in ink if spot[0] < x + wide + 40 and spot[1] > x - 40]
+            low = max((bottom for _, bottom in near(ink) if bottom < y + SPACE), default=0)
+            room = min([room] + [top - y - LYRIC_AIR for top, _ in near(under)])
+            need = max(need, low + LYRIC_AIR - top)
+        need = round(max(min(need, room), 0))
+        for verse, name, _, y, _ in words:
+            verses[verse] = notes[name] = need + round(SPACE * moved.get(name, 0))
+            levels.append((y, verses[verse]))
+    return verses, notes, [min(levels, key=lambda x: abs(x[0] - y))[1] if levels else 0 for y in spanning]
+
+
+def _shift_words(svg, verses, spanning):
+    """按 _word_downs 算好的，把歌词连同后面的连字符和延长线往下挪。"""
+    given = iter(spanning)
+    move = lambda tag, down: f'{tag[:-1]} transform="translate(0,{down})">' if down else tag
+    return re.sub(r'<g id="([^"]*)" class="verse"[^>]*>|<g class="syl [^"]*spanning"[^>]*>',
+                  lambda m: move(m[0], verses.get(m[1], 0) if m[1] else next(given, 0)), svg)
+
+
+def read_svg(text, moved={}):
+    """从排好的一页里找出音符、歌词和每行谱的位置。moved 是用户挪过的歌词，见 words_down。"""
     root = ET.fromstring(text)
     width, height = (int(float(root.get(k).removesuffix("px"))) for k in ("width", "height"))
     page, inner = Page(width, height), next(e for e in root.iter(SVG + "svg") if e.get("viewBox"))
@@ -260,7 +335,10 @@ def read_svg(text):
         return None
 
     for system in (g for g in root.iter(SVG + "g") if "system" in g.get("class", "").split()):
-        row = len(page.systems)
+        row, (verses, notes, spanning) = len(page.systems), _word_downs(system, moved)
+        page.downs |= verses
+        page.downs.setdefault(None, []).extend(spanning)
+        spanning = iter(spanning)
         xs, ys, staves, measures = [], [], set(), []
         for g in system.iter(SVG + "g"):
             kind, name = g.get("class", "").split()[:1], g.get("id")
@@ -309,18 +387,21 @@ def read_svg(text):
             if kind == ["note"]:
                 words = next((x for x in g.iter(SVG + "text")), None)
                 if words is not None and words.get("x"):
-                    page.words[name] = at(words.get("x"), words.get("y"))
+                    page.words[name] = at(words.get("x"), float(words.get("y")) + notes.get(name, 0))
+            if kind and kind[0] == "verse":
+                verse = verses.get(name, 0)
             if kind == ["syl"]:
+                down = next(spanning, 0) if "spanning" in g.get("class") else verse
                 last = next(reversed([n for n in page.spots]), None) if g.find(SVG + "text") is not None else None
                 for line in g.findall(SVG + "rect"):
-                    x, y = at(line.get("x"), line.get("y"))
+                    x, y = at(line.get("x"), float(line.get("y")) + down)
                     page.marks.append(("extend", row, last, x, y, x + float(line.get("width")) * scale, y + 1))
         # 和弦里的歌词挂在和弦上，不在音符上
         for g in (g for g in system.iter(SVG + "g") if g.get("class", "").split()[:1] == ["chord"]):
             words = next((x for x in g.iter(SVG + "text")), None)
             first = next((n.get("id") for n in g.iter(SVG + "g") if n.get("class", "").split()[:1] == ["note"]), None)
             if words is not None and words.get("x") and first:
-                page.words[first] = at(words.get("x"), words.get("y"))
+                page.words[first] = at(words.get("x"), float(words.get("y")) + notes.get(first, 0))
         if xs:
             page.systems.append(System(min(ys), max(ys), min(xs), max(xs), sorted(staves), [(min(x), max(x)) for x in measures if x]))
         else:
@@ -440,7 +521,7 @@ def _wide_boxes(svg):
 class Sheet:
     """排版进程里记着的一页：每行谱的 SVG 和位置。"""
 
-    def __init__(self, svg, look):
+    def __init__(self, svg, look, moved={}):
         self.look = look
         # 短得只剩一个点的歌词延长线，不如不画
         svg = re.sub(r'<rect x="\d+" y="\d+" height="22" width="(\d\d?|1[0-4]\d)" />', "", svg)
@@ -451,7 +532,9 @@ class Sheet:
         if chinese:                          # 英文字体里也可能有汉字，所以要写明
             svg = re.sub(rf"(?<=>)[^<>]*{CHINESE.pattern}[^<>]*(?=</tspan>)", lambda m: CHINESE.sub(
                 lambda c: f'<tspan font-family="{escape(chinese[0])}">{c[0]}</tspan>', m[0]), svg)
-        self.page = read_svg(svg)
+        self.page = read_svg(svg, moved)
+        svg = _shift_words(svg, self.page.downs, self.page.downs.pop(None, ()))
+        self.page.downs = {}                 # 用过了，不用传给界面
         # 速度标记里的小音符用的是乐谱字体，换成普通字体里有的
         svg = re.sub("[\uE1D0-\uE1FF\uECA0-\uECB6]", "♩", svg)
         # 每行谱单独取出来，画的时候不用管别的行
@@ -520,7 +603,8 @@ def _work(asked, done):
         if layout not in layouts:
             return
         began, (pages, sheets) = time.time(), layouts[layout]
-        root = tidy(xml.tree())
+        root = xml.tree()
+        moved, root = words_down(root), tidy(root)
         (i, r), before, own = place, None, 1 if first else 0         # 前面垫了一行
         breaks = "line"                      # 排出来和整份谱子一样宽
         if last + 1 >= max(len(bars) for _, bars in xml.parts):      # 最后一行多宽，要看前面完整的一行
@@ -530,7 +614,7 @@ def _work(asked, done):
             else:
                 breaks = "encoded"
         load(excerpt(root, first, last, before), look, breaks=breaks, breaksSmartSb=0, pageHeight=12000, adjustPageHeight=True, pageMarginTop=400)
-        sheet = Sheet(tools.renderToSVG(1), look)
+        sheet = Sheet(tools.renderToSVG(1), look, moved)
         new = sheet.page
         new.systems, new.marks = [new.systems[own]], [(m[0], 0, *m[2:]) for m in new.marks if m[1] == own]
         new.spots = {name: (x, y, 0) for name, (x, y, row) in new.spots.items() if row == own}
@@ -544,7 +628,7 @@ def _work(asked, done):
     def pages_of(xml, look, stop=lambda: False):
         """排好的每一页，和每一行在哪张 Sheet 里。stop 说不用排了，就返回 None。"""
         root = xml.tree()
-        top = heading.staff_top(root)
+        top, moved = heading.staff_top(root), words_down(root)
         load(_make_room(tidy(root), top), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none",
              bottomMarginHeader=_room(top)[1] if top else 0)
         pages, sheets = [], {}
@@ -552,7 +636,7 @@ def _work(asked, done):
             if stop():
                 return None
             svg = re.sub(r'<g [^>]*class="pgHead.*?</g>', "", tools.renderToSVG(i + 1), count=1, flags=re.S)
-            sheet = Sheet(svg, look)
+            sheet = Sheet(svg, look, moved)
             pages.append(sheet.page)
             sheets |= {(i, r): (sheet, r, down) for r, down in enumerate(sheet.page.spread(last=i + 1 == tools.getPageCount()))}
         return pages, sheets

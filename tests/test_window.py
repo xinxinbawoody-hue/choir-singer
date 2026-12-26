@@ -11,7 +11,9 @@ from PIL import ImageGrab
 
 from choir_singer import i18n, popup, settings
 from choir_singer.app import App
+from choir_singer.document import word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
+from choir_singer.marks import marks
 from choir_singer.timeline import ROW
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
@@ -78,6 +80,64 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(self.app.document.lyric(name)[0], "zoo")
         staff.close_entry(save=False)
 
+    def word_at(self, name):
+        """这个音的歌词在画面上的哪里。"""
+        staff = self.app.staff
+        i = staff._page_of(name)
+        x, y = staff.pages[i].words[name]
+        return round(x + 2 - staff.canvas.canvasx(0)), round(y - 3 + staff.pages[i].top - staff.canvas.canvasy(0))
+
+    def test_punctuation_goes_after_the_word(self):
+        staff, name = self.app.staff, self.notes[1]
+        for signs, then in ((("comma",), "zoo,"), (("comma", "exclam"), "zoo,!"), (("a",), "a")):
+            self.app.edit(lambda d: d.set_lyric(name, "zoo"))
+            self.click(staff.canvas, *self.word_at(name))
+            for sign in signs:               # 点开就打，字还全选着
+                self.app.focus_get().event_generate(f"<Key-{sign}>")
+            self.app.focus_get().event_generate("<Return>")
+            staff.close_entry()
+            self.assertEqual(self.app.document.lyric(name)[0], then)
+
+    def test_lyrics_can_be_dragged(self):
+        app, staff, name = self.app, self.app.staff, self.notes[1]
+        self.wait(lambda: not staff.busy, 5)
+        line = staff._words_beside(name)
+        self.assertGreater(len(line), 3)
+
+        def drag(by):
+            x, y = self.word_at(name)
+            before = staff.pages[staff._page_of(name)].words[name][1]
+            self.wait(lambda: False, .1)
+            type(self).clock += 5000
+            staff.canvas.event_generate("<Button-1>", x=x, y=y, time=self.clock)
+            for k in range(1, 5):
+                staff.canvas.event_generate("<B1-Motion>", x=x, y=y + round(by * staff.gap * k / 4), state=0x100)
+            staff.canvas.event_generate("<ButtonRelease-1>", x=x, y=y + round(by * staff.gap))
+            self.assertFalse(staff.entry)
+            self.wait(lambda: abs(staff.pages[staff._page_of(name)].words[name][1] - before - by * staff.gap) < 1, 10)
+            return staff.pages[staff._page_of(name)].words[name][1] - before
+        self.assertAlmostEqual(drag(2), 2 * staff.gap, delta=1)
+        down = lambda n: word_down(app.document.notes[n].find("lyric"))
+        self.assertEqual({down(n) for n in line}, {2})
+        staff.select(line[1:3])
+        name = line[1]
+        self.assertAlmostEqual(drag(-1), -staff.gap, delta=1)
+        self.assertEqual([down(n) for n in line[:4]], [2, 1, 1, 2])
+        app.undo(-1), app.undo(-1)
+        self.assertEqual({down(n) for n in line}, {0})
+
+    def test_staccato_button(self):
+        staff, name = self.app.staff, self.notes[1]
+        self.click(staff.canvas, *self.word_at(name))
+        staff.close_entry()
+        dots = lambda: self.app.document.notes[name].find("notations/articulations/staccato") is not None
+        staff.keys["staccato"].event_generate("<Button-1>")
+        self.assertTrue(dots() and staff.keys["staccato"].pressed)
+        staff.canvas.focus_force()
+        self.wait(lambda: False, .1)
+        staff.canvas.event_generate("<Shift-Key-S>")
+        self.assertFalse(dots() or staff.keys["staccato"].pressed)
+
     def test_numbers_and_names_in_the_mixer(self):
         headers, row = self.app.headers, self.app.rows[1]
 
@@ -134,6 +194,42 @@ class WindowTest(unittest.TestCase):
             app.undo(-1)
         self.assertTrue(self.wait(lambda: piano().line.own))
 
+    def test_automatic_pedal_changed_by_hand(self):
+        app, staff = self.app, self.app.staff
+        piano = lambda: next(r for r in app.rows if r.line.piano)
+        self.wait(lambda: not staff.busy)
+        app._own_pedal(piano(), True)
+        (i, row), (p, y) = min(staff.unders.items())
+        spans = staff._auto_spans(i, row, p)
+        whole = len(staff.found_autos[1][p])
+        mark, x0, x1 = spans[1]
+        top, aside = staff.pages[i].top - staff.canvas.canvasy(0), staff.canvas.canvasx(0)
+        x0, x1 = x0 - aside, x1 - aside
+        self.click(staff.canvas, (x0 + x1) / 2, y + top)
+        self.assertEqual(staff.picked[0], mark)
+        written = lambda: [m for m in marks(app.document, p) if m.kind == "pedal"]
+        before = written()
+        type(self).clock += 5000             # 把结尾往左拖一拍
+        staff.canvas.event_generate("<Button-1>", x=round(x1), y=round(y + top), time=self.clock)
+        for x in (x1 - 5, x0 + (x1 - x0) * .6):
+            staff.canvas.event_generate("<B1-Motion>", x=round(x), y=round(y + top), state=0x100)
+        staff.canvas.event_generate("<ButtonRelease-1>", x=round(x), y=round(y + top))
+        now = written()
+        self.assertEqual(len(now), whole)
+        self.assertEqual(now[1].start, mark.start)
+        self.assertLess(now[1].end, mark.end)
+        self.assertEqual((piano().line.over, piano().line.pedalled, piano().line.drawn), (False, True, False))
+        app.undo(-1)
+        self.assertEqual(written(), before)
+        self.assertTrue(piano().line.drawn)
+        self.assertTrue(self.wait(lambda: not staff.busy and staff.unders))
+        self.click(staff.canvas, (x0 + x1) / 2, y + top)
+        staff.canvas.event_generate("<Delete>")
+        self.assertEqual(len(written()), whole - 1)
+        while app.history.can_undo:
+            app.undo(-1)
+        self.assertTrue(self.wait(lambda: not staff.busy))
+
     def test_the_sound_goes_on_in_another_tab(self):
         app = self.app
         one = app.work
@@ -176,6 +272,31 @@ class WindowTest(unittest.TestCase):
         popup.close(app)
         self.wait(lambda: False, .2)
         self.assertTrue(app.focus_widget())
+
+    def test_a_menu_closes_from_the_piano_options(self):
+        app = self.app
+        app.piano_options()
+        panel = app.piano_box
+        self.wait(panel.winfo_viewable)
+
+        def menu():
+            box = popup.Popup(app)
+            box.rows([("x", "", lambda: None)])
+            box.show(app.winfo_rootx() + 5, app.winfo_rooty() + 5)
+        menu()
+        panel.page.event_generate("<Button-1>", x=5, y=5)
+        self.assertIsNone(app.popup)
+        menu()
+        panel.focus_force()
+        self.wait(lambda: False, .2)
+        panel.event_generate("<Escape>")     # 先收菜单，再按才关窗口
+        self.assertIsNone(app.popup)
+        self.assertTrue(panel.winfo_exists())
+        self.wait(lambda: False, .2)
+        panel.focus_force()
+        self.wait(lambda: False, .2)
+        panel.event_generate("<Escape>")
+        self.assertFalse(panel.winfo_exists())
 
     def test_marks_and_repeats_panels(self):
         """面板里的按钮点了有用；设了 CHECK_PICTURES 就截图，好看看 Windows 上的字。"""
