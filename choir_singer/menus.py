@@ -88,7 +88,8 @@ def _contents(app):
                 None, (t("退出"), "", app.leave)]),
             (t("编辑"), only(editing, [
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
-                (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste), None,
+                (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste),
+                (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics), None,
                 (t("删除选中的音或记号"), "Delete", staff.delete)]) + [
                     None, (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar)]),
             (t("音符"), only(editing, [
@@ -126,17 +127,18 @@ def _contents(app):
                 (t("谱子上的字体…"), "", app.choose_fonts if editing else None), None, t("歌词间距"),
                 *((tick(i == app.space_choice, t(name)), "", lambda i=i: app.choose_space(i)) for i, name in enumerate(SPACES)), None, t("外观"),
                 *((tick(app.look == look, t(name)), "", lambda look=look: app.choose_look(look)) for look, name in LOOKS)]),
-            (t("播放"), [(t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(idle, [
+            (t("播放"), [(t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.blocked, [
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,
                 (t("上一小节"), "", lambda: app.skip_bar(-1)), (t("下一小节"), "", lambda: app.skip_bar(1)),
                 (t("回到光标"), "", app.find_playhead),
                 (tick(app.looping, t("循环选中的一段")), "", app.toggle_loop), None,
-                (tick(app.clicking, t("节拍器")), "", app.toggle_clicks),
+                (tick(app.clicking, t("节拍器")), "", app.toggle_clicks)]) + only(idle, [
                 *((tick(on, t(words)), "", lambda row=row, change=change: change(row)) for row in app.rows[:] if has_pedal(row.line)
                   for on, words, change in ((row.line.lively, "钢琴弹得更像真人", app._lively), (row.line.pedalled, "钢琴踩踏板", app._pedal))),
                 *((tick(row.line.over, t("踏板用自动的，不用谱上写的")), "", lambda row=row: app._own_pedal(row, not row.line.over))
                   for row in app.rows if row.line.own and has_pedal(row.line)),
                 *([(t("钢琴高级选项…"), "", app.piano_options)] if any(has_pedal(row.line) for row in app.rows) else []),
+                (tick(app.eager, t("写谱子时在后台演唱")), "", app.toggle_eager),
                 (tick(app.counting, t("播放以前先数一小节")), "", app.toggle_counting), None, t("放慢练习"),
                 *((tick(round(app.player.speed * 100) == k, f"{k}%"), "", lambda k=k: app.set_speed(k)) for k in (100, 90, 80, 70, 60, 50))]))]
     return found + [(t("帮助"), [(t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]

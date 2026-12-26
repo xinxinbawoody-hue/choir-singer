@@ -98,6 +98,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.sketches, self.patches, self.plays = Errands(), Errands(), Errands()
         self.play_turn, self.spare_wait, self.piano_box = 0, None, None            # 钢琴重弹：第几次、排着队的预备、高级选项的窗口
         self.player, self.on_air = Player(self.mixer), self.work           # on_air：player 里放的是哪一份谱子，不一定是正在看的
+        self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
         self.was_playing = False
         self._build()
@@ -946,6 +947,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """正在放的就是正在看的这一份。"""
         return self.player.playing and self.on_air is self.work
 
+    @property
+    def blocked(self):
+        """正忙着，也不能播放。演唱的时候可以播放：没唱好的地方先放简单音色。"""
+        return self.working and not self.work.singing
+
     def next_work(self, step=1):
         if len(self.works) > 1:
             self.switch_to(self.works[(self.works.index(self.work) + step) % len(self.works)])
@@ -1323,7 +1329,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.document.go_to(before)
             self.tell(t(str(e)))
             return None
-        self.document.chosen[before] = self.staff.selected
+        self.document.chosen[before], self.work.eager = self.staff.selected, True
         changed = self._bars_since(before)
         self.staff.changed(changed, began)   # 排版在别的进程里，和下面的读谱同时进行
         try:
@@ -1472,13 +1478,28 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.live_wait = None
 
     def _sing_soon(self):
-        """停手一秒多以后，在后台重唱改过的句子。"""
+        """停手一秒多以后，在后台唱：改过的句子重唱；正在写谱子的话，没唱过的也一起唱。"""
         self._stop_live()
         self.live_wait = self.after(1300, self._sing_live)
 
+    @staticmethod
+    def _at_hand(row):
+        """这一行的声音已经在电脑里了。没下载过的，等用户点“开始演唱”时再问。"""
+        return row.voice.startswith("sf2:") or bool(row.line.tool and band()) or voices.is_installed(row.voice)
+
+    def toggle_eager(self):
+        """写谱子的时候要不要在后台唱。"""
+        self.eager = not self.eager
+        settings.put("eager", self.eager)
+        self._stop_live()
+        if self.score and not self.working:
+            self._sing_soon()
+        self.tell(t("写谱子停手的时候，后台会接着唱") if self.eager else t("写谱子时不在后台唱了，要听就点“开始演唱”"))
+
     def _sing_live(self):
         self.live_wait = None
-        rows = [row for row in self.rows if row.base and row.base.recipe and row.base.recipe == self._recipe(row) and not row.recipe]
+        known = lambda row: row.base and row.base.recipe and row.base.recipe == self._recipe(row)
+        rows = [row for row in self.rows if row.voice and not row.recipe and (known(row) or self.eager and self.work.eager and self._at_hand(row))]
         if self.working or not rows:
             return
         if self.live and self.live.running:  # 上一次还没停下来
@@ -1493,14 +1514,22 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         lines, recipes = [snapshot(row.line) if row.line.piano else row.line for row in rows], [self._recipe(row) for row in rows]
         singers, steps, real = list(QUALITY.values())[self.quality_choice]
         latin, seconds, steady = list(LATIN.values())[self.latin_choice], self.score.end, self._steady
-        self.tell(t("正在后台重唱改过的句子，可以继续改、继续听"))
+        fresh = [row for row in rows if not known(row)]
+        # 唱过的声部只要改过的那几句，没唱过的全都要
+        spots = [None if row in fresh else draft.compare(row.base.line.notes, row.line.notes) for row in rows]
+        wanted = lambda part, begin, end: rows[part] in fresh or spots[part] and begin <= spots[part][2] and end >= spots[part][0]
+        now = self.score.times.get(self.staff._one()) if self.view == "staff" else None
+        near = now[0] if now else self.timeline.position
+        self.tell(t("正在后台演唱，可以继续写、继续听") if fresh else t("正在后台重唱改过的句子，可以继续改、继续听"))
 
         def work():
             finished = lambda part, track: self.messages.put(
                 ("live", (rows[part], Base(lines[part], recipes[part][0], track, recipes[part]))))
+            piece = lambda part, *sung: self.messages.put(("piece", (rows[part], jobs[part].line, *sung)))
             try:
                 render(jobs, seconds, singers, steps, real, latin, cancelled=stop.is_set, load_bank=self._bank,
-                       finished=finished, cache=Cache(voices.app_folder() / "cache"), most=2, steady=steady)      # 边改边唱，给界面留点力气
+                       finished=finished, cache=Cache(voices.app_folder() / "cache"), most=2, steady=steady,      # 边改边唱，给界面留点力气
+                       piece=piece, near=near, wanted=wanted)
                 self.messages.put(("live done", None))
             except Cancelled:
                 pass
@@ -1684,18 +1713,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         missing = [k for k in voices.VOICES if any(row.voice == k for row in rows) and not voices.is_installed(k)]
         if missing and not self._agree(missing):
             return
-        if self.on_air is self.work:         # 别的谱子正在放，就让它接着放
-            self.player.pause()
         self.stop.clear()
         self.staff.close_entry()
         self._stop_live()
-        for row in rows:
-            row.drop_track()
+        for row in rows:                     # 声音先留着：没唱好的地方放原来的，或者简单音色
+            row.recipe, row.fraction, row.pieces = None, 0, []
             self.timeline.paint(row)
-        self._refresh_mixer()
         song, stop = self.work, self.stop    # 唱的时候可以去看别的谱子，所以记下是哪一份
         song.singing, song.progress = True, (0, "")
         self._working_look()
+        self._sketch()
         progress = lambda fraction, text: self.messages.put(("progress", (song, fraction, text)))
         singing = lambda part, fraction: self.messages.put(("singing", (rows[part], fraction)))
         seconds = self.score.end
@@ -1709,9 +1736,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             singing_progress = lambda fraction, text: progress(fraction, text + countdown.left(fraction))
             jobs = [Job(row.line, sound_file(row.voice, row.line) if row.line.piano else row.voice, row.pan, row.seat) for row in rows]
             finished = lambda part, track: self.messages.put(("part", (rows[part], track, recipes[part])))
+            piece = lambda part, *sung: self.messages.put(("piece", (rows[part], jobs[part].line, *sung)))
             return "sung", ([], render(jobs, seconds, singers, steps, real, latin, singing_progress, singing, stop.is_set,
                                        finished=finished, cache=Cache(voices.app_folder() / "cache"), load_bank=self._bank,
-                                       steady=steady)[1])
+                                       steady=steady, piece=piece)[1])
         self._work(work)
 
     def _working_look(self):
@@ -1746,17 +1774,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     # ---------- 播放和调整 ----------
     def _refresh_mixer(self):
         self.mixer.tracks = [row.track for row in self.rows if row.track]
-        state = "normal" if self.mixer.tracks and not self.working else "disabled"
+        ready = bool(self.mixer.tracks)
         for name, key in self.transport.items():
-            key.enable(state == "normal" or name == "play" and self.player.playing)
-        self.save_button.configure(state=state if any(row.recipe for row in self.rows) else "disabled")
+            key.enable(ready and not self.blocked or name == "play" and self.player.playing)
+        self.save_button.configure(state="normal" if ready and not self.working and any(row.recipe for row in self.rows) else "disabled")
 
     def toggle(self):
         """播放或暂停。别的谱子正在放的时候，先让它停下来。"""
         if self.player.playing or self.player.starting:
             self.player.pause()
             return
-        if not self.score or not self.mixer.tracks or self.working:
+        if not self.score or not self.mixer.tracks or self.blocked:
             return
         self._settle()
         self._take_air()
@@ -1824,7 +1852,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         return max(bisect_right([at for at, _ in self.score.bars], seconds + .01) - 1, 0)
 
     def play_from_start(self):
-        if not self.score or self.working or not self.mixer.tracks:
+        if not self.score or self.blocked or not self.mixer.tracks:
             return
         if self.looping:                     # 从头播放就是要听整首
             self.toggle_loop()
@@ -1835,7 +1863,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def skip_bar(self, step):
         """跳到前一小节或后一小节的开头。刚过小节线时，往前就是再前一小节。"""
-        if self.score and not self.working:
+        if self.score and not self.blocked:
             bars, now = self.score.bars, self.timeline.position
             i = self._bar_at(now)
             if step > 0 or now - bars[i][0] < .6:
@@ -2275,6 +2303,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                     self.tabs.refresh()
             elif kind == "part":
                 self._keep(*data)
+            elif kind == "piece":
+                self._take_piece(*data)
             elif kind == "singing":
                 data[0].fraction = data[1]
                 if data[0] in self.rows:
@@ -2291,7 +2321,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self._take_patch(*data)
             elif kind == "live done":
                 if not (self.live and self.live.is_set()):
-                    self.tell(data or t("改过的句子唱好了"))
+                    self.tell(data or t("后台唱好了"))
+                    if not data and not self.working and not self.player.playing and all(row.recipe or not row.voice for row in self.rows):
+                        threading.Thread(target=self.mixer.measure, daemon=True).start()     # 整首量一遍音量
             elif kind == "not read":
                 self._not_read(*data)
             else:
@@ -2320,12 +2352,31 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.timeline.paint(row)
         self._refresh_mixer()
 
+    def _take_piece(self, row, line, *piece):
+        """后台唱好了一句：先放进这一行的声音里，不用等整个声部。这期间又改了谱子，就不要了，马上会重来。"""
+        if row.line is line and not row.recipe:
+            row.pieces = [x for x in row.pieces if not (x[0] < piece[1] and x[1] > piece[0])] + [piece]
+            if row.track and row.filled is row.track:
+                draft.fill(row.track, *piece)
+            else:
+                row.fill()
+                self._mix_again(row)
+
+    def _mix_again(self, row):
+        """这一行换了一条音轨：正在放的也马上换过去。它不一定在正看着的那份谱子里。"""
+        work = next((work for work in self.works if row in work.rows), None)
+        if work is self.work:
+            self._refresh_mixer()
+        elif work:
+            work.mixer.tracks = [x.track for x in work.rows if x.track]
+
     def _keep(self, row, track, recipe):
         """收下一个做好的声部。之后就算中途停止或出错，也不用重做它。"""
         row.base = Base(snapshot(row.line) if row.line.piano else row.line, row.voice, track, recipe)
         if row.line.piano:
             row.keep_take(row.base)
         row.fit()
+        self._mix_again(row)
         if row in self.rows:
             self.timeline.paint(row)
 
@@ -2358,7 +2409,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.status.configure(text=t("没有完成"))
             messagebox.showerror(t("合唱谱演唱"), data)
         for row in self.rows:
-            if not row.track:                # 没唱完就停了：换回之前的声音
+            if not row.recipe:               # 没唱完就停了：换回之前的声音
                 row.fit()
                 self.timeline.paint(row)
         song.singing = False
@@ -2376,8 +2427,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         song.news = {"mixed": t("唱好了。按 ▶ 听，或者点“导出音频”保存"), "stopped": t("已停止")}.get(kind) or t("没有完成") + "：" + str(data)[-300:]
         for row in song.rows:
             row.locked = False
-            if not row.track:
+            if not row.recipe:
                 row.fit()
+        song.mixer.tracks = [row.track for row in song.rows if row.track]
         song.singing = song.working = False
         self.tabs.refresh()
         if self.score and not self.working:
@@ -2477,6 +2529,7 @@ class Row:
         self.base, self.pan, self.seat = None, 0.0, 0
         self.track = self.recipe = None      # recipe 记录这条音轨是用什么声音和效果合成的；修补过的是 None
         self.reverb, self.takes = 1.0, []    # 钢琴的混响；最近弹过的几种弹法 [Base]，改了谱子就作废
+        self.pieces, self.filled = [], None  # 后台已经唱好的句子 [draft.fill 要的]，整个声部唱好以前先用；已经放进了哪条音轨
         self.spare = None                    # 换声音之前的音轨，换回来时直接用
         self.fraction = self.stamp = 0       # stamp：第几次准备音轨，后台做好的旧结果靠它认出来
         self.sketching = None                # 后台正在用哪个声音做简单音色
@@ -2513,7 +2566,22 @@ class Row:
         self.volume = volume
         self.apply()
 
+    def fill(self):
+        """把已经唱好的句子放进现在的音轨里。"""
+        if self.track and self.pieces and not self.recipe and self.filled is not self.track:
+            self.track = self.filled = draft.roomy(self.track)
+            for piece in self.pieces:
+                draft.fill(self.track, *piece)
+
+    def _keep_pieces(self, changed):
+        """谱子改过了：唱好的句子里，碰到改过的地方的不要，后面的跟着移动。changed 是 draft.compare 给的。"""
+        if changed:
+            begin, old_end, _, shift = changed
+            self.pieces = [x if x[1] <= begin else (x[0] + shift, x[1] + shift, x[2] + shift, x[3]) for x in self.pieces
+                           if x[1] < begin - .01 or x[0] > old_end + .01]
+
     def apply(self):
+        self.fill()
         if self.track:
             self.track.volume, self.track.people, self.track.share = self.volume, self.people, self.share
             self.track.muted, self.track.solo, self.track.reverb = self.muted, self.solo, self.reverb
@@ -2536,7 +2604,7 @@ class Row:
         self.apply()
 
     def drop_track(self):
-        self.track, self.recipe, self.fraction = None, None, 0
+        self.track, self.recipe, self.fraction, self.pieces = None, None, 0, []
 
     def take_line(self, line):
         """谱子改过了，换上新的旋律。用户调过的力度还能用就留着。"""
@@ -2546,7 +2614,9 @@ class Row:
             line.pedalled = self.line.pedalled
             line.use_auto(self.line.over)
         line.lively, line.style = self.line.lively, self.line.style
-        if draft.compare(self.line.notes, line.notes):
+        changed = draft.compare(self.line.notes, line.notes)
+        self._keep_pieces(changed)
+        if changed:
             self.takes = []
         self.line, self.original = line, list(line.written)
 
@@ -2570,6 +2640,8 @@ class Row:
         self.fraction = 1 if base.recipe else 0
         if changed is None:
             self.track, self.recipe = base.track, base.recipe
+            if base.recipe:
+                self.pieces = []
             self.track.line = b
             # 钢琴的力度和踏板都弹在声音里，变了就要重弹
             if b.piano and base.recipe and how(a) != how(b):

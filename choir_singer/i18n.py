@@ -312,7 +312,12 @@ ENGLISH = {
     "加小节": "Add bar",
     "删掉选中的小节，所有声部一起删": "Delete the selected bar in every part",
     "（快捷键 {shortcut}）": " (shortcut: {shortcut})",
-    "复制了 {count} 个音，选好位置按 Ctrl+V 粘贴": "Copied {count} notes. Select a place and press Ctrl+V to paste",
+    "复制了 {count} 个音，选好位置按 Ctrl+V 粘贴；按 Ctrl+Shift+V 只粘贴歌词":
+        "Copied {count} notes. Select a place and press Ctrl+V to paste, or Ctrl+Shift+V to paste only the lyrics",
+    "只粘贴歌词": "Paste lyrics only",
+    "先选中有歌词的一段音（按住 Shift 点头尾），按 Ctrl+C，再点另一行的第一个音":
+        "First select notes with lyrics (hold Shift and click the first and the last), press Ctrl+C, then click the first note on the other staff",
+    "给 {count} 个音写上了歌词；还有 {left} 个字，那里没有对应的音，没有写": "Wrote lyrics on {count} notes; {left} more had no note at the same time and were left out",
     "正在排五线谱……": "Drawing the score…",
     "五线谱没有排出来。可以先用“音轨”界面，播放和演唱不受影响":
         "The score could not be drawn. Please use “Tracks” for now; playing and singing still work",
@@ -347,6 +352,11 @@ ENGLISH = {
     "自动踏板写进谱子里了，每一段都可以改。按 Ctrl+Z 就变回自动的": "The automatic pedal is now written in the score, so every line can be changed. Ctrl+Z makes it automatic again",
     "这是自动踏板。拖两头的圆点或者按 Delete 改这一段，整条踏板就会写进谱子，由你来改":
         "This is the automatic pedal. Drag the dots or press Delete to change this line; the whole pedal is then written in the score for you to edit",
+    "写谱子时在后台演唱": "Sing in the background while writing",
+    "写谱子停手的时候，后台会接着唱": "Whenever you pause while writing, the singing goes on in the background",
+    "写谱子时不在后台唱了，要听就点“开始演唱”": "No more singing in the background. Click “Sing” when you want to hear it",
+    "正在后台演唱，可以继续写、继续听": "Singing in the background. You can go on writing and listening",
+    "后台唱好了": "Finished singing in the background",
     "下面没有这么多行谱，放不下。请从更上面的一行开始粘贴": "There are not enough staves below. Paste from a higher staff",
     "那里的五线谱上没有第二个声部，放不下": "There is no second voice on that staff to paste into",
     "点音符改音，点歌词改歌词": "Click a note to change it, click lyrics to edit them",
@@ -571,7 +581,6 @@ ENGLISH = {
     "这个小节有反复记号，请先用“谱子”菜单里的“反复、结尾和 D.C.…”去掉它，再删小节": "This bar has a repeat sign. Remove it first with “Repeats, endings and D.C.…” in the Score menu",
     "正在忙，等一下或者先点“停止”再改": "Busy right now. Wait a moment, or press Stop before editing",
     "正在后台重唱改过的句子，可以继续改、继续听": "Singing the changed phrases in the background. You can keep editing and listening",
-    "改过的句子唱好了": "The changed phrases are ready",
     "改过的句子没有唱好：{reason}": "The changed phrases could not be sung: {reason}",
     "改过的句子还没重唱完，请稍等，或者点“开始演唱”": "The changed phrases are not ready yet. Please wait, or press Sing",
     "改": "edited",

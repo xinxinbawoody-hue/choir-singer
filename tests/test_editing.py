@@ -345,6 +345,28 @@ class PhrasingTest(unittest.TestCase):
         with self.assertRaises(EditError):   # 从第二行开始，下面没有第三行
             d.change(d.paste, d.events(d.measure(1, 0), "1")[0].notes[0].get("id"), d.copy(d.between(a[1], a[7])))
 
+    def test_only_the_lyrics_are_pasted(self):
+        bars = lambda *lines: Document(ET.fromstring(
+            "<score-partwise><part-list>" + "".join(f'<score-part id="P{k}"><part-name>{k}</part-name></score-part>' for k in range(len(lines))) + "</part-list>" + "".join(
+                f'<part id="P{k}"><measure number="1"><attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>'
+                f'{bar}</measure></part>' for k, bar in enumerate(lines)) + "</score-partwise>"))
+        words = lambda d, p: [d.lyric(e.notes[0].get("id"))[0] for e in d.events(d.measure(p, 0), "1")]
+        first = note("C5", lyric="佳") + note("D5") + note("E5", lyric="奶") + note("F5", lyric="蛋")
+        d = bars(first, note("C4") + note("D4", lyric="旧") + note("E4") + note("F4"), note("C3") * 4, note("C3", 3, "half") + note("D3"))
+        a = self.names(d)
+        d.change(d.shift_words, a[:1], 2)
+        clip = d.copy(a[:4])
+        self.assertEqual(d.change(lambda: d.paste_lyrics(a[4:12], clip)[0]), a[4:5] + a[6:9] + a[10:12])     # 选中了两行，两行都贴
+        self.assertEqual([words(d, p) for p in range(3)], [["佳", "", "奶", "蛋"]] * 3)
+        self.assertEqual([midi_of(d.notes[n]) for n in a[4:8]], [60, 62, 64, 65])
+        self.assertEqual([x.get("relative-y") for x in d.root.iter("lyric")].count(None), 8)
+        self.assertEqual(d.paste_lyrics(a[12:13], clip)[1], 1)             # 长音里面的字没有地方写
+        self.assertEqual(words(d, 3), ["佳", "蛋"])
+        d = bars(first, note(None, 1.5, "quarter") + note("C4", .5, "eighth") + note("D4", .5, "eighth") + note("E4", 1.5, "quarter"))
+        a = self.names(d)
+        d.paste_lyrics(a[5:6], d.copy(a[:4]))                # 节奏对不上：一个音一个字
+        self.assertEqual(words(d, 1), ["", "佳", "奶", "蛋"])
+
     def test_new_time_signature_next_to_ties_and_triplets(self):
         bar = "".join(f"<note><pitch><step>{x}</step><octave>4</octave></pitch><duration>1</duration></note>" for x in "CDEF")
         d = document("<attributes><divisions>1</divisions></attributes>" + bar + "</measure><measure number='2'>" + bar.replace("C<", "F<", 1))

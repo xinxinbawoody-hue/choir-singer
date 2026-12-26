@@ -61,6 +61,29 @@ def compare(old, new):
     return begin, end, end + shift, shift
 
 
+def roomy(base):
+    """复制一份音轨，好把唱好的句子一句一句放进去。真唱的峰比简单音色高，先留出余地，不会破音。"""
+    new = base.with_sound(base.line, (base.sound / 3).astype(np.int16) if base.draft else base.sound.copy())
+    new.scale = base.scale * (3 if base.draft else 1)
+    return new
+
+
+def fill(track, start, end, begin, piece):
+    """把唱好的一句（音符从 start 到 end 秒，声音从 begin 秒开始）放进 roomy 给的音轨里，头尾淡入淡出。"""
+    a, fade = int(max(min(begin, start - .05), 0) * SR), int(.12 * SR)
+    skip = a - int(begin * SR)
+    fresh = piece.sound[skip:] if skip > 0 else np.concatenate([np.zeros((-skip, 2), np.int16), piece.sound])
+    part = track.sound[a:int(end * SR) + fade]
+    fresh = fresh[:len(part)] * (piece.scale / track.scale)
+    weight = np.ones(len(part), np.float32)
+    head = min(int(.02 * SR), len(part))
+    weight[:head] = np.linspace(0, 1, head)
+    weight[-fade:] *= np.linspace(1, 0, len(weight[-fade:]))
+    new = part * (1 - weight[:, None])
+    new[:len(fresh)] += fresh * weight[:len(fresh), None]
+    part[:] = np.clip(new, -32767, 32767)
+
+
 def patch(base, line, changed, pan=0.0):
     """改过的那一段先换成简单音色，其他地方还是真唱。base 是改之前的音轨。"""
     begin, old_end, new_end, shift = changed

@@ -1539,18 +1539,10 @@ class Document:
         """从选中的位置开始写上复制的音，盖住原来的。可以贴到别的声部；复制了好几行，就从选中的这一行往下贴。"""
         p, m, voice, event = self.event(name)
         table, beat = self.table(), Fraction(event.start, self.divisions(p, m))
-        first, chosen = (p, staff_of(event.notes[0])), []
+        row, chosen = table.index((p, staff_of(event.notes[0]))), []
         for lane in clip:
-            (to, staff), own = first, voice
-            if lane is not clip[0]:
-                row = table.index(first) + lane.row - clip[0].row
-                if row >= len(table):
-                    raise EditError(Text("下面没有这么多行谱，放不下。请从更上面的一行开始粘贴"))
-                to, staff = table[row]
-                here = sorted({voice_of(n) for n in self.measure(to, m).findall("note") if staff_of(n) == staff}, key=lambda v: (len(v), v))
-                if lane.voice >= len(here):
-                    raise EditError(Text("那里的五线谱上没有第二个声部，放不下"))
-                own = here[lane.voice]
+            to, own = self._beside_lane(lane, clip[0], p, m, voice, event)
+            staff = table[row + lane.row - clip[0].row][1]
             chosen += self._paste_lane(lane, to, m, own, staff, beat, len(clip) == 1)
         return [n for n in chosen if n in self.notes] or [name]
 
@@ -1603,6 +1595,73 @@ class Document:
         for a, b in lane.slurs:
             if made[a][0].get("id") in self.notes and made[b][0].get("id") in self.notes:
                 self._slur(p, voice, made[a][0], made[b][0])
+
+    def paste_lyrics(self, names, clip):
+        """只贴歌词，音不动。复制了一行、选中了好几行，就每一行都贴。返回 (写上了哪些音, 有几个字没有音可以放)。
+
+        同一个时间上有音就写在那个音上；大半都对不上时，改成一个音一个字往后排。
+        """
+        begins = {}                          # 每个声部从选中的第一个音开始
+        for name in self.in_order(names):
+            p, m, voice, event = self.event(self.main(name))
+            begins.setdefault((p, voice), (m, event))
+        if len(clip) == 1:
+            places = [(clip[0], p, voice, m, event) for (p, voice), (m, event) in begins.items()]
+        else:                                # 复制了好几行：从选中的这一行往下贴
+            (p, voice), (m, event) = next(iter(begins.items()))
+            places = [(lane, *self._beside_lane(lane, clip[0], p, m, voice, event), m, event) for lane in clip]
+        filled, left = [], 0
+        for lane, p, voice, m, event in places:
+            source = self.place[event.notes[0].get("id")][0]
+            done, missed = self._fit_words(lane, p, voice, m, Fraction(event.start, self.divisions(source, m)))
+            filled, left = filled + done, left + missed
+        return filled, left
+
+    def _beside_lane(self, lane, first, p, m, voice, event):
+        """从 event 往下贴 first 开始的好几行时，lane 该贴到哪里：(第几个声部, voice)。"""
+        table = self.table()
+        row = table.index((p, staff_of(event.notes[0]))) + lane.row - first.row
+        if lane is first:
+            return p, voice
+        if row >= len(table):
+            raise EditError(Text("下面没有这么多行谱，放不下。请从更上面的一行开始粘贴"))
+        to, staff = table[row]
+        here = sorted({voice_of(n) for n in self.measure(to, m).findall("note") if staff_of(n) == staff}, key=lambda v: (len(v), v))
+        if lane.voice >= len(here):
+            raise EditError(Text("那里的五线谱上没有第二个声部，放不下"))
+        return to, here[lane.voice]
+
+    def _fit_words(self, lane, p, voice, m, beat):
+        words, end = [], Fraction(0)         # 每个字离开头几拍
+        for at, beats, inner in lane.items:
+            for size, notes in inner:
+                if notes[0].find("lyric") is not None:
+                    words.append((at, notes[0].findall("lyric")))
+                at += size
+            end = max(end, at)
+        spots, start = [], -beat             # 能写歌词的音离开头几拍；后面多看几小节，一个音一个字地排时用
+        while (measure := self.measure(p, m)) is not None and (start < end or len(spots) < len(words)):
+            for e in self.events(measure, voice):
+                at = start + Fraction(e.start, self.divisions(p, m))
+                if at >= 0 and not e.rest and not any(t.get("type") == "stop" for t in e.notes[0].findall("tie")):
+                    spots.append((at, e.notes[0]))
+            start, m = start + self._long(p, m), m + 1
+        there = dict(spots)
+        pairs = [(there.get(at), items) for at, items in words]
+        if 2 * sum(note is not None for note, _ in pairs) < len(pairs):
+            pairs = [(spots[k][1] if k < len(spots) else None, items) for k, (_, items) in enumerate(words)]
+        used = [note for note, _ in pairs if note is not None]
+        verses = {x.get("number", "1") for _, items in words for x in items}
+        last = max((at for at, note in spots if any(note is x for x in used)), default=0)
+        for at, note in spots:               # 这一段里原来的歌词换掉
+            for item in [x for x in note.findall("lyric") if x.get("number", "1") in verses and (at < end or at <= last)]:
+                note.remove(item)
+        for note, items in pairs:
+            for item in items if note is not None else ():
+                new = put(note, "lyric", **item.attrib)
+                new.extend(copy.deepcopy(list(item)))
+                set_word_down(new, 0)        # 挪过的位置是配着原来那一行的
+        return [note.get("id") for note in used], len(words) - len(used)
 
     def _paste_tuplet(self, p, m, voice, start, length, inner):
         """先腾出一段休止符，再换成整组三连音。"""

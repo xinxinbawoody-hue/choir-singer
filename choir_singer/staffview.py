@@ -185,6 +185,8 @@ class StaffView:
         for letter, action in {"l": self.write_words, "c": self.copy, "x": self.cut, "v": self.paste, "t": self.edit_words}.items():
             for key in letter, letter.upper():               # 大写的是开着大写锁定
                 c.bind(f"<{CTRL}-{key}>", lambda e, action=action: (action(), "break")[1])
+        for key in "v", "V":
+            c.bind(f"<{CTRL}-Shift-{key}>", lambda e: (self.paste_lyrics(), "break")[1])
         c.bind("<period>", alone(self.toggle_dot))
         for letter, action in {"t": self.tie, "s": self.slur, "x": self.flip, "n": self.toggle_writing}.items():
             c.bind(f"<Key-{letter}>", alone(action))
@@ -727,7 +729,7 @@ class StaffView:
         if self.selected:
             try:
                 self.app.clip = self.app.document.copy(self.selected)
-                self.app.tell(t("复制了 {count} 个音，选好位置按 Ctrl+V 粘贴", count=sum(len(lane.items) for lane in self.app.clip)))
+                self.app.tell(t("复制了 {count} 个音，选好位置按 Ctrl+V 粘贴；按 Ctrl+Shift+V 只粘贴歌词", count=sum(len(lane.items) for lane in self.app.clip)))
                 return True
             except EditError as e:
                 self.app.tell(t(str(e)))
@@ -741,6 +743,24 @@ class StaffView:
         if self.app.clip and self.selected:
             name = self.selected[0]
             self._edit([name], lambda d: d.paste(name, self.app.clip), sound=False)
+
+    def paste_lyrics(self):
+        """只把复制的音上的歌词贴过来，音不动。"""
+        self.typing, names, result = False, list(self.selected), []
+        clip = self.app.clip
+        if not any(notes[0].find("lyric") is not None for lane in clip for *_, inner in lane.items for _, notes in inner):
+            self.app.tell(t("先选中有歌词的一段音（按住 Shift 点头尾），按 Ctrl+C，再点另一行的第一个音"))
+            return
+
+        def fill(document):
+            result[:] = document.paste_lyrics(names, clip)
+            if not result[0]:
+                raise EditError(Text("后面没有音符可以写歌词了"))
+            return result[0]
+        if self._edit(names, fill, sound=False):
+            filled, left = result
+            self.app.tell(t("给 {count} 个音写上了歌词，不对的话按 Ctrl+Z 撤回", count=len(filled)) if not left else
+                          t("给 {count} 个音写上了歌词；还有 {left} 个字，那里没有对应的音，没有写", count=len(filled), left=left))
 
     # ---------- 强弱、渐强渐弱、踏板和延长线 ----------
     def open_marks(self):
