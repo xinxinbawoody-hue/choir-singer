@@ -24,10 +24,10 @@ def main(score):
     a.geometry("1000x700+5+5")
     wait(1)
     a.load_score(Path(score))
-    until(lambda: a.score and a.staff.pages and all(a.staff.pages))
+    until(lambda: a.score and a.staff.pages and a.staff.pages[0].words)
     wait(1)
     s = a.staff
-    name = [n for n in s.pages[0].words if a.document.lyric(n)[0]][1]
+    name = [n for n in s.pages[0].words if n in a.document.notes and a.document.lyric(n)[0]][1]
     for old, typed, right in (("la", "鼠", "鼠"), ("la", "老鼠"[1] + "，", "鼠，"), ("豆", "，", "豆，"), ("豆", "“", "“豆"), ("豆", "。", "豆。"),
                               ("la", "不", "不"), ("la", "唠", "唠"), ("la", "中", "中"), ("la", "你", "你"), ("豆", ",", "豆,"), ("la", "ba", "ba"),
                               ("la", "\u4ebd", "\u4ebd"), ("la", "\u4f20", "\u4f20"), ("la", "\u4e0d", "\u4e0d"), ("la", "\u5509", "\u5509")):
@@ -46,4 +46,5 @@ def main(score):
     os._exit(0)
 
 
-main(*sys.argv[1:])
+if __name__ == "__main__":
+    main(*sys.argv[1:])
