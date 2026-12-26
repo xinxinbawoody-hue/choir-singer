@@ -55,7 +55,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - For practice, turn on the metronome next to the play buttons, choose Play → Count in one bar before playing, or slow playback down to 50–90% at the same pitch. None of this changes exported audio.
 - `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore, and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
 
-Changes are played at once with a simple sound. A second or two after you stop writing, the piano and the voices (once downloaded) are rendered in the background, starting where you are writing, and each finished phrase replaces the simple sound. You can turn this off in the Play menu. You can also play while **Sing** is working.
+Changes are played at once with a simple sound. A second or two after you stop writing, the piano and the voices (once downloaded) are rendered in the background, starting where you are writing, and each finished phrase replaces the simple sound. You can turn this off in the Play menu. You can also play and go on editing while **Sing** is working; what you changed is sung last. Lyric size, the space between words, verses, notes and staves are set in View → Spacing and Lyric Size.
 
 ## Mixing
 

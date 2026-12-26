@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import butter, fftconvolve, lfilter, oaconvolve, resample_poly, sosfilt
+from scipy.signal import butter, fftconvolve, lfilter, oaconvolve, resample_poly, sosfilt, welch
 
 from .i18n import t
 from .system import put
@@ -15,6 +15,7 @@ from .system import put
 SR = 44100
 REVERB_SECONDS = 1.8
 PEOPLE = 4                                   # 一条线有这么多人时，音量不增不减
+FULL = 40                                    # 人声平常听起来有多响，单位和 _even 里算的一样
 
 
 class Track:
@@ -27,7 +28,7 @@ class Track:
         plain = sound
         if line.piano:
             sound = _make_room(sound)
-        self.balance = balance or _balance(sound, .08 if line.piano else .1)
+        self.balance = balance or (_balance(sound, .08) if line.piano else _even(sound, _balance(sound, .1)))
         angle = (pan + 1) * np.pi / 4        # 单声道的按站位分到左右：人声，还有简单音色的钢琴
         wide = lambda sound: sound[:, None] * np.array([np.cos(angle), np.sin(angle)], np.float32) if sound.ndim == 1 else sound
         # 只听钢琴时不用给人声让位：音源本来是什么声音就是什么声音，回声也多一些
@@ -90,6 +91,21 @@ def _balance(sound, target):
     power = np.add.reduceat(power, np.arange(0, len(power), size)) / size
     loud = power[power > power.max() * .003]
     return target / max(float(np.sqrt(loud.mean())) if len(loud) else 1, 1e-6)
+
+
+def _even(sound, balance):
+    """人声之间再拉平一点。电平一样，听起来不一定一样响：女声的力气集中在两三个泛音上，男声铺得满，听着更响。
+
+    把声音按三分之一个八度分开，各算有多响再加起来（史蒂文斯的办法：强 10 分贝，响一倍），看离平常的人声差多少。最多改 3 分贝。
+    """
+    fine, power = welch(sound.reshape(len(sound), -1).mean(1) * balance, SR, nperseg=min(8192, len(sound)))
+    total = 0
+    for center in 1000 * 2 ** (np.arange(-16, 14) / 3):
+        square = center ** 2                 # 耳朵对这个频率有多灵（A 计权）
+        ear = 1.2589 * 12194 ** 2 * square ** 2 / ((square + 20.6 ** 2) * np.sqrt((square + 107.7 ** 2) * (square + 737.9 ** 2)) * (square + 12194 ** 2))
+        level = 90 + 10 * np.log10(power[abs(np.log2(np.maximum(fine, 1) / center)) < 1 / 6].sum() * fine[1] * ear ** 2 + 1e-12)
+        total += 2 ** ((level - 40) / 10) if level > 5 else 0
+    return balance * 10 ** (np.clip(10 * np.log2(FULL / total), -3, 3) / 20) if total else balance
 
 
 def _make_room(sound):

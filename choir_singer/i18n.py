@@ -315,8 +315,8 @@ ENGLISH = {
     "复制了 {count} 个音，选好位置按 Ctrl+V 粘贴；按 Ctrl+Shift+V 只粘贴歌词":
         "Copied {count} notes. Select a place and press Ctrl+V to paste, or Ctrl+Shift+V to paste only the lyrics",
     "只粘贴歌词": "Paste lyrics only",
-    "写谱子停手一会儿，后台就自己开始唱，唱好一句换上一句；演唱的时候也能播放，还没唱好的地方是简单音色。不想要就在“播放”菜单里关掉。":
-        "When you pause while writing, singing starts in the background and each phrase is swapped in when ready. You can play while it sings; the rest has a simple sound. Turn this off in the Play menu.",
+    "写谱子停手一会儿，后台就自己开始唱，唱好一句换上一句；演唱的时候也能播放、能改谱子，还没唱好的地方是简单音色，改过的地方最后会补唱。不想要就在“播放”菜单里关掉。":
+        "When you pause while writing, singing starts in the background and each phrase is swapped in when ready. You can play and go on editing while it sings; the rest has a simple sound, and what you changed is sung last. Turn this off in the Play menu.",
     "钢琴的“踏板”打开后画出来的蓝色虚线也能改：点它，拖两头的圆点或者按 Delete，整条踏板就写进谱子，由你接着改。":
         "The blue dashed lines of the automatic pedal can be changed too: click one, drag its dots or press Delete, and the whole pedal is written in the score for you to edit.",
     "按住歌词上下拖，那一行的歌词就一起挪；先按住 Shift 选中几个音，就只挪它们的。字后面加标点：点开就直接打。":
@@ -342,6 +342,8 @@ ENGLISH = {
     "有三连音会跨过新的小节线，暂时不能换成这个拍号":
         "A tuplet would cross a new barline, so this time signature is not possible yet",
     "间距和字号（字间距、行距）…": "Spacing and Lyric Size…",
+    "歌词太挤、几段歌词靠得太近、字太小：“视图”菜单里的“间距和字号”，拖着调，谱子跟着变。":
+        "Lyrics too tight, verses too close or letters too small: drag the sliders in View → Spacing and Lyric Size; the score follows.",
     "间距和字号": "Spacing and lyric size",
     "歌词字间距": "Space between words",
     "歌词大小": "Lyric size",
