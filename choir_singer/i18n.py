@@ -175,7 +175,7 @@ ENGLISH = {
     "踏板打开了，照谱子上写的踩": "The pedal is on and follows the score",
     "踏板照谱子上写的踩": "The pedal follows the score",
     "自动踏板": "Auto pedal",
-    "自动踏板打开了，谱子上用虚线标出来。想自己改，就点“记号 → 自动加踏板”，把它写到谱子上": "Automatic pedal is on, shown as a dashed line. To edit it, use Marks → Add pedal automatically to write it into the score",
+    "自动踏板打开了，谱子上用虚线标出来。想自己改，点一下虚线，再拖两头的圆点": "Automatic pedal is on, shown as a dashed line. To edit it, click the dashed line and drag the dots at its ends",
     "谱上写的": "From the score",
     "自动的": "Automatic",
     "踏板用自动的，不用谱上写的": "Use automatic pedal instead of the score's",
