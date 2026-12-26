@@ -101,6 +101,10 @@ class WindowTest(unittest.TestCase):
     def test_lyrics_can_be_dragged(self):
         app, staff, name = self.app, self.app.staff, self.notes[1]
         self.wait(lambda: not staff.busy, 5)
+        self.addCleanup(lambda: (staff.fit_width(), self.wait(lambda: not staff.busy, 5), self.wait(lambda: False, .5)))
+        staff.set_zoom(8 * staff.s / staff.gap)              # 屏幕小的电脑上谱子画得小，拖一格还不到几个像素，不算拖
+        self.wait(lambda: not staff.busy and staff.gap >= 7 * staff.s, 5)
+        self.wait(lambda: False, .5)
         line = staff._words_beside(name)
         self.assertGreater(len(line), 3)
 
