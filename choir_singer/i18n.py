@@ -339,7 +339,13 @@ ENGLISH = {
     "在五线谱上点一下就写一个音，点在原有的音上面或下面就加成和弦。上面换的长短只管下一个音，按 Esc 结束":
         "Click on the staff to write a note; click above or below an existing note to make a chord. The length you pick is for the next note. Esc: finish",
     "请点在五线谱上": "Please click on a staff",
-    "休止符：按 A 到 G 写音，或者点“写音”用鼠标写": "rest: press A to G to write a note, or click “Write” to use the mouse",
+    "休止符：按 A 到 G 写音，按上面的音符改长短": "rest: press A to G to write a note, or click a length above to change it",
+    "跳音（断音）：给选中的音加上小圆点，唱得短促分开；再按一次去掉": "Staccato: a dot on the selected notes, sung short and detached; press again to remove it",
+    "选中的音的歌词挪好了，按 Ctrl+Z 撤回": "Moved the lyrics of the selected notes. Ctrl+Z undoes it",
+    "这一行的歌词一起挪了，按 Ctrl+Z 撤回。只想挪几个字：先按住 Shift 选中那几个音，再拖它们的歌词":
+        "Moved all lyrics of this line. Ctrl+Z undoes it. To move only a few words, select their notes with Shift first, then drag one of the words",
+    "下面没有这么多行谱，放不下。请从更上面的一行开始粘贴": "There are not enough staves below. Paste from a higher staff",
+    "那里的五线谱上没有第二个声部，放不下": "There is no second voice on that staff to paste into",
     "点音符改音，点歌词改歌词": "Click a note to change it, click lyrics to edit them",
     "点音符改音，点歌词改歌词；要写新的音，点“写音”": "Click a note to change it, click lyrics to edit them. To add notes, click “Write”",
     "换调号": "Change key signature",
@@ -556,7 +562,6 @@ ENGLISH = {
         "Then press S for a slur, T to tie notes of the same pitch into one long note, or click Marks for more. With one note selected, it is joined to the next one.",
     "选中的音里，相邻的都不一样高，连不起来": "None of the selected neighbours have the same pitch, so they cannot be tied",
     "后面没有音，连音线画不过去": "There is no next note to slur to",
-    "请只选一个声部的音再复制": "Select notes of one part only, then copy",
     "后面的音不一样高，连不起来": "The next note has a different pitch, so they cannot be tied",
     "休止符上不能写歌词": "Rests cannot have lyrics",
     "只剩一个小节了": "This is the only bar left",

@@ -276,6 +276,75 @@ class PhrasingTest(unittest.TestCase):
         self.assertEqual([x.get("type") for x in d.root.iter("tuplet")], ["start", "stop"] * 2)
         self.assertEqual(d.lyric(bar[4].notes[0].get("id")), d.lyric(a[0]))
 
+    def test_rests_take_the_length_asked_for(self):
+        d = document(note(None, 2, "half") + note("G4") + note("A4"))
+        a = self.names(d)
+        shape = lambda: [(e.rest, e.length, e.notes[0].findtext("type"), len(e.notes[0].findall("dot"))) for e in d.events(d.measure(0, 0), "1")]
+        self.assertEqual(d.change(d.set_length, a[0], "eighth"), [a[0]])
+        self.assertEqual(shape(), [(True, 1, "eighth", 0), (True, 1, "eighth", 0), (True, 2, "quarter", 0), (False, 2, "quarter", 0), (False, 2, "quarter", 0)])
+        d.change(d.set_length, a[0], "half", 1)              # 变长时盖住后面的音；附点照着写
+        self.assertEqual(shape(), [(True, 6, "half", 1), (False, 2, "quarter", 0)])
+        d.change(d.set_length, a[0], "whole", 1)             # 到小节末尾为止
+        self.assertEqual(shape(), [(True, 8, "whole", 0)])
+
+    def test_after_deleting_from_a_chord_the_next_lower_note_is_chosen(self):
+        for which, then in ((0, 62), (1, 60), (2, 62)):
+            d = document(note("C4", lyric="la") + note("E4") * 3)
+            a = self.names(d)
+            d.change(d.add_above, a[0], "G")
+            d.change(d.write_at, 0, 0, "1", 0, 29, "quarter")          # D 写在最后，却在中间
+            low, *_ = d.events(d.measure(0, 0), "1")
+            chord = sorted(low.notes, key=midi_of)
+            self.assertEqual([midi_of(n) for n in chord], [60, 62, 67])
+            chosen = d.change(d.delete, [chord[which].get("id")])
+            self.assertEqual([midi_of(d.notes[n]) for n in chosen], [then])
+
+    def test_a_harmony_note_follows_the_tie(self):
+        d = document(note("C4") * 3 + note("D4"), note("D4", 4, "whole"), note("E4", 4, "whole"))
+        a = self.names(d)
+        d.change(d.tie, [a[3]])
+        d.change(d.add_above, a[3], "F")
+        self.assertEqual(tune(d)[3][:3], (3, 8, 65))         # 新的音也是一个长音
+        self.assertEqual([len(e.notes) for m in range(3) for e in d.events(d.measure(0, m), "1")], [1, 1, 1, 2, 2, 1])
+        self.assertEqual([x.get("type") for x in d.root.iter("tie")].count("start"), 2)
+        d.change(d.add_above, a[4], "A")     # 从后面那个音加，不往前补
+        self.assertEqual([len(e.notes) for m in range(2) for e in d.events(d.measure(0, m), "1")], [1, 1, 1, 2, 3])
+
+    def test_ties_and_slurs_are_copied(self):
+        d = document(note("C4") + note("C4") + note("D4") + note("E4"), note("G4") + EMPTY.replace("<duration>8", "<duration>6"), EMPTY)
+        a = self.names(d)
+        d.change(d.tie, [a[0]])
+        d.change(d.slur, a[:4])
+        before = tune(d)[:3]
+        d.change(d.paste, a[5], d.copy(a[:4]))               # 从第二小节第二拍开始，跨过小节线
+        self.assertEqual([(s - 5, e - 5, m) for s, e, m, _ in tune(d)[4:]], [x[:3] for x in before])
+        self.assertEqual([x.get("type") for x in d.root.iter("slur")], ["start", "stop"] * 2)
+        d.change(d.paste, a[0], d.copy(a[:1]))               # 只复制了一头，就不带线
+        self.assertEqual([x.get("type") for x in d.measure(0, 0).iter("tie")], [])
+        d = document(note("C4", 3, "half", extra="") + note("C4"), EMPTY, EMPTY)
+        a = self.names(d)
+        d.change(d.tie, [a[0]])
+        last = d.change(d.set_length, a[2], "half", 1)       # 三拍休止，再从第四拍贴：长音自己也跨小节
+        d.change(d.paste, d.around(last[0], 1), d.copy(a[:2]))
+        self.assertEqual([x[:3] for x in tune(d)], [(0, 4, 60), (7, 11, 60)])
+
+    def test_several_staves_at_once(self):
+        d = Document(ET.fromstring('<score-partwise><part-list><score-part id="P1"><part-name>S</part-name></score-part><score-part id="P2">'
+                                   '<part-name>A</part-name></score-part></part-list>' + "".join(
+                                       f'<part id="{p}"><measure number="1"><attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type>'
+                                       f'</time></attributes>{bar}</measure><measure number="2">{EMPTY}</measure></part>' for p, bar in (
+                                           ("P1", note("C5") + note("D5") + note("E5") + note("F5")), ("P2", note("C4", 2, "half") + note("G4") + note("A4")))) +
+                                   "</score-partwise>"))
+        a = self.names(d)
+        self.assertEqual(d.between(a[1], a[7]), a[1:4] + a[6:8])
+        self.assertEqual(d.between(a[7], a[1]), a[1:4] + a[6:8])          # 从哪个角开始都一样
+        self.assertEqual(d.between(a[0], a[2]), a[:3])
+        d.change(d.paste, a[4], d.copy(d.between(a[1], a[7])))
+        lines = lambda: [[(round(n.start * 1.5, 3), n.midi) for n in line.notes if n.start * 1.5 > 3.9] for line in read_tree(d.root).lines]
+        self.assertEqual(lines(), [[(4, 74), (5, 76), (6, 77)], [(5, 67), (6, 69)]])
+        with self.assertRaises(EditError):   # 从第二行开始，下面没有第三行
+            d.change(d.paste, d.events(d.measure(1, 0), "1")[0].notes[0].get("id"), d.copy(d.between(a[1], a[7])))
+
     def test_new_time_signature_next_to_ties_and_triplets(self):
         bar = "".join(f"<note><pitch><step>{x}</step><octave>4</octave></pitch><duration>1</duration></note>" for x in "CDEF")
         d = document("<attributes><divisions>1</divisions></attributes>" + bar + "</measure><measure number='2'>" + bar.replace("C<", "F<", 1))

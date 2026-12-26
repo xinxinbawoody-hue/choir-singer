@@ -32,9 +32,24 @@ ATTRIBUTES = ["divisions", "key", "time", "staves", "part-symbol", "instruments"
 LINE = "line-break-"                         # 用户自己加的换行，写在 <print> 的编号里，和 MuseScore 排版时自动写的分开
 
 
+OWN_DOWN = re.compile(r"-?\d+\.\d{3}")
+
+
 def own_break(item):
     """这个 <print> 是不是用户自己加的换行。"""
     return (item.get("id") or "").startswith(LINE)
+
+
+def word_down(lyric):
+    """用户把这个字往下挪了几格（负数是往上）。别的软件也写 relative-y，但那是配着它自己的排版的，不能用；自己写的有三位小数。"""
+    value = lyric.get("relative-y") or ""
+    return -float(value) / 10 if OWN_DOWN.fullmatch(value) else 0
+
+
+def set_word_down(lyric, spaces):
+    lyric.attrib.pop("relative-y", None)
+    if spaces:
+        lyric.set("relative-y", f"{-10 * spaces:.3f}")
 
 
 class EditError(Exception):
@@ -59,6 +74,16 @@ class Event:
     @property
     def tuplet(self):
         return any(n.find("time-modification") is not None for n in self.notes)
+
+
+@dataclass
+class Lane:
+    """复制下来的一个声部。"""
+    row: int                                 # 在第几条五线谱上，从整份谱子最上面数
+    voice: int                               # 是那条五线谱上的第几个声部
+    items: list = field(default_factory=list)            # [(离开头几拍, 占几拍, [(几拍, 音符们)])]
+    slurs: list = field(default_factory=list)            # 连音线：[(从第几个音, 到第几个音)]
+    events: list = field(default_factory=list)           # 复制的时候用
 
 
 def voice_of(note):
@@ -465,14 +490,34 @@ class Document:
         return events[i].notes[0].get("id")
 
     def between(self, first, last):
-        """从 first 到 last 之间所有音的编号；不在同一个声部就只有 last。"""
+        """从 first 到 last 之间所有音的编号；不在同一个声部，就是两行谱之间每一行同一段时间里的音。"""
         a, b = (self.event(self.main(x)) for x in (first, last))
         if (a[0], a[2]) != (b[0], b[2]):
-            return [last]
+            return self._block(a, b)
         if (a[1], a[3].start) > (b[1], b[3].start):
             a, b = b, a
         return [n.get("id") for m in range(a[1], b[1] + 1) for e in self.events(self.measure(a[0], m), a[2])
                 if (a[1], a[3].start) <= (m, e.start) <= (b[1], b[3].start) for n in e.notes]
+
+    def table(self):
+        """整份谱子从上到下的每一条五线谱：[(第几个声部, 声部里第几条)]。"""
+        return [(p, str(k + 1)) for p in range(len(self.parts)) for k in range(self.staves(p))]
+
+    def _block(self, a, b):
+        """a、b 是一块地方的两个角，见 event()：中间每一条五线谱、每个声部里的音都算。"""
+        table = self.table()
+        rows = sorted(table.index((p, staff_of(e.notes[0]))) for p, _, _, e in (a, b))
+        rows = table[rows[0]:rows[1] + 1]
+        beat = lambda p, m, cells: (m, Fraction(cells, self.divisions(p, m)))
+        begin = min(beat(p, m, e.start) for p, m, _, e in (a, b))
+        end = max(beat(p, m, e.end) for p, m, _, e in (a, b))
+        found = []
+        for p in dict.fromkeys(p for p, _ in rows):
+            bars = range(begin[0], end[0] + 1)
+            for voice in sorted({voice_of(n) for m in bars for n in self.measure(p, m).findall("note")}, key=lambda v: (len(v), v)):
+                found += [n.get("id") for m in bars for e in self.events(self.measure(p, m), voice)
+                          if begin <= beat(p, m, e.start) < end and (p, staff_of(e.notes[0])) in rows for n in e.notes]
+        return found
 
     def in_order(self, names):
         """按谱子上的先后排好。"""
@@ -726,6 +771,8 @@ class Document:
         length = self._cells(p, m, beats)
         p, m, voice, event = self.event(name)
         notes = event.notes
+        if event.rest:                       # 休止符没有延音线，到小节末尾为止
+            length = min(length, self.events(self.measure(p, m), voice)[-1].end - event.start)
         for note in notes:
             self._untie(note, "start")
         self._write(p, m, voice, event.start, length, notes)
@@ -798,7 +845,7 @@ class Document:
         before, after = start - covered[0].start, covered[-1].end - end
         if before > 0:                       # 前一个音被切短
             new += self._spread(covered[0].notes, covered[0].start, before, unit, voice, staff)
-        new += self._spread(notes, start, length, unit, voice, staff)
+        new += self._spread(notes, start, length, unit, voice, staff, True)
         if after > 0:
             new += self._spread(None, end, after, unit, voice, staff)
         for event in covered:
@@ -826,10 +873,10 @@ class Document:
         self._beam(p, m, voice)
         self._write_accidentals(p, m)
 
-    def _spread(self, notes, start, length, unit, voice, staff):
-        """把一个音写成一个或几个用延音线连起来的音符。"""
+    def _spread(self, notes, start, length, unit, voice, staff, given=False):
+        """把一个音写成一个或几个用延音线连起来的音符。given：长短是用户指定的，休止符也照着写，可以有附点。"""
         made = []
-        pieces = self._pieces(start, length, unit, bool(notes) and notes[0].find("rest") is None)
+        pieces = self._pieces(start, length, unit, bool(notes) and (given or notes[0].find("rest") is None))
         for i, (size, name, dots) in enumerate(pieces):
             if notes and notes[0].find("rest") is None:
                 chord = notes if not i else [self._copy(n) for n in notes]
@@ -948,6 +995,8 @@ class Document:
             note = self.notes[name]
             if event.rest:
                 continue
+            under = sorted((n for n in event.notes if n is not note), key=midi_of)       # 和弦里剩下的音，从低到高
+            under = [n for n in under if midi_of(n) < midi_of(note)][-1:] or under[:1]
             for kind in ("stop", "start"):
                 self._untie(note, kind)
             if len(event.notes) > 1:
@@ -959,7 +1008,7 @@ class Document:
                         given.extend(list(item))
                     self._bequeath(note, heir)
                 self.measure(p, m).remove(note)
-                left = event.notes[1 if note is event.notes[0] else 0].get("id")
+                left = under[0].get("id")    # 接着选中下面那个音；去掉的是最低音，就是现在的最低音
                 self._index_bar(p, m)
             elif event.tuplet:
                 self._quiet(note)
@@ -1077,7 +1126,7 @@ class Document:
             same = lambda n: STEPS.index(pitch_of(n)[0]) + 7 * pitch_of(n)[2] == place
             note = next(filter(same, here.notes), None)
             if note is None:
-                note = self._add_to_chord(here, letter, alter, octave)
+                note = self._add_along(here, letter, alter, octave)
             elif not here.tuplet and here.length != length:
                 self._write(p, m, voice, at, length, here.notes)
         elif here.tuplet:
@@ -1106,6 +1155,26 @@ class Document:
         measure.insert(list(measure).index(event.notes[-1]) + 1, note)
         return note
 
+    def _add_along(self, event, letter, alter, octave):
+        """加一个同时响的音。原来的音用延音线连到后面，新的音也一路连过去。返回第一个新的音。"""
+        first = note = self._add_to_chord(event, letter, alter, octave)
+        self._index()
+        ends = lambda event, kind: any(t.get("type") == kind for n in event.notes for t in n.findall("tie"))
+        while ends(event, "start"):
+            beside = self.around(event.notes[0].get("id"), 1)
+            event = self.event(beside)[3] if beside else None
+            if event is None or event.rest or not ends(event, "stop"):
+                break
+            same = next((n for n in event.notes if midi_of(n) == midi_of(note)), None)
+            following = same if same is not None else self._add_to_chord(event, letter, alter, octave)
+            self._tie(note, "start"), self._tie(following, "stop")
+            self._index()
+            self._write_accidentals(*self.place[following.get("id")])
+            if same is not None:
+                break
+            note = following
+        return first
+
     def add_above(self, name, letter):
         """在选中的音上面加一个和它同时响的音。"""
         p, m, _, event = self.event(name)
@@ -1114,7 +1183,7 @@ class Document:
         top = max(event.notes, key=midi_of)
         step, _, octave = pitch_of(top)
         octave += STEPS.index(letter) <= STEPS.index(step)
-        note = self._add_to_chord(event, letter, self.key(p, m).get(letter, 0), octave)
+        note = self._add_along(event, letter, self.key(p, m).get(letter, 0), octave)
         self._index()
         self._write_accidentals(p, m)
         return [note.get("id")]
@@ -1431,51 +1500,109 @@ class Document:
 
     # ---------- 复制粘贴 ----------
     def copy(self, names):
-        """记下选中的音：[(几拍, [(几拍, 音符们)])]。三连音整组一起算一项，别的音每项只有自己。"""
-        clip, seen = [], set()
-        if len({(p, voice) for p, _, voice, _ in map(self.event, names)}) > 1:
-            raise EditError(Text("请只选一个声部的音再复制"))
-        for name in names:
+        """记下选中的音，每个声部是一个 Lane。三连音整组一起算一项，别的音每项只有自己。"""
+        lanes, table, begins = {}, self.table(), {}
+        for name in self.in_order(names):
             p, m, voice, event = self.event(name)
-            if id(event.notes[0]) in seen:
+            lane = lanes.setdefault((p, voice), Lane(table.index((p, staff_of(event.notes[0]))), self._voices(p, m, event).index(voice)))
+            if any(event.notes[0] is e.notes[0] for e in lane.events):
                 continue
             group = self._tuplet_of(p, m, voice, event) if event.tuplet else [event]
             if not group or event.tuplet and not all(e.tuplet for e in group):
                 raise EditError(Text("这组连音太复杂，暂时不能复制"))
-            seen.update(id(e.notes[0]) for e in group)
             unit = self.divisions(p, m)
-            clip.append((Fraction(sum(e.length for e in group), unit),
-                         [(Fraction(e.length, unit), [self._copy(n) for n in e.notes]) for e in group]))
-        return clip
+            if (p, m) not in begins:
+                begins[p, m] = sum((self._long(p, k) for k in range(m)), Fraction(0))
+            lane.items.append((begins[p, m] + Fraction(group[0].start, unit), Fraction(sum(e.length for e in group), unit),
+                               [(Fraction(e.length, unit), [self._copy(n) for n in e.notes]) for e in group]))
+            lane.events += group
+        begin = min((lane.items[0][0] for lane in lanes.values()), default=0)
+        for (p, voice), lane in lanes.items():
+            lane.items = [(at - begin, *item) for at, *item in lane.items]
+            place = {id(n): k for k, e in enumerate(lane.events) for n in e.notes}
+            lane.slurs = [(place[id(a)], place[id(b)]) for (a, _), (b, _) in self._slurs(p, voice) if id(a) in place and id(b) in place]
+            lane.events = []
+        return sorted(lanes.values(), key=lambda lane: (lane.row, lane.voice))
+
+    def _voices(self, p, m, event):
+        """和这个音在同一条五线谱上的声部。"""
+        staff = staff_of(event.notes[0])
+        return sorted({voice_of(n) for n in self.measure(p, m).findall("note") if staff_of(n) == staff}, key=lambda v: (len(v), v))
+
+    def _long(self, p, m):
+        """这个小节实际有几拍。"""
+        measure = self._need(p, m)
+        voices = {voice_of(n) for n in measure.findall("note")}
+        return Fraction(max((e.end for v in voices for e in self.events(measure, v)), default=0), self.divisions(p, m))
 
     def paste(self, name, clip):
-        """从选中的位置开始写上复制的音，盖住原来的。可以贴到别的声部。"""
+        """从选中的位置开始写上复制的音，盖住原来的。可以贴到别的声部；复制了好几行，就从选中的这一行往下贴。"""
         p, m, voice, event = self.event(name)
-        for beats, inner in clip:
+        table, beat = self.table(), Fraction(event.start, self.divisions(p, m))
+        first, chosen = (p, staff_of(event.notes[0])), []
+        for lane in clip:
+            (to, staff), own = first, voice
+            if lane is not clip[0]:
+                row = table.index(first) + lane.row - clip[0].row
+                if row >= len(table):
+                    raise EditError(Text("下面没有这么多行谱，放不下。请从更上面的一行开始粘贴"))
+                to, staff = table[row]
+                here = sorted({voice_of(n) for n in self.measure(to, m).findall("note") if staff_of(n) == staff}, key=lambda v: (len(v), v))
+                if lane.voice >= len(here):
+                    raise EditError(Text("那里的五线谱上没有第二个声部，放不下"))
+                own = here[lane.voice]
+            chosen += self._paste_lane(lane, to, m, own, staff, beat, len(clip) == 1)
+        return [n for n in chosen if n in self.notes] or [name]
+
+    def _paste_lane(self, lane, p, m, voice, staff, beat, close):
+        """贴一个声部。close：没有连着的音也一个挨一个地贴；不然中间空着的地方留着原来的音。"""
+        for _, beats, inner in lane.items:
             for size in (beats, *(b for b, _ in inner)):
                 self._cells(p, m, size)
-        staff, chosen = staff_of(event.notes[0]), []
-        start = self.event(name)[3].start
-        for beats, inner in clip:
-            while start >= (full := max((e.end for e in self.events(self._need(p, m), voice)), default=0)):
-                start, m = start - full, m + 1
+        made, begin = [], beat
+        for at, beats, inner in lane.items:
+            if not close:
+                beat = begin + at
+            bar, start = m, beat
+            while start >= (full := self._long(p, bar)):
+                start, bar = start - full, bar + 1
             inner = [(b, [self._copy(n) for n in notes]) for b, notes in inner]
-            made = [n for _, notes in inner for n in notes]
-            for n in made:
+            for n in [n for _, notes in inner for n in notes]:
                 for kind in ("start", "stop"):
                     self._tie(n, kind, False)
                 drop(n, "voice", "staff", "beam")
                 put(n, "voice", voice), put(n, "staff", staff)
-            length = self._cells(p, m, beats)
-            if made[0].find("time-modification") is None:
-                self._write(p, m, voice, start, length, None if made[0].find("rest") is not None else made)
-            elif start + length > full:
+            length, start, first = self._cells(p, bar, beats), self._cells(p, bar, start), inner[0][1]
+            if first[0].find("time-modification") is None:
+                self._write(p, bar, voice, start, length, None if first[0].find("rest") is not None else first)
+            elif start + length > full * self.divisions(p, bar):
                 raise EditError(Text("三连音要写在同一个小节里，这里放不下"))
             else:
-                self._paste_tuplet(p, m, voice, start, length, inner)
-            chosen += [n.get("id") for n in made if n.get("id")]
-            start += length
-        return [n for n in chosen if n in self.notes] or [name]
+                self._paste_tuplet(p, bar, voice, start, length, inner)
+            made += [notes for _, notes in inner]
+            beat += beats
+        self._index()
+        self._link(lane, made, p, voice, close)
+        return [n.get("id") for notes in made for n in notes if n.get("id")]
+
+    def _link(self, lane, made, p, voice, close):
+        """贴好以后，把一起复制的延音线和连音线接上。"""
+        tied = lambda note, kind: any(t.get("type") == kind for t in note.findall("tie"))
+        given = [(i, notes) for i, (_, _, inner) in enumerate(lane.items) for _, notes in inner]
+        for k, ((i, before), (j, after)) in enumerate(zip(given, given[1:])):
+            if i != j and (lane.items[i][0] + lane.items[i][1] != lane.items[j][0]):
+                continue                     # 本来就没有挨着
+            for a, x in zip(before, made[k]):
+                y = next((y for b, y in zip(after, made[k + 1]) if tied(a, "start") and tied(b, "stop") and midi_of(a) == midi_of(b)), None)
+                if y is None:
+                    continue
+                while tied(x, "start"):      # 贴的时候跨过小节线，写成了连着的两个音：从后一个接
+                    x = next(n for n in self.event(self.around(x.get("id"), 1))[3].notes if n.find("pitch") is not None and midi_of(n) == midi_of(x))
+                self._tie(x, "start"), self._tie(y, "stop")
+                self._write_accidentals(*self.place[y.get("id")])
+        for a, b in lane.slurs:
+            if made[a][0].get("id") in self.notes and made[b][0].get("id") in self.notes:
+                self._slur(p, voice, made[a][0], made[b][0])
 
     def _paste_tuplet(self, p, m, voice, start, length, inner):
         """先腾出一段休止符，再换成整组三连音。"""
@@ -1580,6 +1707,13 @@ class Document:
         if extend:
             found.insert(2, ET.Element("extend"))
         return [name]
+
+    def shift_words(self, names, by):
+        """这些音的歌词往下挪 by 格（负数是往上）。"""
+        for name in names:
+            for item in self.event(name)[3].notes[0].findall("lyric"):
+                set_word_down(item, word_down(item) + by)
+        return names[:1]
 
     def fill_lyrics(self, name, text, verse=1):
         """从这个音开始，一个音一个音节地写上一整段歌词。返回 (写到了哪些音, 剩下几个音节没有音可以放)。"""

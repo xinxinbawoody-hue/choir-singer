@@ -11,6 +11,7 @@ from PIL import ImageGrab
 
 from choir_singer import i18n, popup, settings
 from choir_singer.app import App
+from choir_singer.document import word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
 from choir_singer.timeline import ROW
 
@@ -77,6 +78,64 @@ class WindowTest(unittest.TestCase):
         self.typed("zoo")
         self.assertEqual(self.app.document.lyric(name)[0], "zoo")
         staff.close_entry(save=False)
+
+    def word_at(self, name):
+        """这个音的歌词在画面上的哪里。"""
+        staff = self.app.staff
+        i = staff._page_of(name)
+        x, y = staff.pages[i].words[name]
+        return round(x + 2 - staff.canvas.canvasx(0)), round(y - 3 + staff.pages[i].top - staff.canvas.canvasy(0))
+
+    def test_punctuation_goes_after_the_word(self):
+        staff, name = self.app.staff, self.notes[1]
+        for signs, then in ((("comma",), "zoo,"), (("comma", "exclam"), "zoo,!"), (("a",), "a")):
+            self.app.edit(lambda d: d.set_lyric(name, "zoo"))
+            self.click(staff.canvas, *self.word_at(name))
+            for sign in signs:               # 点开就打，字还全选着
+                self.app.focus_get().event_generate(f"<Key-{sign}>")
+            self.app.focus_get().event_generate("<Return>")
+            staff.close_entry()
+            self.assertEqual(self.app.document.lyric(name)[0], then)
+
+    def test_lyrics_can_be_dragged(self):
+        app, staff, name = self.app, self.app.staff, self.notes[1]
+        self.wait(lambda: not staff.busy, 5)
+        line = staff._words_beside(name)
+        self.assertGreater(len(line), 3)
+
+        def drag(by):
+            x, y = self.word_at(name)
+            before = staff.pages[staff._page_of(name)].words[name][1]
+            self.wait(lambda: False, .1)
+            type(self).clock += 5000
+            staff.canvas.event_generate("<Button-1>", x=x, y=y, time=self.clock)
+            for k in range(1, 5):
+                staff.canvas.event_generate("<B1-Motion>", x=x, y=y + round(by * staff.gap * k / 4), state=0x100)
+            staff.canvas.event_generate("<ButtonRelease-1>", x=x, y=y + round(by * staff.gap))
+            self.assertFalse(staff.entry)
+            self.wait(lambda: abs(staff.pages[staff._page_of(name)].words[name][1] - before - by * staff.gap) < 1, 10)
+            return staff.pages[staff._page_of(name)].words[name][1] - before
+        self.assertAlmostEqual(drag(2), 2 * staff.gap, delta=1)
+        down = lambda n: word_down(app.document.notes[n].find("lyric"))
+        self.assertEqual({down(n) for n in line}, {2})
+        staff.select(line[1:3])
+        name = line[1]
+        self.assertAlmostEqual(drag(-1), -staff.gap, delta=1)
+        self.assertEqual([down(n) for n in line[:4]], [2, 1, 1, 2])
+        app.undo(-1), app.undo(-1)
+        self.assertEqual({down(n) for n in line}, {0})
+
+    def test_staccato_button(self):
+        staff, name = self.app.staff, self.notes[1]
+        self.click(staff.canvas, *self.word_at(name))
+        staff.close_entry()
+        dots = lambda: self.app.document.notes[name].find("notations/articulations/staccato") is not None
+        staff.keys["staccato"].event_generate("<Button-1>")
+        self.assertTrue(dots() and staff.keys["staccato"].pressed)
+        staff.canvas.focus_force()
+        self.wait(lambda: False, .1)
+        staff.canvas.event_generate("<Shift-Key-S>")
+        self.assertFalse(dots() or staff.keys["staccato"].pressed)
 
     def test_numbers_and_names_in_the_mixer(self):
         headers, row = self.app.headers, self.app.rows[1]
