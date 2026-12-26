@@ -25,6 +25,7 @@ from choir_singer.paper import OWN, Paper
 from choir_singer.player import Player
 from choir_singer.render import Countdown, _double, _pitch
 from choir_singer.score import Line, Note, Score, load_tree, read_tree
+from choir_singer.spacing import Spacing
 from choir_singer.signatures import METERS, fifths_at, set_key, set_time, signs, transpose
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
@@ -637,7 +638,7 @@ def unbroken():
 
 class EngravingTest(unittest.TestCase):
     def test_every_note_has_a_place(self):
-        d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (2, "#000000", "#FFFFFF", (None, None), Paper().units)
+        d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (Spacing().options, "#000000", "#FFFFFF", (None, None), Paper().units)
         self.addCleanup(engraver.close)
         first = engraver.ask(d.xml, look)
         kind, _, pages = engraver.wait_for(first)
@@ -684,12 +685,45 @@ class EngravingTest(unittest.TestCase):
         d.change(d.set_lyric, next(iter(d.notes)), "晚风wind")
         made = []
         for chosen in ((None, None), (None, (latin, tuple(fonts[1][latin])))):
-            asked = engraver.ask(d.xml, (2, "#000000", "#FFFFFF", chosen, Paper().units))
+            asked = engraver.ask(d.xml, (Spacing().options, "#000000", "#FFFFFF", chosen, Paper().units))
             page = engraver.wait_for(asked)[2][0]
             drawing, down = engraver.wait_for(engraver.ask_row(asked, (0, 0)))[4:]
             made.append((paint((1239, 600), "#FFFFFF", [], [(drawing, 0, down, 1)], chosen).tobytes(), page.words))
         self.assertNotEqual(made[0][0], made[1][0])
         self.assertNotEqual(made[0][1], made[1][1])
+
+    def test_space_between_verses(self):
+        """几段歌词之间的距离和 Spacing 说的一样；最下面一段不碰到下一条五线谱。"""
+        d = Document(load_tree(EXAMPLE))
+        names = [n for n in d.notes if d.place[n][0] == 0 and d.lyric(n)[0]][:6]
+        d.change(lambda d: [d.set_lyric(n, "风", verse=v) for n in names for v in (2, 3)] and [], d)
+        d.change(lambda d: d.move(names[1:3], octaves=-1), d)        # 符干朝下伸得很低，歌词要让开
+        for spacing in Spacing(), Spacing(lyric=120, verses=150):
+            engraver = Engraver()
+            self.addCleanup(engraver.close)
+            asked = engraver.ask(d.xml, (spacing.options, "#000000", "#FFFFFF", (None, None), Paper().units))
+            page = engraver.wait_for(asked)[2][0]
+            drawing, down = engraver.wait_for(engraver.ask_row(asked, (0, 0)))[4:]
+            staves = page.systems[0].staves
+            gap, first = (staves[0][1] - staves[0][0]) / 4, page.words[names[0]][1]
+            last = first + 2 * spacing.verse * gap
+            self.assertLess(last + .3 * gap, staves[1][0])
+            picture = paint((round(page.words[names[0]][0]) + 4, round(staves[1][0]) + 20), "#FFFFFF", [], [(drawing, 0, down, 1)], (None, None))
+            ink = np.asarray(picture.convert("L"))[round(first + .8 * gap):round(staves[1][0] - 1), round(page.words[names[0]][0]):] < 160
+            rows = np.flatnonzero(ink.any(1)) + round(first + .8 * gap)
+            self.assertAlmostEqual(rows.max(), last, delta=.7 * gap)
+
+    def test_names_get_their_jobs(self):
+        """作者前面写上“作词：”；自己写过的不重复写；英文谱子写英文。"""
+        d = Document(load_tree(EXAMPLE))
+        put = lambda **new: d.change(lambda d: heading.write(d, dict.fromkeys(heading.FIELDS, "") | new), d) or [x.text for x in heading.lines(d.root)]
+        with mock.patch.object(settings, "get", lambda name: None):
+            self.assertEqual(put(title="晚风", lyricist="甲", composer="乙", arranger="丙 编曲"), ["晚风", "作词：甲", "作曲：乙", "丙 编曲"])
+            self.assertEqual(put(title="Wind", lyricist="A", composer="Music by B", arranger="C"), ["Wind", "Words: A", "Music by B", "Arr. C"])
+            left, right = [[x.y for x in heading.lines(d.root) if x.side == side][-1] for side in ("left", "right")]
+            self.assertEqual(left, right)    # 两边的最后一行对齐
+        with mock.patch.object(settings, "get", lambda name: False):
+            self.assertEqual(put(title="晚风", lyricist="甲"), ["晚风", "甲"])
 
     def test_paper_and_pdf(self):
         self.assertEqual((Paper().units, Paper("A4", True, 200).units), ((3260, 4611), (2305, 1630)))
@@ -698,13 +732,13 @@ class EngravingTest(unittest.TestCase):
         self.addCleanup(engraver.close)
         counts = []
         for paper in (Paper(), Paper("A5", size=160), Paper(OWN, size=60, width=400, height=300)):
-            look = 2, "#000000", "#FFFFFF", (None, None), paper.units
+            look = Spacing().options, "#000000", "#FFFFFF", (None, None), paper.units
             pages = engraver.wait_for(engraver.ask_print(d.xml, look))[2]
             self.assertAlmostEqual(pages[0][0].width / pages[0][0].height, paper.mm[0] / paper.mm[1], delta=.01)
             self.assertTrue(all(len(rows) == len(page.systems) for page, rows in pages))
             with tempfile.TemporaryDirectory() as folder:
                 file = Path(folder) / "晚风.pdf"
-                save_pdf(file, pages, paper.points, [(100, 40, 30, "start", "晚风 Wind")], (None, None), "晚风")
+                save_pdf(file, pages, paper.points, [(100, 40, 30, "start", "晚风 Wind", False)], (None, None), "晚风")
                 data = file.read_bytes()
             self.assertTrue(data.startswith(b"%PDF"))
             self.assertEqual(data.count(b"/Type /Page\n"), len(pages))
@@ -714,7 +748,7 @@ class EngravingTest(unittest.TestCase):
 
     def test_heading_and_line_breaks(self):
         """有谱头时五线谱往下挪；自己定的换行照做，单独重排一行也还在原处。"""
-        d, engraver, look = unbroken(), Engraver(), (2, "#000000", "#FFFFFF", (None, None), Paper().units)
+        d, engraver, look = unbroken(), Engraver(), (Spacing().options, "#000000", "#FFFFFF", (None, None), Paper().units)
         self.addCleanup(engraver.close)
         d.change(heading.write, d, dict.fromkeys(heading.FIELDS, ""))
         rows = lambda pages: [sorted({d.place[n][1] for n, s in p.spots.items() if s[2] == r}) for p in pages for r in range(len(p.systems))]
@@ -915,6 +949,17 @@ class SessionTest(unittest.TestCase):
 
 
 class SmallThingsTest(unittest.TestCase):
+    def test_sung_phrases_find_their_place_after_an_edit(self):
+        """唱的时候改了谱子：改过的地方那一句不要，前面的照放，后面的跟着移动。"""
+        line = lambda *notes: Line("S", [Note(a, b, m, "la") for a, b, m in notes], written=[(0.0, .85)])
+        old, new = line((0, 1, 60), (3, 4, 62), (6, 7, 64)), line((0, 1, 60), (3, 5, 62), (7, 8, 64))
+        row = Row(new, "#000000")
+        sung = lambda a, b: (a, b, a, "sound")
+        self.assertEqual(row.now_at(old, sung(0, 1)), sung(0, 1))
+        self.assertIsNone(row.now_at(old, sung(3, 4)))
+        self.assertEqual(row.now_at(old, sung(6, 7)), sung(7, 8))
+        self.assertEqual(row.now_at(new, sung(3, 5)), sung(3, 5))
+
     def test_slow_sound_card_does_not_hold_up_the_window(self):
         player = Player(SimpleNamespace(length=SR, master=1, block=lambda at, count: np.zeros((count, 2), np.float32)))
         with mock.patch.object(player, "_open", lambda: time.sleep(.5)):

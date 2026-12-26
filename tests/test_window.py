@@ -1,12 +1,14 @@
 """打开真的窗口，用鼠标和键盘的事件点一遍：点一下才打开的输入框，打得进字。要有屏幕才能测。"""
 import os
 import tempfile
+import threading
 import time
 import tkinter as tk
 import unittest
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
 from PIL import ImageGrab
 
 from choir_singer import i18n, popup, settings
@@ -14,6 +16,7 @@ from choir_singer.app import App
 from choir_singer.document import word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
 from choir_singer.marks import marks
+from choir_singer.mixer import SR, Track
 from choir_singer.timeline import ROW
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
@@ -101,6 +104,10 @@ class WindowTest(unittest.TestCase):
     def test_lyrics_can_be_dragged(self):
         app, staff, name = self.app, self.app.staff, self.notes[1]
         self.wait(lambda: not staff.busy, 5)
+        self.addCleanup(lambda: (staff.fit_width(), self.wait(lambda: not staff.busy, 5), self.wait(lambda: False, .5)))
+        staff.set_zoom(8 * staff.s / staff.gap)              # 屏幕小的电脑上谱子画得小，拖一格还不到几个像素，不算拖
+        self.wait(lambda: not staff.busy and staff.gap >= 7 * staff.s, 5)
+        self.wait(lambda: False, .5)
         line = staff._words_beside(name)
         self.assertGreater(len(line), 3)
 
@@ -128,6 +135,35 @@ class WindowTest(unittest.TestCase):
         self.assertEqual([down(n) for n in line[:4]], [whole, some, some, whole])
         app.undo(-1), app.undo(-1)
         self.assertEqual({down(n) for n in line}, {0})
+
+    def test_the_score_can_be_changed_while_it_is_sung(self):
+        app, staff, name = self.app, self.app.staff, self.notes[1]
+        self.wait(lambda: not app.settle_wait, 5)
+        go_on, given = threading.Event(), []
+
+        def render(jobs, *rest, finished=None, **more):
+            given.extend(jobs)
+            go_on.wait(20)
+            for k, job in enumerate(jobs):
+                finished(k, Track(job.line, np.full(round(app.score.end * SR), .01, np.float32)))
+            return None, []
+        with mock.patch.multiple("choir_singer.app", render=render, sound_file=lambda *a: "x"), mock.patch.object(app, "_agree", lambda missing: True), \
+                mock.patch("choir_singer.voices.is_installed", lambda k: True):
+            app.start()
+            self.wait(lambda: given)
+            self.assertTrue(app.working and app.undo_button.cget("state") == "normal")
+            self.click(staff.canvas, *self.word_at(name))
+            self.typed("sun")
+            staff.close_entry()
+            self.assertEqual(app.document.lyric(name)[0], "sun")
+            self.wait(lambda: not app.settle_wait)
+            app._stop_live()
+            go_on.set()
+            self.assertTrue(self.wait(lambda: not app.working, 20))
+            app._stop_live()
+        rows = [row for row in app.rows if row.voice]
+        self.assertEqual([bool(row.recipe) for row in rows], [app._part_of(row) != app.document.place[name][0] for row in rows])       # 只有改过的那一行要补唱
+        self.assertTrue(all(row.track for row in rows))
 
     def test_staccato_button(self):
         staff, name = self.app.staff, self.notes[1]

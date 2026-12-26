@@ -4,11 +4,10 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from . import about, i18n
+from . import about, i18n, spacing
 from .i18n import t
 from .popup import Dialog, Popup, close
 from .headers import has_pedal
-from .staffview import SPACES
 from .system import MAC
 from .tabs import titles
 from .theme import CARD, FONT, INK, LOOKS, PAGE, QUIET, QUIET_PRESSED, SOFT, fold, on_recolor, shade
@@ -72,8 +71,8 @@ HELP = (
 
 def _contents(app):
     """按现在的界面和语言列出菜单：[(标题, 各项)]，每项是 (文字, 快捷键, 做什么)。"""
-    idle, staff = not app.working, app.staff if app.score else None
-    editing = idle and app.score and app.view == "staff"
+    idle, free, staff = not app.working, not app.blocked, app.staff if app.score else None       # free：演唱的时候也可以做
+    editing = free and app.score and app.view == "staff"
     only = lambda usable, items: [(x[0], x[1], x[2] if usable else None) if isinstance(x, tuple) else x for x in items]
     tick = lambda on, words: ("✓" if on else "") + words
     files = [(t("新建谱子…"), "Ctrl+N", app.new_score if idle else None), (t("打开谱子…"), "Ctrl+O", app.open_page)]
@@ -84,10 +83,10 @@ def _contents(app):
         found = [(t("文件"), files + opened + [None, (t("退出"), "", app.leave)])]
     else:
         found = [
-            (t("文件"), files + [(t("关闭这份谱子"), "Ctrl+W", app.close_work)] + only(idle, [
-                (t("重新读谱"), "", app.reload), None,
+            (t("文件"), files + [(t("关闭这份谱子"), "Ctrl+W", app.close_work)] + only(free, [
+                (t("重新读谱"), "", app.reload if idle else None), None,
                 (t("保存工程"), "Ctrl+S", app.save_project), (t("工程另存为…"), "", lambda: app.save_project(choose=True)), None,
-                (t("导出音频…"), "Ctrl+E", app.export_audio), (t("导出 PDF…"), "Ctrl+P", app.export_pdf),
+                (t("导出音频…"), "Ctrl+E", app.export_audio if idle else None), (t("导出 PDF…"), "Ctrl+P", app.export_pdf),
                 (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score),
                 (t("导出 MIDI（全部声部）…"), "", app.export_midi),
                 *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else []),]) + opened + [
@@ -115,10 +114,10 @@ def _contents(app):
                 (t("整首移调（移高或移低）…"), "", lambda: staff.change_sign("transpose")),
                 (t("反复、结尾和 D.C.…"), "", staff.open_repeats), None,
                 (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure),
-                (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break), None]) + only(idle, [
+                (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break), None]) + only(free, [
                     (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check),
-                    (t("分开又合起来的声部（人数怎么分）…"), "", app.choose_teams if len(app.document.parts) > 1 else None),
-                    (t("抽出声部，做成分谱…"), "", app.extract if len(app.document.parts) > 1 else None),
+                    (t("分开又合起来的声部（人数怎么分）…"), "", app.choose_teams if idle and len(app.document.parts) > 1 else None),
+                    (t("抽出声部，做成分谱…"), "", app.extract if idle and len(app.document.parts) > 1 else None),
                     (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)])),
             (t("视图"), [
                 (tick(app.view == "staff", t("五线谱")), "", lambda: app.show_view("staff")),
@@ -130,8 +129,7 @@ def _contents(app):
                 (tick(app.shown["bottom"] and app.shown["words"], t("最底下的说明文字")), "", lambda: app.toggle_shown("words")), None,
                 (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
                 (t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
-                (t("谱子上的字体…"), "", app.choose_fonts if editing else None), None, t("歌词间距"),
-                *((tick(i == app.space_choice, t(name)), "", lambda i=i: app.choose_space(i)) for i, name in enumerate(SPACES)), None, t("外观"),
+                (t("谱子上的字体…"), "", app.choose_fonts if editing else None), (t("间距和字号（字间距、行距）…"), "", (lambda: spacing.show(app)) if editing else None), None, t("外观"),
                 *((tick(app.look == look, t(name)), "", lambda look=look: app.choose_look(look)) for look, name in LOOKS)]),
             (t("播放"), [(t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.blocked, [
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,

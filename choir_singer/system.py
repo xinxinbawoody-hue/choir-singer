@@ -339,3 +339,85 @@ def veil(window, then=lambda: None):
             window.attributes("-alpha", 1.0)
             then()
     window.after(1, paint)
+
+
+class Curtain:
+    """要一下挪动很多部件的时候（藏起底栏、打开音量控制），Windows 一个一个地画，眼睛看得见中间的样子。
+
+    先用一张现在的画面盖住整个窗口，下面都挪好、画完了，再一下拿掉。鼠标和键盘照样能用。
+    """
+    now = None                               # 正盖着的那一张
+
+    @classmethod
+    def over(cls, window, action):
+        """盖着做 action。别的系统本来就是画完一起露出来的，直接做。"""
+        if sys.platform == "win32" and cls.now is None and window.winfo_viewable():
+            try:
+                cls.now = cls(window)
+            except (OSError, AttributeError):
+                cls.now = None
+        try:
+            action()
+        finally:
+            if cls.now and cls.now.window is window:
+                cls.now.lift_soon()
+
+    def __init__(self, window):
+        self.window, self.handle, self.waiting = window, None, None
+        self.user, self.gdi, self.dwm = (ctypes.WinDLL(name) for name in ("user32", "gdi32", "dwmapi"))
+        user, gdi, pointer, number = self.user, self.gdi, ctypes.c_void_p, ctypes.c_int
+        for library, names in ((user, ("GetParent", "GetDC", "GetWindow", "CreateWindowExW")), (gdi, ("CreateCompatibleDC", "CreateCompatibleBitmap", "SelectObject"))):
+            for name in names:
+                getattr(library, name).restype = pointer
+        user.CreateWindowExW.argtypes = [ctypes.c_uint32, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32, number, number, number, number, *[pointer] * 4]
+        user.UpdateLayeredWindow.argtypes = [*[pointer] * 6, ctypes.c_uint32, pointer, ctypes.c_uint32]
+        user.SetWindowPos.argtypes = [pointer, pointer, number, number, number, number, ctypes.c_uint32]
+        user.GetWindow.argtypes = [pointer, ctypes.c_uint32]
+        gdi.BitBlt.argtypes = [pointer, number, number, number, number, pointer, number, number, ctypes.c_uint32]
+        self.top = top = user.GetParent(pointer(window.winfo_id()))
+        box, corner = (ctypes.c_long * 4)(), (ctypes.c_long * 2)()
+        if not user.GetClientRect(pointer(top), box) or not user.ClientToScreen(pointer(top), corner) or min(box[2:]) < 1:
+            raise OSError
+        size = (ctypes.c_long * 2)(*box[2:])
+        given = user.GetDC(pointer(top))
+        copy, picture = gdi.CreateCompatibleDC(pointer(given)), gdi.CreateCompatibleBitmap(pointer(given), *size)
+        before = gdi.SelectObject(pointer(copy), pointer(picture))
+        try:
+            fine = gdi.BitBlt(copy, 0, 0, *size, given, 0, 0, 0x00CC0020)
+            # 看得见，但是不接鼠标，不抢键盘，任务栏上也没有
+            self.handle = user.CreateWindowExW(0x08080000 | 0x20 | 0x80, "STATIC", None, 0x80000000, *corner, *size, top, None, None, None) if fine else None
+            if not self.handle or not user.UpdateLayeredWindow(self.handle, None, corner, size, copy, (ctypes.c_long * 2)(), 0, None, 4):
+                raise OSError
+            above = user.GetWindow(top, 3)   # 紧挨着主窗口放，不挡住别的小窗口
+            user.SetWindowPos(self.handle, above if above != self.handle else None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040 | (0x0004 if above == self.handle else 0))
+            self.dwm.DwmFlush()              # 等它真的出现在屏幕上
+        except OSError:
+            self.close()
+            raise
+        finally:
+            gdi.SelectObject(pointer(copy), pointer(before))
+            gdi.DeleteObject(pointer(picture))
+            gdi.DeleteDC(pointer(copy))
+            user.ReleaseDC(pointer(top), pointer(given))
+
+    def lift_soon(self):
+        """下面都画完了再拿掉：Tk 的部件是闲下来时才画的，排在它们后面。"""
+        window, soon = self.window, self.window.after_idle
+        if self.waiting:
+            window.after_cancel(self.waiting)
+
+        def paint():
+            self.waiting = None
+            window.update_idletasks()
+            self.user.RedrawWindow(ctypes.c_void_p(self.top), None, None, 0x180)         # 该画的现在就画
+            window.after(1, lambda: soon(lambda: soon(lambda: soon(self.close))))
+        self.waiting = window.after(1, paint)
+        window.after(1500, self.close)       # 不管怎样都不能一直盖着
+
+    def close(self):
+        if self.handle:
+            self.dwm.DwmFlush()
+            self.user.DestroyWindow(ctypes.c_void_p(self.handle))
+            self.handle = None
+        if type(self).now is self:
+            type(self).now = None
