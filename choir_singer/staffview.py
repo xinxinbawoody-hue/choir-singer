@@ -27,10 +27,8 @@ from .signdialog import ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_w
 from .system import CTRL, Picture, alone, density, own_clicks, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
-VERSE = 2.2                                  # 每段歌词之间隔多少，是五线谱两条线距离的几倍
 LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
 MARGIN = 18                                  # 纸和纸之间、纸和窗口边之间留多少空
-SPACES = {"紧凑": 1.2, "适中": 2.2, "宽": 3.5, "很宽": 5.0}      # 歌词间距：名字 -> Verovio 的 lyricWordSpace
 LENGTHS = ["whole", "half", "quarter", "eighth", "16th", "32nd"]
 NAMES = {"whole": "全音符", "half": "二分音符", "quarter": "四分音符", "eighth": "八分音符", "16th": "十六分音符", "32nd": "三十二分音符"}
 KEYS = {"7": "whole", "6": "half", "5": "quarter", "4": "eighth", "3": "16th", "2": "32nd"}        # 和 MuseScore 一样
@@ -361,7 +359,7 @@ class StaffView:
         page, g = self.pages[i], self.gap
         document, near = self.app.document, []
         for name, (wx, wy) in page.words.items():
-            down = round((y - page.top - wy + .8 * g) / (VERSE * g))         # 往下第几行；字的中间比底线高 .8 格
+            down = round((y - page.top - wy + .8 * g) / (self.app.spacing.verse * g))         # 往下第几行；字的中间比底线高 .8 格
             if -.8 * g < x - wx < 20 * g and 0 <= down < 9 and name in document.notes:
                 verses = document.verses(name)
                 if verses and verses[0] + down in verses:
@@ -1157,8 +1155,10 @@ class StaffView:
         self.close_entry()
         document = self.app.document
         values = None if self.app.blocked else heading.ask(self.app, document)
-        if values is not None and values != heading.read(document.root):
-            self._edit([True], lambda d: heading.write(d, values), sound=False)
+        if values is not None:
+            if values != heading.read(document.root):
+                self._edit([True], lambda d: heading.write(d, values), sound=False)
+            self.titles = None, []
             self._draw_heading()             # 字先换上，五线谱要不要挪随后就到
         self.canvas.focus_set()
 
@@ -1171,9 +1171,9 @@ class StaffView:
         if self.titles[0] != document.version:
             self.titles = document.version, heading.lines(document.root)
         page, f = self.pages[0], self.drawn
-        for x, y, size, side, words in heading.spots(self.titles[1], page.width / f):
+        for x, y, size, side, words, bold in heading.spots(self.titles[1], page.width / f):
             c.create_text(x * f, page.top + y * f, text=words, anchor={"start": "w", "middle": "center", "end": "e"}[side],
-                          fill=shade(INK), tags="title", font=(fonts.face(self.app.fonts, words), -max(round(size * f), 1)))
+                          fill=shade(INK), tags="title", font=(fonts.face(self.app.fonts, words), -max(round(size * f), 1), "bold" if bold else "normal"))
 
     def toggle_break(self):
         """选中的小节后面换到下一行，或者取消。"""
@@ -1456,8 +1456,8 @@ class StaffView:
                   and staff and staff[1] < wy < staff[1] + 9 * self.gap]
         first = (self.app.document.verses(name) or [1])[0] if name in page.words else 1
         x, y = page.words.get(name) or (x, min(beside) if beside else (staff[1] if staff else y) + 4 * self.gap)
-        y += (verse - first) * VERSE * self.gap
-        size = max(round(LYRIC * self.drawn), 8)
+        y += (verse - first) * self.app.spacing.verse * self.gap
+        size = max(round(LYRIC * self.app.spacing.lyric / 100 * self.drawn), 8)
         return x, page.top + y - .335 * size, size
 
     def paste_words(self):
@@ -1538,7 +1538,7 @@ class StaffView:
 
     @property
     def look(self):
-        return list(SPACES.values())[self.app.space_choice], shade(INK), shade(CARD), self.app.fonts, self.app.paper.units
+        return self.app.spacing.options, shade(INK), shade(CARD), self.app.fonts, self.app.paper.units
 
     def _resized(self, event):
         if event.width != self.shown_width:

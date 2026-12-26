@@ -20,7 +20,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup,
+from . import (about, advanced, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup, spacing,
                session, settings, teams, voices)
 from .cache import Cache
 from .clicks import Clicks, count_in
@@ -40,7 +40,7 @@ from .score import DRUMS, OTHERS, ScoreError, _find_musescore, band, load_tree, 
 from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
-from .staffview import SPACES, NoteKey, StaffView
+from .staffview import NoteKey, StaffView
 from .system import CTRL, MAC, fill_back, in_front, keep_input_method_out, keep_still, no_black, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
@@ -79,10 +79,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.linked = False                  # 别的软件能不能请这个窗口打开谱子
         self.popup, self.tabs, self.clip = None, None, []            # clip：复制的音，可以贴到别的谱子里
         self.engraver, self.staff_zoom = Engraver(), None
-        saved = settings.get("lyric_space")
         self.paper = paper.saved()
         self.fonts, self.speed = fonts.saved(), SpeedLog()
-        self.space_choice = saved if saved in range(len(SPACES)) else 1
+        self.spacing = spacing.saved()
         self.keep_wait = self.settle_wait = None         # 排着队的：保存设置、读出改过的旋律
         self.staff_busy = False
         self.checking = None                 # 检查结果的窗口
@@ -716,11 +715,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.score and not self.work.new:
             session.save(self.path, self.rows, **self.work.choices)
 
-    def choose_space(self, i):
-        self.space_choice = i
-        settings.put("lyric_space", i)
-        self.staff.engrave_soon()
-        self.staff.focus()
+    def use_spacing(self, new):
+        """换了间距或者歌词大小：谱子重新排。"""
+        self.spacing = new
+        spacing.save(new)
+        if self.score:
+            self.staff.close_entry()
+            self.staff.engrave_soon()
 
     def choose_fonts(self):
         """给谱子上的中文和英文选字体。"""
@@ -2769,7 +2770,7 @@ def sing_without_window(path, out):
     """不开窗口直接唱完一份谱子，再排出第一页五线谱。自动检查打包好的软件时使用。"""
     document, engraver = Document(load_tree(path)), Engraver()
     score = document.score()
-    asked = engraver.ask(document.xml, (SPACES["适中"], "#000000", "#FFFFFF", (None, None), paper.Paper().units))
+    asked = engraver.ask(document.xml, (spacing.Spacing().options, "#000000", "#FFFFFF", (None, None), paper.Paper().units))
     for k in {default_voice(line) for line in score.lines}:
         if not voices.is_installed(k):
             voices.install(k)

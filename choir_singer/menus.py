@@ -4,11 +4,10 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from . import about, i18n
+from . import about, i18n, spacing
 from .i18n import t
 from .popup import Dialog, Popup, close
 from .headers import has_pedal
-from .staffview import SPACES
 from .system import MAC
 from .tabs import titles
 from .theme import CARD, FONT, INK, LOOKS, PAGE, QUIET, QUIET_PRESSED, SOFT, fold, on_recolor, shade
@@ -130,8 +129,7 @@ def _contents(app):
                 (tick(app.shown["bottom"] and app.shown["words"], t("最底下的说明文字")), "", lambda: app.toggle_shown("words")), None,
                 (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
                 (t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
-                (t("谱子上的字体…"), "", app.choose_fonts if editing else None), None, t("歌词间距"),
-                *((tick(i == app.space_choice, t(name)), "", lambda i=i: app.choose_space(i)) for i, name in enumerate(SPACES)), None, t("外观"),
+                (t("谱子上的字体…"), "", app.choose_fonts if editing else None), (t("间距和字号（字间距、行距）…"), "", (lambda: spacing.show(app)) if editing else None), None, t("外观"),
                 *((tick(app.look == look, t(name)), "", lambda look=look: app.choose_look(look)) for look, name in LOOKS)]),
             (t("播放"), [(t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.blocked, [
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,
