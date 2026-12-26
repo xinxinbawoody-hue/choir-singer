@@ -41,7 +41,7 @@ from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
 from .staffview import NoteKey, StaffView
-from .system import CTRL, MAC, fill_back, in_front, keep_input_method_out, keep_still, no_black, sweep, turned
+from .system import CTRL, MAC, Curtain, fill_back, in_front, keep_input_method_out, keep_still, no_black, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, fold, on_recolor, set_look, shade)
@@ -420,7 +420,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if at:
             popup.places["mixer"] = at[0] - self.winfo_rootx() - 60, at[1] - self.winfo_rooty() - 10
         if self.view == "staff":
-            self._place_headers()
+            Curtain.over(self, self._place_headers)
         else:
             self.show_view("staff")
 
@@ -477,6 +477,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.show_view(next(k for k, v in VIEWS.items() if t(v) == name))
 
     def show_view(self, view):
+        Curtain.over(self, lambda: self._show_view(view))
+
+    def _show_view(self, view):
         self._settle()
         self.view = view
         settings.put("view", view)
@@ -528,7 +531,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.side_open = not self.side_open or self.view != "staff"
         settings.put("side", self.side_open)
         if self.view == "staff":
-            self._place_headers()
+            Curtain.over(self, self._place_headers)
         else:
             self.show_view("staff")
 
@@ -617,7 +620,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.toggle_shown("bottom")
         self.shown[what] = not self.shown[what]
         settings.put(f"show_{what}", self.shown[what])
-        self._show_bottom()
+        Curtain.over(self, self._show_bottom)
 
     def _show_bottom(self):
         """按选好的样子摆底栏。正在演唱时，进度总要看得见。"""
