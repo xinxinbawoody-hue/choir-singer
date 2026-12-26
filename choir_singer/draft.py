@@ -63,8 +63,8 @@ def compare(old, new):
 
 def roomy(base):
     """复制一份音轨，好把唱好的句子一句一句放进去。真唱的峰比简单音色高，先留出余地，不会破音。"""
-    new = base.with_sound(base.line, (base.sound / 3).astype(np.int16) if base.draft else base.sound.copy())
-    new.scale = base.scale * (3 if base.draft else 1)
+    new = base.with_sound(base.line, base.sound >> 2 if base.draft else base.sound.copy())
+    new.scale = base.scale * (4 if base.draft else 1)
     return new
 
 
