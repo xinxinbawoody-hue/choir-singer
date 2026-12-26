@@ -512,6 +512,27 @@ class DraftTest(unittest.TestCase):
         made = draft.patch(base, new, draft.compare(line.notes, new.notes))
         self.assertTrue((made.sound[int(3.3 * SR):int(3.9 * SR)] == base.sound[int(1.3 * SR):int(1.9 * SR)]).all())
 
+    def test_phrases_are_heard_as_soon_as_they_are_sung(self):
+        row = Row(self.line((0, 1, 60), (3, 4, 62), (6, 7, 64)), "#000000")
+        row.voice = "tiger"
+        row.base = Base(row.line, "tiger", draft.track(row.line, 8), None)
+        row.fit()
+        plain = row.base.track.sound.copy()
+        sung = lambda: Track(row.line, np.random.default_rng(1).normal(size=2 * SR).astype(np.float32) * .1)
+        row.pieces = [(3, 4, 2.9, sung()), (6, 7, 5.9, sung())]
+        row.fit()
+        noise = lambda at: np.abs(np.diff(row.track.block(int(at * SR), SR // 2)[:, 0].astype(float))).mean()    # 噪声代表真唱
+        self.assertGreater(noise(3.2), 20 * noise(.2))
+        self.assertGreater(noise(6.2), 20 * noise(.2))
+        np.testing.assert_array_equal(row.base.track.sound, plain)           # 简单音色自己那一份没有变
+        row.take_line(self.line((0, 1, 60), (3, 4, 65), (6, 7, 64)))          # 改了中间那个音：它变回简单音色，后面那句留着
+        row.fit()
+        self.assertEqual([x[0] for x in row.pieces], [6])
+        self.assertLess(noise(3.2), noise(6.2) / 10)
+        row.base = Base(row.line, "tiger", sung(), ("tiger",))
+        row.fit()
+        self.assertEqual((row.pieces, row.track is row.base.track), ([], True))
+
     def test_undo_brings_the_sung_sound_back(self):
         row = Row(self.line((0, 1, 60), (1, 2, 62)), "#000000")
         sung = Track(row.line, np.ones(3 * SR, np.float32))

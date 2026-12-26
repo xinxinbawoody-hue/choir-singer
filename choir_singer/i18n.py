@@ -315,6 +315,18 @@ ENGLISH = {
     "复制了 {count} 个音，选好位置按 Ctrl+V 粘贴；按 Ctrl+Shift+V 只粘贴歌词":
         "Copied {count} notes. Select a place and press Ctrl+V to paste, or Ctrl+Shift+V to paste only the lyrics",
     "只粘贴歌词": "Paste lyrics only",
+    "写谱子停手一会儿，后台就自己开始唱，唱好一句换上一句；演唱的时候也能播放，还没唱好的地方是简单音色。不想要就在“播放”菜单里关掉。":
+        "When you pause while writing, singing starts in the background and each phrase is swapped in when ready. You can play while it sings; the rest has a simple sound. Turn this off in the Play menu.",
+    "钢琴的“踏板”打开后画出来的蓝色虚线也能改：点它，拖两头的圆点或者按 Delete，整条踏板就写进谱子，由你接着改。":
+        "The blue dashed lines of the automatic pedal can be changed too: click one, drag its dots or press Delete, and the whole pedal is written in the score for you to edit.",
+    "按住歌词上下拖，那一行的歌词就一起挪；先按住 Shift 选中几个音，就只挪它们的。字后面加标点：点开就直接打。":
+        "Drag a word up or down to move all lyrics of that line; select a few notes with Shift first to move only theirs. To add punctuation, click a word and just type it.",
+    "几个声部歌词一样：选中写好的那一段按 Ctrl+C，再选中别的行（可以一次选好几行），按 Ctrl+Shift+V 只粘贴歌词。":
+        "Same words in several parts: select the notes that have them, press Ctrl+C, select the other staves (several at once is fine) and press Ctrl+Shift+V to paste only the lyrics.",
+    "休止符也一样改长短。按 Shift+S 或者工具栏里带小圆点的音符，加上跳音（断音）。":
+        "Rests change length the same way. Shift+S, or the note with a dot under it on the toolbar, adds staccato.",
+    "按住 Shift 点到另一行谱，中间几行同一段的音都会选中。按 Ctrl+C 复制、Ctrl+V 粘贴，延音线和连音线一起过去。":
+        "Shift-click a note on another staff to select that passage on every staff in between. Ctrl+C copies and Ctrl+V pastes, with ties and slurs.",
     "先选中有歌词的一段音（按住 Shift 点头尾），按 Ctrl+C，再点另一行的第一个音":
         "First select notes with lyrics (hold Shift and click the first and the last), press Ctrl+C, then click the first note on the other staff",
     "给 {count} 个音写上了歌词；还有 {left} 个字，那里没有对应的音，没有写": "Wrote lyrics on {count} notes; {left} more had no note at the same time and were left out",
