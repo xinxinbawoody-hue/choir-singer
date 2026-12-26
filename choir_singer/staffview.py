@@ -103,10 +103,11 @@ class StaffView:
         self._explain(self.write_button, t("先选长短，再在五线谱上点，点哪里就写在哪里"), "N").pack(side="left", padx=(8, 0))
         self.mark_button = self.app._button(tools, t("记号"), self.open_marks, width=60)
         self._explain(self.mark_button, t("给选中的音加 p、f、渐强渐弱、踏板线、连音线、断音、三连音、装饰音……"), "").pack(side="left", padx=(8, 0))
-        self.app._label(tools, t("力度"), 12, color=SOFT).pack(side="left", padx=(14, 6))
+        self.force_name = self.app._label(tools, t("力度"), 12, color=SOFT)
+        self.force_name.pack(side="left", padx=(14, 0))
         self.force = ctk.CTkEntry(tools, width=58, height=32, corner_radius=8, border_width=1, border_color=EDGE, fg_color=CARD,
                                   text_color=INK, justify="center", font=self.app._font(12))
-        self._explain(self.force, t("选中的音弹多重、唱多响：1 到 127，空着就跟着谱上的 p、f 走"), "").pack(side="left")
+        self._explain(self.force, t("选中的音弹多重、唱多响：1 到 127，空着就跟着谱上的 p、f 走"), "").pack(side="left", padx=(6, 0))
         self.force.bind("<space>", lambda e: (self.canvas.focus_set(), self.app.after_idle(self.app.toggle), "break")[2])     # 数字里没有空格，按了就是想播放
         self.force.bind("<Return>", lambda e: (self.canvas.focus_set(), "break")[1])
         self.force.bind("<Escape>", lambda e: (self._show_force(), self.canvas.focus_set(), "break")[2])
@@ -124,15 +125,20 @@ class StaffView:
         tools.bind("<Configure>", lambda e: self._fit_tools(tools, e.width), add="+")
 
     def _fit_tools(self, tools, wide):
-        """窗口窄得放不下时，先不要“底栏”按钮：右下角还有一个一样的，挤掉半个字更难看。"""
-        packed = [x for x in tools.winfo_children() if x.winfo_manager() and x is not self.bottom_button and x is not self.about]
-        room = lambda x: x.winfo_reqwidth() + sum(p for p in _both(x.pack_info()["padx"]))
-        fits = sum(map(room, packed)) + self.bottom_button.winfo_reqwidth() + 8 * self.s <= wide
-        if fits != bool(self.bottom_button.winfo_manager()):
-            if fits:
-                self.bottom_button.pack(side="right", padx=(0, 8), after=self.side_button)
-            else:
-                self.bottom_button.pack_forget()
+        """窗口窄得放不下时，先不要“底栏”按钮（右下角还有一个一样的），再不要“力度”两个字，最后不要“音量控制”按钮（菜单里有，
+        也可以按 F10）：挤掉半个字更难看。"""
+        spare = [(self.bottom_button, dict(side="right", padx=(0, 8), after=self.side_button)),
+                 (self.force_name, dict(side="left", padx=(14, 0), before=self.force)),
+                 (self.side_button, dict(side="right", before=self.about))]
+        extras = [x for x, _ in spare]
+        both = lambda pad: sum(_both(pad))
+        left = wide - sum(x.winfo_reqwidth() + both(x.pack_info()["padx"]) for x in tools.winfo_children()
+                          if x.winfo_manager() and x is not self.about and x not in extras)
+        room = [x.winfo_reqwidth() + both(how.get("padx", 0)) * self.s for x, how in spare]
+        for i in reversed(range(len(spare))):            # 从最要紧的开始放
+            (x, how), fits = spare[i], sum(room[i:]) <= left
+            if fits != bool(x.winfo_manager()):
+                x.pack(**how) if fits else x.pack_forget()
 
     def show_side(self, on):
         self.side_button.configure(fg_color=QUIET_PRESSED if on else QUIET)
