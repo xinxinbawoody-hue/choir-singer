@@ -344,6 +344,9 @@ ENGLISH = {
     "选中的音的歌词挪好了，按 Ctrl+Z 撤回": "Moved the lyrics of the selected notes. Ctrl+Z undoes it",
     "这一行的歌词一起挪了，按 Ctrl+Z 撤回。只想挪几个字：先按住 Shift 选中那几个音，再拖它们的歌词":
         "Moved all lyrics of this line. Ctrl+Z undoes it. To move only a few words, select their notes with Shift first, then drag one of the words",
+    "自动踏板写进谱子里了，每一段都可以改。按 Ctrl+Z 就变回自动的": "The automatic pedal is now written in the score, so every line can be changed. Ctrl+Z makes it automatic again",
+    "这是自动踏板。拖两头的圆点或者按 Delete 改这一段，整条踏板就会写进谱子，由你来改":
+        "This is the automatic pedal. Drag the dots or press Delete to change this line; the whole pedal is then written in the score for you to edit",
     "下面没有这么多行谱，放不下。请从更上面的一行开始粘贴": "There are not enough staves below. Paste from a higher staff",
     "那里的五线谱上没有第二个声部，放不下": "There is no second voice on that staff to paste into",
     "点音符改音，点歌词改歌词": "Click a note to change it, click lyrics to edit them",

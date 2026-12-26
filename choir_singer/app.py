@@ -2103,6 +2103,29 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.draw_pedal()
         self.tell(t("加了 {count} 条踏板线，不满意可以拖它的两头，或者按 Ctrl+Z 撤回", count=sum(added)))
 
+    def own_pedal(self, mark, action):
+        """手动改自动踏板里的一段（mark）：先把自动踏板整个写进谱子，再对写好的这一段做 action(document, 这一段)。改好了返回 True。"""
+        self._settle()
+        rows = [row for row in self.rows if row.line.piano and not row.line.tool and self._part_of(row) == mark.part]
+        over = [row.line.over for row in rows]
+
+        def change(document):
+            pedal.add(document, mark.part, None, True)
+            action(document, replace(mark, text="pedal"))
+            return []
+        for row in rows:
+            row.line.use_auto(False)         # 写上去了，就按写的弹
+        if self.edit(change, quick=False) is None:
+            for row, was in zip(rows, over):
+                row.line.use_auto(was)
+            return False
+        if not pedal.written(self.document, mark.part):
+            for row in rows:                 # 只有一段，又删掉了：别再自动补上
+                row.line.pedalled = False
+        self.staff.draw_pedal()
+        self.tell(t("自动踏板写进谱子里了，每一段都可以改。按 Ctrl+Z 就变回自动的"))
+        return True
+
     def clear_pedal(self):
         """去掉钢琴的踏板线。"""
         if not self.score or self.working:

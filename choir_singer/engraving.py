@@ -30,7 +30,7 @@ SCALE = 38                                   # Verovio 的大小；看着多大�
 PEDAL_GAP = 136                              # 前后两条踏板线之间至少隔多少（SVG 里的单位）
 BOTTOM = 80                                  # 一页最下面留多少空
 SPACE = 180                                  # 两条线之间的距离（SVG 里的单位）
-LYRIC_AIR = 90                               # 歌词和上面的符干、符头之间至少隔多少（SVG 里的单位）
+LYRIC_AIR = 70                               # 歌词和上面的符干、符头之间至少隔多少（SVG 里的单位）
 ABOVE = 29.6                                 # 每行谱上面留多少地方给速度、排练号这些
 
 
@@ -274,16 +274,17 @@ def _word_downs(system, moved):
         elif kind == "stem":
             for x in g.findall(SVG + "path"):
                 x0, y0, x1, y1 = (numbers(x.get("d")) + [0] * 4)[:4]
-                now[0].append((x0, x1, max(y0, y1)))
+                now[0].append((x0, x1, min(y0, y1), max(y0, y1)))
         elif kind == "beam":
             for x in g.findall(SVG + "polygon"):
                 v = numbers(x.get("points"))
-                now[0].append((min(v[::2]), max(v[::2]), max(v[1::2])))
+                now[0].append((min(v[::2]), max(v[::2]), min(v[1::2]), max(v[1::2])))
         elif kind in ("notehead", "artic"):
             for use in g.iter(SVG + "use"):
                 v = numbers((use.get("transform") or "").partition(")")[0])
                 if len(v) == 2:
-                    now[0].append((v[0], v[0] + 230, v[1] + (90 if kind == "notehead" else 60)))
+                    half = 90 if kind == "notehead" else 60
+                    now[0].append((v[0], v[0] + 230, v[1] - half, v[1] + half))
         elif kind == "verse":
             text = next((x for x in g.iter(SVG + "text") if x.get("y")), None)
             if text is not None:
@@ -291,14 +292,17 @@ def _word_downs(system, moved):
         elif kind == "syl" and "spanning" in g.get("class"):
             spanning.append(next((float(x.get("y")) for x in g.findall(SVG + "rect")), 0))
     verses, notes, levels = {}, {}, []
-    for ink, words in lines.values():
-        need = 0
+    for k, (ink, words) in lines.items():
+        need, room = 0, 2 * SPACE            # 要让多少；最多能让多少，再往下就碰到下一条五线谱上的音了
+        under = lines.get(k + 1, ((), ()))[0]
         for _, _, x, y, said in words:
             wide = sum(405 if WIDE.match(c) else 210 for c in said)
             top = y - (345 if WIDE.search(said) else 300)
-            low = max((bottom for x0, x1, bottom in ink if x0 < x + wide + 40 and x1 > x - 40 and bottom < y + SPACE), default=0)
+            near = lambda ink: [spot[2:] for spot in ink if spot[0] < x + wide + 40 and spot[1] > x - 40]
+            low = max((bottom for _, bottom in near(ink) if bottom < y + SPACE), default=0)
+            room = min([room] + [top - y - LYRIC_AIR for top, _ in near(under)])
             need = max(need, low + LYRIC_AIR - top)
-        need = round(min(need, 2 * SPACE))
+        need = round(max(min(need, room), 0))
         for verse, name, _, y, _ in words:
             verses[verse] = notes[name] = need + round(SPACE * moved.get(name, 0))
             levels.append((y, verses[verse]))

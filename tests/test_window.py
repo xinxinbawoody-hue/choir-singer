@@ -13,6 +13,7 @@ from choir_singer import i18n, popup, settings
 from choir_singer.app import App
 from choir_singer.document import word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
+from choir_singer.marks import marks
 from choir_singer.timeline import ROW
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
@@ -192,6 +193,42 @@ class WindowTest(unittest.TestCase):
         while app.history.can_undo:
             app.undo(-1)
         self.assertTrue(self.wait(lambda: piano().line.own))
+
+    def test_automatic_pedal_changed_by_hand(self):
+        app, staff = self.app, self.app.staff
+        piano = lambda: next(r for r in app.rows if r.line.piano)
+        self.wait(lambda: not staff.busy)
+        app._own_pedal(piano(), True)
+        (i, row), (p, y) = min(staff.unders.items())
+        spans = staff._auto_spans(i, row, p)
+        whole = len(staff.found_autos[1][p])
+        mark, x0, x1 = spans[1]
+        top, aside = staff.pages[i].top - staff.canvas.canvasy(0), staff.canvas.canvasx(0)
+        x0, x1 = x0 - aside, x1 - aside
+        self.click(staff.canvas, (x0 + x1) / 2, y + top)
+        self.assertEqual(staff.picked[0], mark)
+        written = lambda: [m for m in marks(app.document, p) if m.kind == "pedal"]
+        before = written()
+        type(self).clock += 5000             # 把结尾往左拖一拍
+        staff.canvas.event_generate("<Button-1>", x=round(x1), y=round(y + top), time=self.clock)
+        for x in (x1 - 5, x0 + (x1 - x0) * .6):
+            staff.canvas.event_generate("<B1-Motion>", x=round(x), y=round(y + top), state=0x100)
+        staff.canvas.event_generate("<ButtonRelease-1>", x=round(x), y=round(y + top))
+        now = written()
+        self.assertEqual(len(now), whole)
+        self.assertEqual(now[1].start, mark.start)
+        self.assertLess(now[1].end, mark.end)
+        self.assertEqual((piano().line.over, piano().line.pedalled, piano().line.drawn), (False, True, False))
+        app.undo(-1)
+        self.assertEqual(written(), before)
+        self.assertTrue(piano().line.drawn)
+        self.assertTrue(self.wait(lambda: not staff.busy and staff.unders))
+        self.click(staff.canvas, (x0 + x1) / 2, y + top)
+        staff.canvas.event_generate("<Delete>")
+        self.assertEqual(len(written()), whole - 1)
+        while app.history.can_undo:
+            app.undo(-1)
+        self.assertTrue(self.wait(lambda: not staff.busy))
 
     def test_the_sound_goes_on_in_another_tab(self):
         app = self.app

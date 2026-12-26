@@ -13,7 +13,7 @@ import customtkinter as ctk
 import resvg_py
 from PIL import Image
 
-from . import fonts, heading, repeats
+from . import fonts, heading, pedal, repeats
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import paint
 from .engraving import GAP, SCALE
@@ -50,6 +50,7 @@ class StaffView:
         self.screen = self.photo = None      # 现在的画面，和画布上用的那一份
         self.layout = self.whole = self.latest = 0       # 画面上是第几次排的；最近一次排整份、排一行的号码
         self.shown, self.crowd, self.found_marks = None, {}, (None, {})
+        self.found_autos, self.unders = (None, {}), {}   # 自动踏板的每一段；(页, 行) -> (哪个声部, 画在多高的地方)
         self.selected, self.anchor, self.typing = [], None, False
         self.printing = None, None           # 正在排、准备导出的那一次，和排好后做什么
         self.writing = False                 # 正在用鼠标写音
@@ -383,7 +384,7 @@ class StaffView:
             return
         end = self._end_at(event)
         if end:                              # 拖线的一头
-            self.pull, self.reach = [end, None], limits(self.app.document, self.picked[0])
+            self.pull, self.reach = [end, None], self._reach(self.picked[0])
             return
         if "title" in self.canvas.gettags("current"):
             self.canvas.after_idle(self.edit_heading)
@@ -854,10 +855,29 @@ class StaffView:
         near = [(max(m[3] - x, x - m[5], 0) + 2 * max(m[4] - y, y - m[6], 0), k) for k, m in enumerate(page.marks)
                 if m[3] - .5 * g <= x <= m[5] + .5 * g and m[4] - .7 * g <= y <= m[6] + .7 * g]
         if not near:
-            return None
+            return self._auto_at(x, y, i)
         drawn = page.marks[min(near)[1]]
         mark = self._sung_line(i, drawn) if drawn[0] == "extend" else self._written(i, drawn)
         return (mark, i, drawn) if mark else None
+
+    def _auto_at(self, x, y, i):
+        """这里画着自动踏板的哪一段。"""
+        for (at, row), (p, under) in self.unders.items():
+            if at == i and -1.4 * self.gap <= y - under <= .7 * self.gap:
+                for mark, x0, x1 in self._auto_spans(i, row, p):
+                    if x0 - .5 * self.gap <= x <= x1:
+                        return mark, i, ("pedal", row, -1, x0, under - .9 * self.gap, x1, under)
+        return None
+
+    def _auto_spans(self, i, row, p):
+        """这一行谱上自动踏板的每一段：[(记号, 左, 右)]。"""
+        document, bars = self.app.document, self.pages[i].bars[row]
+        if self.found_autos[0] != document.version:
+            self.found_autos = document.version, {}
+        if p not in self.found_autos[1]:
+            self.found_autos[1][p] = pedal.spans(document, p)
+        here = [m for m in self.found_autos[1][p] if bars and m.start[0] <= bars[-1] and m.end > (bars[0], 0)]
+        return [(m, self._x_at(i, row, m.start), self._x_at(i, row, m.end) - .2 * self.gap) for m in here]
 
     def _sung_line(self, i, drawn):
         """画出来的延长线属于哪个字。"""
@@ -932,6 +952,8 @@ class StaffView:
         elif mark.kind == "dynamics":
             self.app.tell(t("选中了力度记号：在面板里换，或者按 Delete 去掉"))
             self._open_choice(mark, i, drawn)
+        elif mark.text == "automatic":
+            self.app.tell(t("这是自动踏板。拖两头的圆点或者按 Delete 改这一段，整条踏板就会写进谱子，由你来改"))
         else:
             self.app.tell(t("拖两头的圆点改长短，按 Delete 去掉"))
         self._mark()
@@ -989,6 +1011,14 @@ class StaffView:
         near = [(abs(x - at), end) for at, end in ((x0, "start"), (x1, "end")) if abs(x - at) < 1.1 * g]
         return min(near)[1] if near else None
 
+    def _reach(self, mark):
+        """选中的线最多能拉到哪里。"""
+        if mark.text != "automatic":
+            return limits(self.app.document, mark)
+        others = [m for m in self.found_autos[1][mark.part] if m != mark]
+        return (max((m.end for m in others if m.end <= mark.start), default=(0, Fraction(0))),
+                min((m.start for m in others if m.start >= mark.end), default=(10 ** 6, Fraction(0))))
+
     def _pull_to(self, event):
         """拖线的一头：线跟着鼠标走，竖的虚线是松手以后停的地方，也就是最近的音或拍子。"""
         end, (mark, was, drawn) = self.pull[0], self.picked
@@ -1043,9 +1073,11 @@ class StaffView:
             self._mark()
             return
         start, until = (at, mark.end) if end == "start" else (mark.start, at)
-        if self._edit([True], lambda d: stretch(d, mark, start, until), sound=False) is not None:
+        if (self.app.own_pedal(mark, lambda d, m: stretch(d, m, start, until)) if mark.text == "automatic" else
+                self._edit([True], lambda d: stretch(d, mark, start, until), sound=False) is not None):
             new = next((m for m in marks(self.app.document, mark.part) if m.kind == mark.kind and m.staff == mark.staff
                         and m.start == start and m.end == until), None)
+            self.picked = self.picked or (mark, i, drawn)
             x = self._x_at(i, drawn[1], at) if at[0] in self.pages[i].bars[drawn[1]] else None
             if x is not None and self.picked:            # 图还没画好，先画上新的样子
                 place = i, drawn[1]
@@ -1057,7 +1089,9 @@ class StaffView:
     def delete_picked(self):
         mark = self.picked[0]
         self._unpick()
-        if mark.kind == "extend":
+        if mark.text == "automatic":
+            self.app.own_pedal(mark, delete_mark)
+        elif mark.kind == "extend":
             self._edit([mark.text], lambda d: (d.extend(mark.text, False), [])[1], sound=False)
         else:
             self._edit([True], lambda d: delete_mark(d, mark), sound=False)
@@ -1140,6 +1174,9 @@ class StaffView:
         """自动踏板不写在谱子里，用彩色的虚线画在钢琴下面，和谱子自己的踏板线分得清。"""
         c, g, color = self.canvas, self.gap, shade(ACCENT)
         c.delete("auto")
+        self.unders = {}
+        if self.picked and self.picked[0].text == "automatic":
+            self._unpick()                   # 位置可能变了
         if not self.pages or not self.app.score:
             return
         for row in self.app.rows:
@@ -1152,6 +1189,7 @@ class StaffView:
             part = self.app._part_of(row)
             for (i, r), spans in pieces.items():
                 y = self._under(i, r, part)
+                self.unders[i, r] = part, y - self.pages[i].top
                 for x0, x1, first, last in spans.values():
                     c.create_line(x0, y, x1, y, fill=color, width=1.3 * self.s, dash=(4, 3), tags="auto")
                     for x in [x0] * first + [x1] * last:
@@ -1286,7 +1324,7 @@ class StaffView:
         entry.bind("<Shift-Tab>", lambda e: go(-1, None))
         whole = lambda: entry.selection_present() and entry.index("sel.first") == 0 and entry.index("sel.last") == entry.index("end")
 
-        def typed(event):
+        def marked(event):
             """还没动过的字后面直接打标点，就加在后面（前引号加在前面），不会把字换掉。"""
             sign = event.char
             if words and whole() and len(sign) == 1 and (unicodedata.category(sign)[0] == "P" or sign in "=＝~～"):
@@ -1298,8 +1336,8 @@ class StaffView:
 
         def key(step, joined, plain):
             """空格和减号。Windows 上用输入法打的字，Tk 只看编号的后半截认是哪个键，“鼠”（9F20）就成了空格（20），所以要看打出来的到底是什么。"""
-            return lambda event: typed(event) if event.char not in ("", plain) else go(step, joined)
-        entry.bind("<Key>", typed)
+            return lambda event: marked(event) if event.char not in ("", plain) else go(step, joined)
+        entry.bind("<Key>", marked)
         entry.bind("<space>", key(1, False, " "))
         entry.bind("<minus>", key(1, True, "-"))
 
