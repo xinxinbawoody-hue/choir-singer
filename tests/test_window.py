@@ -30,7 +30,7 @@ class WindowTest(unittest.TestCase):
             raise unittest.SkipTest("no screen")
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.addClassCleanup(folder.cleanup)
-        for variable in ("LOCALAPPDATA", "HOME", "XDG_DATA_HOME"):
+        for variable in ("LOCALAPPDATA", "HOME", "XDG_DATA_HOME", "CHOIR_SINGER_VOICES"):         # 没有声库，后台就不会真的唱起来
             patch = mock.patch.dict("os.environ", {variable: folder.name})
             patch.start()
             cls.addClassCleanup(patch.stop)
@@ -114,15 +114,18 @@ class WindowTest(unittest.TestCase):
                 staff.canvas.event_generate("<B1-Motion>", x=x, y=y + round(by * staff.gap * k / 4), state=0x100)
             staff.canvas.event_generate("<ButtonRelease-1>", x=x, y=y + round(by * staff.gap))
             self.assertFalse(staff.entry)
-            self.wait(lambda: abs(staff.pages[staff._page_of(name)].words[name][1] - before - by * staff.gap) < 1, 10)
+            self.wait(lambda: abs(staff.pages[staff._page_of(name)].words[name][1] - before - by * staff.gap) < .3 * staff.gap, 10)
             return staff.pages[staff._page_of(name)].words[name][1] - before
-        self.assertAlmostEqual(drag(2), 2 * staff.gap, delta=1)
+        self.assertAlmostEqual(drag(2), 2 * staff.gap, delta=.3 * staff.gap)
         down = lambda n: word_down(app.document.notes[n].find("lyric"))
-        self.assertEqual({down(n) for n in line}, {2})
+        whole, = {down(n) for n in line}
+        self.assertAlmostEqual(whole, 2, delta=.25)          # 谱子小的时候，一个像素就差四分之一格
         staff.select(line[1:3])
         name = line[1]
-        self.assertAlmostEqual(drag(-1), -staff.gap, delta=1)
-        self.assertEqual([down(n) for n in line[:4]], [2, 1, 1, 2])
+        self.assertAlmostEqual(drag(-1), -staff.gap, delta=.3 * staff.gap)
+        some = down(name)
+        self.assertAlmostEqual(whole - some, 1, delta=.25)
+        self.assertEqual([down(n) for n in line[:4]], [whole, some, some, whole])
         app.undo(-1), app.undo(-1)
         self.assertEqual({down(n) for n in line}, {0})
 
