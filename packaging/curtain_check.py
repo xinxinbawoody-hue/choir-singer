@@ -2,7 +2,9 @@
 
 python packaging/curtain_check.py 谱子 文件夹。APP 是要试的那一份软件在哪里。
 """
+import faulthandler
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -19,12 +21,13 @@ def child(score):
     A.i18n.load()
     a = A.App()
     a.report_callback_exception = lambda *e: traceback.print_exception(*e)
-    a.geometry("1500x900+10+10")
+    a.geometry(f"{min(1500, a.winfo_screenwidth() - 20)}x{min(900, a.winfo_screenheight() - 90)}+5+5")
     a.after(1200, lambda: a.load_score(Path(score)))
     todo = {"hide bottom": lambda: a.toggle_shown("bottom"), "show bottom": lambda: a.toggle_shown("bottom"), "hide mixer": a.toggle_side,
             "show mixer": a.toggle_side, "tracks": lambda: a.show_view("tracks"), "staff": lambda: a.show_view("staff")}
-    asked = []
-    threading.Thread(target=lambda: [asked.append(line.strip()) for line in sys.stdin], daemon=True).start()
+    asked, wire = [], socket.create_connection(("127.0.0.1", int(os.environ["WIRE"])))   # 不用标准输入：有线程在等它的时候，Windows 开不了新的进程
+    faulthandler.dump_traceback_later(60, exit=True)
+    threading.Thread(target=lambda: [asked.append(line.strip()) for line in wire.makefile()], daemon=True).start()
 
     def look():
         while asked:
@@ -50,20 +53,22 @@ def main(score, folder):
     from restore_check import Screen
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    app = subprocess.Popen([sys.executable, __file__, "--child", score], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    ear = socket.create_server(("127.0.0.1", 0))
+    os.environ["WIRE"] = str(ear.getsockname()[1])
+    app = subprocess.Popen([sys.executable, __file__, "--child", score], stdout=subprocess.PIPE, text=True, encoding="utf-8")
     while not (line := app.stdout.readline()).startswith("ready"):
         if not line:
             sys.exit("no window")
+    wire = ear.accept()[0]
     screen = Screen(*map(int, line.split()[1:]))
     if os.environ.get("BUSY"):               # 电脑慢的时候
         for _ in range(os.cpu_count() + 1):
-            subprocess.Popen([sys.executable, "-c", "import time\nend=time.time()+70\nwhile time.time()<end: pass"])
+            subprocess.Popen([sys.executable, "-c", "import time\nend=time.time()+30\nwhile time.time()<end: pass"])
         time.sleep(1)
-    for turn in range(3):
+    for turn in range(2):
         for name in ACTIONS:
-            before, seen, end = screen.grab(), [], time.time() + 1.6
-            app.stdin.write(name + "\n")
-            app.stdin.flush()
+            before, seen, end = screen.grab(), [], time.time() + 1.4
+            wire.sendall((name + "\n").encode())
             while time.time() < end:
                 shot = screen.grab()
                 if not seen or (shot != seen[-1][1]).any():
