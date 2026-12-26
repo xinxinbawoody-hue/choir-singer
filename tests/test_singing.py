@@ -388,6 +388,16 @@ class PlayingTest(unittest.TestCase):
             loudest = max(np.abs(self.mixer._practice(how, at, SR)).max() for at in range(0, self.mixer.length, SR))
             self.assertAlmostEqual(float(loudest), .89, places=3)
 
+    def test_voices_sound_equally_loud(self):
+        """电平一样时，泛音少的声音听着轻一点，所以多给一点；最多差 3 分贝。"""
+        now = np.arange(3 * SR) / SR
+        voice = lambda parts: sum(np.sin(2 * np.pi * 300 * k * now + k * k) for k in parts).astype(np.float32)
+        level = lambda sound: Track(Line("S", [Note(0, 3, 62)]), sound).balance * float(np.sqrt((sound ** 2).mean()))
+        thin, full = level(voice((1, 2))), level(voice(range(1, 14)))
+        self.assertGreater(thin, full * 1.1)
+        self.assertLess(thin, full * 2.01)
+        self.assertAlmostEqual(level(voice((1, 2)) * .1), thin, delta=.02 * thin)            # 录得轻还是响都一样
+
     def test_all_muted_export_is_silent(self):
         for track in self.mixer.tracks:
             track.volume = 0

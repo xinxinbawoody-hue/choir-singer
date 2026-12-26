@@ -13,7 +13,7 @@ import customtkinter as ctk
 import resvg_py
 from PIL import Image
 
-from . import fonts, heading, pedal, repeats
+from . import accidentals, fonts, heading, pedal, repeats
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import paint
 from .engraving import GAP, SCALE
@@ -27,10 +27,8 @@ from .signdialog import ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_w
 from .system import CTRL, Picture, alone, density, own_clicks, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
-VERSE = 2.2                                  # 每段歌词之间隔多少，是五线谱两条线距离的几倍
 LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
 MARGIN = 18                                  # 纸和纸之间、纸和窗口边之间留多少空
-SPACES = {"紧凑": 1.2, "适中": 2.2, "宽": 3.5, "很宽": 5.0}      # 歌词间距：名字 -> Verovio 的 lyricWordSpace
 LENGTHS = ["whole", "half", "quarter", "eighth", "16th", "32nd"]
 NAMES = {"whole": "全音符", "half": "二分音符", "quarter": "四分音符", "eighth": "八分音符", "16th": "十六分音符", "32nd": "三十二分音符"}
 KEYS = {"7": "whole", "6": "half", "5": "quarter", "4": "eighth", "3": "16th", "2": "32nd"}        # 和 MuseScore 一样
@@ -59,7 +57,7 @@ class StaffView:
         self.breaks = set()                  # 上次排版时，用户让哪些小节从新的一行开始
         self.titles = None, []               # 谱头：(哪一版谱子, 每行字放在哪里)
         self.covers = []                     # 盖住旧符头的小图片，画布不会替我们留着
-        self.lifted = {}                     # 挪了位置、图还没画好的音：(图上的符头在哪里, 符干)
+        self.lifted = {}                     # 挪了位置、图还没画好的音：(图上的符头在哪里, 符干, 图上的升降号)
         self.heights = {}                    # 第几次排版 -> 那时选中的音有多高
         self.restarts = 0                    # 排版的进程意外退出、重新启动过几次
         self.beats = {}                      # 小节里每个时间的位置，见 _beats
@@ -324,7 +322,7 @@ class StaffView:
             picked = self._end_at(event)
             c.configure(cursor="crosshair" if self.placing else "sb_h_double_arrow" if picked else "hand2" if self._mark_at(event) or "title" in c.gettags("current") else "xterm" if self._word_at(event) else "")
             return
-        target = None if self.app.working else self._target(event)
+        target = None if self.app.blocked else self._target(event)
         if target:
             *_, x, y, top, bottom = target
             color, g = blend(shade(ACCENT), shade(CARD), .35), self.gap
@@ -361,7 +359,7 @@ class StaffView:
         page, g = self.pages[i], self.gap
         document, near = self.app.document, []
         for name, (wx, wy) in page.words.items():
-            down = round((y - page.top - wy + .8 * g) / (VERSE * g))         # 往下第几行；字的中间比底线高 .8 格
+            down = round((y - page.top - wy + .8 * g) / (self.app.spacing.verse * g))         # 往下第几行；字的中间比底线高 .8 格
             if -.8 * g < x - wx < 20 * g and 0 <= down < 9 and name in document.notes:
                 verses = document.verses(name)
                 if verses and verses[0] + down in verses:
@@ -472,7 +470,7 @@ class StaffView:
         if self.word:
             self._drag_words(event)
             return
-        if not self.drag or self.app.working:
+        if not self.drag or self.app.blocked:
             return
         steps = round((self.drag[0] - event.y) / (self.gap / 2))
         if steps != self.drag[1]:
@@ -612,42 +610,43 @@ class StaffView:
 
     def move(self, **how):
         self.typing = False
-        names, anchor, before = list(self.selected), self.anchor, self._heights()
+        names, anchor, before = list(self.selected), self.anchor, self._looks()
         if self._edit(names, lambda d: d.move(names, **how)):
             self.anchor = anchor
             self._lift(before)               # 谱子重画要一会儿，选中的音先动起来
             self._mark()
 
-    def _heights(self):
-        """选中的音各有多高（音名和八度）。"""
-        notes = self.app.document.notes
-        return {n: STEPS.index(step) + 7 * octave for n in self.selected if n in notes and notes[n].find("pitch") is not None
-                for step, _, octave in (pitch_of(notes[n]),)}
+    def _looks(self):
+        """选中的音和它们旁边几小节里的音：{音: (多高（音名和八度）, 写着什么升降号)}。延音线连着的音、同一小节后面的升降号会跟着变。"""
+        document = self.app.document
+        near = {(p, m + k) for p, m in (document.place[n] for n in self.selected if n in document.place) for k in (-1, 0, 1)}
+        return {n: (STEPS.index(step) + 7 * octave, note.findtext("accidental") or "") for n, note in document.notes.items()
+                if document.place[n] in near and note.find("pitch") is not None for step, _, octave in (pitch_of(note),)}
 
     def _lift(self, before):
-        """把选中的音从 before 里的高度挪到现在的高度。"""
-        for name, height in self._heights().items():
+        """把改过的音从 before 里的样子换成现在的样子：高度和升降号。"""
+        for name, (height, sign) in self._looks().items():
             i = self._page_of(name)
-            if i is not None and name in before and height != before[name]:
+            if i is not None and name in before and (height, sign) != before[name]:
                 x, y, row = self.pages[i].spots[name]
-                now = y - (height - before[name]) * self.gap / 2
-                self._cover((i, row), name, x, y, now)
+                now = y - (height - before[name][0]) * self.gap / 2
+                self._cover((i, row), name, x, y, now, before[name][1], sign)
                 self.pages[i].spots[name] = x, now, row
 
-    def _cover(self, place, name, x, y, now):
+    def _cover(self, place, name, x, y, now, old="", sign=""):
         """新图画好以前，先把图上的旧符头和旧加线盖掉，符干接到新的位置（now）。
 
-        盖上去的是旁边一条干净的五线谱，从图上直接取，所以线的粗细、颜色、位置都一样。"""
+        盖上去的是旁边一条干净的五线谱，从图上直接取，所以线的粗细、颜色、位置都一样。old 和 sign 是以前和现在的升降号。"""
         (i, row), g, c = place, self.gap, self.canvas
         page, tag = self.pages[i], f"cover-{name}"
-        drawn, stem = self.lifted.get(name, (y, None))       # 图上的符头在哪里：连着按几下时还是最早那里
+        drawn, stem, old = self.lifted.get(name, (y, None, old))       # 图上的符头在哪里：连着按几下时还是最早那里
         staff, screen = self._staff_of(page, row, drawn), self.screen
         if screen is None:
             return
         alone = len(self.app.document.event(name)[3].notes) == 1 if not self.app.document.is_grace(name) else False
         if name not in self.lifted:
             stem = screen.stem(x, page.top + drawn, g) if alone else None
-            self.lifted[name] = drawn, stem
+            self.lifted[name] = drawn, stem, old
         c.delete(tag)
         ends, outside = [drawn], staff and not staff[0] - .6 * g < drawn < staff[1] + .6 * g
         if stem:                             # 符头经过的地方，符干也要重画
@@ -661,11 +660,39 @@ class StaffView:
         if picture:
             self.covers = self.covers[-40:] + [Picture(picture.resize((wide * density(), high * density())), c)]
             c.create_image(left, page.top + up, image=self.covers[-1], anchor="nw", tags=("cover", f"cover{i}-{row}", tag))
+            if name not in self.selected:    # 选中的音另外涂颜色；跟着一起动的画成平常的样子
+                hollow = name in page.hollow
+                c.create_polygon(_ellipse(x + .59 * g, page.top + now, .68 * g, .47 * g), fill="" if hollow else shade(INK),
+                                 outline=shade(INK) if hollow else "", width=2 * self.s, tags=("cover", f"cover{i}-{row}", tag))
+                if staff:
+                    self._short_lines(x, page.top + now, staff[0] + page.top, staff[1] + page.top, shade(INK), ("cover", f"cover{i}-{row}", tag))
             if stem:
                 at, thick, below = stem      # 符干在符头的左下或右上
                 far = max(drawn, now) + .7 * g if below else min(drawn, now) - .7 * g
                 c.create_rectangle(at, page.top + min(now, far), at + thick, page.top + max(now, far), fill=shade(INK), width=0,
                                    tags=("cover", f"cover{i}-{row}", tag))
+
+        if old or sign:
+            self._cover_sign(x, page.top + drawn, page.top + now, old, sign, ("cover", f"cover{i}-{row}", tag))
+
+    def _cover_sign(self, x, drawn, now, old, sign, tags):
+        """符头（左边在 x）前面的升降号：旧的（在 drawn 那么高）盖掉，新的画在 now 那么高。"""
+        g, n = self.gap, density()
+        wide = {kind: accidentals.WIDE[kind] / accidentals.UNIT * g for kind in {old, sign} if kind in accidentals.WIDE}
+        if not wide:
+            return
+        left, right = round(x - max(wide.values()) - .35 * g), round(x - .14 * g)
+        ends = [at for kind, at in ((old, drawn), (sign, now)) if kind in wide]
+        up, down = round(min(ends) - 2 * g), round(max(ends) + 1.4 * g)
+        picture = self.screen.clean(left, up, right - left, down - up, round(1.2 * g)) if old else self.screen.piece(left, up, right - left, down - up)
+        if not picture:
+            return
+        picture = picture.resize((picture.width * n, picture.height * n))
+        if sign in wide:
+            mask = accidentals.draw(sign, g * n)
+            picture.paste(shade(INK), (round((x - .25 * g - wide[sign] - left) * n), round((now - up) * n - 2 * g * n)), mask)
+        self.covers = self.covers[-40:] + [Picture(picture, self.canvas)]
+        self.canvas.create_image(left, up, image=self.covers[-1], anchor="nw", tags=tags)
 
     def _uncover(self, place=None):
         """新图画好了（place 是哪一行，没有就是全部）：盖住旧符头的可以拿掉了。"""
@@ -1156,9 +1183,11 @@ class StaffView:
         """打开窗口，改标题和作者。"""
         self.close_entry()
         document = self.app.document
-        values = None if self.app.working else heading.ask(self.app, document)
-        if values is not None and values != heading.read(document.root):
-            self._edit([True], lambda d: heading.write(d, values), sound=False)
+        values = None if self.app.blocked else heading.ask(self.app, document)
+        if values is not None:
+            if values != heading.read(document.root):
+                self._edit([True], lambda d: heading.write(d, values), sound=False)
+            self.titles = None, []
             self._draw_heading()             # 字先换上，五线谱要不要挪随后就到
         self.canvas.focus_set()
 
@@ -1171,9 +1200,9 @@ class StaffView:
         if self.titles[0] != document.version:
             self.titles = document.version, heading.lines(document.root)
         page, f = self.pages[0], self.drawn
-        for x, y, size, side, words in heading.spots(self.titles[1], page.width / f):
+        for x, y, size, side, words, bold in heading.spots(self.titles[1], page.width / f):
             c.create_text(x * f, page.top + y * f, text=words, anchor={"start": "w", "middle": "center", "end": "e"}[side],
-                          fill=shade(INK), tags="title", font=(fonts.face(self.app.fonts, words), -max(round(size * f), 1)))
+                          fill=shade(INK), tags="title", font=(fonts.face(self.app.fonts, words), -max(round(size * f), 1), "bold" if bold else "normal"))
 
     def toggle_break(self):
         """选中的小节后面换到下一行，或者取消。"""
@@ -1401,7 +1430,7 @@ class StaffView:
     def _drag_words(self, event):
         """上下拖歌词：先画出松手以后的样子。"""
         (name, verse), begun, names, _ = self.word
-        if self.app.working or abs(event.y - begun) < 4 * self.s and not self.word[3]:
+        if self.app.blocked or abs(event.y - begun) < 4 * self.s and not self.word[3]:
             return
         now = word_down(self.app.document.event(name)[3].notes[0].find("lyric"))
         there = round((now + (event.y - begun) / self.gap) * 4) / 4         # 四分之一格一停
@@ -1456,8 +1485,8 @@ class StaffView:
                   and staff and staff[1] < wy < staff[1] + 9 * self.gap]
         first = (self.app.document.verses(name) or [1])[0] if name in page.words else 1
         x, y = page.words.get(name) or (x, min(beside) if beside else (staff[1] if staff else y) + 4 * self.gap)
-        y += (verse - first) * VERSE * self.gap
-        size = max(round(LYRIC * self.drawn), 8)
+        y += (verse - first) * self.app.spacing.verse * self.gap
+        size = max(round(LYRIC * self.app.spacing.lyric / 100 * self.drawn), 8)
         return x, page.top + y - .335 * size, size
 
     def paste_words(self):
@@ -1538,7 +1567,7 @@ class StaffView:
 
     @property
     def look(self):
-        return list(SPACES.values())[self.app.space_choice], shade(INK), shade(CARD), self.app.fonts, self.app.paper.units
+        return self.app.spacing.options, shade(INK), shade(CARD), self.app.fonts, self.app.paper.units
 
     def _resized(self, event):
         if event.width != self.shown_width:
@@ -1603,7 +1632,7 @@ class StaffView:
         quick = places and len(places) <= 4 and bars <= shown and document.xml.breaks() == self.breaks
         for place, here in reversed(places) if quick else ():        # 最后要的最先排
             self.latest = self.engraver.ask_system(document.xml, self.look, self.layout, place, min(here), max(here))
-            self.heights[self.latest] = self._heights()
+            self.heights[self.latest] = self._looks()
             self.app.speed.asked(self.latest, began or time.time())
         self.heights = {k: v for k, v in self.heights.items() if k > self.latest - 40}
         if not quick or self.whole > self.layout:            # 正在排的整份已经旧了，也要重排
@@ -2100,6 +2129,12 @@ class Screen:
         dark = sum(paper[:128]) > sum(paper[128:])               # 深色界面：纸是黑的
         best = (min if dark else max)((*range(room), *range(room + wide, wide + 2 * room)), key=lambda k: ink[k]) + x - room
         return self.picture.crop((best, y, best + 1, y + high)).resize((wide, high))
+
+    def piece(self, x, y, wide, high):
+        """画面上的一块，原样。不在画面里就是 None。"""
+        x, y = round(x - self.x), round(y - self.y)
+        inside = x >= 0 and y >= 0 and x + wide <= self.picture.width and y + high <= self.picture.height
+        return self.picture.crop((x, y, x + wide, y + high)) if inside else None
 
     def stem(self, x, y, g):
         """符头（左边在 x，中间在 y）的符干：(左边, 多粗, 是不是朝下)。没有或者不在画面里就是 None。"""

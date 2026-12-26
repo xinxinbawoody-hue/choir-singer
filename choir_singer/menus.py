@@ -4,11 +4,10 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from . import about, i18n
+from . import about, i18n, spacing
 from .i18n import t
 from .popup import Dialog, Popup, close
 from .headers import has_pedal
-from .staffview import SPACES
 from .system import MAC
 from .tabs import titles
 from .theme import CARD, FONT, INK, LOOKS, PAGE, QUIET, QUIET_PRESSED, SOFT, fold, on_recolor, shade
@@ -50,7 +49,8 @@ HELP = (
     ("反复", ("“谱子”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。",)),
     ("标题、作者和换行", (
         "点第一页最上面的标题或作者就能改。还没有的话，用“谱子”菜单里的“标题和作者…”。",
-        "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。")),
+        "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。",
+        "歌词太挤、几段歌词靠得太近、字太小：“视图”菜单里的“间距和字号”，拖着调，谱子跟着变。")),
     ("同时打开几份谱子", (
         "“文件 → 打开谱子”、最右边的“＋”，或者把一份或几份谱子拖进窗口，都可以再打开。每份一个标签，点标签换过去，点 × 关掉，Ctrl+Tab 换到下一份。",
         "标签上的 • 是有改动没保存。一份谱子在演唱时，可以去看、去改另一份；一份里复制的音可以贴到另一份。")),
@@ -65,15 +65,15 @@ HELP = (
     ("底栏", ("“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。",)),
     ("音量", ("点“音量控制”（或按 F10），右边会出现每个声部的音量、静音 M、独奏 S、人数和声音。再点一次收起来。",)),
     ("播放", ("空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。",
-            "写谱子停手一会儿，后台就自己开始唱，唱好一句换上一句；演唱的时候也能播放，还没唱好的地方是简单音色。不想要就在“播放”菜单里关掉。",
+            "写谱子停手一会儿，后台就自己开始唱，唱好一句换上一句；演唱的时候也能播放、能改谱子，还没唱好的地方是简单音色，改过的地方最后会补唱。不想要就在“播放”菜单里关掉。",
             "点节拍器，播放时会打拍子。“播放”菜单里还可以选“播放以前先数一小节”。这些声音不会进导出的音频。")),
 )
 
 
 def _contents(app):
     """按现在的界面和语言列出菜单：[(标题, 各项)]，每项是 (文字, 快捷键, 做什么)。"""
-    idle, staff = not app.working, app.staff if app.score else None
-    editing = idle and app.score and app.view == "staff"
+    idle, free, staff = not app.working, not app.blocked, app.staff if app.score else None       # free：演唱的时候也可以做
+    editing = free and app.score and app.view == "staff"
     only = lambda usable, items: [(x[0], x[1], x[2] if usable else None) if isinstance(x, tuple) else x for x in items]
     tick = lambda on, words: ("✓" if on else "") + words
     files = [(t("新建谱子…"), "Ctrl+N", app.new_score if idle else None), (t("打开谱子…"), "Ctrl+O", app.open_page)]
@@ -84,10 +84,10 @@ def _contents(app):
         found = [(t("文件"), files + opened + [None, (t("退出"), "", app.leave)])]
     else:
         found = [
-            (t("文件"), files + [(t("关闭这份谱子"), "Ctrl+W", app.close_work)] + only(idle, [
-                (t("重新读谱"), "", app.reload), None,
+            (t("文件"), files + [(t("关闭这份谱子"), "Ctrl+W", app.close_work)] + only(free, [
+                (t("重新读谱"), "", app.reload if idle else None), None,
                 (t("保存工程"), "Ctrl+S", app.save_project), (t("工程另存为…"), "", lambda: app.save_project(choose=True)), None,
-                (t("导出音频…"), "Ctrl+E", app.export_audio), (t("导出 PDF…"), "Ctrl+P", app.export_pdf),
+                (t("导出音频…"), "Ctrl+E", app.export_audio if idle else None), (t("导出 PDF…"), "Ctrl+P", app.export_pdf),
                 (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score),
                 (t("导出 MIDI（全部声部）…"), "", app.export_midi),
                 *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else []),]) + opened + [
@@ -115,10 +115,10 @@ def _contents(app):
                 (t("整首移调（移高或移低）…"), "", lambda: staff.change_sign("transpose")),
                 (t("反复、结尾和 D.C.…"), "", staff.open_repeats), None,
                 (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure),
-                (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break), None]) + only(idle, [
+                (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break), None]) + only(free, [
                     (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check),
-                    (t("分开又合起来的声部（人数怎么分）…"), "", app.choose_teams if len(app.document.parts) > 1 else None),
-                    (t("抽出声部，做成分谱…"), "", app.extract if len(app.document.parts) > 1 else None),
+                    (t("分开又合起来的声部（人数怎么分）…"), "", app.choose_teams if idle and len(app.document.parts) > 1 else None),
+                    (t("抽出声部，做成分谱…"), "", app.extract if idle and len(app.document.parts) > 1 else None),
                     (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)])),
             (t("视图"), [
                 (tick(app.view == "staff", t("五线谱")), "", lambda: app.show_view("staff")),
@@ -130,8 +130,7 @@ def _contents(app):
                 (tick(app.shown["bottom"] and app.shown["words"], t("最底下的说明文字")), "", lambda: app.toggle_shown("words")), None,
                 (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
                 (t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
-                (t("谱子上的字体…"), "", app.choose_fonts if editing else None), None, t("歌词间距"),
-                *((tick(i == app.space_choice, t(name)), "", lambda i=i: app.choose_space(i)) for i, name in enumerate(SPACES)), None, t("外观"),
+                (t("谱子上的字体…"), "", app.choose_fonts if editing else None), (t("间距和字号（字间距、行距）…"), "", (lambda: spacing.show(app)) if editing else None), None, t("外观"),
                 *((tick(app.look == look, t(name)), "", lambda look=look: app.choose_look(look)) for look, name in LOOKS)]),
             (t("播放"), [(t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.blocked, [
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,

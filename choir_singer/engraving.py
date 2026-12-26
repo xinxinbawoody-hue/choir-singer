@@ -250,14 +250,15 @@ def excerpt(root, first, last, before=None):
     return root
 
 
-def _word_downs(system, moved):
+def _word_downs(system, moved, size=1):
     """一行谱里的歌词要往下挪多少（SVG 里的单位）：碰到符干、符头的，整行让开；再加上用户自己挪的。
 
+    size 是歌词的字有多大（平常的几倍）。
     返回 ({verse 的编号: 多少}, {音的编号: 多少}, [从上一行接过来的延长线各是多少])。
     """
     lines, spanning, now, k = {}, [], None, -1               # 第几条五线谱 -> (占着地方的东西, 歌词)
     numbers = lambda text: [float(x) for x in re.findall(r"-?[\d.]+", text or "")]
-    owner, together = None, set()
+    loud, owner, together, tops = [], None, set(), {}                  # tops：每条五线谱最上面一条线在哪里
     for g in system.iter(SVG + "g"):
         kind = (g.get("class") or "").split()
         kind = kind[0] if kind else ""
@@ -266,6 +267,9 @@ def _word_downs(system, moved):
         elif kind == "staff":
             k += 1
             now = lines.setdefault(k, ([], []))
+            rules = [v[1] for x in g.findall(SVG + "path") if len(v := numbers(x.get("d"))) == 4 and v[1] == v[3]]
+            if rules:
+                tops[k] = min(rules)
         elif kind == "chord":                # 和弦里的歌词算在第一个音上
             notes = [n.get("id") for n in g.iter(SVG + "g") if (n.get("class") or "").split()[:1] == ["note"]]
             owner, together = notes[0] if notes else None, set(notes)
@@ -285,22 +289,31 @@ def _word_downs(system, moved):
                 if len(v) == 2:
                     half = 90 if kind == "notehead" else 60
                     now[0].append((v[0], v[0] + 230, v[1] - half, v[1] + half))
+        elif kind == "dynam":                # mp 这些写在小节里，不在五线谱里，后面再看它在哪条下面
+            for use in g.iter(SVG + "use"):
+                v = numbers((use.get("transform") or "").partition(")")[0])
+                if len(v) == 2:
+                    loud.append((v[0], v[0] + 260, v[1] - 180, v[1] + 70))
         elif kind == "verse":
             text = next((x for x in g.iter(SVG + "text") if x.get("y")), None)
             if text is not None:
                 now[1].append((g.get("id"), owner, float(text.get("x")), float(text.get("y")), "".join(text.itertext()).strip()))
         elif kind == "syl" and "spanning" in g.get("class"):
             spanning.append(next((float(x.get("y")) for x in g.findall(SVG + "rect")), 0))
+    for spot in loud:
+        above = [k for k, top in tops.items() if top < spot[2]]
+        if above:
+            lines[max(above, key=tops.get)][0].append(spot)
     verses, notes, levels = {}, {}, []
     for k, (ink, words) in lines.items():
         need, room = 0, 2 * SPACE            # 要让多少；最多能让多少，再往下就碰到下一条五线谱上的音了
         under = lines.get(k + 1, ((), ()))[0]
         for _, _, x, y, said in words:
-            wide = sum(405 if WIDE.match(c) else 210 for c in said)
-            top = y - (345 if WIDE.search(said) else 300)
+            wide = sum(405 if WIDE.match(c) else 210 for c in said) * size
+            top = y - (345 if WIDE.search(said) else 300) * size
             near = lambda ink: [spot[2:] for spot in ink if spot[0] < x + wide + 40 and spot[1] > x - 40]
             low = max((bottom for _, bottom in near(ink) if bottom < y + SPACE), default=0)
-            room = min([room] + [top - y - LYRIC_AIR for top, _ in near(under)])
+            room = min([room, tops.get(k + 1, y + 10 * SPACE) - y - 60 * size - LYRIC_AIR] + [top - y - LYRIC_AIR for top, _ in near(under)])
             need = max(need, low + LYRIC_AIR - top)
         need = round(max(min(need, room), 0))
         for verse, name, _, y, _ in words:
@@ -317,7 +330,7 @@ def _shift_words(svg, verses, spanning):
                   lambda m: move(m[0], verses.get(m[1], 0) if m[1] else next(given, 0)), svg)
 
 
-def read_svg(text, moved={}):
+def read_svg(text, moved={}, size=1):
     """从排好的一页里找出音符、歌词和每行谱的位置。moved 是用户挪过的歌词，见 words_down。"""
     root = ET.fromstring(text)
     width, height = (int(float(root.get(k).removesuffix("px"))) for k in ("width", "height"))
@@ -335,7 +348,7 @@ def read_svg(text, moved={}):
         return None
 
     for system in (g for g in root.iter(SVG + "g") if "system" in g.get("class", "").split()):
-        row, (verses, notes, spanning) = len(page.systems), _word_downs(system, moved)
+        row, (verses, notes, spanning) = len(page.systems), _word_downs(system, moved, size)
         page.downs |= verses
         page.downs.setdefault(None, []).extend(spanning)
         spanning = iter(spanning)
@@ -462,7 +475,7 @@ class Engraver:
         return None
 
     def ask(self, xml, look):
-        """排整份谱子。xml 是 Document.xml；look 是 (歌词间距, 墨色, 纸色, (中文字体, 英文字体), 一页纸的宽和高（Paper.units）)。"""
+        """排整份谱子。xml 是 Document.xml；look 是 (间距 Spacing.options, 墨色, 纸色, (中文字体, 英文字体), 一页纸的宽和高（Paper.units）)。"""
         return self._ask("whole", xml, look)
 
     def ask_print(self, xml, look):
@@ -532,7 +545,7 @@ class Sheet:
         if chinese:                          # 英文字体里也可能有汉字，所以要写明
             svg = re.sub(rf"(?<=>)[^<>]*{CHINESE.pattern}[^<>]*(?=</tspan>)", lambda m: CHINESE.sub(
                 lambda c: f'<tspan font-family="{escape(chinese[0])}">{c[0]}</tspan>', m[0]), svg)
-        self.page = read_svg(svg, moved)
+        self.page = read_svg(svg, moved, dict(look[0])["lyricSize"] / 4.5)
         svg = _shift_words(svg, self.page.downs, self.page.downs.pop(None, ()))
         self.page.downs = {}                 # 用过了，不用传给界面
         # 速度标记里的小音符用的是乐谱字体，换成普通字体里有的
@@ -595,7 +608,7 @@ def _work(asked, done):
             pageWidth=width, pageHeight=height, adjustPageHeight=False, scale=SCALE, xmlIdSeed=1,
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none", mnumInterval=1,
             pageMarginLeft=110, pageMarginRight=110, pageMarginTop=150, pageMarginBottom=110, minLastJustification=.8, measureMinWidth=30,
-            lyricWordSpace=look[0], fontText=measured(look[3][1])) | options)
+            fontText=measured(look[3][1])) | dict(look[0]) | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 

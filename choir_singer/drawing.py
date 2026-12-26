@@ -72,7 +72,7 @@ def save_pdf(path, pages, size, heads, fonts, title="", author=""):
     """存成 PDF。放大不会糊，字可以选中。
 
     pages 是每一页的 (Page, [(Drawing, 往下移多少)])。size 是纸的宽和高，单位是七十二分之一英寸。
-    heads 是写在第一页上的字：[(x, 中间的 y, 多大, start、middle 或 end, 文字)]。
+    heads 是写在第一页上的字：[(x, 中间的 y, 多大, start、middle 或 end, 文字, 粗不粗)]。
     """
     stream = skia.DynamicMemoryWStream()
     document = skia.PDF.MakeDocument(stream, skia.PDF.Metadata(dict(Title=title, Author=author, Creator="Choir Singer")))
@@ -84,8 +84,8 @@ def save_pdf(path, pages, size, heads, fonts, title="", author=""):
             canvas.translate(0, down)
             canvas.drawPicture(drawing.picture(fonts))
             canvas.restore()
-        for x, y, high, anchor, words in heads if i == 0 else ():
-            pieces = [(part, high, fonts[0][0] if fonts[0] and CHINESE.match(part) else None, False, False)
+        for x, y, high, anchor, words, bold in heads if i == 0 else ():
+            pieces = [(part, high, fonts[0][0] if fonts[0] and CHINESE.match(part) else None, bold, False)
                       for part in re.split(f"({CHINESE.pattern})", words) if part]
             _write(canvas, skia.Paint(AntiAlias=True, Color=skia.ColorBLACK), x, y + .34 * high, anchor, pieces, fonts)
         document.endPage()
