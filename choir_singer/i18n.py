@@ -352,7 +352,15 @@ ENGLISH = {
     "五线谱之间": "Between staves",
     "一行谱和一行谱之间": "Between systems",
     "拖动以后谱子马上重新排，导出的 PDF 也一样。所有谱子都用这一套。": "The score is laid out again as you drag, and the exported PDF looks the same. Used for all scores.",
-    "作者前面写上“作词：”“作曲：”“编曲：”": "Show “Words:”, “Music:” and “Arr.” before the names",
+    "作词、作曲、编曲这些字": "“Words”, “Music”, “Arr.”",
+    "不写": "None",
+    "字体": "Fonts",
+    "标题的字体": "Title font",
+    "作者的字体": "Font of the credits",
+    "作者": "Credits",
+    "和谱子一样": "same as the score",
+    "每一小节都写上小节号": "Number every bar",
+    "力度记号": "Dynamics",
     "唱好了。唱的时候改过的地方，马上在后台补唱": "Done. What you changed meanwhile will now be sung in the background",
     "一直到谱子结尾": "To the end of the score",
     "一直到谱子结尾，后面的也都换掉": "To the end of the score, replacing later ones too",
@@ -626,8 +634,8 @@ ENGLISH = {
     "歌词延长线（加上或去掉）": "Lyric extender (add or remove)",
     "渐弱  ＞": "Diminuendo  ＞",
     "渐强  ＜": "Crescendo  ＜",
-    "点谱上的 p、f 可以换成别的。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。":
-        "Click a p or f in the score to change it. Click a hairpin or pedal line and drag the dots at its ends to change the length. Delete removes it.",
+    "点谱上的 p、f 会变成蓝色，旁边的小窗口里可以换成别的；小窗口能拖开，点 ✕ 关掉。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。":
+        "Click a p or f in the score: it turns blue and a small window lets you change it; drag that window aside or close it with ✕. Click a hairpin or pedal line and drag the dots at its ends to change the length. Delete removes it.",
     "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 取消":
         "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Down arrow: second verse. Esc: cancel",
     "正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 取消":

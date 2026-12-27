@@ -312,6 +312,23 @@ class WindowTest(unittest.TestCase):
         self.wait(lambda: False, .2)
         self.assertTrue(app.focus_widget())
 
+    def test_dynamics_window(self):
+        """点力度记号：记号变蓝，换的小窗口一直开着，换完还选中着；取消选择就收起来。"""
+        staff = self.app.staff
+        self.wait(lambda: staff.pages and not staff.busy)
+        i, drawn = next((i, m) for i, page in enumerate(staff.pages) for m in page.marks if m[0] == "dynamics")
+        mark = staff._written(i, drawn)
+        staff._pick(mark, i, drawn)
+        self.assertEqual(staff.picked[0].text, drawn[2])
+        window, other = staff.choice, "ff" if mark.text != "ff" else "p"
+        staff._change_picked(other)
+        self.wait(lambda: not staff.busy)
+        self.assertEqual(staff.picked[0].text, other)
+        self.assertIs(staff.choice, window)
+        staff._escape()
+        self.assertIsNone(staff.choice)
+        self.assertFalse(window.winfo_exists())
+
     def test_a_menu_closes_from_the_piano_options(self):
         app = self.app
         app.piano_options()

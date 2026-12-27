@@ -14,6 +14,7 @@ import skia
 from PIL import Image
 
 from .fonts import CHINESE
+from .pieces import Piece
 
 ROOM = "\u2005\u2009"                       # Verovio 不知道汉字有多宽，留的位置不到一个字；后面垫一点空白才不会叠在一起。画的时候去掉
 
@@ -26,24 +27,68 @@ SPARE = {"win32": ("Microsoft YaHei", "Segoe UI Symbol"), "darwin": ("PingFang S
 class Drawing:
     """一行谱怎么画，位置按没放大的一页来算。可以在进程之间传。"""
 
-    def __init__(self, shapes, texts, ink):
-        self.shapes, self.texts, self.ink = shapes, texts, ink
+    def __init__(self, shapes, texts, ink, loose=None):
+        """loose 是 (去掉能动的东西以后的 shapes, [Piece], 它们的变换, 每条五线谱的上下两条线)，改音符的时候才用。"""
+        self.shapes, self.texts, self.ink, self.loose = shapes, texts, ink, loose
         self.ready = None                    # (字体, 画法)
 
     def __getstate__(self):
-        return self.shapes, self.texts, self.ink
+        return self.shapes, self.texts, self.ink, self.loose
 
     def __setstate__(self, state):
         self.__init__(*state)
 
-    def picture(self, fonts):
+    def altered(self, change):
+        """能动的东西换过以后的样子。change 收到 ([Piece], 每条五线谱的上下两条线)，返回新的 [Piece]。"""
+        base, pieces, matrix, staves = self.loose
+        return Drawing(None, self.texts, self.ink, (base, change(pieces, staves), matrix, staves))
+
+    def _draw_loose(self, canvas):
+        base, pieces, matrix, _ = self.loose
+        canvas.drawPicture(skia.Picture.MakeFromData(skia.Data(base)))
+        canvas.save()
+        canvas.concat(skia.Matrix.MakeAll(*matrix))
+        for p in pieces:
+            color, n = skia.Color(*_rgb(p.color or self.ink)), p.numbers
+            fill = skia.Paint(AntiAlias=True, Color=color)
+            if p.shape == "glyph":
+                canvas.save()
+                canvas.translate(n[0], n[1])
+                canvas.scale(n[2], n[2])
+                canvas.drawPath(_glyph(*p.glyph), fill)
+                canvas.restore()
+                continue
+            line = skia.Paint(AntiAlias=True, Color=color, Style=skia.Paint.kStroke_Style)
+            if p.shape == "line":
+                line.setStrokeWidth(n[4])
+                canvas.drawLine(*n[:4], line)
+            elif p.shape == "oval":
+                shape = skia.Path()
+                shape.addOval(skia.Rect(n[0] - n[2], n[1] - n[3], n[0] + n[2], n[1] + n[3]))
+                line.setStrokeWidth(n[4])
+                canvas.drawPath(shape, fill)
+                canvas.drawPath(shape, line)
+            else:
+                line.setStrokeWidth(p.glyph[1])
+                line.setStrokeCap(skia.Paint.kRound_Cap)
+                line.setStrokeJoin(skia.Paint.kRound_Join)
+                shape = read_path(p.glyph[0].format(*n))
+                canvas.drawPath(shape, fill)
+                canvas.drawPath(shape, line)
+        canvas.restore()
+
+    def picture(self, fonts, screen=True):
+        """screen 是画到屏幕上：很细的中文字体描粗一点，不然字小的时候发灰。"""
         if self.ready is None or self.ready[0] != fonts:
             recorder = skia.PictureRecorder()
             canvas = recorder.beginRecording(skia.Rect(-1e5, -1e5, 1e5, 1e5))
-            canvas.drawPicture(skia.Picture.MakeFromData(skia.Data(self.shapes)))
+            if self.shapes is None:
+                self._draw_loose(canvas)
+            else:
+                canvas.drawPicture(skia.Picture.MakeFromData(skia.Data(self.shapes)))
             paint = skia.Paint(AntiAlias=True, Color=skia.Color(*_rgb(self.ink)))
             for x, y, anchor, pieces in self.texts:
-                _write(canvas, paint, x, y, anchor, pieces, fonts)
+                _write(canvas, paint, x, y, anchor, pieces, fonts, screen)
             self.ready = fonts, recorder.finishRecordingAsPicture()
         return self.ready[1]
 
@@ -72,7 +117,7 @@ def save_pdf(path, pages, size, heads, fonts, title="", author=""):
     """存成 PDF。放大不会糊，字可以选中。
 
     pages 是每一页的 (Page, [(Drawing, 往下移多少)])。size 是纸的宽和高，单位是七十二分之一英寸。
-    heads 是写在第一页上的字：[(x, 中间的 y, 多大, start、middle 或 end, 文字, 粗不粗)]。
+    heads 是写在第一页上的字：[(x, 中间的 y, 多大, start、middle 或 end, 文字, 粗不粗, 用的字体)]。
     """
     stream = skia.DynamicMemoryWStream()
     document = skia.PDF.MakeDocument(stream, skia.PDF.Metadata(dict(Title=title, Author=author, Creator="Choir Singer")))
@@ -82,12 +127,10 @@ def save_pdf(path, pages, size, heads, fonts, title="", author=""):
         for drawing, down in rows:
             canvas.save()
             canvas.translate(0, down)
-            canvas.drawPicture(drawing.picture(fonts))
+            canvas.drawPicture(drawing.picture(fonts, False))
             canvas.restore()
-        for x, y, high, anchor, words, bold in heads if i == 0 else ():
-            pieces = [(part, high, fonts[0][0] if fonts[0] and CHINESE.match(part) else None, bold, False)
-                      for part in re.split(f"({CHINESE.pattern})", words) if part]
-            _write(canvas, skia.Paint(AntiAlias=True, Color=skia.ColorBLACK), x, y + .34 * high, anchor, pieces, fonts)
+        for x, y, high, anchor, words, bold, own in heads if i == 0 else ():
+            _write(canvas, skia.Paint(AntiAlias=True, Color=skia.ColorBLACK), x, y + .34 * high, anchor, _split(words, high, own, bold), own)
         document.endPage()
     document.close()
     Path(path).write_bytes(bytes(stream.detachAsData()))
@@ -174,6 +217,86 @@ def _matrix(text):
 def read_row(head, row, ink):
     """head 是一页开头的定义和外框，row 是一行谱，都是 SVG 的文字。"""
     root = ET.fromstring(f'<svg xmlns:xlink="http://www.w3.org/1999/xlink">{head}{row}</g></svg></svg>')
+    shapes, texts = _record(root, ink, {})
+    found, matrix, staves = _find_loose(root)
+    base = _record(root, ink, found)[0] if found else shapes
+    return Drawing(shapes, texts, ink, (base, list(found.values()), matrix, staves))
+
+
+KINDS = {"notehead": "head", "rest": "rest", "mRest": "rest", "stem": "stem", "flag": "flag", "accid": "sign", "dots": "dot", "ledgerLines": "ledger",
+         "tie": "tie", "dynam": "dynam"}
+
+
+def _find_loose(root):
+    """能单独动的东西：({SVG 里的那一样: Piece}, 它们的变换（九个数）, 每条五线谱的上下两条线)。"""
+    glyphs = {p.get("id"): p for p in root.iter("path") if p.get("id")}
+    inner = next(e for e in root.iter("svg") if e.get("viewBox"))
+    unit = float(inner.get("width")) / _numbers(inner.get("viewBox"))[2]
+    found, staves, common = {}, {}, []
+
+    def walk(e, owners, k, kind, beamed, plain):
+        name = (e.get("class") or "").split()[:1]
+        name = name[0] if name else ""
+        if e.tag in ("defs", "style", "desc", "text"):
+            return
+        if e.tag == "g" and e.get("transform"):
+            plain = False
+        if name == "staff":
+            k += 1
+            lines = [v[1] for x in e.findall("path") if len(v := _numbers(x.get("d"))) == 4 and v[1] == v[3]]
+            if lines:
+                low, high = staves.get(k, (min(lines), max(lines)))
+                staves[k] = min(low, *lines), max(high, *lines)
+        elif name == "chord":
+            owners = tuple(n.get("id") for n in e.iter("g") if (n.get("class") or "").split()[:1] == ["note"])
+        elif name in ("note", "rest", "mRest"):
+            owners = e.get("id"),
+        elif name in ("beam", "fTrem"):
+            beamed = True
+        kind = KINDS.get(name, None if name else kind)
+        if kind and plain:
+            shape = None
+            if e.tag == "use":
+                at = re.fullmatch(r"translate\((\S+),\s*(\S+)\) scale\((\S+),\s*(\S+)\)", e.get("transform") or "")
+                glyph = glyphs.get((e.get(LINK) or e.get("href") or "")[1:])
+                if at and at[3] == at[4] and glyph is not None and not e.get("x") and not e.get("y"):
+                    shape = "glyph", tuple(map(float, at.groups()[:3])), (glyph.get("d"), glyph.get("transform"))
+            elif e.tag == "path":
+                numbers, width = _numbers(e.get("d")), float(e.get("stroke-width") or 1)
+                if kind == "tie":
+                    if len(numbers) == 14 and not e.get("stroke-dasharray"):
+                        shape = "path", tuple(numbers), (NUMBER.sub("{}", e.get("d")), width)
+                elif len(numbers) == 4:
+                    shape = "line", (*numbers, width), ()
+            elif e.tag == "ellipse" and kind == "dot":
+                shape = "oval", tuple(float(e.get(n) or 0) for n in ("cx", "cy", "rx", "ry")) + (float(e.get("stroke-width") or 1),), ()
+            if shape:
+                found[e] = Piece(kind, owners, k, *shape, beamed and kind == "stem")
+        for child in e:
+            walk(child, owners, k, kind, beamed, plain)
+
+    def measures(e, plain):
+        """每一小节里的五线谱从头数起。"""
+        for child in e:
+            if (child.get("class") or "").split()[:1] == ["measure"]:
+                k = -1
+                for part in child:
+                    here = (part.get("class") or "").split()[:1]
+                    walk(part, (), k if here == ["staff"] else -1, None, False, plain)
+                    k += here == ["staff"]
+            elif child.tag in ("g", "svg"):
+                if (child.get("class") or "") == "page-margin":
+                    common.append(child.get("transform") or "")
+                    measures(child, plain)
+                else:
+                    measures(child, plain and not child.get("transform"))
+    measures(inner, True)
+    matrix = skia.Matrix.Concat(skia.Matrix.Scale(unit, unit), _matrix(common[0] if common else ""))
+    return found, tuple(matrix.get(i) for i in range(9)), [staves[k] for k in sorted(staves)]
+
+
+def _record(root, ink, without):
+    """画成 Skia 的画法：(画法, 文字)。without 里的不画。"""
     glyphs = {p.get("id"): p for p in root.iter("path") if p.get("id")}
     inner = next(e for e in root.iter("svg") if e.get("viewBox"))
     _, _, wide, high = _numbers(inner.get("viewBox"))
@@ -198,6 +321,8 @@ def read_row(head, row, ink):
         canvas.drawPath(shape, pen)
 
     def walk(e, matrix, bold, italic):
+        if e in without:
+            return
         kinds = (e.get("class") or "").split()
         if "placeholder" in kinds or e.tag in ("defs", "style", "desc"):
             return
@@ -249,7 +374,7 @@ def read_row(head, row, ink):
     canvas.concat(base)
     for child in inner:
         walk(child, base, False, False)
-    return Drawing(bytes(recorder.finishRecordingAsPicture().serialize()), texts, ink)
+    return bytes(recorder.finishRecordingAsPicture().serialize()), texts
 
 
 def _collect(text, matrix, bold, italic, texts):
@@ -309,7 +434,41 @@ def _face_for(letter, name, files, bold, italic):
     return _manager().matchFamilyStyleCharacter("", style, ["zh-Hans"], ord(letter)) or _face(SERIF, (), bold, italic) or skia.Typeface()
 
 
-def _write(canvas, paint, x, y, anchor, pieces, fonts):
+def _split(words, size, fonts, bold):
+    """一行字分成汉字和别的字，各用各的字体。"""
+    return [(part, size, fonts[0][0] if fonts[0] and CHINESE.match(part) else None, bold, False) for part in re.split(f"({CHINESE.pattern})", words) if part]
+
+
+def picture_of(words, size, fonts, bold, ink, paper):
+    """一行字画成图片，四周刚好包住，左右各多留 2。"""
+    laid, wide = _lay(_split(words, size, fonts, bold), fonts)
+    pixels = np.empty((max(round(size * 1.3), 1), max(round(wide) + 4, 1), 4), np.uint8)
+    canvas = skia.Surface(pixels, colorType=skia.kRGBA_8888_ColorType).getCanvas()
+    canvas.clear(skia.Color(*_rgb(paper)))
+    _draw_words(canvas, skia.Paint(AntiAlias=True, Color=skia.Color(*_rgb(ink))), 2, pixels.shape[0] / 2 + .34 * size, laid, True)
+    return Image.fromarray(pixels[:, :, :3])
+
+
+def _write(canvas, paint, x, y, anchor, pieces, fonts, screen=False):
+    laid, wide = _lay(pieces, fonts)
+    _draw_words(canvas, paint, x - {"middle": wide / 2, "end": wide}.get(anchor, 0), y, laid, screen)
+
+
+THIN = re.compile("SimSun|Song|Fang|Kai", re.I)              # 笔画很细的中文字体
+
+
+def _draw_words(canvas, paint, x, y, laid, screen):
+    for words, at, font in laid:
+        pen = paint
+        if screen and font.getSize() and CHINESE.search(words) and THIN.search(font.getTypeface().getFamilyName()):
+            pen = skia.Paint(paint)
+            pen.setStyle(skia.Paint.kStrokeAndFill_Style)
+            pen.setStrokeWidth(.018 * font.getSize())
+        canvas.drawString(words, x + at, y, font, pen)
+
+
+def _lay(pieces, fonts):
+    """每一段字用什么字体、从哪里开始：([(文字, x, 字体)], 一共多宽)。"""
     chosen = {font[0]: font[1] for font in fonts if font}
     english = fonts[1][0] if fonts[1] else SERIF
     runs = []
@@ -334,6 +493,4 @@ def _write(canvas, paint, x, y, anchor, pieces, fonts):
         bounds = skia.Rect()
         width = font.measureText(words, bounds=bounds)
         wide += bounds.right() if words == "♩" else width            # 这个符号在很多字体里占一个汉字那么宽
-    x -= {"middle": wide / 2, "end": wide}.get(anchor, 0)
-    for words, at, font in laid:
-        canvas.drawString(words, x + at, y, font, paint)
+    return laid, wide

@@ -15,13 +15,14 @@ import soundfile as sf
 
 from choir_singer import backup, draft, heading, session, settings, teams
 from choir_singer.app import Base, Row
-from choir_singer.document import Document, EditError, midi_of, pitch_of, syllables
+from choir_singer.document import STEPS, Document, EditError, midi_of, pitch_of, syllables
 from choir_singer.drawing import paint, read_path, read_row, save_pdf
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
 from choir_singer.marks import add_line, add_words, change_dynamic, delete_mark, marks, next_rehearsal, rehearsals, set_dynamic, set_rehearsal, set_strength, set_tempo, set_words, strength, stretch, tempos
 from choir_singer.mixer import SR, Mixer, Track
 from choir_singer.paper import OWN, Paper
+from choir_singer.pieces import shift
 from choir_singer.player import Player
 from choir_singer.render import Countdown, _double, _pitch
 from choir_singer.score import Line, Note, Score, load_tree, read_tree
@@ -714,7 +715,7 @@ class EngravingTest(unittest.TestCase):
             self.assertAlmostEqual(rows.max(), last, delta=.7 * gap)
 
     def test_names_get_their_jobs(self):
-        """作者前面写上“作词：”；自己写过的不重复写；英文谱子写英文。"""
+        """作者前面写上“作词：”；自己写过的不重复写；英文谱子写英文，也可以自己选。"""
         d = Document(load_tree(EXAMPLE))
         put = lambda **new: d.change(lambda d: heading.write(d, dict.fromkeys(heading.FIELDS, "") | new), d) or [x.text for x in heading.lines(d.root)]
         with mock.patch.object(settings, "get", lambda name: None):
@@ -724,6 +725,28 @@ class EngravingTest(unittest.TestCase):
             self.assertEqual(left, right)    # 两边的最后一行对齐
         with mock.patch.object(settings, "get", lambda name: False):
             self.assertEqual(put(title="晚风", lyricist="甲"), ["晚风", "甲"])
+        with mock.patch.object(settings, "get", lambda name: "en"):
+            self.assertEqual(put(title="晚风", lyricist="甲", arranger="乙"), ["晚风", "Words: 甲", "Arr. 乙"])
+
+    def test_moved_notes_look_engraved(self):
+        """改了音高，先挪一下的样子和重新排好的一模一样：符头、符干、加线、升降号、延音线。"""
+        d, engraver = unbroken(), Engraver()
+        self.addCleanup(engraver.close)
+        look = Spacing().options, "#000000", "#FFFFFF", (None, None), Paper().units
+        rows = lambda: engraver.wait_for(engraver.ask_print(d.xml, look))[2][0][1]
+        looks = lambda: {n: (STEPS.index(step) + 7 * octave, note.findtext("accidental") or "") for n, note in d.notes.items()
+                         if note.find("pitch") is not None for step, _, octave in (pitch_of(note),)}
+        paper = lambda drawing: np.asarray(paint((2478, 700), "#FFFFFF", [], [(drawing, 0, -200, 2)], (None, None)).convert("L")).astype(int)
+        name = next(n for n in d.notes if d.place[n][:2] == (0, 1) and d.notes[n].find("pitch") is not None)      # 单独的二分音符
+        drawing = rows()[0][0]
+        for step in (1, 2, 3, -4, -6):       # 在调里的音上走，没有升降号就不会挪动左右的位置
+            before = looks()
+            d.change(lambda: d.move([name], steps=step))
+            changes = {n: (before[n][0] - height, sign) for n, (height, sign) in looks().items() if before[n] != (height, sign)}
+            quick, real = paper(drawing.altered(lambda pieces, staves: shift(pieces, staves, changes))), paper(rows()[0][0])
+            self.assertGreater((abs(paper(drawing) - real) > 60).sum(), 100)
+            self.assertLess((abs(quick - real) > 60).sum(), 12, step)
+            drawing = rows()[0][0]
 
     def test_paper_and_pdf(self):
         self.assertEqual((Paper().units, Paper("A4", True, 200).units), ((3260, 4611), (2305, 1630)))
@@ -738,7 +761,7 @@ class EngravingTest(unittest.TestCase):
             self.assertTrue(all(len(rows) == len(page.systems) for page, rows in pages))
             with tempfile.TemporaryDirectory() as folder:
                 file = Path(folder) / "晚风.pdf"
-                save_pdf(file, pages, paper.points, [(100, 40, 30, "start", "晚风 Wind", False)], (None, None), "晚风")
+                save_pdf(file, pages, paper.points, [(100, 40, 30, "start", "晚风 Wind", False, (None, None))], (None, None), "晚风")
                 data = file.read_bytes()
             self.assertTrue(data.startswith(b"%PDF"))
             self.assertEqual(data.count(b"/Type /Page\n"), len(pages))

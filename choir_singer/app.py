@@ -1652,13 +1652,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         path = Path(path) if path.lower().endswith(".pdf") else Path(path + ".pdf")
         document, size, chosen, words = self.document, self.paper.points, self.fonts, heading.read(self.document.root)
-        lines = heading.lines(document.root)
+        lines, faces = heading.lines(document.root), {place: heading.font_of(place, chosen) for place in ("title", "people")}
 
         def finish(pages):
             try:
                 if pages is None:
                     raise OSError(t("五线谱没有排出来"))
-                save_pdf(path, pages, size, heading.spots(lines, pages[0][0].width), chosen,
+                save_pdf(path, pages, size, [(*spot, faces[place]) for *spot, place in heading.spots(lines, pages[0][0].width)], chosen,
                          words["title"].replace("\n", " ") or path.stem, words["composer"].replace("\n", " "))
             except OSError as e:             # 最常见的是同名的 PDF 正开着
                 messagebox.showerror(t("合唱谱演唱"), t("PDF 没有存成。如果同名的 PDF 正开着，请先关掉它再试。") + f"\n\n{e}")
