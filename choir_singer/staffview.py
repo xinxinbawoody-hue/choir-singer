@@ -3,8 +3,9 @@ import time
 import tkinter as tk
 import unicodedata
 from bisect import bisect_right
+from dataclasses import replace
 from fractions import Fraction
-from functools import cached_property, lru_cache
+from functools import lru_cache
 from io import BytesIO
 from math import cos, pi, sin
 from tkinter import font as tkfont
@@ -13,15 +14,16 @@ import customtkinter as ctk
 import resvg_py
 from PIL import Image
 
-from . import accidentals, fonts, heading, pedal, repeats
+from . import fonts, heading, pedal, repeats
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of, syllables, word_down
-from .drawing import paint
+from .drawing import paint, picture_of
 from .engraving import GAP, SCALE
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength, set_words,
                     strength, stretch, tempo_word)
 from .piano import pressed
-from .popup import Popup, ToolWindow, close as close_popup
+from .pieces import shift
+from .popup import ToolWindow, close as close_popup
 from .score import HANZI
 from .signdialog import ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_words
 from .system import CTRL, Picture, alone, density, own_clicks, turned
@@ -45,7 +47,7 @@ class StaffView:
         self.scale = self.drawn = self.s     # 现在该放大多少；画面上已经放大了多少
         self.pages, self.rows = [], {}       # 每一页的位置；(页, 行) -> (怎么画, 按那个画法最上面一条线在哪里)
         self.asked, self.zooming = set(), None           # 还没拿到画法的 (页, 行)；等着一起做的缩放
-        self.screen = self.photo = None      # 现在的画面，和画布上用的那一份
+        self.photo = None                    # 画布上现在的画面
         self.layout = self.whole = self.latest = 0       # 画面上是第几次排的；最近一次排整份、排一行的号码
         self.shown, self.crowd, self.found_marks = None, {}, (None, {})
         self.found_autos, self.unders = (None, {}), {}   # 自动踏板的每一段；(页, 行) -> (哪个声部, 画在多高的地方)
@@ -54,10 +56,12 @@ class StaffView:
         self.writing = False                 # 正在用鼠标写音
         self.placing = False                 # 要写文字，正等着点一个音
         self.panel = None                    # 开着的“记号”面板
+        self.headed = {}                     # 画好的标题和作者
+        self.choice = None                   # 换力度记号的小窗口
         self.breaks = set()                  # 上次排版时，用户让哪些小节从新的一行开始
         self.titles = None, []               # 谱头：(哪一版谱子, 每行字放在哪里)
-        self.covers = []                     # 盖住旧符头的小图片，画布不会替我们留着
-        self.lifted = {}                     # 挪了位置、图还没画好的音：(图上的符头在哪里, 符干, 图上的升降号)
+        self.patches = []                    # 涂成蓝色的小图片，画布不会替我们留着
+        self.tinted = None, None
         self.heights = {}                    # 第几次排版 -> 那时选中的音有多高
         self.restarts = 0                    # 排版的进程意外退出、重新启动过几次
         self.beats = {}                      # 小节里每个时间的位置，见 _beats
@@ -220,7 +224,9 @@ class StaffView:
         """先退出写音，再按一次取消选择。"""
         if close_popup(self.app):
             return
-        if self.placing:
+        if self.picked:
+            self._unpick()
+        elif self.placing:
             self._place_words(False)
         elif self.writing:
             self.toggle_writing()
@@ -564,7 +570,7 @@ class StaffView:
         """给选中的音涂上颜色。steps 是正在拖动时移了几格。"""
         c = self.canvas
         c.delete("mark")
-        color, g = shade(ACCENT), self.gap
+        color, g, rests = shade(ACCENT), self.gap, {}
         for name in self.selected:
             i = self._page_of(name)
             if i is None or name not in self.app.document.notes:       # 换了谱子，新的样子还没有画出来
@@ -573,7 +579,7 @@ class StaffView:
             x, y, row = page.spots[name]
             y += page.top
             if self.app.document.notes[name].find("pitch") is None:
-                c.create_rectangle(x - .9 * g, y - 1.3 * g, x + .9 * g + .6 * g, y + 1.3 * g, outline=color, width=1.5 * self.s, tags="mark")
+                rests.setdefault((i, row), []).append((name, x, y))
                 continue
             for lift in {0, steps}:
                 moved = y - lift * g / 2
@@ -583,6 +589,11 @@ class StaffView:
             staff = self._staff_of(page, row, page.spots[name][1])
             if staff:                        # 拖到五线谱外面时补上短线
                 self._short_lines(x, y - steps * g / 2, staff[0] + page.top, staff[1] + page.top, color, "mark")
+        for place, here in rests.items():    # 休止符涂成蓝色
+            names = {name for name, *_ in here}
+            chosen = [k for k, p in enumerate(self.rows[place][0].loose[1]) if p.kind == "rest" and names & set(p.owners)] if place in self.rows else []
+            for _, x, y in here:
+                self._patch(place, (x - .4 * g, y - 2.2 * g, x + 2 * g, y + 2.2 * g), chosen)
         self._mark_picked()
         c.tag_raise("mark")
         c.tag_raise("fresh")
@@ -613,7 +624,8 @@ class StaffView:
         names, anchor, before = list(self.selected), self.anchor, self._looks()
         if self._edit(names, lambda d: d.move(names, **how)):
             self.anchor = anchor
-            self._lift(before)               # 谱子重画要一会儿，选中的音先动起来
+            if self._lift(before):           # 重新排要一会儿，改过的音先动起来
+                self._show()
             self._mark()
 
     def _looks(self):
@@ -624,81 +636,55 @@ class StaffView:
                 if document.place[n] in near and note.find("pitch") is not None for step, _, octave in (pitch_of(note),)}
 
     def _lift(self, before):
-        """把改过的音从 before 里的样子换成现在的样子：高度和升降号。"""
+        """把改过的音从 before 里的样子换成现在的样子，见 pieces。返回有没有换。"""
+        rows = {}
         for name, (height, sign) in self._looks().items():
             i = self._page_of(name)
             if i is not None and name in before and (height, sign) != before[name]:
                 x, y, row = self.pages[i].spots[name]
-                now = y - (height - before[name][0]) * self.gap / 2
-                self._cover((i, row), name, x, y, now, before[name][1], sign)
-                self.pages[i].spots[name] = x, now, row
-
-    def _cover(self, place, name, x, y, now, old="", sign=""):
-        """新图画好以前，先把图上的旧符头和旧加线盖掉，符干接到新的位置（now）。
-
-        盖上去的是旁边一条干净的五线谱，从图上直接取，所以线的粗细、颜色、位置都一样。old 和 sign 是以前和现在的升降号。"""
-        (i, row), g, c = place, self.gap, self.canvas
-        page, tag = self.pages[i], f"cover-{name}"
-        drawn, stem, old = self.lifted.get(name, (y, None, old))       # 图上的符头在哪里：连着按几下时还是最早那里
-        staff, screen = self._staff_of(page, row, drawn), self.screen
-        if screen is None:
-            return
-        alone = len(self.app.document.event(name)[3].notes) == 1 if not self.app.document.is_grace(name) else False
-        if name not in self.lifted:
-            stem = screen.stem(x, page.top + drawn, g) if alone else None
-            self.lifted[name] = drawn, stem, old
-        c.delete(tag)
-        ends, outside = [drawn], staff and not staff[0] - .6 * g < drawn < staff[1] + .6 * g
-        if stem:                             # 符头经过的地方，符干也要重画
-            ends.append(now)
-        if outside:
-            ends.append(staff[1] + .5 * g if drawn > staff[1] else staff[0] - .5 * g)
-        left, right = (x - .42 * g, x + 1.62 * g) if outside else (x - .12 * g, x + 1.3 * g)
-        left, wide, up = round(left), round(right - left), round(min(ends) - .56 * g)
-        high = round(max(ends) + .56 * g) - up
-        picture = screen.clean(left, page.top + up, wide, high, round(1.2 * g))
-        if picture:
-            self.covers = self.covers[-40:] + [Picture(picture.resize((wide * density(), high * density())), c)]
-            c.create_image(left, page.top + up, image=self.covers[-1], anchor="nw", tags=("cover", f"cover{i}-{row}", tag))
-            if name not in self.selected:    # 选中的音另外涂颜色；跟着一起动的画成平常的样子
-                hollow = name in page.hollow
-                c.create_polygon(_ellipse(x + .59 * g, page.top + now, .68 * g, .47 * g), fill="" if hollow else shade(INK),
-                                 outline=shade(INK) if hollow else "", width=2 * self.s, tags=("cover", f"cover{i}-{row}", tag))
-                if staff:
-                    self._short_lines(x, page.top + now, staff[0] + page.top, staff[1] + page.top, shade(INK), ("cover", f"cover{i}-{row}", tag))
-            if stem:
-                at, thick, below = stem      # 符干在符头的左下或右上
-                far = max(drawn, now) + .7 * g if below else min(drawn, now) - .7 * g
-                c.create_rectangle(at, page.top + min(now, far), at + thick, page.top + max(now, far), fill=shade(INK), width=0,
-                                   tags=("cover", f"cover{i}-{row}", tag))
-
-        if old or sign:
-            self._cover_sign(x, page.top + drawn, page.top + now, old, sign, ("cover", f"cover{i}-{row}", tag))
-
-    def _cover_sign(self, x, drawn, now, old, sign, tags):
-        """符头（左边在 x）前面的升降号：旧的（在 drawn 那么高）盖掉，新的画在 now 那么高。"""
-        g, n = self.gap, density()
-        wide = {kind: accidentals.WIDE[kind] / accidentals.UNIT * g for kind in {old, sign} if kind in accidentals.WIDE}
-        if not wide:
-            return
-        left, right = round(x - max(wide.values()) - .35 * g), round(x - .14 * g)
-        ends = [at for kind, at in ((old, drawn), (sign, now)) if kind in wide]
-        up, down = round(min(ends) - 2 * g), round(max(ends) + 1.4 * g)
-        picture = self.screen.clean(left, up, right - left, down - up, round(1.2 * g)) if old else self.screen.piece(left, up, right - left, down - up)
-        if not picture:
-            return
-        picture = picture.resize((picture.width * n, picture.height * n))
-        if sign in wide:
-            mask = accidentals.draw(sign, g * n)
-            picture.paste(shade(INK), (round((x - .25 * g - wide[sign] - left) * n), round((now - up) * n - 2 * g * n)), mask)
-        self.covers = self.covers[-40:] + [Picture(picture, self.canvas)]
-        self.canvas.create_image(left, up, image=self.covers[-1], anchor="nw", tags=tags)
+                self.pages[i].spots[name] = x, y - (height - before[name][0]) * self.gap / 2, row
+                rows.setdefault((i, row), {})[name] = before[name][0] - height, sign
+        for place, changes in rows.items():
+            if place in self.rows:
+                drawing, begin = self.rows[place]
+                self.rows[place] = drawing.altered(lambda pieces, staves: shift(pieces, staves, changes)), begin
+        if rows:
+            self.shown = None                # 下次 _show 重画
+        return bool(rows)
 
     def _uncover(self, place=None):
-        """新图画好了（place 是哪一行，没有就是全部）：盖住旧符头的可以拿掉了。"""
+        """新图画好了（place 是哪一行，没有就是全部）：盖在上面的可以拿掉了。"""
         self.canvas.delete("cover" if place is None else "cover{}-{}".format(*place))
-        self.lifted = {} if place is None else {n: v for n, v in self.lifted.items() if (
-            i := self._page_of(n)) is not None and (i, self.pages[i].spots[n][2]) != place}
+
+    def _patch(self, place, box, chosen):
+        """把一行谱上的几个符号涂成蓝色：重画 box（画布上的 左、上、右、下）那一小块贴上去。chosen 说是哪几个 Piece。"""
+        if place not in self.rows:
+            return
+        (i, r), n = place, density()
+        left, top, right, bottom = (round(v) for v in box)
+        drawing, begin = self.rows[place]
+        page, key = self.pages[i], (id(drawing), tuple(chosen))
+        if self.tinted[0] != key:
+            self.tinted = key, drawing.altered(lambda pieces, _: [replace(p, color=shade(ACCENT)) if k in chosen else p for k, p in enumerate(pieces)])
+        picture = paint(((right - left) * n, (bottom - top) * n), shade(CARD), [], [
+            (self.tinted[1], -left * n, (page.top + page.systems[r].top - begin * self.drawn - top) * n, self.drawn * n)], self.app.fonts)
+        self.patches = self.patches[-60:] + [Picture(picture, self.canvas)]
+        self.canvas.create_image(left, top, image=self.patches[-1], anchor="nw", tags="mark")
+
+    def _pieces_in(self, place, kind, box):
+        """画在 box（画布上的位置）里的这种符号：[第几个 Piece]。"""
+        if place not in self.rows:
+            return []
+        (i, r), (drawing, begin) = place, self.rows[place]
+        _, pieces, (a, _, dx, _, b, dy, *_), _ = drawing.loose
+        page, found = self.pages[i], []
+        for k, p in enumerate(pieces):
+            if p.kind == kind and p.shape == "glyph":
+                x = (a * p.numbers[0] + dx) * self.drawn
+                y = page.top + page.systems[r].top + (b * p.numbers[1] + dy - begin) * self.drawn
+                if box[0] <= x <= box[2] and box[1] <= y <= box[3]:
+                    found.append(k)
+        return found
 
     def set_length(self, value):
         self.value = value
@@ -966,7 +952,7 @@ class StaffView:
         for p in range(len(document.parts)):
             for mark in self._marks(p):
                 until = mark.end or mark.start
-                if mark.kind != kind or kind == "words" and mark.text != said or (p, mark.staff) not in table or mark.start[0] > bars[-1] or until[0] < bars[0]:
+                if mark.kind != kind or kind == "words" and mark.text != said or kind == "dynamics" and isinstance(said, str) and mark.text != said or (p, mark.staff) not in table or mark.start[0] > bars[-1] or until[0] < bars[0]:
                     continue
                 top, bottom = staves[table.index((p, mark.staff))]
                 away = max(top - y1, y0 - bottom, 0)
@@ -1000,6 +986,8 @@ class StaffView:
         self.typing = False
         self.select([])
         self.picked = mark, i, drawn
+        if mark.kind != "dynamics":
+            self._close_choice()
         if mark.kind == "extend":
             self.app.tell(t("选中了歌词延长线，按 Delete 去掉"))
         elif mark.kind == "dynamics":
@@ -1014,29 +1002,52 @@ class StaffView:
     def _open_choice(self, mark, i, drawn):
         """力度记号旁边的面板：换成别的，或者删掉。"""
         c, page = self.canvas, self.pages[i]
-        box = Popup(self.app, c)
-        box.grid_of([(x, lambda x=x: self._edit([True], lambda d: change_dynamic(d, mark, x), sound=False))
-                     for x in DYNAMICS + MORE_DYNAMICS], 6, picked=mark.text)
-        box.rows([(t("删掉这个记号"), "Delete", self.delete_picked)])
-        box.show(c.winfo_rootx() + round(drawn[3] - c.canvasx(0)), c.winfo_rooty() + round(page.top + drawn[6] - c.canvasy(0) + 1.2 * self.gap))
+        close_popup(self.app)
+        window = self.choice
+        fresh = window is None
+        if fresh:                            # 开着就只换里面标出来的那一个，不动它的位置
+            window = self.choice = ToolWindow(self.app, t("力度记号"), "dynamics", self._unpick)
+        window.inside.clear()
+        window.inside.grid_of([(x, lambda x=x: self._change_picked(x)) for x in DYNAMICS + MORE_DYNAMICS], 6, picked=mark.text)
+        window.inside.rows([(t("删掉这个记号"), "Delete", self.delete_picked)])
+        if fresh:
+            window.update_idletasks()        # 先知道它有多宽
+            left = c.winfo_rootx() - self.app.winfo_rootx() + round(drawn[5] - c.canvasx(0) + 3 * self.gap)
+            window.show(left + window.winfo_reqwidth(), c.winfo_rooty() - self.app.winfo_rooty() + round(page.top + drawn[6] - c.canvasy(0) + 2 * self.gap))
+
+    def _change_picked(self, text):
+        """把选中的力度记号换成别的。换完它还是选中的，可以接着换。"""
+        if not self.picked:
+            return
+        mark, i, drawn = self.picked
+        if text != mark.text and self._edit([True], lambda d: change_dynamic(d, mark, text), sound=False) is not None:
+            self.picked = replace(mark, text=text), i, drawn
+            self._open_choice(*self.picked)
+            self._mark()
+
+    def _close_choice(self):
+        window, self.choice = self.choice, None
+        if window is not None and window.winfo_exists():
+            window.destroy()
 
     def _unpick(self):
         if self.picked:
             self.picked = self.pull = None
             close_popup(self.app)
+            self._close_choice()
             self._mark()
 
     def _find_picked(self):
-        """重排以后，选中的线画到了哪里。"""
+        """重排以后，选中的记号画到了哪里。"""
         if not self.picked:
             return
         mark, i, old = self.picked
         self.picked = None
-        if mark.kind in ("pedal", "wedge") and i < len(self.pages):
-            for drawn in self.pages[i].marks:
-                if drawn[:2] == old[:2] and self._written(i, drawn) == mark:
-                    self.picked = mark, i, drawn
-                    break
+        pages = range(len(self.pages)) if mark.kind == "dynamics" else (i,)          # 整份重排以后可能换了一页
+        self.picked = next(((mark, k, drawn) for k in pages if k < len(self.pages) for drawn in self.pages[k].marks if drawn[0] == mark.kind
+                            and (mark.kind == "dynamics" or mark.kind in ("pedal", "wedge") and drawn[1] == old[1]) and self._written(k, drawn) == mark), None)
+        if not self.picked:
+            self._close_choice()
 
     def _mark_picked(self):
         """标出选中的记号；线的两头画上可以拖的圆点。"""
@@ -1045,8 +1056,12 @@ class StaffView:
         c, g, color = self.canvas, self.gap, shade(ACCENT)
         mark, i, (_, row, _, x0, y0, x1, y1) = self.picked
         top = self.pages[i].top
-        if mark.kind in ("dynamics", "extend"):
-            c.create_rectangle(x0 - .4 * g, top + y0 - .4 * g, x1 + .4 * g, top + y1 + .4 * g, outline=color, width=1.5 * self.s, tags="mark")
+        if mark.kind == "dynamics":          # 记号自己变成蓝色
+            self._patch((i, row), (x0 - .8 * g, top + y0 - .8 * g, x1 + 1.4 * g, top + y1 + .8 * g),
+                        self._pieces_in((i, row), "dynam", (x0 - .3 * g, top + y0, x1, top + y1 + .3 * g)))
+            return
+        if mark.kind == "extend":
+            c.create_line(x0, top + y0, x1, top + y0, fill=color, width=2.5 * self.s, tags="mark")
             return
         y = top + (y1 if mark.kind == "pedal" else (y0 + y1) / 2)
         c.create_line(x0, y, x1, y, fill=color, width=2 * self.s, tags="mark")
@@ -1199,10 +1214,14 @@ class StaffView:
             return
         if self.titles[0] != document.version:
             self.titles = document.version, heading.lines(document.root)
-        page, f = self.pages[0], self.drawn
-        for x, y, size, side, words, bold in heading.spots(self.titles[1], page.width / f):
-            c.create_text(x * f, page.top + y * f, text=words, anchor={"start": "w", "middle": "center", "end": "e"}[side],
-                          fill=shade(INK), tags="title", font=(fonts.face(self.app.fonts, words), -max(round(size * f), 1), "bold" if bold else "normal"))
+        page, f, n = self.pages[0], self.drawn, density()
+        faces, drawn = {place: heading.font_of(place, self.app.fonts) for place in ("title", "people")}, {}
+        for x, y, size, side, words, bold, place in heading.spots(self.titles[1], page.width / f):
+            key = words, size * f * n, faces[place], bold, shade(INK), shade(CARD)
+            drawn[key] = self.headed.get(key) or Picture(picture_of(*key), c)
+            c.create_image(x * f + {"start": -2, "end": 2}.get(side, 0), page.top + y * f, image=drawn[key], tags="title",
+                           anchor={"start": "w", "middle": "center", "end": "e"}[side])
+        self.headed = drawn                  # 没变的下次不用再画
 
     def toggle_break(self):
         """选中的小节后面换到下一行，或者取消。"""
@@ -1654,6 +1673,7 @@ class StaffView:
             self.canvas.after_cancel(self.zooming)
             self._rescale(self.zoom_at)
         self.close_marks()
+        self._unpick()
         if self.waiting:
             self.canvas.after_cancel(self.waiting)
             self.waiting = None
@@ -1749,7 +1769,11 @@ class StaffView:
                     self.rows[i, r] = kept[tuple(bars)]
         if not self.pages:
             self.app.speed.note(f"score drawn, {len(pages)} pages")
-        self.pages, self.crowd, self.picked = pages, {}, None
+        self.pages, self.crowd = pages, {}
+        if self.picked and self.picked[0].kind == "dynamics":
+            self._find_picked()
+        else:
+            self.picked = None
         c.delete("fresh")
         self._uncover()
         c.delete("message")
@@ -1823,8 +1847,8 @@ class StaffView:
         self.canvas.delete("fresh")
         self._uncover(place)
         self._trace()
-        self._show(fresh=True)
         self._lift({n: h for n, h in heights.items() if n in new.spots})     # 排版这期间又改了
+        self._show(fresh=True)
         self._mark(self.drag[1] if self.drag else 0)
         # 这一行长高了压到下一行，或者音多了很多挤不下：再重排整份
         notes = sum(spot[2] == r for spot in page.spots.values())
@@ -1866,7 +1890,6 @@ class StaffView:
             picture = paint((wide * n, high * n), shade(PAGE), [(*(v * n for v in box), *colors) for *box, colors in
                                                                ((*sheet[:4], sheet[4:]) for sheet in sheets)],
                             [(drawing, x * n, y * n, scale * n) for drawing, x, y, scale in rows], self.app.fonts)
-            self.screen = Screen(picture, left, top)
             if self.photo is None or self.photo.size != picture.size:
                 self.photo = Picture(picture, c)
                 c.delete("sheet")
@@ -2105,53 +2128,6 @@ def _ellipse(x, y, a, b, tilt=-.35):
         u, v = a * cos(k * pi / 10), b * sin(k * pi / 10)
         points += [x + u * cos(tilt) - v * sin(tilt), y + u * sin(tilt) + v * cos(tilt)]
     return points
-
-
-class Screen:
-    """现在的画面。改了谱子、新的还没排好时，从上面取一小块来盖住旧的音。位置都是画布上的。"""
-
-    def __init__(self, picture, x, y):
-        self.sharp, self.x, self.y = picture, x, y
-
-    @cached_property
-    def picture(self):
-        """一个点一个像素的画面，只有改音的时候才用得到。"""
-        return self.sharp.reduce(density()) if density() > 1 else self.sharp
-
-    def clean(self, x, y, wide, high, room):
-        """在符头左右 room 以内找一列最干净的（只有五线谱），拉成符头那么大。不在画面里就是 None。"""
-        x, y, wide, high = round(x - self.x), round(y - self.y), round(wide), round(high)
-        if x < room or y < 0 or x + wide + room > self.picture.width or y + high > self.picture.height:
-            return None
-        near = self.picture.crop((x - room, y, x + wide + room, y + high)).convert("L")
-        ink = near.resize((near.width, 1), Image.Resampling.BOX).tobytes()
-        paper = near.histogram()
-        dark = sum(paper[:128]) > sum(paper[128:])               # 深色界面：纸是黑的
-        best = (min if dark else max)((*range(room), *range(room + wide, wide + 2 * room)), key=lambda k: ink[k]) + x - room
-        return self.picture.crop((best, y, best + 1, y + high)).resize((wide, high))
-
-    def piece(self, x, y, wide, high):
-        """画面上的一块，原样。不在画面里就是 None。"""
-        x, y = round(x - self.x), round(y - self.y)
-        inside = x >= 0 and y >= 0 and x + wide <= self.picture.width and y + high <= self.picture.height
-        return self.picture.crop((x, y, x + wide, y + high)) if inside else None
-
-    def stem(self, x, y, g):
-        """符头（左边在 x，中间在 y）的符干：(左边, 多粗, 是不是朝下)。没有或者不在画面里就是 None。"""
-        for left, up, below in ((x - .2 * g, y + .75 * g, True), (x + .95 * g, y - 1.65 * g, False)):
-            box = [round(v) for v in (left - self.x, up - self.y, left - self.x + .45 * g, up - self.y + .9 * g)]
-            if min(box) < 0 or box[2] > self.picture.width or box[3] > self.picture.height:
-                continue
-            part = self.picture.crop(box).convert("L")
-            wide, tall, ink = *part.size, part.tobytes()
-            if not ink:
-                continue
-            paper = max(ink) if sum(ink) / len(ink) > 127 else min(ink)
-            filled = [min(abs(ink[k * wide + n] - paper) for k in range(tall)) for n in range(wide)]      # 从上到下都有墨的一列
-            if filled and max(filled) > 90:
-                n = [n for n, v in enumerate(filled) if v > 60]
-                return self.x + box[0] + n[0], n[-1] - n[0] + 1, below
-        return None
 
 
 class NoteKey(tk.Label):

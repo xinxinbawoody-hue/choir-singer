@@ -5,21 +5,21 @@ from dataclasses import dataclass
 
 import customtkinter as ctk
 
-from . import settings
+from . import fonts, settings
 from .i18n import t
 from .popup import Dialog
 from .system import CTRL
-from .theme import ACCENT, CARD, EDGE, INK, PRESSED, SOFT
+from .theme import CARD, EDGE, INK, PICKED, QUIET, QUIET_PRESSED, SOFT
 
 FIELDS = {"title": "标题", "subtitle": "副标题", "lyricist": "作词", "composer": "作曲", "arranger": "编曲"}
 SIDES = {"title": "center", "subtitle": "center", "lyricist": "left", "composer": "right", "arranger": "right"}
 SIZES = {"title": 44, "subtitle": 24}        # 字有多大，单位和 engraving 里没放大的一页一样；别的都是 SMALL
 SMALL, LEADING, APART = 18, 1.3, 8           # 小字的大小；一行占字的几倍高；标题和作者之间空多少                   # 小字的大小；一行占字的几倍高
 TOP, BELOW = 30, 40                          # 第一行字上面、最后一行字和五线谱之间各留多少
-PLAIN, ROOM = 80, 200                        # 没有谱头时第一条线在哪里；最多能往下挪到哪里
+PLAIN, ROOM = 81, 200                        # 没有谱头时第一条线在哪里；最多能往下挪到哪里
 CALLED = {"lyricist": ("作词：", "Words: "), "composer": ("作曲：", "Music: "), "arranger": ("编曲：", "Arr. ")}    # 写在作者前面的字
 SAID = re.compile(r"[:：]|^(作?词|作?曲|编曲?|改编|填词)[ 　]|(作词|作曲|编曲|改编|填词|[ 　][词曲编])$|\b(arr|arranged|words|lyrics|music|composed|by)\b", re.I)
-EDGE_X = 42                                  # 左右两边留多少
+EDGE_X = 68                                  # 左右两边留多少
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,7 @@ class Line:
     side: str                                # left、center 或 right
     y: float                                 # 字的中间
     bold: bool = False
+    place: str = "people"                    # 用哪里的字体：title 或 people
 
 
 def _credits(root):
@@ -112,17 +113,26 @@ def write(document, values):
     return []
 
 
+LANGUAGES = {None: "自动", "zh": "中文", "en": "英文", False: "不写"}           # 作者前面的字写哪种，和 settings 里记的
+
+
 def called():
-    """作者前面要不要写“作词：”这样的字。"""
-    return settings.get("called") is not False
+    """作者前面的字写哪种：None 是看谱头上有没有汉字，zh、en，False 是不写。"""
+    kind = settings.get("called")
+    return kind if kind in ("zh", "en") or kind is False else None
+
+
+def font_of(place, score):
+    """标题（title）或作者（people）的 (中文字体, 英文字体)。没有单独选的，和谱子上别的字一样（score）。"""
+    return tuple(own or same for own, same in zip(fonts.saved(f"fonts_{place}"), score))
 
 
 def _named(values, kind):
     """作者那几行字，前面写上是作词还是作曲。用户自己已经写了的不再加。"""
-    text = values[kind]
-    if not called() or SAID.search(text):
+    text, language = values[kind], called()
+    if language is False or SAID.search(text):
         return text
-    return CALLED[kind][not re.search("[\u2e80-\u9fff]", "".join(values.values()))] + text
+    return CALLED[kind][language == "en" if language else not re.search("[\u2e80-\u9fff]", "".join(values.values()))] + text
 
 
 def lines(root):
@@ -146,13 +156,14 @@ def lines(root):
     for side, texts in columns.items():      # 左右两边的最后一行对齐，都挨着谱子
         made += [(text, SMALL, side, high - (len(texts) - k - .5) * SMALL * LEADING) for k, text in enumerate(texts)]
     fit = min(1, (ROOM - TOP - BELOW) / high) if high else 1
-    return [Line(text, size * fit, side, TOP + middle * fit, size == SIZES["title"]) for text, size, side, middle in made]
+    return [Line(text, size * fit, side, TOP + middle * fit, size == SIZES["title"], "people" if size == SMALL else "title")
+            for text, size, side, middle in made]
 
 
 def spots(found, width):
-    """每一行字写在宽 width 的纸上哪里：[(x, 中间的 y, 多大, start、middle 或 end, 文字, 粗不粗)]。"""
+    """每一行字写在宽 width 的纸上哪里：[(x, 中间的 y, 多大, start、middle 或 end, 文字, 粗不粗, title 或 people)]。"""
     sides = {"left": (EDGE_X, "start"), "center": (width / 2, "middle"), "right": (width - EDGE_X, "end")}
-    return [(sides[line.side][0], line.y, line.size, sides[line.side][1], line.text, line.bold) for line in found]
+    return [(sides[line.side][0], line.y, line.size, sides[line.side][1], line.text, line.bold, line.place) for line in found]
 
 
 def staff_top(root):
@@ -184,23 +195,49 @@ def ask(app, document):
         field.grid(row=row, column=1, sticky="ew", pady=(0, 10))
         fields[kind] = field
     app._label(page, t("不要的就空着。作者可以写好几行。"), 12, color=SOFT).grid(row=len(FIELDS), column=1, sticky="w")
-    named = ctk.CTkCheckBox(page, text=t("作者前面写上“作词：”“作曲：”“编曲：”"), font=app._font(12), text_color=INK, border_color=EDGE, fg_color=ACCENT,
-                            hover_color=PRESSED, checkbox_width=20, checkbox_height=20, corner_radius=5, border_width=2)
-    named.grid(row=len(FIELDS) + 1, column=1, sticky="w", pady=(8, 0))
-    if called():
-        named.select()
+    app._label(page, t("作词、作曲、编曲这些字")).grid(row=len(FIELDS) + 1, column=0, sticky="e", padx=(0, 12), pady=(10, 0))
+    kinds, language = list(LANGUAGES), [called()]
+    way = ctk.CTkSegmentedButton(page, values=[t(x) for x in LANGUAGES.values()], font=app._font(), height=32, corner_radius=8, fg_color=QUIET,
+                                 unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED, selected_color=PICKED, selected_hover_color=PICKED, text_color=INK,
+                                 command=lambda value: language.__setitem__(0, next(k for k in kinds if t(LANGUAGES[k]) == value)))
+    way.set(t(LANGUAGES[language[0]]))
+    way.grid(row=len(FIELDS) + 1, column=1, sticky="w", pady=(10, 0))
+    app._label(page, t("字体")).grid(row=len(FIELDS) + 2, column=0, sticky="e", padx=(0, 12), pady=(10, 0))
+    faces, picked, keys = ctk.CTkFrame(page, fg_color="transparent"), {}, {}
+    faces.grid(row=len(FIELDS) + 2, column=1, sticky="w", pady=(10, 0))
+
+    def choose(place):
+        box.grab_release()
+        chosen = fonts.ask_fonts(app, picked[place], {"title": "标题的字体", "people": "作者的字体"}[place], box)
+        if box.winfo_exists():
+            box.grab_set()
+            box.focus_set()
+        if chosen:
+            picked[place] = chosen
+            show_face(place)
+
+    def show_face(place):
+        names = [fonts.NAMES.get(font[0], font[0]) for font in picked[place] if font]
+        keys[place].configure(text=f"{t({'title': '标题', 'people': '作者'}[place])}：{' + '.join(names) or t('和谱子一样')}")
+    for place in ("title", "people"):
+        picked[place] = fonts.saved(f"fonts_{place}")
+        keys[place] = app._button(faces, "", lambda place=place: choose(place))
+        keys[place].pack(anchor="w", pady=(0, 6))
+        show_face(place)
 
     def finish():
         for kind, field in fields.items():
             text = field.get() if isinstance(field, ctk.CTkEntry) else field.get("1.0", "end")
             text = "\n".join(line.strip() for line in text.splitlines()).strip()
             now[kind] = now[kind] if text == now[kind].replace("\n", " ") and isinstance(field, ctk.CTkEntry) else text
-        settings.put("called", bool(named.get()))
+        settings.put("called", language[0])
+        for place, chosen in picked.items():
+            fonts.save(*chosen, f"fonts_{place}")
         answer.append(now)
         box.destroy()
 
     buttons = ctk.CTkFrame(page, fg_color="transparent")
-    buttons.grid(row=len(FIELDS) + 2, column=0, columnspan=2, sticky="ew", pady=(14, 0))
+    buttons.grid(row=len(FIELDS) + 3, column=0, columnspan=2, sticky="ew", pady=(14, 0))
     app._button(buttons, t("好"), finish, main=True, width=120).pack(side="right")
     app._button(buttons, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
     for kind in ("title", "subtitle"):

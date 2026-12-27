@@ -15,6 +15,7 @@ class Choices:
     全部画在一块画布上，一次贴到屏幕上。以前每个字是一个部件，慢一点的电脑上看得见它们一个一个冒出来。
     """
 
+    blocks = ()
     room = 0                                 # 小标题最宽多少，再长就换行；0 是不换
     board = None
 
@@ -31,6 +32,10 @@ class Choices:
         """一格一个选项，像 pp p mp mf。items 是 (文字, 做什么)。plain 是普通的字，不是谱上的斜体。"""
         self._add(self._draw_grid, items, columns, title, picked, plain)
 
+    def clear(self):
+        """里面的东西都拿掉，重新放。"""
+        self.blocks = []
+
     def say(self, words, room):
         """一段话，最宽 room。"""
         self._add(self._draw_words, words, room)
@@ -42,7 +47,8 @@ class Choices:
             self.board.bind("<Motion>", lambda e: self._point(self._spot(e.x, e.y)))
             self.board.bind("<Leave>", lambda e: self._point(None))
             self.board.bind("<ButtonRelease-1>", self._release)
-            self.blocks, self.spots, self.lit = [], [], None
+            self.blocks = []
+        self.spots, self.lit = [], None
         self.blocks.append(block)
         wide, high = max(draw(0, 0, *rest)[0] for draw, *rest in self.blocks), 0        # 先画一遍量宽度，再按最宽的那块画
         self.board.delete("all")

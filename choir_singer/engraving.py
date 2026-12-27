@@ -25,9 +25,12 @@ SVG = "{http://www.w3.org/2000/svg}"
 MARKS = {"dynam": "dynamics", "hairpin": "wedge", "pedal": "pedal", "reh": "rehearsal"}
 
 
+LOUD = {"E520": "p", "E521": "m", "E522": "f", "E523": "r", "E524": "s", "E525": "z", "E52A": "ppp", "E52B": "pp", "E52C": "mp", "E52D": "mf", "E52F": "ff",
+        "E530": "fff", "E534": "fp", "E535": "fz", "E536": "sf", "E539": "sfz"}         # 乐谱字体里的强弱记号是哪几个字母
 GAP = .18                                    # 五线谱两条线的距离，是大小的几倍
 SCALE = 38                                   # Verovio 的大小；看着多大由界面另外放大
 PEDAL_GAP = 136                              # 前后两条踏板线之间至少隔多少（SVG 里的单位）
+SIDE = 180                                   # 左右两边留多少空（排版软件的单位）
 BOTTOM = 80                                  # 一页最下面留多少空
 SPACE = 180                                  # 两条线之间的距离（SVG 里的单位）
 LYRIC_AIR = 70                               # 歌词和上面的符干、符头之间至少隔多少（SVG 里的单位）
@@ -53,7 +56,7 @@ class Page:
     spots: dict = field(default_factory=dict)            # 编号 -> (x, y, 第几行谱)
     hollow: set = field(default_factory=set)             # 二分音符和全音符：符头是空心的
     words: dict = field(default_factory=dict)            # 编号 -> 歌词的 (x, y)
-    marks: list = field(default_factory=list)            # 强弱、渐强渐弱和踏板：[(种类, 第几行谱, 这一行的第几小节（歌词延长线是哪个音）, 左, 上, 右, 下)]
+    marks: list = field(default_factory=list)            # 强弱、渐强渐弱和踏板：[(种类, 第几行谱, 这一行的第几小节（歌词延长线是哪个音，强弱是哪几个字母）, 左, 上, 右, 下)]
     downs: dict = field(default_factory=dict)            # 编号 -> 它的歌词往下挪了多少（SVG 里的单位），从上一行接过来的延长线记在 None 里
     systems: list = field(default_factory=list)
     bars: list = field(default_factory=list)             # 每一行有哪些小节，由界面填
@@ -76,7 +79,7 @@ class Page:
     def spread(self, last):
         """一页没排满，就把各行谱之间拉开一点。返回每一行往下移了多少。最后一页不用。"""
         room = self.height - BOTTOM - self.systems[-1].bottom if self.systems else 0
-        step = 0 if last or len(self.systems) < 2 else min(max(room / (len(self.systems) - 1), 0), 170)
+        step = 0 if last or len(self.systems) < 2 else min(max(room / (len(self.systems) - 1), 0), 200)
         downs = [step * r for r in range(len(self.systems))]
         for s, down in zip(self.systems, downs):
             s.top, s.bottom, s.staves = s.top + down, s.bottom + down, [(a + down, b + down) for a, b in s.staves]
@@ -387,7 +390,8 @@ def read_svg(text, moved={}, size=1):
                     points += [at(x, y), at(x + float(box.get("width")), y + float(box.get("height")))]
                 if points:
                     x, y = zip(*points)
-                    page.marks.append((MARKS[kind[0]], row, len(measures) - 1, min(x), min(y), max(x), max(y)))
+                    glyphs = "".join(LOUD.get(use.get(LINK, use.get("href", ""))[1:5], "?") for use in g.iter(SVG + "use"))
+                    page.marks.append((MARKS[kind[0]], row, glyphs if kind == ["dynam"] and "?" not in glyphs else len(measures) - 1, min(x), min(y), max(x), max(y)))
             if kind in (["dir"], ["tempo"]):  # 表情、速度这些字。第三项记的是字，点的时候好对上
                 text = g.find(SVG + "text")
                 runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip() and x.get("font-family") != "Leipzig"] if text is not None and text.get("x") else []
@@ -606,8 +610,9 @@ def _work(asked, done):
         width, height = look[4]
         tools.setOptions(dict(
             pageWidth=width, pageHeight=height, adjustPageHeight=False, scale=SCALE, xmlIdSeed=1,
-            breaks="auto", header="none", footer="none", condense="none", systemDivider="none", mnumInterval=1,
-            pageMarginLeft=110, pageMarginRight=110, pageMarginTop=150, pageMarginBottom=110, minLastJustification=.8, measureMinWidth=30,
+            breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
+            pageMarginLeft=SIDE, pageMarginRight=SIDE, pageMarginTop=150, pageMarginBottom=110, minLastJustification=.8, measureMinWidth=30,
+            lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
             fontText=measured(look[3][1])) | dict(look[0]) | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")

@@ -59,9 +59,9 @@ def installed():
     return found
 
 
-def saved():
-    """用户选的 ((中文字体, 文件), (英文字体, 文件))。没选过，或者字体已经卸载了，就是 None，用默认的。"""
-    chosen = settings.get("fonts") or {}
+def saved(place="fonts"):
+    """用户选的 ((中文字体, 文件), (英文字体, 文件))。没选过，或者字体已经卸载了，就是 None，用默认的。place 是哪里的字体。"""
+    chosen = settings.get(place) or {}
 
     def read(kind):
         try:
@@ -72,8 +72,8 @@ def saved():
     return read("chinese"), read("english")
 
 
-def save(chinese, english):
-    settings.put("fonts", {"chinese": chinese, "english": english})
+def save(chinese, english, place="fonts"):
+    settings.put(place, {"chinese": chinese, "english": english})
 
 
 def face(fonts, words=""):
@@ -101,13 +101,13 @@ def single(file, family):
     return head + body
 
 
-def ask_fonts(app, now):
-    """打开选字体的窗口。返回 (中文字体, 英文字体)，格式和 saved 一样；取消就返回 None。"""
+def ask_fonts(app, now, title="谱子上的字体", parent=None):
+    """打开选字体的窗口。parent 是从哪个窗口里打开的。返回 (中文字体, 英文字体)，格式和 saved 一样；取消就返回 None。"""
     box = Dialog(app)
-    box.title(t("谱子上的字体"))
-    box.transient(app)
+    box.title(t(title))
+    box.transient(parent or app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
+    box.geometry(f"+{app.winfo_rootx() + (240 if parent else 160)}+{app.winfo_rooty() + (110 if parent else 60)}")
     s = ctk.ScalingTracker.get_widget_scaling(app)
     page, answer, lists = ctk.CTkFrame(box, fg_color="transparent"), [], []
     page.pack(padx=26, pady=22)
