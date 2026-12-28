@@ -7,6 +7,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from functools import lru_cache
+from itertools import count
 from pathlib import Path
 
 import numpy as np
@@ -57,6 +58,11 @@ class Drawing:
                 canvas.scale(n[2], n[2])
                 canvas.drawPath(_glyph(*p.glyph), fill)
                 canvas.restore()
+                continue
+            if p.shape == "poly":
+                shape = skia.Path()
+                shape.addPoly([skia.Point(*n[i:i + 2]) for i in range(0, len(n), 2)], True)
+                canvas.drawPath(shape, fill)
                 continue
             line = skia.Paint(AntiAlias=True, Color=color, Style=skia.Paint.kStroke_Style)
             if p.shape == "line":
@@ -224,7 +230,7 @@ def read_row(head, row, ink):
 
 
 KINDS = {"notehead": "head", "rest": "rest", "mRest": "rest", "stem": "stem", "flag": "flag", "accid": "sign", "dots": "dot", "ledgerLines": "ledger",
-         "tie": "tie", "dynam": "dynam"}
+         "tie": "tie", "dynam": "dynam", "beam": "bar"}
 
 
 def _find_loose(root):
@@ -232,9 +238,9 @@ def _find_loose(root):
     glyphs = {p.get("id"): p for p in root.iter("path") if p.get("id")}
     inner = next(e for e in root.iter("svg") if e.get("viewBox"))
     unit = float(inner.get("width")) / _numbers(inner.get("viewBox"))[2]
-    found, staves, common = {}, {}, []
+    found, staves, common, beams = {}, {}, [], count(1)
 
-    def walk(e, owners, k, kind, beamed, plain):
+    def walk(e, owners, k, kind, beam, plain):
         name = (e.get("class") or "").split()[:1]
         name = name[0] if name else ""
         if e.tag in ("defs", "style", "desc", "text"):
@@ -252,7 +258,7 @@ def _find_loose(root):
         elif name in ("note", "rest", "mRest"):
             owners = e.get("id"),
         elif name in ("beam", "fTrem"):
-            beamed = True
+            beam = beam or next(beams)
         kind = KINDS.get(name, None if name else kind)
         if kind and plain:
             shape = None
@@ -268,12 +274,14 @@ def _find_loose(root):
                         shape = "path", tuple(numbers), (NUMBER.sub("{}", e.get("d")), width)
                 elif len(numbers) == 4:
                     shape = "line", (*numbers, width), ()
+            elif e.tag == "polygon" and kind == "bar" and len(numbers := _numbers(e.get("points"))) == 8:
+                shape = "poly", tuple(numbers), ()
             elif e.tag == "ellipse" and kind == "dot":
                 shape = "oval", tuple(float(e.get(n) or 0) for n in ("cx", "cy", "rx", "ry")) + (float(e.get("stroke-width") or 1),), ()
             if shape:
-                found[e] = Piece(kind, owners, k, *shape, beamed and kind == "stem")
+                found[e] = Piece(kind, owners, k, *shape, beam if kind in ("stem", "bar") else 0)
         for child in e:
-            walk(child, owners, k, kind, beamed, plain)
+            walk(child, owners, k, kind, beam, plain)
 
     def measures(e, plain):
         """每一小节里的五线谱从头数起。"""
@@ -282,7 +290,7 @@ def _find_loose(root):
                 k = -1
                 for part in child:
                     here = (part.get("class") or "").split()[:1]
-                    walk(part, (), k if here == ["staff"] else -1, None, False, plain)
+                    walk(part, (), k if here == ["staff"] else -1, None, 0, plain)
                     k += here == ["staff"]
             elif child.tag in ("g", "svg"):
                 if (child.get("class") or "") == "page-margin":

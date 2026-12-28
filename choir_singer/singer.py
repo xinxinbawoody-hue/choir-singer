@@ -10,6 +10,7 @@ import numpy as np
 import onnxruntime as ort
 
 from .lyrics import Sound
+from .system import giving_way
 from .voices import parse_dictionary, read_phonemes, voices_folder
 
 SR, HOP = 44100, 512
@@ -65,9 +66,10 @@ class Bank:
         options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         options.enable_cpu_mem_arena = False     # 稍慢一点，但省很多内存
         load = lambda p: ort.InferenceSession(str(p), options, providers=["CPUExecutionProvider"])
-        self.models = {k: load(find(p)) for k, p in layout["models"].items()}
-        # 绮萱没有自带声码器（把频谱变成波形的模型），用单独下载的
-        self.models["vocoder"] = load(next(root.glob("dsvocoder/*.onnx"), None) or next((folder / "vocoder").rglob("*.onnx")))
+        with giving_way():                   # 边唱边改谱子的时候，界面不能卡
+            self.models = {k: load(find(p)) for k, p in layout["models"].items()}
+            # 绮萱没有自带声码器（把频谱变成波形的模型），用单独下载的
+            self.models["vocoder"] = load(next(root.glob("dsvocoder/*.onnx"), None) or next((folder / "vocoder").rglob("*.onnx")))
         self.tokens = {k: read_phonemes(find(p)) for k, p in layout["phonemes"].items()}
         self.languages = json.loads(find(layout["languages"]).read_text("utf-8")) if "languages" in layout else {}
         self.depth, self.var_steps, self.min_steps = (layout[k] for k in ("depth", "var_steps", "min_steps"))

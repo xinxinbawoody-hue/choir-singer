@@ -721,8 +721,8 @@ class EngravingTest(unittest.TestCase):
         with mock.patch.object(settings, "get", lambda name: None):
             self.assertEqual(put(title="晚风", lyricist="甲", composer="乙", arranger="丙 编曲"), ["晚风", "作词：甲", "作曲：乙", "丙 编曲"])
             self.assertEqual(put(title="Wind", lyricist="A", composer="Music by B", arranger="C"), ["Wind", "Words: A", "Music by B", "Arr. C"])
-            left, right = [[x.y for x in heading.lines(d.root) if x.side == side][-1] for side in ("left", "right")]
-            self.assertEqual(left, right)    # 两边的最后一行对齐
+            left, right = [[x.y for x in heading.lines(d.root) if x.side == side][0] for side in ("left", "right")]
+            self.assertEqual(left, right)    # 两边从同一行开始
         with mock.patch.object(settings, "get", lambda name: False):
             self.assertEqual(put(title="晚风", lyricist="甲"), ["晚风", "甲"])
         with mock.patch.object(settings, "get", lambda name: "en"):
@@ -747,6 +747,32 @@ class EngravingTest(unittest.TestCase):
             self.assertGreater((abs(paper(drawing) - real) > 60).sum(), 100)
             self.assertLess((abs(quick - real) > 60).sum(), 12, step)
             drawing = rows()[0][0]
+
+    def test_beams_follow_their_notes(self):
+        """连着的八分音符：动了一个音，横杠的高低、斜度、在上面还是下面，和重新排好的一样；几根符干都接得上。"""
+        note = lambda p, beam: (f'<note><pitch><step>{p[0]}</step><octave>{p[1]}</octave></pitch><duration>1</duration><voice>1</voice>'
+                                f'<type>eighth</type><beam number="1">{beam}</beam></note>')
+        bar = lambda *names: "".join(note(p, beam) for p, beam in zip(names, ("begin", "continue", "continue", "end")))
+        d = Document(ET.fromstring(
+            '<score-partwise><part-list><score-part id="P1"><part-name>S</part-name></score-part></part-list><part id="P1"><measure number="1">'
+            '<attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'
+            + bar("F4", "A4", "G4", "B4") + bar("D5", "E5", "C5", "F5") + "</measure></part></score-partwise>"))
+        engraver = Engraver()
+        self.addCleanup(engraver.close)
+        look = Spacing().options, "#000000", "#FFFFFF", (None, None), Paper().units
+        drawing = lambda: engraver.wait_for(engraver.ask_print(d.xml, look))[2][0][1][0][0]
+        numbers = lambda pieces, kind: sorted(tuple(round(v) for v in p.numbers[:8]) for p in pieces if p.kind == kind)
+        names, now, turned = list(d.notes), drawing(), 0
+        for k, step in ((0, -2), (1, 3), (3, 5), (4, -3), (7, 2), (2, 6), (0, 9), (5, -8), (6, -4), (4, -5)):
+            d.change(lambda: d.move([names[k]], steps=step))
+            quick, real = now.altered(lambda pieces, staves: shift(pieces, staves, {names[k]: (-step, "")})), drawing()
+            for kind in ("bar", "stem"):
+                was, a, b = (numbers(x.loose[1], kind) for x in (now, quick, real))
+                self.assertEqual(len(a), len(b))
+                self.assertLess(np.abs(np.array(a) - np.array(b)).max(), 5, (kind, k, step))
+                turned += kind == "bar" and any((x[5] > x[1]) != (y[5] > y[1]) for x, y in zip(was, b))
+            now = real
+        self.assertGreater(turned, 0)        # 其中有换到另一边的
 
     def test_paper_and_pdf(self):
         self.assertEqual((Paper().units, Paper("A4", True, 200).units), ((3260, 4611), (2305, 1630)))
@@ -781,6 +807,11 @@ class EngravingTest(unittest.TestCase):
             d.change(heading.write, d, dict(heading.read(d.root), title="晚风", composer="\n".join("abcd"[:lines])))
             top = engraver.wait_for(engraver.ask(d.xml, look))[2][0].systems[0].top
             self.assertAlmostEqual(top, heading.staff_top(d.root), delta=2)
+        wide = Spacing(margins=140, heading=150)             # 自己调过页边距和标题的距离
+        page = engraver.wait_for(engraver.ask(d.xml, (wide.options, *look[1:])))[2][0]
+        self.assertAlmostEqual(page.systems[0].top, heading.staff_top(d.root, wide.air), delta=3)
+        self.assertAlmostEqual(page.width - page.systems[0].right, heading.SIDE * 1.4, delta=3)
+        self.assertGreater(heading.staff_top(d.root, wide.air), top + 40)
         name = next(n for n, place in d.place.items() if place == (0, 1))
         d.change(d.toggle_break, name)
         first = engraver.ask(d.xml, look)

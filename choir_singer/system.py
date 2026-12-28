@@ -8,6 +8,7 @@ import time
 import tkinter as tk
 import tkinter.font
 from collections import deque
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -421,3 +422,51 @@ class Curtain:
             self.handle = None
         if type(self).now is self:
             type(self).now = None
+
+
+def _threads():
+    """这个程序现在有哪些线程（系统里的编号）。不知道就是空的。"""
+    if sys.platform == "win32":
+        from ctypes import wintypes
+
+        class Entry(ctypes.Structure):
+            _fields_ = [("size", wintypes.DWORD), ("usage", wintypes.DWORD), ("thread", wintypes.DWORD), ("process", wintypes.DWORD),
+                        ("base", wintypes.LONG), ("delta", wintypes.LONG), ("flags", wintypes.DWORD)]
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        found, entry = set(), Entry(size=ctypes.sizeof(Entry))
+        shot = wintypes.HANDLE(kernel.CreateToolhelp32Snapshot(4, 0))        # TH32CS_SNAPTHREAD
+        more = kernel.Thread32First(shot, ctypes.byref(entry))
+        while more:
+            if entry.process == os.getpid():
+                found.add(entry.thread)
+            more = kernel.Thread32Next(shot, ctypes.byref(entry))
+        kernel.CloseHandle(shot)
+        return found
+    return {int(name) for name in os.listdir("/proc/self/task")} if sys.platform.startswith("linux") else set()
+
+
+def give_way(threads=None):
+    """让这些线程（没写就是现在这个）排在后面：界面和排版要用处理器的时候先给它们，闲着的时候照样全速。"""
+    for thread in threads if threads is not None else [threading.get_native_id()]:
+        if sys.platform == "win32":
+            from ctypes import wintypes
+            kernel = ctypes.WinDLL("kernel32")
+            kernel.OpenThread.restype = wintypes.HANDLE
+            handle = kernel.OpenThread(0x20, False, wintypes.DWORD(thread))  # THREAD_SET_INFORMATION
+            if handle:
+                kernel.SetThreadPriority(wintypes.HANDLE(handle), -1)        # 低于正常
+                kernel.CloseHandle(wintypes.HANDLE(handle))
+        elif sys.platform.startswith("linux"):
+            try:
+                os.setpriority(os.PRIO_PROCESS, thread, 10)
+            except OSError:                  # 刚好结束了
+                pass
+
+
+@contextmanager
+def giving_way():
+    """这里面新开的线程都排在后面。Python 自己的线程除外，它们可能在放声音。"""
+    before = _threads()
+    yield
+    give_way(_threads() - before - {thread.native_id for thread in threading.enumerate()})

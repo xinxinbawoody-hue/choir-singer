@@ -360,6 +360,8 @@ ENGLISH = {
     "作者": "Credits",
     "和谱子一样": "same as the score",
     "每一小节都写上小节号": "Number every bar",
+    "页边距": "Page margins",
+    "标题上下的距离": "Space around the title",
     "力度记号": "Dynamics",
     "唱好了。唱的时候改过的地方，马上在后台补唱": "Done. What you changed meanwhile will now be sung in the background",
     "一直到谱子结尾": "To the end of the score",
