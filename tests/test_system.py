@@ -56,6 +56,7 @@ class GiveWayTest(unittest.TestCase):
             self.addCleanup(kernel.CloseHandle, handle)
             return kernel.GetThreadPriority(handle)
         found, done, mine = {}, threading.Event(), rank(threading.get_native_id())
+        self.assertEqual(mine, 0)            # 前面的测试没有把界面的线程也往后排
 
         def quiet():
             system.give_way()
