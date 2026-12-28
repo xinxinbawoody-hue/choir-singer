@@ -20,12 +20,12 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, pedal, piano, popup, spacing,
+from . import (about, advanced, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, partnames, pedal, piano, popup, spacing,
                session, settings, teams, voices)
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
-from .drawing import paint, save_pdf
+from .drawing import paint, save_pdf, width_of
 from .engraving import Engraver, hurry
 from .feel import Style
 from .headers import WIDTH, Headers, has_pedal
@@ -459,19 +459,21 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.edit(lambda d: d.rename(p, name), quick=False) is not None:
             self.tell(t("声部改名为“{name}”，不对的话按 Ctrl+Z 撤回", name=self.document.title(p)))
 
-    def rename_part(self):
-        """从菜单改名：选中的音所在的声部，没选就是第一个。"""
-        self._settle()
-        if self.view == "staff" and not self.side_open:
-            self.toggle_side()
-        name = self.staff.selected[-1] if self.staff.selected else None
-        p = self.document.place[name][0] if name else 0
-        row = next((row for row in self.rows if self._part_of(row) == p), None)
-        if row is None:
-            self.tell(t("这个声部还没有音，先写一个音再改名"))
+    def rename_part(self, p=None):
+        """改声部名字的窗口。p 是先选中哪个声部；没说就是选中的音所在的。"""
+        if not self.score or self.blocked:
             return
-        self._scroll_rows("moveto", self.rows.index(row) / len(self.rows))
-        self.headers.type_name(row)
+        self._settle()
+        name = self.staff.selected[-1] if self.staff.selected else None
+        found = partnames.ask(self, self.document, p if p is not None else self.document.place[name][0] if name in self.document.place else 0)
+
+        def change(document):
+            for p, name in found.items():
+                document.rename(p, name)
+            return list(self.staff.selected)
+        if found and self.edit(change, quick=False) is not None:
+            self.tell(t("声部名字改好了，不对的话按 Ctrl+Z 撤回"))
+        self.staff.canvas.focus_set()
 
     def _switch_view(self, name):
         self.show_view(next(k for k, v in VIEWS.items() if t(v) == name))
@@ -1660,7 +1662,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 if pages is None:
                     raise OSError(t("五线谱没有排出来"))
                 save_pdf(path, pages, size, [(*spot, faces[place]) for *spot, place in heading.spots(
-                    heading.lines(document.root, air, pages[0][0].height), pages[0][0].width, air[0])], chosen,
+                    heading.lines(document.root, air, pages[0][0].height), pages[0][0].width, air[0],
+                    lambda words, size: width_of(words, size, faces["people"]))], chosen,
                          words["title"].replace("\n", " ") or path.stem, words["composer"].replace("\n", " "))
             except OSError as e:             # 最常见的是同名的 PDF 正开着
                 messagebox.showerror(t("合唱谱演唱"), t("PDF 没有存成。如果同名的 PDF 正开着，请先关掉它再试。") + f"\n\n{e}")

@@ -22,6 +22,7 @@ HELP = (
     ("选音", (
         "点一个音，按住 Shift 再点另一个，中间的就都选中了；也可以按住 Shift 再按左右方向键。按住 Ctrl 点，是一个一个加上或者去掉。",
         "按住 Shift 点到另一行谱，中间几行同一段的音都会选中。按 Ctrl+C 复制、Ctrl+V 粘贴，延音线和连音线一起过去。",
+        "选整个小节：点五线谱上没有音的空白处。按住 Shift 再点别的小节，中间的都选中，也可以跨好几行谱。复制、剪切、粘贴和 Delete 都能用，强弱记号一起走。",
         "选好以后按 S 画连音线（弧线），按 T 把同样高的音连成一个长音，或者点“记号”加别的。只选一个音，就连到下一个音。")),
     ("改音", (
         "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符；选中一段再按，零碎的休止符会合成一个。",
@@ -110,7 +111,7 @@ def _contents(app):
             (t("谱子"), only(editing, [
                 (t("标题和作者…"), "", staff.edit_heading), (t("改声部名称…"), "", app.rename_part), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
-                (t("换速度…"), "", lambda: staff.change_sign("tempo")),
+                (t("换速度…"), "", lambda: staff.change_sign("tempo")), (t("弱起和不完全小节…"), "", staff.edit_pickup),
                 (t("排练记号（A、B、C1）…"), "" if MAC else "Ctrl+M", lambda: staff.change_sign("rehearsal")),
                 (t("整首移调（移高或移低）…"), "", lambda: staff.change_sign("transpose")),
                 (t("反复、结尾和 D.C.…"), "", staff.open_repeats), None,

@@ -447,6 +447,11 @@ def _split(words, size, fonts, bold):
     return [(part, size, fonts[0][0] if fonts[0] and CHINESE.match(part) else None, bold, False) for part in re.split(f"({CHINESE.pattern})", words) if part]
 
 
+def width_of(words, size, fonts):
+    """一行字有多宽。"""
+    return _lay(_split(words, size, fonts, False), fonts)[1]
+
+
 def picture_of(words, size, fonts, bold, ink, paper):
     """一行字画成图片，四周刚好包住，左右各多留 2。"""
     laid, wide = _lay(_split(words, size, fonts, bold), fonts)

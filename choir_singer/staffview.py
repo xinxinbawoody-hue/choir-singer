@@ -14,9 +14,10 @@ import customtkinter as ctk
 import resvg_py
 from PIL import Image
 
-from . import fonts, heading, pedal, repeats
+from . import fonts, heading, pedal, pickup, repeats
+from .bars import Bars, copy_bars, delete_bars, names as names_in, paste_bars
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of, syllables, word_down
-from .drawing import paint, picture_of
+from .drawing import paint, picture_of, width_of
 from .engraving import GAP, SCALE
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength, set_words,
@@ -52,6 +53,7 @@ class StaffView:
         self.shown, self.crowd, self.found_marks = None, {}, (None, {})
         self.found_autos, self.unders = (None, {}), {}   # 自动踏板的每一段；(页, 行) -> (哪个声部, 画在多高的地方)
         self.selected, self.anchor, self.typing = [], None, False
+        self.block = self.cell = None      # 选中的是整个小节：哪一块地方，见 bars；从哪一格选起：(第几条谱, 第几小节)
         self.printing = None, None           # 正在排、准备导出的那一次，和排好后做什么
         self.writing = False                 # 正在用鼠标写音
         self.placing = False                 # 要写文字，正等着点一个音
@@ -62,6 +64,7 @@ class StaffView:
         self.titles = None, []               # 谱头：(哪一版谱子, 每行字放在哪里)
         self.patches = []                    # 涂成蓝色的小图片，画布不会替我们留着
         self.tinted = None, None
+        self.tinted_block = None             # 画面上现在哪些小节有底色
         self.heights = {}                    # 第几次排版 -> 那时选中的音有多高
         self.restarts = 0                    # 排版的进程意外退出、重新启动过几次
         self.beats = {}                      # 小节里每个时间的位置，见 _beats
@@ -402,6 +405,11 @@ class StaffView:
             self.canvas.after_idle(self.edit_heading)
             return
         name, *_ = self._spot_at(event)
+        part = None if name else self._name_at(event)
+        if part is not None:
+            self._unpick()
+            self.canvas.after_idle(lambda: self.app.rename_part(part))
+            return
         found = None if name else self._mark_at(event)
         if found and found[0].kind == "words":
             self._unpick()
@@ -424,8 +432,6 @@ class StaffView:
             return
         name, i, row = self._spot_at(event)
         self.typing = False
-        if not name and row is not None:
-            name = self._empty_at(event, i, row)
         if name:
             if name not in self.selected or len(self.selected) < 2:
                 self.select([name])
@@ -436,8 +442,9 @@ class StaffView:
                 times = self.app.score.times.get(name)
                 if times:                    # 从选中的音开始播放
                     self.app._seek(times[0], show=False)
-        else:
-            self.select([])
+        else:                                # 五线谱上空白的地方：选中整个小节
+            cell = self._cell_at(event, i, row) if row is not None else None
+            self.select_bars(cell, cell) if cell else self.select([])
             if row is not None and not self.app.sounding:
                 at = self._time_at(i, row, self.canvas.canvasx(event.x))
                 if at is not None:
@@ -448,14 +455,63 @@ class StaffView:
         self._unpick()
         self.typing, document = False, self.app.document
         name, i, row = self._spot_at(event)
-        if not name and row is not None:
-            name = self._empty_at(event, i, row)
+        cell = self._cell_at(event, i, row) if row is not None else None
+        if cell and more == "between" and (self.block or not name):
+            at = self.anchor if self.anchor in document.notes else None
+            self.select_bars(self.cell if self.block else (self._row_of(at), document.place[at][1]) if at else cell, cell)
+            return
         if not name:
             return
         if more == "between" and self.anchor in document.notes:
             self.select(document.between(self.anchor, name), anchor=self.anchor)
         else:
             self.select(document.in_order(set(self.selected) ^ {name}), anchor=name)
+
+    def _cell_at(self, event, i, row):
+        """鼠标下面是哪一格：(第几条五线谱, 第几小节)；不在五线谱上就是 None。"""
+        y = self.canvas.canvasy(event.y) - self.pages[i].top
+        staff, bar = self._staff_at(i, row, y), self._measure_at(i, row, self.canvas.canvasx(event.x))
+        if not staff or not bar or not staff[2] - self.gap <= y <= staff[3] + self.gap or self.app.document.measure(staff[0], bar[0]) is None:
+            return None
+        return self.app.document.table().index(staff[:2]), bar[0]
+
+    def _row_of(self, name):
+        """这个音在第几条五线谱上，从整份谱子最上面数。"""
+        document = self.app.document
+        return document.table().index((document.place[name][0], staff_of(document.notes[name])))
+
+    def _name_at(self, event):
+        """点在五线谱左边的声部名字上：是第几个声部。"""
+        x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
+        i = self._page_at(y)
+        if i is None or x < 0:
+            return None
+        y -= self.pages[i].top
+        for r, system in enumerate(self.pages[i].systems):
+            if system.staves and system.staves[0][0] - self.gap <= y <= system.staves[-1][1] + self.gap and x < system.left - .9 * self.gap:
+                staff = self._staff_at(i, r, y)
+                return staff[0] if staff else None
+        return None
+
+    def select_bars(self, corner, other):
+        """选中两格之间的整块小节。"""
+        (a, m), (b, n) = corner, other
+        block = min(a, b), max(a, b), min(m, n), max(m, n)
+        self.select(names_in(self.app.document, block), block=block)
+        self.cell = corner
+
+    def _tints(self, left, top):
+        """选中的小节在画布上占哪些地方，左上角算 (left, top)：[(左, 上, 右, 下)]。"""
+        found = []
+        if self.block:
+            a, b, first, last = self.block
+            for page in self.pages:
+                for system, bars in zip(page.systems, page.bars):
+                    here = [place for m, place in zip(bars, system.measures) if first <= m <= last]
+                    if here and len(bars) == len(system.measures) and b < len(system.staves):
+                        found.append((here[0][0] - left, page.top + system.staves[a][0] - self.gap - top,
+                                      here[-1][1] - left, page.top + system.staves[b][1] + self.gap - top))
+        return found
 
     def _empty_at(self, event, i, row):
         """点在空小节里任何地方，都算点中那个休止符。"""
@@ -508,8 +564,9 @@ class StaffView:
     def _one(self):
         return self.selected[-1] if self.selected else None
 
-    def select(self, names, anchor=None, show=False):
+    def select(self, names, anchor=None, show=False, block=None):
         notes = self.app.document.notes
+        self.block = block
         if names:
             self._unpick()
         self.selected = [n for n in names if n in notes]
@@ -526,6 +583,14 @@ class StaffView:
         """左右方向键：选前一个或后一个音。"""
         self.typing = False
         if not self.selected:
+            return
+        if extend and self.block:            # 选着整个小节：多选或少选一个小节
+            a, b, first, last = self.block
+            row, m = self.cell
+            other = (last if first == m and (last > m or direction > 0) else first) + direction
+            if 0 <= other < len(self.app.document.parts[0].findall("measure")):
+                self.select_bars((row, m), (b if a == row else a, other))
+                self._reveal(next((n for n in self.selected if self.app.document.place[n][1] == other), None))
             return
         try:
             beside = (self.app.document.around if extend else self.app.document.beside)(self._one() if direction > 0 or extend else self.selected[0], direction)
@@ -561,6 +626,11 @@ class StaffView:
                 tied = any(x.get("type") == "start" for x in note.findall("tie"))
             words = t("{part}，第 {number} 小节，{what}", part=title.strip(), what=what,
                       number=document.measure(p, m).get("number", str(m + 1)))
+            if self.block:
+                a, b, first, last = self.block
+                rows = list(dict.fromkeys(document.title(p) for p, _ in document.table()[a:b + 1]))
+                words = t("{part}，选中第 {first} 到 {last} 小节" if first < last else "{part}，选中第 {first} 小节", first=self._number(first), last=self._number(last),
+                          part=rows[0] if len(rows) == 1 else t("{first} 到 {last}", first=rows[0], last=rows[-1]))
         self.about.configure(text=words)
         for value, key in self.keys.items():
             key.press({"dot": self.dots, "tie": tied, "staccato": short}.get(value, value == self.value) if name else False)
@@ -569,6 +639,9 @@ class StaffView:
     def _mark(self, steps=0):
         """给选中的音涂上颜色。steps 是正在拖动时移了几格。"""
         c = self.canvas
+        if self.block != self.tinted_block:  # 小节的底色画在音符下面，要整块重画
+            self.tinted_block = self.block
+            self._show(repaint=True)
         c.delete("mark")
         color, g, rests = shade(ACCENT), self.gap, {}
         for name in self.selected:
@@ -668,10 +741,15 @@ class StaffView:
         page, key = self.pages[i], (id(drawing), tuple(chosen))
         if self.tinted[0] != key:
             self.tinted = key, drawing.altered(lambda pieces, _: [replace(p, color=shade(ACCENT)) if k in chosen else p for k, p in enumerate(pieces)])
-        picture = paint(((right - left) * n, (bottom - top) * n), shade(CARD), [], [
+        picture = paint(((right - left) * n, (bottom - top) * n), shade(CARD), self._tinted_sheets(left, top, n), [
             (self.tinted[1], -left * n, (page.top + page.systems[r].top - begin * self.drawn - top) * n, self.drawn * n)], self.app.fonts)
         self.patches = self.patches[-60:] + [Picture(picture, self.canvas)]
         self.canvas.create_image(left, top, image=self.patches[-1], anchor="nw", tags="mark")
+
+    def _tinted_sheets(self, left, top, n):
+        """选中的小节的底色，给 paint 用。"""
+        color = blend(shade(CARD), shade(ACCENT), .14)
+        return [(*(round(v * n) for v in box), color, color) for box in self._tints(left, top)]
 
     def _pieces_in(self, place, kind, box):
         """画在 box（画布上的位置）里的这种符号：[第几个 Piece]。"""
@@ -716,6 +794,10 @@ class StaffView:
 
     def write(self, letter):
         """按音名：选中音符就改音高；选中休止符就写上去，接着按会一个一个往后写。"""
+        if self.block:                       # 选着整个小节：从第一个音写起，别的不动
+            value, dots = self.value, self.dots
+            self.select(self.selected[:1])
+            self.value, self.dots = value, dots
         document, name = self.app.document, self._one()
         value, dots = self.value, self.dots
         if name and self.typing:
@@ -743,12 +825,18 @@ class StaffView:
         if self.picked:
             self.delete_picked()
             return
-        names = list(self.selected)
-        self._edit(names, lambda d: d.delete(names), sound=False)
+        names, block, corner = list(self.selected), self.block, self.cell
+        if self._edit(names, lambda d: delete_bars(d, block) if block else d.delete(names), sound=False) and block:
+            self.select(names_in(self.app.document, block), block=block)
+            self.cell = corner
 
     def copy(self):
         if self.selected:
             try:
+                if self.block:
+                    self.app.clip = copy_bars(self.app.document, self.block)
+                    self.app.tell(t("复制了 {count} 个小节，点一下要贴的小节，按 Ctrl+V 粘贴；按 Ctrl+Shift+V 只粘贴歌词", count=self.app.clip.count))
+                    return True
                 self.app.clip = self.app.document.copy(self.selected)
                 self.app.tell(t("复制了 {count} 个音，选好位置按 Ctrl+V 粘贴；按 Ctrl+Shift+V 只粘贴歌词", count=sum(len(lane.items) for lane in self.app.clip)))
                 return True
@@ -761,14 +849,30 @@ class StaffView:
 
     def paste(self):
         self.typing = False
+        if isinstance(self.app.clip, Bars) and self.selected and (self.block or self._starts_bar(self.selected[0])):
+            clip, found = self.app.clip, []
+            row, first = (self.block[0], self.block[2]) if self.block else (self._row_of(self.selected[0]), self.app.document.place[self.selected[0]][1])
+
+            def paste(document):
+                found.append(paste_bars(document, row, first, clip))
+                return names_in(document, found[0])
+            if self._edit([True], paste, sound=False):
+                a, b, first, last = found[0]
+                self.select_bars((a, first), (b, last))
+                self.app.tell(t("贴好了，不对的话按 Ctrl+Z 撤回"))
+            return
         if self.app.clip and self.selected:
             name = self.selected[0]
-            self._edit([name], lambda d: d.paste(name, self.app.clip), sound=False)
+            self._edit([name], lambda d: d.paste(name, getattr(self.app.clip, "lanes", self.app.clip)), sound=False)
+
+    def _starts_bar(self, name):
+        note = self.app.document.notes[name]
+        return note.find("grace") is None and not self.app.document.event(name)[3].start
 
     def paste_lyrics(self):
         """只把复制的音上的歌词贴过来，音不动。"""
         self.typing, names, result = False, list(self.selected), []
-        clip = self.app.clip
+        clip = getattr(self.app.clip, "lanes", self.app.clip)
         if not any(notes[0].find("lyric") is not None for lane in clip for *_, inner in lane.items for _, notes in inner):
             self.app.tell(t("先选中有歌词的一段音（按住 Shift 点头尾），按 Ctrl+C，再点另一行的第一个音"))
             return
@@ -1219,7 +1323,8 @@ class StaffView:
         if self.titles[0] != key:
             self.titles = key, heading.lines(document.root, air, page.height / f)
         faces, drawn = {place: heading.font_of(place, self.app.fonts) for place in ("title", "people")}, {}
-        for x, y, size, side, words, bold, place in heading.spots(self.titles[1], page.width / f, air[0]):
+        for x, y, size, side, words, bold, place in heading.spots(self.titles[1], page.width / f, air[0],
+                                                                     lambda words, size: width_of(words, size, faces["people"])):
             key = words, size * f * n, faces[place], bold, shade(INK), shade(CARD)
             drawn[key] = self.headed.get(key) or Picture(picture_of(*key), c)
             c.create_image(x * f + {"start": -2, "end": 2}.get(side, 0), page.top + y * f, image=drawn[key], tags="title",
@@ -1307,7 +1412,25 @@ class StaffView:
         self._edit([self._one()], lambda d: d.add_measure(self._one()), sound=False)
 
     def delete_measure(self):
-        self._edit([self._one()], lambda d: d.delete_measure(self._one()), sound=False)
+        name, block = self._one(), self.block
+        if not block:
+            self._edit([name], lambda d: d.delete_measure(name), sound=False)
+            return
+
+        def cut(document):
+            chosen = []
+            for _ in range(block[2], block[3] + 1):      # 后面的一个个补上来
+                chosen = document.delete_measure(document.measure(0, block[2]).find("note").get("id"))
+            return chosen
+        self._edit([name], cut, sound=False)
+
+    def edit_pickup(self):
+        """设置弱起和不完全的最后一小节。"""
+        self.close_entry()
+        found = pickup.ask(self.app, self.app.document)
+        if found and found != pickup.lengths(self.app.document) and self._edit([True], lambda d: pickup.change(d, *found), sound=False, quick=False):
+            self.app.tell(t("小节的长短改好了，不对的话按 Ctrl+Z 撤回"))
+        self.canvas.focus_set()
 
     def change_sign(self, tag, there=None):
         """换调号（key）、拍号（time）或速度（tempo），或者整首移调（transpose）：弹出窗口选换成什么、从第几小节到第几小节。
@@ -1871,14 +1994,14 @@ class StaffView:
         c, page = self.canvas, self.pages[i]
         return page.top < c.canvasy(c.winfo_height()) and page.top + page.height > c.canvasy(0)
 
-    def _show(self, fresh=False, spare=0):
+    def _show(self, fresh=False, spare=0, repaint=False):
         """把看得见的那一块画出来。翻到别处、改了大小或者谱子变了（fresh）才要重画。spare 是下面多画多高。"""
         c = self.canvas
         if self.zooming or not self.pages:
             return
         wide, high = c.winfo_width(), c.winfo_height() + spare
         view = left, top, *_ = round(c.canvasx(0)), round(c.canvasy(0)), wide, high
-        if fresh or not self.shown or view[:3] != self.shown[:3] or high > self.shown[3]:
+        if fresh or repaint or not self.shown or view[:3] != self.shown[:3] or high > self.shown[3]:
             sheets, rows = [], []
             for i, page in enumerate(self.pages):
                 if not self._in_sight(i):
@@ -1891,7 +2014,7 @@ class StaffView:
                         rows.append((drawing, -left, y + system.top - begin * self.drawn, self.drawn))
             n = density()                    # 高清屏上，一个点要画 n 个像素
             picture = paint((wide * n, high * n), shade(PAGE), [(*(v * n for v in box), *colors) for *box, colors in
-                                                               ((*sheet[:4], sheet[4:]) for sheet in sheets)],
+                                                               ((*sheet[:4], sheet[4:]) for sheet in sheets)] + self._tinted_sheets(left, top, n),
                             [(drawing, x * n, y * n, scale * n) for drawing, x, y, scale in rows], self.app.fonts)
             if self.photo is None or self.photo.size != picture.size:
                 self.photo = Picture(picture, c)

@@ -354,6 +354,48 @@ class WindowTest(unittest.TestCase):
         panel.event_generate("<Escape>")
         self.assertFalse(panel.winfo_exists())
 
+    def test_a_click_on_an_empty_spot_selects_the_bar(self):
+        """点五线谱空白处选中整个小节；按住 Shift 选一块；复制、粘贴、删除都按小节来。"""
+        app, staff = self.app, self.app.staff
+        self.wait(lambda: not staff.busy, 10)
+        document, before = app.document, app.document.version
+
+        def spot(k, m):
+            i, r = next((i, r) for i, page in enumerate(staff.pages) for r, bars in enumerate(page.bars) if m in bars)
+            page = staff.pages[i]
+            system = page.systems[r]
+            right, top = system.measures[page.bars[r].index(m)][1], system.staves[k][0]
+            staff._look_at(y=page.top + system.top - 100)
+            staff._show()
+            return round(right - 2 - staff.canvas.canvasx(0)), round(page.top + top + .5 * staff.gap - staff.canvas.canvasy(0))
+        _, y = spot(1, 0)
+        with mock.patch.object(app, "rename_part") as asked:             # 点声部的名字
+            self.click(staff.canvas, staff.pages[0].systems[0].left - 2 * staff.gap - staff.canvas.canvasx(0), y)
+        asked.assert_called_once_with(1)
+        self.click(staff.canvas, *spot(0, 1))
+        self.assertEqual(staff.block, (0, 0, 1, 1))
+        self.assertEqual({document.place[n] for n in staff.selected}, {(0, 1)})
+        x, y = spot(1, 2)
+        staff.canvas.event_generate("<Button-1>", x=x, y=y, state=1)
+        staff.canvas.event_generate("<ButtonRelease-1>", x=x, y=y, state=1)
+        self.assertEqual(staff.block, (0, 1, 1, 2))
+        self.assertTrue(staff._tints(0, 0))
+        tunes = lambda k, m: [n.findtext("pitch/step") for n in document.measure(document.table()[k][0], m).findall("note")]
+        given = [tunes(k, m) for k in (0, 1) for m in (1, 2)]
+        staff.copy()
+        self.click(staff.canvas, *spot(0, 0))
+        staff.paste()
+        self.assertEqual(staff.block, (0, 1, 0, 1))
+        self.assertEqual([tunes(k, m) for k in (0, 1) for m in (0, 1)], given)
+        staff.delete()
+        self.assertEqual(staff.block, (0, 1, 0, 1))
+        self.assertFalse(any(document.notes[n].find("pitch") is not None for n in staff.selected))
+        staff.select([])
+        self.assertFalse(staff._tints(0, 0))
+        while app.document.version != before:
+            app.undo(-1)
+        self.wait(lambda: not staff.busy, 10)
+
     def test_marks_and_repeats_panels(self):
         """面板里的按钮点了有用；设了 CHECK_PICTURES 就截图，好看看 Windows 上的字。"""
         staff, name = self.app.staff, self.notes[6]

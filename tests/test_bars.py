@@ -1,0 +1,117 @@
+"""整个小节复制粘贴，弱起和不完全的最后一小节。"""
+import unittest
+from fractions import Fraction
+from pathlib import Path
+
+from choir_singer import bars, blank, pickup
+from choir_singer.check import _split
+from choir_singer.document import Document, EditError
+from choir_singer.marks import marks, set_dynamic
+from choir_singer.score import load_tree, read_tree
+from choir_singer.signatures import _length
+
+EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
+
+
+def sounds(document, p, first, last):
+    """这几个小节里的音：[(第几小节, 从哪里开始, 多长, 音高)]。"""
+    found = []
+    for m in range(first, last + 1):
+        measure, unit = document.measure(p, m), document.divisions(p, m)
+        for voice in sorted({n.findtext("voice") or "1" for n in measure.findall("note")}):
+            found += [(m - first, Fraction(e.start, unit), Fraction(e.length, unit), [(n.findtext("pitch/step"), n.findtext("pitch/octave")) for n in e.notes])
+                      for e in document.events(measure, voice) if not e.rest]
+    return found
+
+
+class BarsTest(unittest.TestCase):
+    def setUp(self):
+        self.d = Document(load_tree(EXAMPLE))
+        self.rows = len(self.d.table())
+
+    def paste(self, row, first, clip):
+        found = []
+        self.d.change(lambda: (found.append(bars.paste_bars(self.d, row, first, clip)), bars.names(self.d, found[0]))[1])
+        self.assertEqual(read_tree(self.d.root).warnings, [])
+        return found[0]
+
+    def test_bars_are_copied_with_their_dynamics(self):
+        d = self.d
+        d.change(set_dynamic, d, [d.measure(0, 1).find("note").get("id")], "ff")
+        clip, before = bars.copy_bars(d, (0, self.rows - 1, 1, 2)), [sounds(d, p, 1, 2) for p in range(len(d.parts))]
+        self.assertEqual(self.paste(0, 5, clip), (0, self.rows - 1, 5, 6))
+        self.assertEqual([sounds(d, p, 5, 6) for p in range(len(d.parts))], before)
+        loud = lambda m: [mark.text for mark in marks(d, 0) if mark.kind == "dynamics" and mark.start[0] == m]
+        self.assertEqual((loud(5), loud(1)), (["ff"], ["ff"]))
+        self.paste(0, 5, clip)               # 再贴一次，记号不会变成两个
+        self.assertEqual(loud(5), ["ff"])
+
+    def test_bars_are_added_at_the_end(self):
+        d, many = self.d, len(self.d.parts[0].findall("measure"))
+        clip, before = bars.copy_bars(d, (0, 0, 0, 2)), sounds(d, 0, 0, 2)
+        self.paste(1, many - 1, clip)
+        self.assertEqual(len(d.parts[0].findall("measure")), many + 2)
+        self.assertEqual(sounds(d, 1, many - 1, many + 1), before)
+
+    def test_deleted_bars_are_empty_and_too_few_staves_say_so(self):
+        d = self.d
+        clip = bars.copy_bars(d, (0, self.rows - 1, 1, 1))
+        d.change(bars.delete_bars, d, (0, 1, 1, 2))
+        self.assertEqual(sounds(d, 0, 1, 2) + sounds(d, 1, 1, 2), [])
+        self.assertTrue(sounds(d, 2, 1, 2))
+        with self.assertRaises(EditError):
+            self.paste(1, 0, clip)
+
+
+class PickupTest(unittest.TestCase):
+    def numbers(self, d):
+        return [(x.get("number"), x.get("implicit")) for x in d.parts[-1].findall("measure")]
+
+    def test_a_pickup_goes_in_front_and_comes_off_again(self):
+        d = Document(load_tree(EXAMPLE))
+        many, before = len(d.parts[0].findall("measure")), [sounds(d, p, 0, 3) for p in range(len(d.parts))]
+        speed = [n.start for n in read_tree(d.root).lines[0].notes][:4]
+        d.change(pickup.change, d, Fraction(1), None)
+        self.assertEqual((pickup.lengths(d)[0], len(d.parts[0].findall("measure"))), (1, many + 1))
+        self.assertEqual(self.numbers(d)[:2], [("0", "yes"), ("1", None)])
+        self.assertEqual([sounds(d, p, 1, 4) for p in range(len(d.parts))], before)
+        self.assertEqual((d.meter(0, 1), d.key(0, 1)), ((4, 4), d.key(0, 0)))
+        later = [n.start for n in read_tree(d.root).lines[0].notes][:4]
+        self.assertEqual(len({round(b - a, 6) for a, b in zip(speed, later)}), 1)
+        d.change(d.write_note, d.measure(0, 0).find("note").get("id"), "G", "quarter")
+        with self.assertRaises(EditError):   # 有音，不能再缩短
+            d.change(pickup.change, d, Fraction(1, 2), None)
+        d.change(pickup.change, d, None, None)
+        self.assertEqual((pickup.lengths(d)[0], self.numbers(d)[0]), (None, ("1", None)))
+        self.assertEqual(sounds(d, 0, 0, 0)[0][1], 3)
+        d.change(pickup.change, d, Fraction(1), None)        # 前面空着三拍，直接去掉
+        self.assertEqual((len(d.parts[0].findall("measure")), sounds(d, 0, 0, 0)[0][1]), (many + 1, 0))
+
+    def test_the_last_long_note_is_shortened(self):
+        d = Document(blank.make(blank.KINDS["男声四部"], bars=3))
+        last = d.measure(0, 2).find("note").get("id")
+        d.change(d.write_note, last, "C", "whole")
+        self.assertTrue(pickup.fits(d, 3))
+        d.change(pickup.change, d, Fraction(1), Fraction(3))
+        self.assertEqual(sounds(d, 0, 2, 2)[0][1:3], (0, 3))
+        self.assertEqual(self.numbers(d), [("0", "yes"), ("1", None), ("2", "yes")])
+        self.assertTrue(d.measure(0, 2).find("barline") is not None)
+        self.assertTrue(_split([(0, 1), (0, 4), (0, 3)], 2, 4))
+        first, = d.change(d.write_note, d.measure(1, 2).find("note").get("id"), "C", "quarter")
+        d.change(d.write_note, d.around(first, 1), "C", "quarter")           # 第二拍也有音：缩不到一拍
+        self.assertFalse(pickup.fits(d, 1))
+        with self.assertRaises(EditError):
+            d.change(pickup.change, d, Fraction(1), Fraction(1))
+
+    def test_a_new_score_with_a_pickup(self):
+        for meter, start in ((4, 4), Fraction(1)), ((6, 8), Fraction(1, 2)), ((3, 4), Fraction(3, 2)):
+            for parts in blank.KINDS.values():
+                d = Document(blank.make(parts, "送别", meter=meter, bars=5, start=start))
+                self.assertEqual([_length(d, m) for m in (0, 1, 5)], [start, Fraction(4 * meter[0], meter[1]), Fraction(4 * meter[0], meter[1]) - start])
+                score = read_tree(d.root)
+                self.assertEqual((score.warnings, len(score.bars)), ([], 6))
+                self.assertEqual(d.meter(0, 3), meter)
+
+
+if __name__ == "__main__":
+    unittest.main()

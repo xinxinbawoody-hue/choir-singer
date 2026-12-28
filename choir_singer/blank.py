@@ -5,7 +5,7 @@ from fractions import Fraction
 
 import customtkinter as ctk
 
-from . import heading, marks, settings
+from . import heading, marks, pickup, settings
 from .document import Document
 from .i18n import t
 from .popup import Dialog
@@ -27,8 +27,8 @@ KINDS = {                                    # 有哪些声部：[(名字, 谱�
 MOST = 300                                   # 最多一次建多少小节
 
 
-def make(parts, title="", composer="", fifths=0, meter=(4, 4), bpm=90, bars=16):
-    """返回一份空白谱子的 MusicXML。"""
+def make(parts, title="", composer="", fifths=0, meter=(4, 4), bpm=90, bars=16, start=0):
+    """返回一份空白谱子的 MusicXML。start 是弱起有几拍（四分音符算一拍），不算在 bars 里；最后一小节就少这几拍。"""
     root = ET.Element("score-partwise", version="4.0")
     listed = ET.SubElement(root, "part-list")
     singers = sum(clef is not None for _, clef in parts)
@@ -62,6 +62,12 @@ def make(parts, title="", composer="", fifths=0, meter=(4, 4), bpm=90, bars=16):
                     ET.SubElement(note, "staff").text = str(staff)
         ET.SubElement(ET.SubElement(measure, "barline", location="right"), "bar-style").text = "light-heavy"
     document = Document(root)
+    if start:
+        pickup._add_first(document, start)
+        document._index()
+        for measure in root.findall("part/measure[1]"):
+            measure.set("implicit", "yes")
+        pickup.set_ending(document, pickup.full(document, 0) - start)
     marks.set_tempo(document, (0, Fraction(0)), bpm)
     if title or composer:
         heading.write(document, dict.fromkeys(heading.FIELDS, "") | dict(title=title, composer=composer))
@@ -139,14 +145,27 @@ def ask(app):
     bars.pack(side="left")
     app._label(row, t("不够的话，写着写着可以再加"), 12, color=SOFT).pack(side="left", padx=10)
     put(6, "小节数", row)
+    row = ctk.CTkFrame(page, fg_color="transparent")
+    early = entry("0", 70, row)
+    early.pack(side="left")
+    app._label(row, t("拍；没有弱起就写 0。最后一小节会相应少几拍"), 12, color=SOFT).pack(side="left", padx=10)
+    put(7, "弱起", row)
     problem = app._label(page, size=12, color=SOFT)
-    problem.grid(row=7, column=1, sticky="w")
+    problem.grid(row=8, column=1, sticky="w")
+
+    def start():
+        """弱起有几拍，四分音符算一拍；写得不对就是 None。"""
+        beats, count = read_meter(meter.get()), _number(early, 0, 32)
+        if beats is None or count is None or count * 4 != int(count * 4) or count >= beats[0] or (beats[1] == 16 and count * 2 != int(count * 2)):
+            return None
+        return Fraction(count) * Fraction(4, beats[1])
 
     def check():
         count = _number(bars, 1, MOST)
         wrong = (t("拍号要写成 4/4 这样") if read_meter(meter.get()) is None else
                  t("速度要在 20 到 400 之间") if _number(speed, 20, 400) is None else
-                 t("小节数要在 1 到 {most} 之间", most=MOST) if count is None or count != int(count) else "")
+                 t("小节数要在 1 到 {most} 之间", most=MOST) if count is None or count != int(count) else
+                 t("弱起要比一小节短，例如 1 或者 0.5 拍") if start() is None else "")
         problem.configure(text=wrong)
         go.configure(state="disabled" if wrong else "normal")
         return not wrong
@@ -156,11 +175,11 @@ def ask(app):
             settings.put("new_score", chosen[0])
             words = title.get().strip()
             answer.append((words, make(KINDS[kinds[chosen[0]]], words, composer.get().strip(), keys[chosen[1]], read_meter(meter.get()),
-                                       _number(speed, 20, 400), int(_number(bars, 1, MOST)))))
+                                       _number(speed, 20, 400), int(_number(bars, 1, MOST)), start())))
             box.destroy()
 
     buttons = ctk.CTkFrame(page, fg_color="transparent")
-    buttons.grid(row=8, column=0, columnspan=2, sticky="ew", pady=(14, 0))
+    buttons.grid(row=9, column=0, columnspan=2, sticky="ew", pady=(14, 0))
     go = app._button(buttons, t("新建"), finish, main=True, width=120)
     go.pack(side="right")
     app._button(buttons, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
