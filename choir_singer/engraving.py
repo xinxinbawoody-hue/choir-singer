@@ -4,6 +4,7 @@
 """
 import base64
 import copy
+import math
 import multiprocessing
 import os
 import queue
@@ -19,6 +20,7 @@ from . import heading
 from .document import own_break, word_down
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, single
+from .spacing import TOP
 
 LINK = "{http://www.w3.org/1999/xlink}href"
 SVG = "{http://www.w3.org/2000/svg}"
@@ -30,8 +32,8 @@ LOUD = {"E520": "p", "E521": "m", "E522": "f", "E523": "r", "E524": "s", "E525":
 GAP = .18                                    # 五线谱两条线的距离，是大小的几倍
 SCALE = 38                                   # Verovio 的大小；看着多大由界面另外放大
 PEDAL_GAP = 136                              # 前后两条踏板线之间至少隔多少（SVG 里的单位）
-SIDE = 180                                   # 左右两边留多少空（排版软件的单位）
-BOTTOM = 80                                  # 一页最下面留多少空
+HANGING = 62                                 # 五线谱下面还有力度记号之类的时候，它们离纸边最少多远
+BOTTOM = 84                                  # 一页最下面留多少空
 SPACE = 180                                  # 两条线之间的距离（SVG 里的单位）
 LYRIC_AIR = 70                               # 歌词和上面的符干、符头之间至少隔多少（SVG 里的单位）
 ABOVE = 29.6                                 # 每行谱上面留多少地方给速度、排练号这些
@@ -78,7 +80,9 @@ class Page:
 
     def spread(self, last):
         """一页没排满，就把各行谱之间拉开一点。返回每一行往下移了多少。最后一页不用。"""
-        room = self.height - BOTTOM - self.systems[-1].bottom if self.systems else 0
+        end = len(self.systems) - 1
+        low = max([m[6] for m in self.marks if m[1] == end] + [y for _, y, r in self.spots.values() if r == end], default=0)       # 挂在最下面的力度记号这些
+        room = min(self.height - BOTTOM - self.systems[-1].bottom, self.height - HANGING - low) if self.systems else 0
         step = 0 if last or len(self.systems) < 2 else min(max(room / (len(self.systems) - 1), 0), 200)
         downs = [step * r for r in range(len(self.systems))]
         for s, down in zip(self.systems, downs):
@@ -160,19 +164,20 @@ def _closing_words(part):
                 item.insert(list(item).index(kinds[-1]) + 1, offset)
 
 
-def _room(top):
-    """要让第一条线在 top 那里，得放几行占位置的字、下面再空多少。"""
-    count, start = (1, 93.9) if top <= 176 else (3, 120.7)
-    return count, min(max((top - start) / 3.42, 0), 24)
+def _room(top, margin):
+    """要让第一条线在 top 那里（上面留的是 margin），得放几行占位置的字、下面再空多少。一行占 13.4，空的地方一格 3.42，最多 24 格。"""
+    start = 36.9 + margin * SCALE / 100
+    count = min(max(math.ceil((top - start - 82) / 13.4), 0) + 1, 24)
+    return count, min(max((top - start - 13.4 * (count - 1)) / 3.42, 0), 24)
 
 
-def _make_room(root, top):
+def _make_room(root, count):
     """给谱头留位置。Verovio 只能用字把第一页往下推，所以放几个占位置的字，画的时候再去掉。"""
     before = next(i for i, x in enumerate(root) if x.tag == "part-list")
-    for k in range(_room(top)[0] if top else 0):
+    for k in range(count):
         credit = ET.Element("credit", page="1")
         ET.SubElement(credit, "credit-words", {
-            "default-x": "600", "default-y": str(1500 - 100 * k), "justify": "center", "valign": ("top", "middle", "bottom")[k]}).text = "x"
+            "default-x": "600", "default-y": str(1500 - 100 * k), "justify": "center", "valign": "top"}).text = "x"
         root.insert(before, credit)
     return root
 
@@ -611,9 +616,9 @@ def _work(asked, done):
         tools.setOptions(dict(
             pageWidth=width, pageHeight=height, adjustPageHeight=False, scale=SCALE, xmlIdSeed=1,
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
-            pageMarginLeft=SIDE, pageMarginRight=SIDE, pageMarginTop=150, pageMarginBottom=110, minLastJustification=.8, measureMinWidth=30,
+            pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            fontText=measured(look[3][1])) | dict(look[0]) | options)
+            fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k != "heading"} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
@@ -646,9 +651,11 @@ def _work(asked, done):
     def pages_of(xml, look, stop=lambda: False):
         """排好的每一页，和每一行在哪张 Sheet 里。stop 说不用排了，就返回 None。"""
         root = xml.tree()
-        top, moved = heading.staff_top(root), words_down(root)
-        load(_make_room(tidy(root), top), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none",
-             bottomMarginHeader=_room(top)[1] if top else 0)
+        options = dict(look[0])
+        margin = options["pageMarginTop"]
+        top, moved = heading.staff_top(root, (margin / TOP, options["heading"]), look[4][1] * SCALE / 100), words_down(root)
+        count, below = _room(top, margin) if top else (0, 0)
+        load(_make_room(tidy(root), count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below)
         pages, sheets = [], {}
         for i in range(tools.getPageCount()):
             if stop():

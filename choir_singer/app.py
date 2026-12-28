@@ -41,7 +41,7 @@ from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
 from .staffview import NoteKey, StaffView
-from .system import CTRL, MAC, Curtain, fill_back, in_front, keep_input_method_out, keep_still, no_black, sweep, turned
+from .system import CTRL, MAC, Curtain, fill_back, give_way, in_front, keep_input_method_out, keep_still, no_black, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, fold, on_recolor, set_look, shade)
@@ -1652,13 +1652,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         path = Path(path) if path.lower().endswith(".pdf") else Path(path + ".pdf")
         document, size, chosen, words = self.document, self.paper.points, self.fonts, heading.read(self.document.root)
-        lines, faces = heading.lines(document.root), {place: heading.font_of(place, chosen) for place in ("title", "people")}
+        air, faces = self.spacing.air, {place: heading.font_of(place, chosen) for place in ("title", "people")}
 
         def finish(pages):
             try:
                 if pages is None:
                     raise OSError(t("五线谱没有排出来"))
-                save_pdf(path, pages, size, [(*spot, faces[place]) for *spot, place in heading.spots(lines, pages[0][0].width)], chosen,
+                save_pdf(path, pages, size, [(*spot, faces[place]) for *spot, place in heading.spots(
+                    heading.lines(document.root, air, pages[0][0].height), pages[0][0].width, air[0])], chosen,
                          words["title"].replace("\n", " ") or path.stem, words["composer"].replace("\n", " "))
             except OSError as e:             # 最常见的是同名的 PDF 正开着
                 messagebox.showerror(t("合唱谱演唱"), t("PDF 没有存成。如果同名的 PDF 正开着，请先关掉它再试。") + f"\n\n{e}")
@@ -2489,6 +2490,7 @@ class Errands:
                 self.jobs.pop(key, None)
 
     def _work(self):
+        give_way()
         while True:
             with self.lock:
                 if not self.jobs:

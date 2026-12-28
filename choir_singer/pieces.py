@@ -6,6 +6,8 @@
 import re
 from dataclasses import dataclass, replace
 
+from . import beams
+
 SPACE = 180                                  # 五线谱两条线之间的距离，下面的数都是这个单位
 HEAD = .72                                   # 平常的音符放大多少；倚音要小一些
 STEM = 3.5 * SPACE                           # 符干多长
@@ -30,21 +32,21 @@ SIGNS = {
 class Piece:
     """一样东西。numbers 是它的坐标：
 
-    glyph（符号）：x, y, 放大多少；line（直线）：x0, y0, x1, y1, 多粗；oval（附点）：x, y, 横竖半径, 边多粗；path（延音线）：一串 x, y。
+    glyph（符号）：x, y, 放大多少；line（直线）：x0, y0, x1, y1, 多粗；oval（附点）：x, y, 横竖半径, 边多粗；path（延音线）和 poly（符杠）：一串 x, y。
     """
-    kind: str                                # head、rest、stem、flag、sign、dot、ledger、tie 或 dynam
+    kind: str                                # head、rest、stem、flag、sign、dot、ledger、tie、bar（符杠）或 dynam
     owners: tuple                            # 属于哪些音；和弦的符干属于好几个
     staff: int                               # 第几条五线谱；不知道是 -1
-    shape: str                               # glyph、line、oval 或 path
+    shape: str                               # glyph、line、oval、path 或 poly
     numbers: tuple
     glyph: tuple = ()                        # (轮廓, 变换)；path 是 (写法, 多粗)，坐标的地方是 {}
-    beamed: bool = False
+    beam: int = 0                            # 符干和横杠属于第几组连着的音；0 是没有连着
     color: str = ""                          # 平常是空的，跟别的一样黑
 
     def moved(self, dy):
         n = self.numbers
         n = {"glyph": lambda: (n[0], n[1] + dy, *n[2:]), "oval": lambda: (n[0], n[1] + dy, *n[2:]), "line": lambda: (n[0], n[1] + dy, n[2], n[3] + dy, n[4]),
-             "path": lambda: tuple(v + dy if i % 2 else v for i, v in enumerate(n))}[self.shape]()
+             "path": lambda: tuple(v + dy if i % 2 else v for i, v in enumerate(n))}["path" if self.shape == "poly" else self.shape]()
         return replace(self, numbers=n)
 
 
@@ -82,10 +84,11 @@ def _ledgers(heads, k, staff):
     return [Piece("ledger", (), k, "line", (min(xs) + LEDGER[0], y, max(xs) + LEDGER[1], y, LEDGER[2])) for y, xs in lines.items()]
 
 
-def shift(pieces, staves, changes):
-    """把一些音挪到新的高度。changes 是 {音: (往下几个半格, 新的升降号)}，staves 是每条五线谱的 (最上面一条线, 最下面一条线)。返回新的一组。"""
+def shift(pieces, staves, changes, stems={}):
+    """把一些音挪到新的高度。changes 是 {音: (往下几个半格, 新的升降号)}，staves 是每条五线谱的 (最上面一条线, 最下面一条线)，
+    stems 是谱子里写明了符干方向的音：{音: "up" 或 "down"}。返回新的一组。"""
     was = [p.numbers[:2] for p in pieces if p.kind == "head"]
-    pieces = list(pieces)
+    pieces = origin = list(pieces)
     events = {}                              # 和弦里的音一起管：(音, ...) -> 里面改了的
     for name in changes:
         mine = [p.owners for p in pieces if name in p.owners]
@@ -133,7 +136,7 @@ def shift(pieces, staves, changes):
             root = (new[0] - old[0]) if down else (new[-1] - old[-1])        # 从离另一头最远的那个音画起
             if small:
                 stem, flags = stem.moved(root), [p.moved(root) for p in flags]
-            elif stem.beamed:                # 连着的横杠还没有动
+            elif stem.beam:                  # 另一头等横杠定了再说，见 _beams
                 stem = replace(stem, numbers=(x0, y0 + root, x1, y1, thick))
             else:
                 turn = len(heads) == 1 and not flags and down == _rule_down(old[0], staff)
@@ -149,6 +152,7 @@ def shift(pieces, staves, changes):
         moves += [(p.numbers[0], before[p.owners[0]], dy[p.owners[0]], flipped) for p in heads if dy[p.owners[0]] or flipped]
         if not small:
             crossed.setdefault(k, set()).update(p.numbers[0] for p in heads)
+    pieces, moves = _beams(origin, pieces, staves, moves, stems)
     for k, xs in crossed.items():
         near = lambda left, right: any(left < x + LEDGER[1] and right > x + LEDGER[0] for x in xs)
         pieces = [p for p in pieces if not (p.kind == "ledger" and p.staff == k and near(p.numbers[0], p.numbers[2]))]
@@ -163,12 +167,73 @@ def shift(pieces, staves, changes):
     return [_tied(p, was, moves) if p.kind == "tie" else p for p in pieces]
 
 
+def _beams(origin, pieces, staves, moves, stems):
+    """动过的音要是连着横杠，把横杠和这一组的符干都换到新的地方。origin 是动以前的。"""
+    places = lambda some: {p.owners: p for p in some if p.kind == "stem" and p.beam}
+    before, after = places(origin), places(pieces)
+    heads = [{p.owners[0]: p for p in some if p.kind == "head"} for some in (origin, pieces)]
+    done = {}
+    for beam in {p.beam for owners, p in before.items() if any(heads[0][n] != heads[1][n] for n in owners if n in heads[0])}:
+        group = sorted((p for p in before.values() if p.beam == beam), key=lambda p: p.numbers[0])
+        bars = [p for p in origin if p.kind == "bar" and p.beam == beam]
+        own = [[found[n] for n in p.owners if n in found] for found in heads for p in group]
+        downs = {p.numbers[3] > p.numbers[1] for p in group}
+        if len(group) < 2 or not bars or not all(own) or len(downs) > 1 or own[0][0].numbers[2] < HEAD - .01 or len({p.staff for p in group}) > 1:
+            continue
+        up, top, main = -1 if downs.pop() else 1, staves[group[0].staff][0], bars[0].numbers
+        slope = (main[3] - main[1]) / (main[2] - main[0])
+        edge = lambda x: main[1] + slope * (x - main[0])                     # 横杠外面那条边，y 朝下
+        black = round(abs(main[5] - main[3]))
+        away = lambda p: round(abs(p.numbers[1] - edge(p.numbers[0])))       # 这一条离最外面那条多远
+        white = min((away(p) for p in bars if away(p) > black), default=black * 1.5) - black
+        covers = lambda p, x: min(p.numbers[::2]) - 15 <= x <= max(p.numbers[::2]) + 15
+        xs = [round(p.numbers[0]) for p in group]
+        many = [len({round(away(p) / 20) for p in bars if covers(p, x)}) for x in xs]
+        if not all(1 <= n <= 8 for n in many):
+            continue
+        old, new = ([beams.Stand(x, *(round(top - f(h.numbers[1] for h in hs)) for f in (min, max)), n) for x, hs, n in zip(xs, some, many)]
+                    for some in (own[:len(group)], own[len(group):]))
+        told = {stems[n] for p in group for n in p.owners if n in stems}
+        turned = up if len(told) > 1 or not told and beams.place(old) != up else beams.place(new) if not told else 1 if "up" in told else -1
+        drawn = [top - edge(x) for x in (xs[0], xs[-1])]
+        y, tilt = beams.line(old, up, black, white)
+        extra = [d - v for d, v in zip(drawn, (y, y + tilt * (xs[-1] - xs[0])))]             # 平常是零；让开了别的东西就不是
+        aside = 0
+        if turned != up:
+            aside, extra = round(2 * (own[0][0].numbers[0] - xs[0]) + 226), (0, 0)
+            for s in new:
+                s.x += aside
+        y, tilt = beams.line(new, turned, black, white)
+        y, tilt = y + extra[0], tilt + (extra[1] - extra[0]) / (xs[-1] - xs[0])
+        fresh = lambda x: top - (y + tilt * (x - xs[0]))                     # 新的那条边
+        change = lambda x, v: fresh(x) + (v - edge(x)) * (1 if turned == up else -1)
+        for p in bars:
+            done[id(p)] = replace(p, numbers=tuple(round(change(p.numbers[i - 1], v)) if i % 2 else v + aside for i, v in enumerate(p.numbers)))
+        for p in group:
+            now = after[p.owners]
+            x0, y0, x1, y1, thick = now.numbers
+            if turned != up:                 # 从和弦另一头的音画起
+                was, here = ([found[n].numbers[1] for n in p.owners] for found in heads)
+                root = (max if up > 0 else min)(was) - p.numbers[1]
+                y0 = (min if up > 0 else max)(here) + root
+            done[id(now)] = replace(now, numbers=(x0 + aside, y0, x1 + aside, round(change(x0, p.numbers[3])), thick))
+        if turned != up:
+            names = [n for p in group for n in p.owners]
+            spots = {heads[0][n].numbers[:2] for n in names}
+            moves = [m for m in moves if m[:2] not in spots] + [
+                (*heads[0][n].numbers[:2], heads[1][n].numbers[1] - heads[0][n].numbers[1], True) for n in names]
+    return [done.get(id(p), p) for p in pieces], moves
+
+
 TIES = ((271, 45), (108, 140), (271, 200), (271, 110), (361, 45), (600, 45))              # 延音线从符头右边、上下多远开始：平常、很短、让开别的、有附点
 
 
 def _tied(tie, heads, moves):
     """延音线跟着它两头的音走。heads 是动以前的符头。"""
     n = tie.numbers
+    if not any(n[0] - 1000 < move[0] < n[6] + 1000 for move in moves):       # 动过的音离得远，不用细看
+        return tie
+    heads = [head for head in heads if n[0] - 1000 < head[0] < n[6] + 1000]
     for x, y, side in ((n[0], n[1], 1), (n[6], n[7], -1)):
         def far(head):                       # 结尾的地方和开头左右对称
             dx, dy = (x - head[0]) if side > 0 else (head[0] + 226 - x), abs(y - head[1])

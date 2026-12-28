@@ -18,6 +18,7 @@ from .i18n import t
 from .lyrics import to_sounds
 from .mixer import Track
 from .singer import SR, Bank, split_phrases
+from .system import give_way
 from .voices import VOICES
 
 
@@ -82,6 +83,7 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
     piece 每唱好一句就收到 (第几个声部, 这一句从几秒, 到几秒, 声音从几秒开始, 只有这一句的音轨)，不用等整个声部；wanted 说哪些句子不要。
     给了 near（第几秒），就先唱那附近的、wanted 要的句子，再从头把每个声部做完整。
     """
+    give_way()
     progress(0, t("正在准备声音……"))
     length = int((seconds + 3) * SR)
     banks = {v: load_bank(v) for v in {j.voice for j in jobs if not j.line.piano}}
@@ -98,7 +100,7 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
     keys = [[_same(job, *p) for p in plan] for job, plan in zip(jobs, plans)]
     left = Counter(k for ks in keys for k in ks)
     # 每一句是一件独立的活，按顺序排队，几句同时唱
-    pool = ThreadPoolExecutor(min(_together(os.cpu_count() or 2, _free_memory()), most))
+    pool = ThreadPoolExecutor(min(_together(os.cpu_count() or 2, _free_memory()), most), initializer=give_way)
     work = {}
     order = [(index, k) for index, plan in enumerate(plans) for k in range(len(plan))]
     first, span = [], lambda index, k: (plans[index][k][0][0].start, plans[index][k][0][-1].end)

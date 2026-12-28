@@ -647,7 +647,9 @@ class StaffView:
         for place, changes in rows.items():
             if place in self.rows:
                 drawing, begin = self.rows[place]
-                self.rows[place] = drawing.altered(lambda pieces, staves: shift(pieces, staves, changes)), begin
+                notes = self.app.document.notes
+                stems = {n: notes[n].findtext("stem") for n in self.pages[place[0]].spots if n in notes and notes[n].findtext("stem") in ("up", "down")}
+                self.rows[place] = drawing.altered(lambda pieces, staves: shift(pieces, staves, changes, stems)), begin
         if rows:
             self.shown = None                # 下次 _show 重画
         return bool(rows)
@@ -1212,11 +1214,12 @@ class StaffView:
         c.delete("title")
         if not self.pages:
             return
-        if self.titles[0] != document.version:
-            self.titles = document.version, heading.lines(document.root)
-        page, f, n = self.pages[0], self.drawn, density()
+        page, f, n, air = self.pages[0], self.drawn, density(), self.app.spacing.air
+        key = document.version, air, round(page.height / f)
+        if self.titles[0] != key:
+            self.titles = key, heading.lines(document.root, air, page.height / f)
         faces, drawn = {place: heading.font_of(place, self.app.fonts) for place in ("title", "people")}, {}
-        for x, y, size, side, words, bold, place in heading.spots(self.titles[1], page.width / f):
+        for x, y, size, side, words, bold, place in heading.spots(self.titles[1], page.width / f, air[0]):
             key = words, size * f * n, faces[place], bold, shade(INK), shade(CARD)
             drawn[key] = self.headed.get(key) or Picture(picture_of(*key), c)
             c.create_image(x * f + {"start": -2, "end": 2}.get(side, 0), page.top + y * f, image=drawn[key], tags="title",

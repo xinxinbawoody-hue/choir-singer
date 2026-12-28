@@ -9,15 +9,18 @@ from .popup import Dialog, close
 from .theme import ACCENT, EDGE, INK, PRESSED, SOFT
 
 OLD = 55, 100, 160, 230                      # 以前“歌词间距”的四档，相当于现在的百分之几
+SIDE, TOP = 236, 200                         # 100% 时，纸的左右和上面留多少（排版软件的单位）
 LINE = 1.22                                  # 100% 时，一段歌词占字的几倍高
 # (名字, Spacing 里的哪一项, 最小, 最大)
-KINDS = (("歌词字间距", "words", 20, 300), ("歌词大小", "lyric", 70, 150), ("多段歌词的行距", "verses", 85, 200),
+KINDS = (("页边距", "margins", 50, 160), ("标题上下的距离", "heading", 50, 200), ("歌词字间距", "words", 20, 300), ("歌词大小", "lyric", 70, 150), ("多段歌词的行距", "verses", 85, 200),
          ("音符疏密", "notes", 60, 200), ("五线谱之间", "staves", 60, 300), ("一行谱和一行谱之间", "systems", 50, 500))
 
 
 @dataclass(frozen=True)
 class Spacing:
     """每一项都是平常的百分之几。"""
+    margins: int = 100
+    heading: int = 100
     words: int = 100
     lyric: int = 100
     verses: int = 100
@@ -28,10 +31,17 @@ class Spacing:
 
     @property
     def options(self):
-        """告诉排版软件的几个数：((名字, 数), ...)。"""
-        return (("lyricWordSpace", 2.2 * self.words / 100), ("lyricSize", 4.5 * self.lyric / 100), ("lyricHeightFactor", LINE * self.verses / 100),
+        """告诉排版软件的几个数：((名字, 数), ...)。heading 是给谱头的，见 engraving 的 load。"""
+        side = round(SIDE * self.margins / 100)
+        return (("pageMarginLeft", side), ("pageMarginRight", side), ("pageMarginTop", round(TOP * self.margins / 100)), ("heading", self.heading / 100),
+                ("lyricWordSpace", 2.2 * self.words / 100), ("lyricSize", 4.5 * self.lyric / 100), ("lyricHeightFactor", LINE * self.verses / 100),
                 ("spacingLinear", .38 * self.notes / 100), ("spacingStaff", round(14 * self.staves / 100)), ("spacingBracketGroup", round(14 * self.staves / 100)),
                 ("spacingSystem", round(6 * self.systems / 100)), ("mnumInterval", int(self.numbers)))
+
+    @property
+    def air(self):
+        """谱头用的：(页边距, 标题上下的距离)，都是平常的几倍。"""
+        return self.margins / 100, self.heading / 100
 
     @property
     def verse(self):

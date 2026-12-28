@@ -13,13 +13,15 @@ from .theme import CARD, EDGE, INK, PICKED, QUIET, QUIET_PRESSED, SOFT
 
 FIELDS = {"title": "标题", "subtitle": "副标题", "lyricist": "作词", "composer": "作曲", "arranger": "编曲"}
 SIDES = {"title": "center", "subtitle": "center", "lyricist": "left", "composer": "right", "arranger": "right"}
-SIZES = {"title": 44, "subtitle": 24}        # 字有多大，单位和 engraving 里没放大的一页一样；别的都是 SMALL
-SMALL, LEADING, APART = 18, 1.3, 8           # 小字的大小；一行占字的几倍高；标题和作者之间空多少                   # 小字的大小；一行占字的几倍高
-TOP, BELOW = 30, 40                          # 第一行字上面、最后一行字和五线谱之间各留多少
-PLAIN, ROOM = 81, 200                        # 没有谱头时第一条线在哪里；最多能往下挪到哪里
+SIZES = {"title": 46, "subtitle": 23}        # 字有多大，单位和 engraving 里没放大的一页一样（一毫米 5.9）；别的都是 SMALL
+SMALL, LEADING, PEOPLE = 17, 1.25, 1.45      # 小字的大小；标题一行占字的几倍高，作者一行占几倍高
+UNDER, APART, BELOW = 10, 30, 62             # 副标题离标题、作者离标题、五线谱离作者各多远
+PLAIN, ROOM = 100, 380                       # 没有谱头时第一条线在哪里；有谱头时最多能往下挪到哪里，也不超过一页的 PART
+PART = .3
 CALLED = {"lyricist": ("作词：", "Words: "), "composer": ("作曲：", "Music: "), "arranger": ("编曲：", "Arr. ")}    # 写在作者前面的字
 SAID = re.compile(r"[:：]|^(作?词|作?曲|编曲?|改编|填词)[ 　]|(作词|作曲|编曲|改编|填词|[ 　][词曲编])$|\b(arr|arranged|words|lyrics|music|composed|by)\b", re.I)
-EDGE_X = 68                                  # 左右两边留多少
+SIDE, TOP = 236 * .38, 84                    # 页边距 100% 时，左右两边、标题上面各留多少
+WIDE = "\u2009"                              # 只有几个汉字的标题，字和字之间垫一点空，看着舒展
 
 
 @dataclass(frozen=True)
@@ -135,15 +137,23 @@ def _named(values, kind):
     return CALLED[kind][language == "en" if language else not re.search("[\u2e80-\u9fff]", "".join(values.values()))] + text
 
 
-def lines(root):
-    """谱头每一行字放在哪里：[Line]。太多了就整个缩小一点，第一页还要放得下谱子。"""
-    values, credits = read(root), _credits(root)
+def _room_for(high):
+    """一页高 high 的时候，第一条五线谱最低在哪里。"""
+    return min(ROOM, PART * high)
+
+
+def lines(root, spacing=(1, 1), high=1753):
+    """谱头每一行字放在哪里：[Line]。spacing 是 (页边距, 标题上下的距离)，都是平常的几倍；high 是一页多高。
+
+    从上到下是标题、副标题、作者，一层比一层小；左边和右边的作者从同一行开始。太多了就整个缩小一点，第一页还要放得下谱子。"""
+    values, credits, (margin, air) = read(root), _credits(root), spacing
     made, y = [], 0.0
     for kind in ("title", "subtitle"):
-        for text in filter(None, values[kind].split("\n")):
+        texts = list(filter(None, values[kind].split("\n")))
+        y += UNDER * air if made and texts else 0
+        for text in texts:
             made.append((text, SIZES[kind], "center", y + SIZES[kind] * LEADING / 2))
             y += SIZES[kind] * LEADING
-    y += APART if made else 0
     columns = {"left": [], "center": [], "right": []}
     for kind in ("lyricist", "composer", "arranger"):
         if not values[kind]:
@@ -152,24 +162,31 @@ def lines(root):
         side = words.get("justify") if words is not None else None
         side = side if side in columns else SIDES[kind]
         columns[side] += filter(None, _named(values, kind).split("\n"))
-    high = y + max(map(len, columns.values())) * SMALL * LEADING
-    for side, texts in columns.items():      # 左右两边的最后一行对齐，都挨着谱子
-        made += [(text, SMALL, side, high - (len(texts) - k - .5) * SMALL * LEADING) for k, text in enumerate(texts)]
-    fit = min(1, (ROOM - TOP - BELOW) / high) if high else 1
-    return [Line(text, size * fit, side, TOP + middle * fit, size == SIZES["title"], "people" if size == SMALL else "title")
+    if any(columns.values()):
+        y += APART * air if made else 0
+        made += [(text, SMALL, side, y + (k + .5) * SMALL * PEOPLE) for side, texts in columns.items() for k, text in enumerate(texts)]
+        y += max(map(len, columns.values())) * SMALL * PEOPLE
+    top = TOP * margin
+    fit = min(1, (_room_for(high) - top) / (y + BELOW * air)) if y else 1
+    return [Line(text, size * fit, side, top + middle * fit, size == SIZES["title"], "people" if size == SMALL else "title")
             for text, size, side, middle in made]
 
 
-def spots(found, width):
-    """每一行字写在宽 width 的纸上哪里：[(x, 中间的 y, 多大, start、middle 或 end, 文字, 粗不粗, title 或 people)]。"""
-    sides = {"left": (EDGE_X, "start"), "center": (width / 2, "middle"), "right": (width - EDGE_X, "end")}
-    return [(sides[line.side][0], line.y, line.size, sides[line.side][1], line.text, line.bold, line.place) for line in found]
+def spots(found, width, margin=1):
+    """每一行字写在宽 width 的纸上哪里：[(x, 中间的 y, 多大, start、middle 或 end, 文字, 粗不粗, title 或 people)]。margin 是页边距，平常的几倍。"""
+    edge = SIDE * margin
+    sides = {"left": (edge, "start"), "center": (width / 2, "middle"), "right": (width - edge, "end")}
+    spread = lambda line: WIDE.join(line.text) if line.bold and re.fullmatch("[\u4e00-\u9fff]{2,10}", line.text) else line.text
+    return [(sides[line.side][0], line.y, line.size, sides[line.side][1], spread(line), line.bold, line.place) for line in found]
 
 
-def staff_top(root):
+def staff_top(root, spacing=(1, 1), high=1753):
     """有谱头的时候，第一条五线谱该在哪里。没有谱头是 None。"""
-    found = lines(root)
-    return min(max(line.y + line.size * LEADING / 2 for line in found) + BELOW, ROOM) if found else None
+    found = lines(root, spacing, high)
+    if not found:
+        return None
+    fit = max(line.size / (SIZES["title"] if line.bold else SMALL if line.place == "people" else SIZES["subtitle"]) for line in found)
+    return max(line.y + line.size * (PEOPLE if line.place == "people" else LEADING) / 2 for line in found) + BELOW * spacing[1] * fit
 
 
 def ask(app, document):
