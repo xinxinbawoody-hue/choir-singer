@@ -249,14 +249,25 @@ def _loosen(document, p, m):
                 document._tie(note, "stop", False)
 
 
-def _rebar(document, p, part, begin, stop, lengths, size, count):
+def _rebar(document, p, part, begin, stop, lengths, size, count, move=None, whole=True):
+    """move：只有一个小节，它变长或变短，里面的音往后挪几拍，见 pickup.resize。whole：空的小节写成全小节休止符。"""
     measures = part.findall("measure")
     olds = measures[begin:stop]
     units = [document.divisions(p, begin + i) for i in range(len(olds))]
-    unit = math.lcm(*units, size.denominator)
+    unit = math.lcm(*units, size.denominator, move.denominator if move else 1)
     after = document.divisions(p, stop) if stop < len(measures) else None
     full, whole = int(size * unit), int(sum(lengths) * unit)
     voices, marks, attributes, barlines, starts = _flatten(olds, units, lengths, unit)
+    if move is not None:
+        later = lambda t: min(max(t + int(move * unit), 0), full)
+        for _, sounds in voices.values():
+            for s in sounds:                 # 最后的长音缩短到新的结尾
+                if s.start + int(move * unit) < full < s.end + int(move * unit) and not s.tuplet:
+                    s.length, s.rewrite = full - s.start - int(move * unit), True
+            sounds[:] = [s for s in sounds if s.start + int(move * unit) >= 0 and s.end + int(move * unit) <= full]      # 掉出去的只有休止符
+            for s in sounds:
+                s.start += int(move * unit)
+        marks, attributes = [(later(t), x) for t, x in marks], [(t and later(t), x) for t, x in attributes]
     if after is not None and measures[stop].find("attributes/divisions") is None:
         divisions = ET.Element("divisions")
         divisions.text = str(after)
@@ -284,7 +295,7 @@ def _rebar(document, p, part, begin, stop, lengths, size, count):
                 continue
             if lead is not None:
                 ET.SubElement(ET.SubElement(new, "backup"), "duration").text = str(full)
-            stream = _fill(document, here, full, unit, voice, staff)
+            stream = _fill(document, here, full, unit, voice, staff, whole)
             if lead is None:
                 lead = stream
                 for t, mark in [x for x in marks if a <= x[0] < b or k == count - 1 and x[0] >= b]:
@@ -411,9 +422,9 @@ def _cut(document, sounds, full, unit):
     return bars
 
 
-def _fill(document, here, full, unit, voice, staff):
+def _fill(document, here, full, unit, voice, staff, whole=True):
     """一个小节里一个 voice 的全部内容，空的地方填休止符：[(开始, 前面的记号, 音符们)]。"""
-    if not here:
+    if not here and whole:
         rest = ET.Element("note")
         put(rest, "rest", measure="yes"), put(rest, "duration", str(full)), put(rest, "voice", voice), put(rest, "staff", staff)
         return [(0, [], [rest])]

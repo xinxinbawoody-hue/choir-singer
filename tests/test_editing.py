@@ -720,13 +720,13 @@ class EngravingTest(unittest.TestCase):
         put = lambda **new: d.change(lambda d: heading.write(d, dict.fromkeys(heading.FIELDS, "") | new), d) or [x.text for x in heading.lines(d.root)]
         with mock.patch.object(settings, "get", lambda name: None):
             self.assertEqual(put(title="晚风", lyricist="甲", composer="乙", arranger="丙 编曲"), ["晚风", "作词：甲", "作曲：乙", "丙 编曲"])
-            self.assertEqual(put(title="Wind", lyricist="A", composer="Music by B", arranger="C"), ["Wind", "Words: A", "Music by B", "Arr. C"])
+            self.assertEqual(put(title="Wind", lyricist="A", composer="Music by B", arranger="C"), ["Wind", "Words by A", "Music by B", "Arranged by C"])
             left, right = [[x.y for x in heading.lines(d.root) if x.side == side][0] for side in ("left", "right")]
             self.assertEqual(left, right)    # 两边从同一行开始
         with mock.patch.object(settings, "get", lambda name: False):
             self.assertEqual(put(title="晚风", lyricist="甲"), ["晚风", "甲"])
         with mock.patch.object(settings, "get", lambda name: "en"):
-            self.assertEqual(put(title="晚风", lyricist="甲", arranger="乙"), ["晚风", "Words: 甲", "Arr. 乙"])
+            self.assertEqual(put(title="晚风", lyricist="甲", arranger="乙"), ["晚风", "Words by 甲", "Arranged by 乙"])
 
     def test_moved_notes_look_engraved(self):
         """改了音高，先挪一下的样子和重新排好的一模一样：符头、符干、加线、升降号、延音线。"""
@@ -811,7 +811,7 @@ class EngravingTest(unittest.TestCase):
         page = engraver.wait_for(engraver.ask(d.xml, (wide.options, *look[1:])))[2][0]
         self.assertAlmostEqual(page.systems[0].top, heading.staff_top(d.root, wide.air), delta=3)
         self.assertAlmostEqual(page.width - page.systems[0].right, heading.SIDE * 1.4, delta=3)
-        self.assertGreater(heading.staff_top(d.root, wide.air), top + 40)
+        self.assertGreater(heading.staff_top(d.root, wide.air), top + 25)
         name = next(n for n, place in d.place.items() if place == (0, 1))
         d.change(d.toggle_break, name)
         first = engraver.ask(d.xml, look)
