@@ -1532,6 +1532,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             finished = lambda part, track: self.messages.put(
                 ("live", (rows[part], Base(lines[part], recipes[part][0], track, recipes[part]))))
             piece = lambda part, *sung: self.messages.put(("piece", (rows[part], jobs[part].line, *sung)))
+            give_way()
             try:
                 render(jobs, seconds, singers, steps, real, latin, cancelled=stop.is_set, load_bank=self._bank,
                        finished=finished, cache=Cache(voices.app_folder() / "cache"), most=2, steady=steady,      # 边改边唱，给界面留点力气
@@ -1746,6 +1747,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             jobs = [Job(line, sound_file(voice, line) if line.piano else voice, pan, seat) for line, (voice, pan, seat) in zip(lines, given)]
             finished = lambda part, track: self.messages.put(("part", (rows[part], lines[part], track, recipes[part])))
             piece = lambda part, *sung: self.messages.put(("piece", (rows[part], lines[part], *sung)))
+            give_way()
             return "sung", render(jobs, seconds, singers, steps, real, latin, singing_progress, singing, stop.is_set,
                                        finished=finished, cache=Cache(voices.app_folder() / "cache"), load_bank=self._bank,
                                        steady=steady, piece=piece)[1]

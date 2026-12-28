@@ -83,7 +83,6 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
     piece 每唱好一句就收到 (第几个声部, 这一句从几秒, 到几秒, 声音从几秒开始, 只有这一句的音轨)，不用等整个声部；wanted 说哪些句子不要。
     给了 near（第几秒），就先唱那附近的、wanted 要的句子，再从头把每个声部做完整。
     """
-    give_way()
     progress(0, t("正在准备声音……"))
     length = int((seconds + 3) * SR)
     banks = {v: load_bank(v) for v in {j.voice for j in jobs if not j.line.piano}}
