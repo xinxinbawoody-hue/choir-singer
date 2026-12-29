@@ -9,7 +9,7 @@ from .popup import Dialog, close
 from .theme import ACCENT, EDGE, INK, PRESSED, SOFT
 
 OLD = 55, 100, 160, 230                      # 以前“歌词间距”的四档，相当于现在的百分之几
-SIDE, TOP = 236, 200                         # 100% 时，纸的左右和上面留多少（排版软件的单位）
+SIDE, TOP = 194, 180                         # 100% 时，纸的左右和上面留多少（排版软件的单位）
 LINE = 1.22                                  # 100% 时，一段歌词占字的几倍高
 # (名字, Spacing 里的哪一项, 最小, 最大)
 KINDS = (("页边距", "margins", 50, 160), ("标题上下的距离", "heading", 50, 200), ("歌词字间距", "words", 20, 300), ("歌词大小", "lyric", 70, 150), ("多段歌词的行距", "verses", 85, 200),

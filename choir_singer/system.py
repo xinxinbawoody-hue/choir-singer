@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageTk
+from PIL import ImageTk
 
 MAC = sys.platform == "darwin"
 CTRL = "Command" if MAC else "Control"       # 快捷键用的那个键，写在 bind 里

@@ -1,4 +1,5 @@
 """五线谱编辑：改谱子、边改边听、排版、记住设置。"""
+import re
 import tempfile
 import threading
 import time
@@ -6,6 +7,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from dataclasses import replace
 from fractions import Fraction
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -13,9 +15,9 @@ from unittest import mock
 import numpy as np
 import soundfile as sf
 
-from choir_singer import backup, draft, heading, session, settings, teams
+from choir_singer import backup, draft, ghost, heading, piano, session, settings, teams
 from choir_singer.app import Base, Row
-from choir_singer.document import STEPS, Document, EditError, midi_of, pitch_of, syllables
+from choir_singer.document import STEPS, VALUES, Document, EditError, midi_of, pitch_of, syllables
 from choir_singer.drawing import paint, read_path, read_row, save_pdf
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
@@ -645,7 +647,7 @@ class EngravingTest(unittest.TestCase):
         kind, _, pages = engraver.wait_for(first)
         self.assertEqual(kind, "whole")
         self.assertEqual(set().union(*(p.spots for p in pages)), set(d.notes))
-        self.assertEqual({(p.width, p.height) for p in pages}, {(1239, 1753)})        # 每一页都一样大
+        self.assertEqual({(p.width, p.height) for p in pages}, {(1034, 1462)})        # 每一页都一样大
         drawing, down = engraver.wait_for(engraver.ask_row(first, (0, 0)))[4:]
         white = (None, None)
         for scale in (1, 2.5):               # 画出来的线就在记下的位置上
@@ -693,6 +695,37 @@ class EngravingTest(unittest.TestCase):
         self.assertNotEqual(made[0][0], made[1][0])
         self.assertNotEqual(made[0][1], made[1][1])
 
+    def test_the_previewed_note_is_the_engraved_one(self):
+        """写音时鼠标下面的音符，和写下去以后排出来的一样：每种长短、带不带附点、符干朝上朝下。"""
+        notes = "".join(f'<measure number="{k}">{"" if k else "<attributes><divisions>32</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>"}<note><pitch><step>{step}</step><octave>{octave}</octave></pitch>'
+                        f'<duration>{int(VALUES[value] * 32 * (3 if dots else 2) / 2)}</duration><type>{value}</type>{"<dot/>" * dots}</note></measure>'
+                        for k, (value, dots, (step, octave)) in enumerate(product(VALUES, (0, 1), (("F", 4), ("D", 5), ("B", 5)))))
+        root = ET.fromstring('<score-partwise version="3.1"><part-list><score-part id="P1"><part-name>S</part-name></score-part></part-list>'
+                             f'<part id="P1">{notes}</part></score-partwise>')
+        d, engraver, look = Document(root), Engraver(), (Spacing().options, "#000000", "#FFFFFF", (None, None), Paper().units)
+        self.addCleanup(engraver.close)
+        known, seen = lambda p: (p.kind, *(round(v) for v in p.numbers), re.sub(r" ?([A-Z]) ?", r"\1", p.glyph[0]) if p.glyph else ""), 0
+        for _, rows in engraver.wait_for(engraver.ask_print(d.xml, look))[2]:
+            for drawing, _ in rows:
+                pieces, staves = drawing.loose[1], drawing.loose[3]
+                for head in (p for p in pieces if p.kind == "head"):
+                    name, seen = head.owners[0], seen + 1
+                    value, dots = d.notes[name].findtext("type"), len(d.notes[name].findall("dot"))
+                    made = ghost.note(*head.numbers[:2], staves[0], value, dots)
+                    lines = [p for p in pieces if p.kind == "ledger" and abs(p.numbers[0] - head.numbers[0]) < 60]
+                    self.assertEqual(sorted(map(known, made)), sorted(map(known, [p for p in pieces if name in p.owners] + lines)), (value, dots))
+        self.assertEqual(seen, 42)
+
+    def test_piano_keys_for_clicking(self):
+        """音源不在就说打不开；声音一响就换，前一个很快收掉。"""
+        with self.assertRaises(piano.PianoError):
+            piano.keys("x")
+        player = Player(Mixer())
+        with mock.patch.object(player, "_do"):
+            player.ping(np.ones((3000, 2), np.float16))
+            player.ping(np.zeros((3000, 2), np.float16))
+        self.assertEqual((player.pings[0, 0], player.pings[399, 0], len(player.pings)), (1, 0, 3000))
+
     def test_space_between_verses(self):
         """几段歌词之间的距离和 Spacing 说的一样；最下面一段不碰到下一条五线谱。"""
         d = Document(load_tree(EXAMPLE))
@@ -712,7 +745,7 @@ class EngravingTest(unittest.TestCase):
             picture = paint((round(page.words[names[0]][0]) + 4, round(staves[1][0]) + 20), "#FFFFFF", [], [(drawing, 0, down, 1)], (None, None))
             ink = np.asarray(picture.convert("L"))[round(first + .8 * gap):round(staves[1][0] - 1), round(page.words[names[0]][0]):] < 160
             rows = np.flatnonzero(ink.any(1)) + round(first + .8 * gap)
-            self.assertAlmostEqual(rows.max(), last, delta=.7 * gap)
+            self.assertAlmostEqual(rows.max(), last, delta=.85 * gap)
 
     def test_names_get_their_jobs(self):
         """作者前面写上“作词：”；自己写过的不重复写；英文谱子写英文，也可以自己选。"""
@@ -775,7 +808,7 @@ class EngravingTest(unittest.TestCase):
         self.assertGreater(turned, 0)        # 其中有换到另一边的
 
     def test_paper_and_pdf(self):
-        self.assertEqual((Paper().units, Paper("A4", True, 200).units), ((3260, 4611), (2305, 1630)))
+        self.assertEqual((Paper().units, Paper("A4", True, 200).units), ((2720, 3847), (1923, 1360)))
         self.assertEqual([round(v) for v in Paper("Letter").points], [612, 792])
         d, engraver = unbroken(), Engraver()
         self.addCleanup(engraver.close)

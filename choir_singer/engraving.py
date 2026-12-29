@@ -19,7 +19,7 @@ from xml.sax.saxutils import escape
 from . import heading
 from .document import own_break, word_down
 from .drawing import ROOM, read_row
-from .fonts import CHINESE, single
+from .fonts import CHINESE, OWN, edwin, single
 from .spacing import TOP
 
 LINK = "{http://www.w3.org/1999/xlink}href"
@@ -32,6 +32,7 @@ LOUD = {"E520": "p", "E521": "m", "E522": "f", "E523": "r", "E524": "s", "E525":
 GAP = .18                                    # 五线谱两条线的距离，是大小的几倍
 SCALE = 38                                   # Verovio 的大小；看着多大由界面另外放大
 PEDAL_GAP = 136                              # 前后两条踏板线之间至少隔多少（SVG 里的单位）
+NOTE = 470                                   # 速度记号里的小音符多大；后面的字是 405
 HANGING = 62                                 # 五线谱下面还有力度记号之类的时候，它们离纸边最少多远
 BOTTOM = 84                                  # 一页最下面留多少空
 SPACE = 180                                  # 两条线之间的距离（SVG 里的单位）
@@ -165,10 +166,10 @@ def _closing_words(part):
 
 
 def _room(top, margin):
-    """要让第一条线在 top 那里（上面留的是 margin），得放几行占位置的字、下面再空多少。一行占 13.4，空的地方一格 3.42，最多 24 格。"""
-    start = 36.9 + margin * SCALE / 100
-    count = min(max(math.ceil((top - start - 82) / 13.4), 0) + 1, 24)
-    return count, min(max((top - start - 13.4 * (count - 1)) / 3.42, 0), 24)
+    """要让第一条线在 top 那里（上面留的是 margin），得放几行占位置的字、下面再空多少。一行占 14.256，空的地方一格 3.426，最多 24 格。"""
+    start = 45.24 + margin * SCALE / 100
+    count = min(max(math.ceil((top - start - 82) / 14.256), 0) + 1, 24)
+    return count, min(max((top - start - 14.256 * (count - 1)) / 3.426, 0), 24)
 
 
 def _make_room(root, count):
@@ -177,7 +178,7 @@ def _make_room(root, count):
     for k in range(count):
         credit = ET.Element("credit", page="1")
         ET.SubElement(credit, "credit-words", {
-            "default-x": "600", "default-y": str(1500 - 100 * k), "justify": "center", "valign": "top"}).text = "x"
+            "default-x": "600", "default-y": str(1500 - 80 * k), "justify": "center", "valign": "top"}).text = "x"
         root.insert(before, credit)
     return root
 
@@ -296,7 +297,7 @@ def _word_downs(system, moved, size=1):
                 v = numbers((use.get("transform") or "").partition(")")[0])
                 if len(v) == 2:
                     half = 90 if kind == "notehead" else 60
-                    now[0].append((v[0], v[0] + 230, v[1] - half, v[1] + half))
+                    now[0].append((v[0], v[0] + 234, v[1] - half, v[1] + half))
         elif kind == "dynam":                # mp 这些写在小节里，不在五线谱里，后面再看它在哪条下面
             for use in g.iter(SVG + "use"):
                 v = numbers((use.get("transform") or "").partition(")")[0])
@@ -399,7 +400,7 @@ def read_svg(text, moved={}, size=1):
                     page.marks.append((MARKS[kind[0]], row, glyphs if kind == ["dynam"] and "?" not in glyphs else len(measures) - 1, min(x), min(y), max(x), max(y)))
             if kind in (["dir"], ["tempo"]):  # 表情、速度这些字。第三项记的是字，点的时候好对上
                 text = g.find(SVG + "text")
-                runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip() and x.get("font-family") != "Leipzig"] if text is not None and text.get("x") else []
+                runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip() and x.get("font-family") not in ("Leipzig", "Leland")] if text is not None and text.get("x") else []
                 said = " ".join("".join(x.text for x in runs).split())
                 if re.search(r"[^\W\d_]", said):
                     size = float(re.sub("[^0-9.]", "", runs[0].get("font-size") or "") or 405)
@@ -557,8 +558,8 @@ class Sheet:
         self.page = read_svg(svg, moved, dict(look[0])["lyricSize"] / 4.5)
         svg = _shift_words(svg, self.page.downs, self.page.downs.pop(None, ()))
         self.page.downs = {}                 # 用过了，不用传给界面
-        # 速度标记里的小音符用的是乐谱字体，换成普通字体里有的
-        svg = re.sub("[\uE1D0-\uE1FF\uECA0-\uECB6]", "♩", svg)
+        # 速度标记里的小音符比后面的字大太多，缩到和字差不多高
+        svg = re.sub('font-family="Leland" font-size="720px">', f'font-family="Leland" font-size="{NOTE}px">', svg)
         # 每行谱单独取出来，画的时候不用管别的行
         starts = [m.start() for m in re.finditer(r'<g [^>]*class="system"', svg)]
         end = svg.rindex("</g>", 0, svg.index("</svg>", starts[-1] if starts else 0))
@@ -581,6 +582,9 @@ def _work(asked, done):
     os.chdir(Path(verovio.__file__).parent / "data")
     tools, waiting, registered = verovio.toolkit(False), {}, {}
     tools.setResourcePath(".")
+    given = lambda file: base64.b64encode(Path(file).read_bytes()).decode()          # 音符和文字都用 MuseScore 的字体
+    music = tools.registerMusicFontBase64(given(OWN / "Leland.otf"), (OWN / "leland_metadata.json").read_text("utf-8")) or "Leipzig"
+    plain = [tools.registerTextFontBase64(given(edwin(bold, italic))) for bold in (False, True) for italic in (False, True)][0] or "Tinos"
     layouts = {}                             # 第几次排的 -> ([Page], {(页, 行): (Sheet, 里面第几行, 往下移多少)})
 
     def collect(wait=False):
@@ -600,9 +604,9 @@ def _work(asked, done):
     def measured(font):
         """按这种字体的字宽留位置。返回排版软件里的字体名字；它读不了的字体就按默认的留。"""
         if not font:
-            return "Tinos"
+            return plain
         if font[0] not in registered:
-            registered[font[0]] = "Tinos"
+            registered[font[0]] = plain
             for file in font[1]:
                 try:
                     data = single(file, font[0])
@@ -618,7 +622,7 @@ def _work(asked, done):
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k != "heading"} | options)
+            font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k != "heading"} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 

@@ -6,14 +6,15 @@ import time
 import tkinter as tk
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
 from PIL import ImageGrab
 
-from choir_singer import i18n, popup, settings
+from choir_singer import ghost, i18n, piano, popup, settings
 from choir_singer.app import App
-from choir_singer.document import word_down
+from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
 from choir_singer.marks import marks
 from choir_singer.mixer import SR, Track
@@ -420,6 +421,56 @@ class WindowTest(unittest.TestCase):
         board = panel.inside.board
         box = next(spot[0] for spot in panel.inside.spots if spot[4].lower() in words)
         board.event_generate("<ButtonRelease-1>", x=(box[0] + box[2]) // 2, y=(box[1] + box[3]) // 2)
+
+    def test_a_piano_note_sounds_like_a_piano(self):
+        app, heard = self.app, []
+        name = next(n for n in self.notes if app.document.notes[n].find("pitch") is not None)
+        midi = midi_of(app.document.notes[name])
+        keys = np.zeros((88, 300, 2), np.float16)
+        keys[midi - piano.LOWEST] = .5
+        row = next(row for row in app.rows if app._part_of(row) == app.document.place[name][0])
+        with mock.patch.object(app.player, "ping", heard.append), mock.patch.object(app, "_keys", lambda row: keys):
+            app.sound([name])
+            with mock.patch.object(row.line, "piano", True):
+                app.sound([name])
+            app.sound([])
+        voice, struck = heard
+        self.assertEqual((voice.shape[1], struck.shape), (2, (300, 2)))
+        self.assertGreater(len(voice), 10000)
+        self.assertTrue(np.allclose(struck, .25))
+
+    def test_zoom_glides_and_lands(self):
+        staff = self.app.staff
+        self.wait(lambda: not staff.zooming, 5)
+        before, zoom = staff.scale, staff.zoom
+        self.addCleanup(setattr, self.app, "staff_zoom", zoom)
+        for factor in 1.3, 1 / 1.3:
+            wanted = staff.scale * factor
+            staff.set_zoom(factor)
+            self.assertIsNotNone(staff.glide)
+            self.assertTrue(self.wait(lambda: staff.glide is None, 5))
+            self.assertAlmostEqual(staff.scale, wanted, places=3)
+            self.assertFalse(staff.canvas.find_withtag("glide"))
+        self.assertAlmostEqual(staff.scale, before, places=3)
+        staff.zoom = zoom
+
+    def test_the_note_under_the_mouse_is_the_chosen_one(self):
+        staff = self.app.staff
+        name = next(n for n in self.notes if n in staff.pages[0].spots and self.app.document.notes[n].find("pitch") is not None)
+        x, y, _ = staff.pages[0].spots[name]
+        canvas, drawn, real = staff.canvas, [], ghost.note
+        event = SimpleNamespace(x=round(x + .6 * staff.gap - canvas.canvasx(0)), y=round(y + staff.pages[0].top - canvas.canvasy(0)))
+        staff.toggle_writing()
+        try:
+            with mock.patch("choir_singer.staffview.ghost.note", lambda *a: drawn.append(a[3:5]) or real(*a)):
+                for staff.value, staff.dots in ("eighth", 0), ("half", 1):
+                    staff._hover(event)
+                    self.assertTrue(canvas.find_withtag("ghost"))
+        finally:
+            staff.toggle_writing()
+            staff.value, staff.dots = "quarter", 0
+        self.assertEqual(drawn, [("eighth", 0), ("half", 1)])
+        self.assertFalse(canvas.find_withtag("ghost"))
 
 
 if __name__ == "__main__":
