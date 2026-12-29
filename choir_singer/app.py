@@ -26,7 +26,7 @@ from . import (about, advanced, backup, blank, check, draft, exporting, extract,
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
-from .drawing import paint, save_pdf, width_of
+from .drawing import paint, save as save_picture, save_pdf, width_of
 from .engraving import Engraver, hurry
 from .feel import Style
 from .headers import WIDTH, Headers, has_pedal
@@ -2841,7 +2841,7 @@ def sing_without_window(path, out):
     pages = engraver.wait_for(asked)[2]
     rows = [engraver.wait_for(engraver.ask_row(asked, (0, r)))[4:] for r in range(len(pages[0].systems))]
     size = round(pages[0].width), round(pages[0].height)
-    paint(size, "#FFFFFF", [], [(drawing, 0, down, 1) for drawing, down in rows], (None, None)).save(Path(out) / "score.png")
+    save_picture(paint(size, "#FFFFFF", [], [(drawing, 0, down, 1) for drawing, down in rows], (None, None)), Path(out) / "score.png")
     engraver.close()
 
 

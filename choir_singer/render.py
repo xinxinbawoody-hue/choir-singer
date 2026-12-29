@@ -134,7 +134,11 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
             who = job.seat * singers + person
             # AI 唱第二遍也几乎一模一样，所以只要不是第一个人就都变一下。CHiAKi 的条款不许改音色
             if who:
-                wave = _double(wave, who, notes, at, new_timbre=job.voice != "chiaki")
+                known = VOICES.get(job.voice), keys[index][k], person % real, steps, steady, who, int(max(at, 0) * 1000), DOUBLE
+                found = cache.get(known)
+                wave = found[1] if found else _double(wave, who, notes, at, new_timbre=job.voice != "chiaki")
+                if not found:
+                    cache.put(known, 0, wave)
             waves.append((int(at * SR), wave))
         begin = min(at for at, _ in waves)
         dry = np.zeros(max(at + len(wave) for at, wave in waves) - begin, np.float32)
@@ -201,6 +205,8 @@ def _sing(bank, job, phrase, person, steps, key, cache, cancelled, steady=0):
         raise Cancelled
     recipe = (VOICES.get(job.voice), key, person, steps) + ((steady,) if steady else ())
     found = cache.get(recipe)
+    if not found and job.voice != "qixuan" and job.line.middle < 58:          # 以前的版本记住的
+        found = cache.get((recipe[0], (key[0], True, *key[2:]), *recipe[2:]))
     if found:
         return found
     # 女声声库唱男低音：先高八度唱再降下来，并把音色调厚
@@ -215,6 +221,7 @@ def _sing(bank, job, phrase, person, steps, key, cache, cancelled, steady=0):
     return ahead, wave
 
 
+DOUBLE = 1                                   # _double 的算法改了就加一，以前记住的不再用
 HOP = 441                                    # 每 10 毫秒量一次音高
 
 
@@ -364,11 +371,12 @@ def _double(wave, person, notes, at, new_timbre=True):
 
 def _same(job, notes, sounds):
     """两句的这个值相等，唱出来就一样。最后一项是这一句的长度（秒）。"""
-    start, low = notes[0].start, job.line.middle < 58
+    start, low = notes[0].start, job.voice == "qixuan" and job.line.middle < 58         # 只有绮萱唱低音时换唱法，见 _sing
+    exact = lambda seconds: round(seconds - start + 1e-6, 3)             # 加一点点：同一句在别的小节里，算出来的秒数末尾会差一丝，不能一个进一个舍
     begins = [n.start for n, s in zip(notes, sounds) if s] + [notes[-1].end]
     held = max(b - a for a, b in zip(begins, begins[1:])) > 2.5         # 以前长音的末尾会没有声音，记住的不能再用
-    return (job.voice, low, tuple((round(n.start - start, 3), round(n.end - start, 3), n.midi) for n in notes),
-            tuple(s and (tuple(s.before), tuple(s.body)) for s in sounds), *(["held"] if held else []), round(notes[-1].end - start, 3))
+    return (job.voice, low, tuple((exact(n.start), exact(n.end), n.midi) for n in notes),
+            tuple(s and (tuple(s.before), tuple(s.body)) for s in sounds), *(["held"] if held else []), exact(notes[-1].end))
 
 
 def _add(track, wave, at):

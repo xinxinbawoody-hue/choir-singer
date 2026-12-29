@@ -131,6 +131,11 @@ def _image(pixels):
     return Image.frombuffer("RGB", pixels.shape[1::-1], pixels, "raw", "RGBX", 0, 1)
 
 
+def save(picture, path):
+    """存成图片文件。_image 给的图片每个点多一个字节，PIL 存不了。"""
+    Image.fromarray(np.asarray(picture)[..., :3].copy()).save(path)
+
+
 def copied(items, fonts):
     """把画布上零散的东西记成一张 skia.Picture，放大缩小的时候跟着谱子一起变。
 
