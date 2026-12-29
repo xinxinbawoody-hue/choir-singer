@@ -14,13 +14,14 @@ import numpy as np
 import skia
 from PIL import Image
 
-from .fonts import CHINESE
+from .fonts import CHINESE, EDWIN, OWN, edwin
 from .pieces import Piece
 
 ROOM = "\u2005\u2009"                       # Verovio 不知道汉字有多宽，留的位置不到一个字；后面垫一点空白才不会叠在一起。画的时候去掉
 
 LINK = "{http://www.w3.org/1999/xlink}href"
 BOLD, ITALIC = {"ending", "fing", "reh", "tempo"}, {"dir", "dynam", "mNum"}      # 和 Verovio 写在样式表里的一样
+MUSIC = "Leland"                             # 音符的字体，速度记号里的小音符也用它
 SERIF = "Times New Roman" if sys.platform in ("win32", "darwin") else "Liberation Serif"
 SPARE = {"win32": ("Microsoft YaHei", "Segoe UI Symbol"), "darwin": ("PingFang SC", "Songti SC", "Apple Symbols")}.get(sys.platform, ())       # 字体里没有的字，先到这里面找
 
@@ -46,7 +47,8 @@ class Drawing:
 
     def _draw_loose(self, canvas):
         base, pieces, matrix, _ = self.loose
-        canvas.drawPicture(skia.Picture.MakeFromData(skia.Data(base)))
+        if base:
+            canvas.drawPicture(skia.Picture.MakeFromData(skia.Data(base)))
         canvas.save()
         canvas.concat(skia.Matrix.MakeAll(*matrix))
         for p in pieces:
@@ -99,12 +101,13 @@ class Drawing:
         return self.ready[1]
 
 
-def paint(size, back, sheets, rows, fonts):
+def paint(size, back, sheets, rows, fonts, over=None, room=None):
     """画一块画面，返回 PIL 的图片。
 
     size 是宽和高。sheets 是看得见的纸：[(左, 上, 右, 下, 纸色, 边的颜色)]。rows 是 [(Drawing, 这一行的原点在画面里的 x、y, 放大多少)]。
+    over 是最后盖在上面的 (skia.Picture, x, y, 放大多少)。room 是上次用过的 pixels，一帧一帧接着画的时候不用每次都要新的内存。
     """
-    pixels = np.empty((max(size[1], 1), max(size[0], 1), 4), np.uint8)
+    pixels = room if room is not None else np.empty((max(size[1], 1), max(size[0], 1), 4), np.uint8)
     canvas = skia.Surface(pixels, colorType=skia.kRGBA_8888_ColorType).getCanvas()
     canvas.clear(skia.Color(*_rgb(back)))
     for left, top, right, bottom, paper, edge in sheets:
@@ -116,7 +119,42 @@ def paint(size, back, sheets, rows, fonts):
         canvas.scale(scale, scale)
         canvas.drawPicture(drawing.picture(fonts))
         canvas.restore()
-    return Image.fromarray(pixels[:, :, :3])
+    if over:
+        canvas.translate(*over[1:3])
+        canvas.scale(over[3], over[3])
+        canvas.drawPicture(over[0])
+    return _image(pixels)
+
+
+def _image(pixels):
+    """不用再抄一遍内存：PIL 的 RGB 本来就是四个字节一个点。"""
+    return Image.frombuffer("RGB", pixels.shape[1::-1], pixels, "raw", "RGBX", 0, 1)
+
+
+def copied(items, fonts):
+    """把画布上零散的东西记成一张 skia.Picture，放大缩小的时候跟着谱子一起变。
+
+    items 是 [(polygon、line、oval 或 text, 坐标, 颜色, 边的颜色, 多粗, 虚线或者 (字, 大小, 对齐, 字体, 粗不粗))]。"""
+    recorder = skia.PictureRecorder()
+    canvas = recorder.beginRecording(skia.Rect(-1e6, -1e6, 1e6, 1e6))
+    for kind, spots, fill, edge, width, more in items:
+        if kind == "text":
+            words, size, anchor, own, bold = more
+            _write(canvas, skia.Paint(AntiAlias=True, Color=skia.Color(*_rgb(fill))), *spots, anchor, _split(words, size, own or fonts, bold), own or fonts, True)
+            continue
+        shape = skia.Path()
+        if kind == "oval":
+            shape.addOval(skia.Rect(*spots))
+        else:
+            shape.addPoly([skia.Point(*spots[i:i + 2]) for i in range(0, len(spots), 2)], kind == "polygon")
+        if fill and kind != "line":
+            canvas.drawPath(shape, skia.Paint(AntiAlias=True, Color=skia.Color(*_rgb(fill))))
+        if edge or kind == "line":
+            pen = skia.Paint(AntiAlias=True, Color=skia.Color(*_rgb(fill if kind == "line" else edge)), Style=skia.Paint.kStroke_Style, StrokeWidth=width)
+            if more:
+                pen.setPathEffect(skia.DashPathEffect.Make([v * width for v in more], 0))
+            canvas.drawPath(shape, pen)
+    return recorder.finishRecordingAsPicture()
 
 
 def save_pdf(path, pages, size, heads, fonts, title="", author=""):
@@ -418,6 +456,8 @@ def _manager():
 @lru_cache(200)
 def _face(name, files, bold, italic):
     """按名字找字体；系统里找不到，就从文件里找。"""
+    if name in (EDWIN, MUSIC):
+        return skia.Typeface.MakeFromFile(edwin(bold, italic) if name == EDWIN else str(OWN / "Leland.otf"))
     style = skia.FontStyle(skia.FontStyle.kBold_Weight if bold else skia.FontStyle.kNormal_Weight, skia.FontStyle.kNormal_Width,
                            skia.FontStyle.kItalic_Slant if italic else skia.FontStyle.kUpright_Slant)
     found = _manager().matchFamilyStyle(name, style)
@@ -434,7 +474,7 @@ def _face(name, files, bold, italic):
 @lru_cache(5000)
 def _face_for(letter, name, files, bold, italic):
     """写这个字用的字体：先用指定的，里面没有就找别的。"""
-    for other in (name, SERIF, *SPARE):
+    for other in (name, EDWIN, SERIF, *SPARE):
         face = _face(other, files if other == name else (), bold, italic)
         if face is not None and (face.unicharToGlyph(ord(letter)) or letter == " "):
             return face
@@ -459,7 +499,7 @@ def picture_of(words, size, fonts, bold, ink, paper):
     canvas = skia.Surface(pixels, colorType=skia.kRGBA_8888_ColorType).getCanvas()
     canvas.clear(skia.Color(*_rgb(paper)))
     _draw_words(canvas, skia.Paint(AntiAlias=True, Color=skia.Color(*_rgb(ink))), 2, pixels.shape[0] / 2 + .34 * size, laid, True)
-    return Image.fromarray(pixels[:, :, :3])
+    return _image(pixels)
 
 
 def _write(canvas, paint, x, y, anchor, pieces, fonts, screen=False):
@@ -483,10 +523,10 @@ def _draw_words(canvas, paint, x, y, laid, screen):
 def _lay(pieces, fonts):
     """每一段字用什么字体、从哪里开始：([(文字, x, 字体)], 一共多宽)。"""
     chosen = {font[0]: font[1] for font in fonts if font}
-    english = fonts[1][0] if fonts[1] else SERIF
+    english = fonts[1][0] if fonts[1] else EDWIN
     runs = []
     for words, size, family, bold, italic in pieces:
-        name = family if family in chosen else english
+        name = family if family in chosen or family == MUSIC else english
         for letter in words:
             face = _face_for(letter, name, tuple(chosen.get(name, ())), bold, italic)
             if runs and runs[-1][1] is face and runs[-1][2] == size:

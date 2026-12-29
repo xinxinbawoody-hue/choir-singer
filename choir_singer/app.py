@@ -18,6 +18,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
+import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import (about, advanced, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, partnames, pedal, piano, popup, spacing,
@@ -96,6 +97,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.live = self.live_wait = None    # 后台重唱：停止它的开关、排着队的下一次
         self.banks, self.bank_lock, self.bank_used = {}, threading.Lock(), 0
         self.sketches, self.patches, self.plays = Errands(), Errands(), Errands()
+        self.touches = {}                       # 每架钢琴单独弹每个键的声音，见 _keys
         self.play_turn, self.spare_wait, self.piano_box = 0, None, None            # 钢琴重弹：第几次、排着队的预备、高级选项的窗口
         self.player, self.on_air = Player(self.mixer), self.work           # on_air：player 里放的是哪一份谱子，不一定是正在看的
         self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
@@ -1434,15 +1436,55 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def sound(self, names):
         """点选或改了音，马上响一下。"""
-        midis = [midi_of(self.document.notes[n]) for n in names if self.document.notes[n].find("pitch") is not None]
-        if midis:
-            self.player.ping(sum(draft.tone(m, .32) for m in sorted(set(midis))[:6]) * .5)
+        document = self.document
+        found = sorted({(document.place[n][0], midi_of(document.notes[n])) for n in names if document.notes[n].find("pitch") is not None})[:6]
+        if not found:
+            return
+        pianos = {self._part_of(row): self._keys(row) for row in self.rows if row.line.piano}
+        waves = []
+        for part, midi in found:
+            keys = pianos.get(part)
+            if keys is not None and 0 <= midi - piano.LOWEST < len(keys):
+                waves.append(keys[midi - piano.LOWEST].astype(np.float32))
+            else:
+                waves.append(np.repeat(draft.tone(midi, .32)[:, None], 2, 1))
+        out = np.zeros((max(map(len, waves)), 2), np.float32)
+        for wave in waves:
+            out[:len(wave)] += wave
+        self.player.ping(out * .5 / max(1, float(abs(out).max()) * .5))
+
+    def _keys(self, row):
+        """这架钢琴每个键的声音，点音符时用。还没准备好就在后台准备，先返回 None。"""
+        try:
+            file = str(sound_file(row.voice, row.line))
+        except StopIteration:                # 钢琴的音源还没有下载
+            file = band()
+        if not file:
+            return None
+        tool = row.line.tool
+        name = file, modified(file), tool
+        if name not in self.touches:
+            self.touches[name] = None
+
+            def work():
+                store = Cache(voices.app_folder() / "cache")
+                kept = store.get(("keys", 1, *name))
+                if kept is None:
+                    made = piano.keys(file, tool)
+                    store.put(("keys", 1, *name), 0, made.ravel())
+                else:
+                    made = kept[1].reshape(88, -1, 2).astype(np.float16)
+                self.touches[name] = made
+            self.plays.do(name, work)
+        return self.touches[name]
 
     # ---------- 边改边听 ----------
     def _sketch(self):
         """还没有声音的行，先在后台做一份简单音色，这样不用等演唱就能听。"""
         seconds = self.score.end + 2
         for row in self.rows:
+            if row.line.piano:
+                self._keys(row)
             if not row.voice or row.track or row.base or row.sketching == row.voice:
                 continue                     # 正在做的不用重来：做好以后，这期间改过的地方会补上
             row.sketching = row.voice

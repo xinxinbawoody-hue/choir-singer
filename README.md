@@ -139,7 +139,7 @@
 | [PC-NSF-HiFiGAN](https://github.com/openvpi/vocoders)（绮萱用的声码器） | OpenVPI | CC BY-NC-SA 4.0，仅限非商业用途 |
 | [YDP Grand Piano](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html)（默认的钢琴） | FreePats | CC BY 3.0，公开发布作品时注明来源 |
 
-五线谱由 [Verovio](https://www.verovio.org/)（LGPL-3.0）排版，由 [Skia](https://skia.org/)（BSD-3-Clause，通过 [skia-python](https://github.com/kyamagu/skia-python)）直接画在窗口里。按钮上的图案由 [resvg](https://github.com/linebender/resvg)（MIT 或 Apache-2.0）画。
+五线谱由 [Verovio](https://www.verovio.org/)（LGPL-3.0）排版，由 [Skia](https://skia.org/)（BSD-3-Clause，通过 [skia-python](https://github.com/kyamagu/skia-python)）直接画在窗口里。按钮上的图案由 [resvg](https://github.com/linebender/resvg)（MIT 或 Apache-2.0）画。音符用的是 [Leland](https://github.com/MuseScoreFonts/Leland)，谱子上的英文用的是 [Edwin](https://github.com/MuseScoreFonts/Edwin)，都是 MuseScore 的开源字体（SIL OFL 1.1），许可证在 `choir_singer/data/fonts` 里。
 
 这些声音都由作者免费提供。请先看完条款再使用。其中有的仅限非商业用途，所以用绮萱或 TIGER 做的作品**不能商用**。完整条款以作者的页面为准。
 

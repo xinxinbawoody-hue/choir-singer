@@ -5,6 +5,7 @@ import struct
 import sys
 import threading
 import tkinter as tk
+import tkinter.font
 from functools import lru_cache
 from pathlib import Path
 
@@ -16,6 +17,8 @@ from .i18n import t
 from .popup import Dialog
 from .theme import ACCENT, CARD, EDGE, INK, ON_ACCENT, PAGE, SOFT, shade
 
+OWN = Path(__file__).parent / "data" / "fonts"
+EDWIN = "Edwin"                              # 自带的英文字体，MuseScore 也用它；用户没有选别的，谱子上的英文和数字就是它
 CHINESE = re.compile("[\u2e80-\u303f\u3040-\u9fff\uf900-\ufaff\uff00-\uffef]+")
 # 常见的中文字体，电脑里登记的是英文名
 NAMES = {
@@ -26,6 +29,24 @@ NAMES = {
     "PingFang SC": "苹方", "Songti SC": "宋体", "Heiti SC": "黑体", "Kaiti SC": "楷体", "Hiragino Sans GB": "冬青黑体", "Baoli SC": "报隶", "Yuanti SC": "圆体",
     "STCaiyun": "华文彩云", "STHupo": "华文琥珀", "FZShuTi": "方正舒体", "FZYaoTi": "方正姚体",
 }
+
+
+def edwin(bold=False, italic=False):
+    """Edwin 的文件。"""
+    return str(OWN / f"Edwin-{'BdIta' if bold and italic else 'Bold' if bold else 'Italic' if italic else 'Roman'}.otf")
+
+
+@lru_cache(1)
+def _typed():
+    """直接在谱子上打字时英文用哪种字体：系统肯让程序带自己的字体，就是 Edwin。"""
+    try:
+        for bold in (False, True):
+            ctk.FontManager.load_font(edwin(bold))
+        if EDWIN in tk.font.families():
+            return EDWIN
+    except Exception:
+        pass
+    return "Times New Roman" if sys.platform in ("win32", "darwin") else "Liberation Serif"
 
 
 def _folders():
@@ -81,7 +102,7 @@ def face(fonts, words=""):
     chinese, english = fonts
     if chinese and CHINESE.search(words):
         return chinese[0]
-    return english[0] if english else "Times New Roman" if sys.platform in ("win32", "darwin") else "Liberation Serif"
+    return english[0] if english else _typed()
 
 
 def single(file, family):
@@ -131,7 +152,7 @@ def ask_fonts(app, now, title="谱子上的字体", parent=None):
         rows, shown, names = lists[k]
         picked = rows.curselection()
         name = names[picked[0]] if picked and names else None
-        default = ("PingFang SC" if sys.platform == "darwin" else "Microsoft YaHei") if not k else "Times New Roman"
+        default = ("PingFang SC" if sys.platform == "darwin" else "Microsoft YaHei") if not k else _typed()
         shown.configure(font=(name or default, -round(22 * s)))
 
     def fill():

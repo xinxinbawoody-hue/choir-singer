@@ -146,7 +146,10 @@ class Player:
     def ping(self, wave):
         """不用播放整首，单独响一下。没有声音设备也可以改谱子，所以不报错。"""
         with self.lock:
-            self.pings = np.repeat(wave[:, None], 2, 1).astype(np.float32)
+            new = (np.repeat(wave[:, None], 2, 1) if wave.ndim == 1 else wave).astype(np.float32)
+            old = self.pings[:min(len(new), 400)]
+            new[:len(old)] += old * np.linspace(1, 0, len(old), dtype=np.float32)[:, None]      # 上一个音还没响完：很快地收掉，不要“啪”一声
+            self.pings = new
         self._do(self._ping)
 
     def _ping(self):
