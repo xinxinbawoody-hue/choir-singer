@@ -14,11 +14,12 @@ from unittest import mock
 
 import numpy as np
 import soundfile as sf
+from PIL import Image
 
 from choir_singer import backup, draft, ghost, heading, piano, session, settings, teams
 from choir_singer.app import Base, Row
 from choir_singer.document import STEPS, VALUES, Document, EditError, midi_of, pitch_of, syllables
-from choir_singer.drawing import paint, read_path, read_row, save_pdf
+from choir_singer.drawing import paint, read_path, read_row, save, save_pdf
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
 from choir_singer.marks import add_line, add_words, change_dynamic, delete_mark, marks, next_rehearsal, rehearsals, set_dynamic, set_rehearsal, set_strength, set_tempo, set_words, strength, stretch, tempos
@@ -862,6 +863,12 @@ class EngravingTest(unittest.TestCase):
         self.assertEqual(d.xml.breaks(), set())
         with self.assertRaises(EditError):
             d.change(d.toggle_break, list(d.notes)[-1])
+
+    def test_a_picture_can_be_saved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            save(paint((4, 3), "#102030", [], [], (None, None)), Path(folder) / "a.png")
+            with Image.open(Path(folder) / "a.png") as image:
+                self.assertEqual((image.size, image.getpixel((1, 1))), ((4, 3), (16, 32, 48)))
 
     def test_paths_and_text_are_read(self):
         """SVG 里各种写法的线都认得；字体里没有的字换别的字体写。"""

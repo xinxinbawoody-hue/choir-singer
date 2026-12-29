@@ -6,6 +6,7 @@ import threading
 import time
 import unittest
 import xml.etree.ElementTree as ET
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -286,6 +287,26 @@ class RenderTest(unittest.TestCase):
             with mock.patch("choir_singer.cache.LIMIT", 0):
                 Cache(Path(folder) / "c").trim()
             self.assertEqual(list((Path(folder) / "c").iterdir()), [])
+
+    def test_a_phrase_copied_to_another_part_is_not_sung_again(self):
+        """换到别的声部、别的小节都不用重唱；变出来的第二个人在同一个时间也不用再算。"""
+        sings = []
+
+        def load(voice):
+            bank = self.fake(voice)
+            return SimpleNamespace(**{**vars(bank), "sing": lambda *a, **kw: sings.append(1) or bank.sing(*a, **kw)})
+        moved = [replace(n, start=n.start + 1.3, end=n.end + 1.3) for n in notes("长")]
+        with tempfile.TemporaryDirectory() as folder, mock.patch("choir_singer.render._double", side_effect=lambda wave, *a, **kw: wave) as doubled:
+            run = lambda *job: render([Job(*job)], 3, singers=2, load_bank=load, cache=Cache(Path(folder) / "c"))
+            run(Line("A", notes("长")), "qixuan")
+            run(Line("S", notes("长")), "qixuan")
+            self.assertEqual((len(sings), doubled.call_count), (1, 1))
+            run(Line("S", moved), "qixuan")
+            self.assertEqual((len(sings), doubled.call_count), (1, 2))
+            low = [replace(n, midi=n.midi + 24) for n in notes("长")]            # 声部的平均音高不影响男声怎么唱
+            run(Line("B", notes("长")), "tiger")
+            run(Line("T", notes("长") + [replace(n, start=n.start + 2, end=n.end + 2) for n in low]), "tiger")
+            self.assertEqual(len(sings), 3)
 
     def test_cancel(self):
         with self.assertRaises(Cancelled):
