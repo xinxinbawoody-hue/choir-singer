@@ -28,6 +28,8 @@ HELP = (
         "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符；选中一段再按，零碎的休止符会合成一个。",
         "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。按 X 让符干朝上或者朝下。",
         "休止符也一样改长短。按 Shift+S 或者工具栏里带小圆点的音符，加上跳音（断音）。",
+        "要移一个音程，用“音符 → 移高或移低一个音程”。按 J 换写法，例如 C♯ 变成 D♭，音高不变。按 R 把选中的一段在后面再写一遍，选着整个小节也行。",
+        "五连音、六连音这些：点“记号”，在“连音”那一行选平分成几个。",
         "连音线、断音、重音、换气、延长记号、三连音和装饰音都在“记号”里。再点一次就去掉；倚音要点它再按 Delete。",
         "写好以后，“谱子 → 检查谱子”会找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。")),
     ("改歌词", (
@@ -45,7 +47,7 @@ HELP = (
         "让软件自己加踏板线：“音符”菜单里的“自动加踏板”，或者先选中钢琴的一段再点“记号”里的那个。它按和声换踏板，加完可以像自己画的一样改，不满意就撤回。",
         "钢琴的“踏板”打开后画出来的蓝色虚线也能改：点它，拖两头的圆点或者按 Delete，整条踏板就写进谱子，由你接着改。",
         "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。")),
-    ("小节、拍号、调号和速度", ("都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。",)),
+    ("小节、拍号、调号和速度", ("都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。换谱号要先点那一行谱里的音。",)),
     ("声部", (
         "点谱子左边的名字，或者“谱子 → 声部”：可以改名、加一个声部、删掉一个、按箭头换先后。",)),
     ("排练记号", ("谱子上带方框的 A、B、C1：点它就能改字或者去掉；要加新的，先点那个小节里的音，再用“谱子 → 排练记号”，或者按 Ctrl+M。",)),
@@ -98,7 +100,7 @@ def _contents(app):
             (t("编辑"), only(editing, [
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
                 (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste),
-                (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics), None,
+                (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics), (t("在后面再写一遍"), "R", staff.repeat), None,
                 (t("删除选中的音或记号"), "Delete", staff.delete)]) + [
                     None, (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar)]),
             (t("音符"), only(editing, [
@@ -106,18 +108,19 @@ def _contents(app):
                 (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),
                 (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), None,
                 (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie),
-                (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("三连音（分成三个，或合回一个）"), "", staff.triplet), None,
+                (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
+                (t("移高或移低一个音程…"), "", staff.transpose), (t("换一种写法（♯ 和 ♭）"), "J", staff.respell), None,
                 (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks),
                 (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words),
                 (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])),
             (t("谱子"), only(editing, [
                 (t("标题和作者…"), "", staff.edit_heading), (t("声部（改名、加、删、换顺序）…"), "", app.rename_part), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
-                (t("换速度…"), "", lambda: staff.change_sign("tempo")), (t("弱起和不完全小节…"), "", staff.edit_pickup),
+                (t("换速度…"), "", lambda: staff.change_sign("tempo")), (t("换谱号…"), "", staff.change_clef), (t("弱起和不完全小节…"), "", staff.edit_pickup),
                 (t("排练记号（A、B、C1）…"), "" if MAC else "Ctrl+M", lambda: staff.change_sign("rehearsal")),
                 (t("整首移调（移高或移低）…"), "", lambda: staff.change_sign("transpose")),
                 (t("反复、结尾和 D.C.…"), "", staff.open_repeats), None,
-                (t("在后面加一个小节"), "", staff.add_measure), (t("删掉这个小节"), "", staff.delete_measure),
+                (t("在后面加一个小节"), "", staff.add_measure), (t("插入几个小节…"), "", staff.insert_measures), (t("删掉这个小节"), "", staff.delete_measure), (t("小节线（双线、终止线、虚线）…"), "", staff.change_line),
                 (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break), None]) + only(free, [
                     (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check),
                     (t("分开又合起来的声部（人数怎么分）…"), "", app.choose_teams if idle and len(app.document.parts) > 1 else None),

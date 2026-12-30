@@ -671,13 +671,22 @@ class Document:
         return []
 
     # ---------- 音高 ----------
-    def move(self, names, semitones=0, octaves=0, steps=0):
-        """整体升降几个半音、几个八度，或者在五线谱上移几格（steps，用调里的音）。连着的延音线上的音一起动。"""
+    def move(self, names, semitones=0, octaves=0, steps=0, interval=None):
+        """整体升降几个半音、几个八度，或者在五线谱上移几格（steps，用调里的音）。连着的延音线上的音一起动。
+
+        interval 是一个音程 (几个音名, 几个半音)，例如大三度是 (2, 4)：C 变成 E，F♯ 变成 A♯。
+        """
         for note, p, m in self._tied(names):
             key, (step, alter, octave) = self.key(p, m), pitch_of(note)
             if semitones:
                 target = midi_of(note) + semitones
                 step, alter, octave = self._spell(target, key, semitones > 0)
+            if interval:
+                place, target = STEPS.index(step) + 7 * octave + interval[0], midi_of(note) + interval[1]
+                step, octave = STEPS[place % 7], place // 7
+                alter = target - 12 * (octave + 1) - SEMITONES[step]
+                if abs(alter) > 1:           # 不写重升重降
+                    step, alter, octave = self._spell(target, key, interval[1] > 0)
             if steps:
                 place = STEPS.index(step) + 7 * octave + steps
                 step, octave = STEPS[place % 7], place // 7
@@ -697,6 +706,22 @@ class Document:
         """把选中的音改成某个音名，取离原来最近的八度。"""
         for note, p, m in self._tied(names):
             self._set_pitch(note, letter, self.key(p, m).get(letter, 0), self._nearest(letter, pitch_of(note)))
+        self._respell(names)
+        return names
+
+    def respell(self, names):
+        """换一种写法，音高不变：C♯ 和 D♭、E♯ 和 F。"""
+        changed = False
+        for note, p, m in self._tied(names):
+            step, alter, octave = pitch_of(note)
+            midi = midi_of(note)
+            choices = [(s, a, (midi - SEMITONES[s] - a) // 12 - 1) for s in STEPS for a in (-1, 0, 1) if (SEMITONES[s] + a - midi) % 12 == 0]
+            if len(choices) > 1:
+                now = choices.index((step, alter, octave)) if (step, alter, octave) in choices else -1
+                self._set_pitch(note, *choices[(now + 1) % len(choices)])
+                changed = True
+        if not changed:
+            raise EditError(Text("这个音没有别的写法"))
         self._respell(names)
         return names
 
@@ -1374,18 +1399,25 @@ class Document:
                 put(note, "stem", "down" if now == "up" else "up")
         return names
 
-    # ---------- 三连音 ----------
-    def triplet(self, name):
-        """把选中的音或休止符分成三连音，原来的音留在第一个；选中的已经是三连音，就合回一个音。"""
+    # ---------- 三连音和别的连音 ----------
+    def triplet(self, name, count=3):
+        """把选中的音或休止符平分成 count 个，原来的音留在第一个；选中的已经是这种连音，就合回一个音。"""
         p, m, voice, event = self.event(name)
         if event.tuplet:
-            return self._join_triplet(p, m, voice, event)
+            old = event.notes[0].findtext("time-modification/actual-notes")
+            name = self._join_triplet(p, m, voice, event)[0]
+            if old == str(count):
+                return [name]
+            p, m, voice, event = self.event(name)
         beats = Fraction(event.length, self.divisions(p, m))
-        value = next((v for v, size in VALUES.items() if size == beats), None)
-        names = list(VALUES)
-        if value is None or names.index(value) + 1 >= len(names):
-            raise EditError(Text("只能把全音符、二分音符、四分音符这样没有附点的音分成三连音"))
-        size = self._cells(p, m, beats / 3)
+        dotted = beats * Fraction(2, 3) in VALUES.values()       # 附点音符是三份的，别的是两份的
+        normal = (3 if count < 5 else 6) if dotted else 2 if count < 4 else 4
+        if dotted and count % 3 == 0 or not dotted and beats not in VALUES.values() or not dotted and count in (2, 4, 8):
+            raise EditError(Text("附点音符能分成二、四、五、七连音，没有附点的音能分成三、五、六、七连音"))
+        value = next((v for v, length in VALUES.items() if length == beats / normal), None)
+        if value is None:
+            raise EditError(Text("这个音太短，不能再分了"))
+        size = self._cells(p, m, beats / count)
         p, m, voice, event = self.event(name)
         measure, staff, made = self.measure(p, m), staff_of(event.notes[0]), list(event.notes)
         for note in event.notes:
@@ -1393,17 +1425,17 @@ class Document:
         if event.rest:
             self._make_rest(event.notes[0], voice, staff)
         place = max(i for i, x in enumerate(measure) if any(x is n for n in event.notes)) + 1
-        for k in range(2):
+        for k in range(count - 1):
             rest = ET.Element("note")
             self._make_rest(rest, voice, staff)
             measure.insert(place + k, rest)
             made.append(rest)
         for note in made:
             drop(note, "duration", "type", "dot", "beam", "stem")
-            put(note, "duration", str(size)), put(note, "type", names[names.index(value) + 1])
+            put(note, "duration", str(size)), put(note, "type", value)
             change = put(note, "time-modification")
-            for tag, count in (("actual-notes", "3"), ("normal-notes", "2")):
-                ET.SubElement(change, tag).text = count
+            for tag, number in (("actual-notes", count), ("normal-notes", normal)):
+                ET.SubElement(change, tag).text = str(number)
         for note, kind in ((made[0], "start"), (made[-1], "stop")):
             notations = note.find("notations")
             ET.SubElement(notations if notations is not None else put(note, "notations"), "tuplet", type=kind, bracket="yes")
@@ -1482,7 +1514,7 @@ class Document:
     def _join_triplet(self, p, m, voice, event):
         found = self._tuplet_of(p, m, voice, event)
         total = Fraction(sum(e.length for e in found or ()), self.divisions(p, m))
-        value = next((v for v, size in VALUES.items() if size == total), None)
+        value, dots = next(((v, d) for d in (0, 1) for v, size in VALUES.items() if size * (2 - Fraction(1, 2 ** d)) == total), (None, 0))
         if value is None or not all(e.tuplet for e in found):
             raise EditError(Text("这组连音太复杂，暂时不能合起来"))
         first, measure = found[0], self.measure(p, m)
@@ -1500,6 +1532,8 @@ class Document:
                 self._remove_notation(note, item)
             drop(note, "duration", "type", "dot", "beam", "stem", "time-modification")
             put(note, "duration", str(sum(e.length for e in found))), put(note, "type", value)
+            for _ in range(dots):
+                put(note, "dot")
         self._index()
         self._beam(p, m, voice)
         self._write_accidentals(p, m)
@@ -1545,13 +1579,33 @@ class Document:
     def paste(self, name, clip):
         """从选中的位置开始写上复制的音，盖住原来的。可以贴到别的声部；复制了好几行，就从选中的这一行往下贴。"""
         p, m, voice, event = self.event(name)
-        table, beat = self.table(), Fraction(event.start, self.divisions(p, m))
+        return self._paste_at(p, m, voice, event, Fraction(event.start, self.divisions(p, m)), clip) or [name]
+
+    def repeat(self, names):
+        """把选中的音紧接着在后面再写一遍，后面没有小节了就加上。"""
+        names = self.in_order(names)
+        clip = self.copy(names)
+        items = [(at, at + beats) for lane in clip for at, beats, _ in lane.items]
+        p, m, voice, event = self.event(names[0])
+        beat = Fraction(event.start, self.divisions(p, m)) + max(end for _, end in items) - clip[0].items[0][0]
+        while beat >= (full := self._long(p, m)):
+            if self.measure(p, m + 1) is None:
+                self.add_measure(self.measure(p, m).find("note").get("id"))
+            beat, m = beat - full, m + 1
+        events = self.events(self.measure(p, m), voice)
+        event = next((e for e in reversed(events) if e.start <= beat * self.divisions(p, m)), None)
+        if event is None:
+            raise EditError(Text("后面这个小节里没有这个声部，写不下"))
+        return self._paste_at(p, m, voice, event, beat, clip)
+
+    def _paste_at(self, p, m, voice, event, beat, clip):
+        table = self.table()
         row, chosen = table.index((p, staff_of(event.notes[0]))), []
         for lane in clip:
             to, own = self._beside_lane(lane, clip[0], p, m, voice, event)
             staff = table[row + lane.row - clip[0].row][1]
             chosen += self._paste_lane(lane, to, m, own, staff, beat, len(clip) == 1)
-        return [n for n in chosen if n in self.notes] or [name]
+        return [n for n in chosen if n in self.notes]
 
     def _paste_lane(self, lane, p, m, voice, staff, beat, close):
         """贴一个声部。close：没有连着的音也一个挨一个地贴；不然中间空着的地方留着原来的音。"""

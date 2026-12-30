@@ -130,6 +130,7 @@ def tidy(root):
                 if mark in marked:
                     measure.remove(item)
                 marked.add(mark)
+    _even(root)
     for part in root.findall("part"):
         _closing_words(part)
     for measure in root.iter("measure"):
@@ -148,6 +149,24 @@ def tidy(root):
                 for text in item.findall("text"):
                     text.text = WIDE.sub(lambda found: found[0] + ROOM, text.text or "")
     return root
+
+
+def _even(root):
+    """中间换谱号的谱子，各声部的一拍要分得一样细：Verovio 只看其中一个声部的，不一样就把谱号画到别的地方去。"""
+    parts = root.findall("part")
+    if not any(measure.find("attributes/clef") is not None for part in parts for measure in part.findall("measure")[1:]):
+        return
+    sizes = {int(x.text) for x in root.iter("divisions")}
+    if len(sizes) < 2:
+        return
+    fine = math.lcm(*sizes)
+    for part in parts:
+        size = 1
+        for item in part.iter():
+            if item.tag == "divisions":
+                size, item.text = int(item.text), str(fine)
+            elif item.tag in ("duration", "offset") and item.text:
+                item.text = str(int(float(item.text)) * fine // size)
 
 
 def _closing_words(part):

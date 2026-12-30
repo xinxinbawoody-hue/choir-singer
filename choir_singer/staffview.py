@@ -15,11 +15,12 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import fonts, ghost, heading, pedal, pickup, repeats
+from . import clefs, fonts, ghost, heading, measures, pedal, pickup, repeats
 from .bars import Bars, copy_bars, delete_bars, names as names_in, paste_bars
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, copied, paint, picture_of, width_of
 from .engraving import GAP, SCALE
+from .form import Form
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength, set_words,
                     strength, stretch, tempo_word)
@@ -27,7 +28,7 @@ from .piano import pressed
 from .pieces import SPACE, shift
 from .popup import ToolWindow, close as close_popup
 from .score import HANZI
-from .signdialog import ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_words
+from .signdialog import INTERVALS, ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_words
 from .system import CTRL, Picture, alone, density, own_clicks, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, NOTES, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
@@ -203,7 +204,7 @@ class StaffView:
         for key in "v", "V":
             c.bind(f"<{CTRL}-Shift-{key}>", lambda e: (self.paste_lyrics(), "break")[1])
         c.bind("<period>", alone(self.toggle_dot))
-        for letter, action in {"t": self.tie, "s": self.slur, "x": self.flip, "n": self.toggle_writing}.items():
+        for letter, action in {"t": self.tie, "s": self.slur, "x": self.flip, "n": self.toggle_writing, "r": self.repeat, "j": self.respell}.items():
             c.bind(f"<Key-{letter}>", alone(action))
             c.bind(f"<Key-{letter.upper()}>", alone(action))
         for key in "s", "S":
@@ -945,6 +946,7 @@ class StaffView:
                      (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
                      (t("延长记号"), self.fermata), (t("琶音（和弦）"), self.roll), (t("翻转符干"), self.flip)], 3,
                     t("唱法和连音，加在选中的音上；已经有了就去掉"), plain=True)
+        box.grid_of([(str(k), lambda k=k: self.triplet(k)) for k in (2, 3, 4, 5, 6, 7)], 6, t("连音：把选中的音平分成几个。附点音符能分成 2、4、5、7 个，别的能分成 3、5、6、7 个"))
         box.grid_of([(t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
                      (t("上波音"), sign("inverted-mordent")), (t("下波音"), sign("mordent")), (t("回音"), sign("turn"))], 3,
                     t("装饰音。倚音加在选中的音前面，点它可以改音高，按 Delete 删掉"), plain=True)
@@ -998,10 +1000,94 @@ class StaffView:
         if self._edit(list(self.selected), lambda d, names=list(self.selected): d.add_grace(names, short)):
             self.app.tell(t("加好了，现在选中的就是倚音：按 ↑ ↓ 改音高，按 → 回到主音"))
 
-    def triplet(self):
+    def triplet(self, count=3):
         name = self._one()
-        if self._edit([name], lambda d: d.triplet(name), sound=False):
-            self.app.tell(t("分好了。后面两格是休止符，用方向键 → 选中，再按音名键写音"))
+        if self._edit([name], lambda d: d.triplet(name, count), sound=False) and self.app.document.event(self._one())[3].tuplet:
+            self.app.tell(t("分好了。后面几格是休止符，用方向键 → 选中，再按音名键写音"))
+
+    def respell(self):
+        self._edit(list(self.selected), lambda d, names=list(self.selected): d.respell(names), sound=False)
+
+    def repeat(self):
+        """把选中的一段紧接着再写一遍。选着整个小节，就在后面再写一遍这几个小节。"""
+        self.typing = False
+        names, block, found = list(self.selected), self.block, []
+
+        def again(document):
+            if not block:
+                return document.repeat(names)
+            found.append(paste_bars(document, block[0], block[3] + 1, copy_bars(document, block)))
+            return names_in(document, found[0])
+        if self._edit(names, again, sound=False) and found:
+            a, b, first, last = found[0]
+            self.select_bars((a, first), (b, last))
+
+    def transpose(self):
+        """选中的音移高或移低一个音程。"""
+        self.close_entry()
+        names, block = list(self.selected), self.block
+        if not names:
+            self.app.tell(t("请先点选一个音符"))
+            return
+        form = Form(self.app, t("选中的音移高或移低"))
+        form.menu("", [t("移高"), t("移低")], 0, 110)
+        far = form.menu("", [t(x) for x in INTERVALS], 2, 200)
+        form.tick(t("只用调里的音（按音阶走，不加临时记号）"))
+        found = form.ask(t("移调"))
+        if found:
+            sign, steps = -1 if found[0] else 1, (1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7)[far()]
+            how = dict(steps=sign * steps) if found[2] else dict(interval=(sign * steps, sign * (far() + 1)))
+            if self._edit(names, lambda d: d.move([n for n in names if d.notes[n].find("pitch") is not None], **how)) and block:
+                self.select_bars((block[0], block[2]), (block[1], block[3]))
+        self.canvas.focus_set()
+
+    def change_clef(self):
+        self.close_entry()
+        document, name = self.app.document, self._one()
+        if not name:
+            self.app.tell(t("请先点选要换谱号的那一行里的一个音或者小节"))
+            return
+        name = self.selected[0]
+        p, m = document.place[name]
+        staff = staff_of(document.notes[name])
+        found = clefs.ask(self.app, document, p, staff, m)
+        if found and self._edit([name], lambda d: clefs.set_clef(d, p, staff, *found) or [name], sound=False, quick=False):
+            self.app.tell(t("谱号换好了，不对的话按 Ctrl+Z 撤回"))
+        self.canvas.focus_set()
+
+    def insert_measures(self):
+        """插入几个空小节：选中的小节前面、后面，或者谱子最后。"""
+        self.close_entry()
+        document, last = self.app.document, len(self.app.document.parts[0].findall("measure")) - 1
+        first, end = (self.block[2:] if self.block else (document.place[self._one()][1],) * 2) if self._one() else (None, None)
+        form = Form(self.app, t("插入小节"))
+        many = form.entry(t("加几个"), "4", 70)
+        places = [t("第 {number} 小节前面", number=self._number(first)), t("第 {number} 小节后面", number=self._number(end))] if self._one() else []
+        form.menu(t("加在"), [*places, t("谱子最后")], 0 if places else 0, 200)
+        form.checks.append(lambda: "" if many().isdigit() and 1 <= int(many()) <= measures.MOST else t("小节数要在 1 到 {most} 之间", most=measures.MOST))
+        found = form.ask(t("插入"))
+        if found:
+            count, where = int(found[0]), found[1] if places else 2
+            at = document.measure(0, (first, end, last)[where]).find("note").get("id")
+            if self._edit([True], lambda d: measures.insert(d, at, count, where == 0), sound=False):
+                self.app.tell(t("加了 {count} 个空小节，不对的话按 Ctrl+Z 撤回", count=count))
+        self.canvas.focus_set()
+
+    def change_line(self):
+        """换选中的小节右边的小节线。"""
+        self.close_entry()
+        document, names = self.app.document, list(self.selected)
+        if not names:
+            self.app.tell(t("请先点选一个音符或休止符"))
+            return
+        m, kinds = max(document.place[n][1] for n in names), list(measures.LINES)
+        form = Form(self.app, t("小节线"))
+        now = measures.line_at(document, m)
+        form.menu(t("第 {number} 小节右边画", number=self._number(m)), [t(x) for x in kinds], next((i for i, x in enumerate(measures.LINES.values()) if x == now), 0), 200)
+        found = form.ask()
+        if found:
+            self._edit(names, lambda d: measures.set_line(d, names, measures.LINES[kinds[found[0]]]), sound=False)
+        self.canvas.focus_set()
 
     def toggle_extend(self):
         """给选中的音唱的那个字加上或去掉延长线。"""
