@@ -1,10 +1,12 @@
 """练习视频和练习包：镜头停在唱到的那一行，光标跟着走，文件名不重复。"""
+import os
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest import mock
 
 import numpy as np
 
@@ -67,6 +69,18 @@ class FilmTest(unittest.TestCase):
             with self.assertRaises(InterruptedError):
                 video.make(Path(folder) / "b.mp4", f, lambda at: np.zeros((SR, 2), np.float32), 2 * SR, cancelled=lambda: True, program="ffmpeg")
             self.assertEqual([p.name for p in Path(folder).iterdir()], ["晚风.mp4"])
+
+
+class ToolTest(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("CHECK_DOWNLOADS"), "only on the build machines")
+    def test_ffmpeg_can_be_fetched_and_works(self):
+        """真的下载一次 ffmpeg，再真的存一个视频。"""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, mock.patch("choir_singer.video.app_folder", lambda: Path(folder)):
+            video.install(lambda fraction: None, lambda: False)
+            self.assertTrue(video.tool().startswith(folder))
+            path = Path(folder) / "晚风 1.mp4"
+            video.make(path, film(rows=1), lambda at: np.zeros((SR, 2), np.float32), 2 * SR)
+            self.assertGreater(path.stat().st_size, 2000)
 
 
 class PackTest(unittest.TestCase):
