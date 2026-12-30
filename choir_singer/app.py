@@ -1,5 +1,6 @@
 """窗口界面。耗时的工作（下载、合成）放在后台线程，界面通过队列收消息，所以不会卡住。"""
 import copy
+import ctypes
 import gc
 import json
 import os
@@ -3390,7 +3391,13 @@ def smooth():
 
     Python 同一时间只有一个线程在跑，界面每画一笔都要等后台让出来，默认一次最多等 5 毫秒，画一屏就是几百毫秒。
     """
-    sys.setswitchinterval(.0001)
+    if sys.platform == "win32":
+        # 这里等的时间是按毫秒算的，不到 1 毫秒就变成一刻不停地抢：后台的线程排在后面，反而拿不到处理器来让，
+        # 边演唱边打开一个窗口要好几秒。Windows 平时 15 毫秒才醒一次，要请它 1 毫秒醒一次
+        ctypes.windll.winmm.timeBeginPeriod(1)
+        sys.setswitchinterval(.001)
+    else:
+        sys.setswitchinterval(.0001)
     gc.set_threshold(20000, 20, 50)          # 清理内存时界面会停一下，少清理几次
 
 

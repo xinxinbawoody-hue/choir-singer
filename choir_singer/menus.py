@@ -99,25 +99,25 @@ HELP = (
 
 
 def exports(app):
-    """所有能导出的东西，分好类：[(类别, [(名字, 是什么样的, 快捷键, 做什么；现在不行是 None)])]。右下角的“导出”和“找功能”用的是同一份。"""
+    """所有能导出的东西，分好类：[(类别, [(名字, 名字看不出来的才说一句, 快捷键, 做什么；现在不行是 None)])]。右下角的“导出”和“找功能”用的是同一份。"""
     ready, idle = any(row.recipe for row in app.rows), not app.working
     score = t("五线谱"), [
-        (t("五线谱 PDF"), t("和窗口里看到的一样，可以打印"), "Ctrl+P", app.export_pdf if idle else None),
-        (t("五线谱图片"), t("PNG，一页一张，可以直接发到聊天里"), "", app.export_png if idle else None),
-        (t("打印"), t("在看 PDF 的软件里选打印机"), "", app.print_score if idle else None)]
+        (t("五线谱 PDF"), "", "Ctrl+P", app.export_pdf if idle else None),
+        (t("五线谱图片"), t("PNG，一页一张"), "", app.export_png if idle else None),
+        (t("打印"), "", "", app.print_score if idle else None)]
     numbers = t("简谱"), [
-        (t("简谱 PDF"), t("人声排成简谱，可以打印"), "", app.export_numbers if idle else None),
-        (t("简谱图片"), t("PNG，一页一张，可以直接发到聊天里"), "", (lambda: app.export_numbers(True)) if idle else None)]
+        (t("简谱 PDF"), "", "", app.export_numbers if idle else None),
+        (t("简谱图片"), t("PNG，一页一张"), "", (lambda: app.export_numbers(True)) if idle else None)]
     practice = t("给团员练唱"), [
-        (t("练习网页"), t("一个文件，用浏览器打开就能练，还能打分"), "", app.export_web if idle else None),
-        (t("练习包"), t("每个声部一个 MP3 和一份 PDF"), "", app.export_pack if idle else None),
-        (t("练习视频"), t("谱子跟着歌声走，MP4"), "", app.export_video if idle else None)]
+        (t("练习网页"), t("用浏览器打开就能练"), "", app.export_web if idle else None),
+        (t("练习包"), t("每个声部的 MP3 和 PDF"), "", app.export_pack if idle else None),
+        (t("练习视频"), "MP4", "", app.export_video if idle else None)]
     sound = t("音频文件"), [
-        (t("音频"), t("MP3 或 WAV：总混音、单个声部、练唱音轨") if ready else t("要先演唱：点左下角的“开始演唱”"), "Ctrl+E", app.export_audio if ready and idle else None)]
+        (t("音频"), t("MP3 或 WAV") if ready else t("要先演唱"), "Ctrl+E", app.export_audio if ready and idle else None)]
     others = t("给别的软件"), [
-        ("MusicXML", t("给 MuseScore 这些打谱软件"), "", app.save_score),
-        (t("MIDI（全部声部）"), t("给 DAW，有速度、力度和歌词"), "", app.export_midi),
-        *([(t("MIDI（只有钢琴）"), t("给钢琴软件"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
+        ("MusicXML", t("给 MuseScore"), "", app.save_score),
+        (t("MIDI（全部声部）"), "", "", app.export_midi),
+        *([(t("MIDI（只有钢琴）"), "", "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
     groups = [numbers, score] if app.view == "numbers" else [score, numbers]                 # 正在看简谱：简谱在最前面
     return [(name, [(*x[:3], None if app.blocked else x[3]) for x in items]) for name, items in groups + [practice, sound, others]]
 
