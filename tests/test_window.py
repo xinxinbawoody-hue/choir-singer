@@ -88,6 +88,7 @@ class WindowTest(unittest.TestCase):
 
     def test_a_click_on_a_lyric_edits_it(self):
         staff, name = self.app.staff, self.notes[1]
+        self.wait(lambda: not staff.busy and not staff.zooming)
         i = staff._page_of(name)
         x, y = staff.pages[i].words[name]
         self.click(staff.canvas, x + 2 - staff.canvas.canvasx(0), y - 3 + staff.pages[i].top - staff.canvas.canvasy(0))
@@ -116,6 +117,7 @@ class WindowTest(unittest.TestCase):
 
     def test_punctuation_goes_after_the_word(self):
         staff, name = self.app.staff, self.notes[1]
+        self.wait(lambda: not staff.busy and not staff.zooming)
         for signs, then in ((("comma",), "zoo,"), (("comma", "exclam"), "zoo,!"), (("a",), "a")):
             self.app.edit(lambda d: d.set_lyric(name, "zoo"))
             self.click(staff.canvas, *self.word_at(name))
@@ -191,6 +193,7 @@ class WindowTest(unittest.TestCase):
 
     def test_staccato_button(self):
         staff, name = self.app.staff, self.notes[1]
+        self.wait(lambda: not staff.busy and not staff.zooming)
         self.click(staff.canvas, *self.word_at(name))
         staff.close_entry()
         dots = lambda: self.app.document.notes[name].find("notations/articulations/staccato") is not None

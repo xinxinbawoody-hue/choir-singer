@@ -351,7 +351,7 @@ def _derived(key):
     for tail in ("est", "st", "eth"):
         cut = key.removesuffix(tail)
         stem = cut.rstrip("'")
-        if stem == key or len(stem) < 2:
+        if cut == key or len(stem) < 2:
             continue
         bases = [stem, stem + "e", re.sub(r"(.)\1$", r"\1", stem), re.sub("i$", "y", stem)]
         if tail != "st" or cut != stem:      # see 加 st 是 seest；fad 也是词，可是 fadeth 是 fade 来的
@@ -362,11 +362,35 @@ def _derived(key):
             found += [base + ["ih", "th"]] if tail == "eth" else [base + ["ih", "s", "t"], base + ["s", "t"]] if tail == "est" else [base + ["s", "t"], base + ["ih", "s", "t"]]
             break
     if not found:
+        found = _ended(key, words)
+    if not found:
         for i in range(len(key) - 2, 2, -1):
             first, second = key[:i], key[i:]
             if first in words and second in words and (first in ("where", "there", "here") and second in AFTER or min(len(first), len(second)) >= (3 if len(key) > 6 else 4)):
                 return [words[first][0] + words[second][0]]
     return found
+
+
+ENDS = {"ing": "ih ng", "ings": "ih ng z", "er": "er", "ers": "er z", "ly": "l iy", "ness": "n ax s", "less": "l ax s", "ful": "f ax l", "ment": "m ax n t"}
+
+
+def _ended(key, words):
+    """词典里有原来的词，没有加了后缀的：nightingales 是 nightingale + s，maying 是 may + ing。"""
+    known = lambda *stems: next((words[x][0] for x in stems if len(x) > 2 and x in words), None)
+    if key[-1:] == "s" and key[-2:] != "ss":
+        base = known(key[:-1], key[:-2] if re.search("([sxzo]|ch|sh)es$", key) else "", key[:-3] + "y" if key.endswith("ies") else "")
+        if base:
+            return [base + (["ih", "z"] if base[-1] in ("s", "z", "sh", "ch", "jh", "zh") else ["s"] if base[-1] in ("p", "t", "k", "f", "th") else ["z"])]
+    if key.endswith("ed"):
+        base = known(key[:-1], key[:-2], re.sub(r"(.)\1ed$", r"\1", key), key[:-3] + "y" if key.endswith("ied") else "")
+        if base:
+            return [base + (["ih", "d"] if base[-1] in ("t", "d") else ["t"] if base[-1] in ("p", "k", "f", "th", "s", "sh", "ch") else ["d"])]
+    for end, sound in ENDS.items():
+        stem = key.removesuffix(end)
+        base = stem != key and known(stem, *((stem + "e", re.sub(r"(.)\1$", r"\1", stem), stem[:-1] + "y" if stem[-1:] == "i" else "") if end[0] in "ie" or stem[-1:] == "i" else ()))
+        if base:
+            return [base + sound.split()]
+    return []
 
 
 def _spellings(key):

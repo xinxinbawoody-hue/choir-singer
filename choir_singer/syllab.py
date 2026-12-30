@@ -14,8 +14,12 @@ STARTS = set("""bl br cl cr dr dw fl fr gl gr pl pr sc sk sl sm sn sp st sw tr t
 ENDINGS = ("ing", "ings", "es", "ed", "er", "ers", "est", "ly", "ness", "ful", "less", "ment")
 
 
-KNOWN = {"every": "ev-ery", "morning": "morn-ing", "being": "be-ing", "water": "wa-ter", "father": "fa-ther", "upon": "up-on", "choir": "choir", "golden": "gold-en"}
+KNOWN = {"every": "ev-ery", "morning": "morn-ing", "being": "be-ing", "water": "wa-ter", "father": "fa-ther", "upon": "up-on", "choir": "choir", "golden": "gold-en",
+         "hosanna": "ho-san-na", "lullay": "lul-lay", "nightingale": "night-in-gale", "lully": "lul-ly", "roundelay": "roun-de-lay", "whippoorwill": "whip-poor-will", "wassail": "was-sail", "wassailing": "was-sail-ing",
+         "seraphim": "ser-a-phim", "cherubim": "cher-u-bim", "gethsemane": "geth-sem-a-ne", "verily": "ver-i-ly", "excelsis": "ex-cel-sis"}
 WHOLE = set("any for out sun sea day man way one our her him how who now not god all may can sky air ice moon rain snow star fire".split())        # 合成词里常见的短词
+
+COLORS = set("dew red joy new old low war sad gay wet dry hot ivy oak hay bed eve".split())             # 老歌里爱拼在前面的短词
 
 
 @cache
@@ -55,10 +59,37 @@ def split(word):
 
 def _split(word):
     known = sounds(word)
+    if not known and word.isalpha() and word.isascii() and len(word) > 4:
+        return _guessed(word)
     if not known or not word.isalpha() or not word.isascii() or len(word) < 3 or _many(known[0]) < 2:
         return word,
     sound = known[0]
     return _joined(word, sound) or _ending(word, sound) or _spelled(word, sound) or (word,)
+
+
+def _guessed(word):
+    """词典里没有的词：老式的 fadeth、singest，加后缀的 maying，两个词拼成的 dewdrops。别的不分。"""
+    for end in ("eth", "est", "ings", "ing", "ers", "er", "ness", "less", "ful", "ment", "ly"):
+        base = word.removesuffix(end)
+        if base == word or len(base) < 2:
+            continue
+        if end[0] in "ie" and base[-1] == base[-2] and base[-1] not in "lsfz" and sounds(base[:-1]):         # run-neth
+            return split(base[:-1]) + (base[-1] + end,)
+        for stem in (base, base + "e") if end[0] in "ie" else (base,):
+            if sounds(stem) and (len(stem) > 2 or stem in ("go", "do", "be")):
+                *begin, last = split(stem)
+                if stem == base:
+                    return (*begin, last, end)
+                if len(last) > 1:
+                    return (*begin, last[:-1], end)
+    if word[-1] == "s" and word[-2] not in "sxz" and sounds(word[:-1]) and sounds(word[:-1])[0][-1] not in ("S", "Z", "SH", "CH", "JH"):
+        *begin, last = split(word[:-1])
+        return (*begin, last + "s")
+    for k in sorted(range(3, len(word) - 2), key=lambda k: abs(2 * k - len(word))):
+        a, b = word[:k], word[k:]
+        if sounds(a) and sounds(b) and (min(len(a), len(b)) > 3 or max(len(a), len(b)) > 3 and (a in WHOLE or b in WHOLE or a in COLORS)):
+            return split(a) + split(b)
+    return word,
 
 
 def _joined(word, sound):
