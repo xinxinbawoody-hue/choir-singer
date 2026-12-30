@@ -83,6 +83,7 @@ class Bank:
         # 有些词条用了模型里没有的音素，这些词也改用通用词典
         self.english = {w: ps for w, ps in self.english.items()
                         if voice_id == "tiger" and all(p in self.tokens["dur"] for p in ps)}
+        self.hum = "ja/N" if voice_id != "tiger" else None               # 闭着嘴哼：m 拖长了会没声，日文的ん不会
         self.vowels = {p for p, kind in types.items() if kind == "vowel"}
         self.glides = {p for p, kind in types.items() if kind in ("semivowel", "liquid")}
         # 声线。TIGER 有几种唱法，轮流用在同一声部的不同歌手身上
@@ -91,6 +92,8 @@ class Bank:
 
     def english_symbol(self, phoneme):
         name = "en/" + phoneme.removeprefix("en/")
+        if name == "en/uw" and self.id == "qixuan":      # 绮萱的英文 oo 拖长了会没声，中文“呜”的音很稳
+            return "zh/u"
         return name if name in self.tokens["dur"] else name[3:]
 
     def _run(self, name, **inputs):
