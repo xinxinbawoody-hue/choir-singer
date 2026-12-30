@@ -41,7 +41,7 @@ if __name__ == "__main__":
     from choir_singer.app import App
     from choir_singer import rehearse, menus
     from choir_singer.player import Player
-    from choir_singer.app import smooth; smooth(); app = App(); app.geometry("1500x900+0+0")
+    from choir_singer.app import smooth; smooth(); sys.setswitchinterval(.0001) if V == 'now' else None; app = App(); app.geometry("1500x900+0+0")
     def wait(s):
         until = time.time() + s
         while time.time() < until:
@@ -61,7 +61,20 @@ if __name__ == "__main__":
         timed("exports", app.show_exports); shut()
         timed("exports again", app.show_exports); shut()
         timed("rehearse", app.open_rehearsal); shut()
-        timed("zoom", lambda: app.staff.zoom_by(1) if hasattr(app.staff, "zoom_by") else None)
+        from choir_singer import staffview
+        draw = staffview.Glide.draw
+        for name, by in (("zoom in", 1.5), ("zoom out", 1 / 1.5)):
+            seen = []
+            staffview.Glide.draw = lambda self: (draw(self), seen.append(time.perf_counter()))
+            t = time.perf_counter(); app.zoom(by); wait(1.2)
+            gaps = [(b - a) * 1000 for a, b in zip([t] + seen, seen)] or [0]
+            print(f"{name}: first {gaps[0]:.0f} frames {len(gaps)} worst {max(gaps):.0f} total {sum(gaps):.0f} ms", flush=True)
+        staffview.Glide.draw = draw
+        took = []
+        for _ in range(20):
+            t = time.perf_counter(); app.staff._scroll("scroll", 60, "units"); app.update(); took.append((time.perf_counter() - t) * 1000); time.sleep(.01)
+        print(f"scroll: mean {sum(took) / 20:.0f} worst {max(took):.0f} ms", flush=True)
+        timed("nothing", lambda: app.staff.zoom_by(1) if hasattr(app.staff, "zoom_by") else None)
         for view in ("tracks", "numbers", "staff"): timed("view " + view, lambda: app.show_view(view))
         timed("marks", app.staff.open_marks); app.staff.close_marks()
     round_("idle")
