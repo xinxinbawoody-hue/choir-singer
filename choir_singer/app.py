@@ -919,7 +919,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         same, near = teams.together(self.rows)
         if same or near:
             texts.append((t("同一批人，分开时平分：{names}。", names=same) if same else "") + (t("只印一行时一起唱：{names}。", names=near) if near else "")
-                         + t("不对的话，在“谱子 → 分开又合起来的声部”里改"))
+                         + t("不对的话，在“工具 → 分开又合起来的声部”里改"))
             short.append(t("有声部分开又合起来"))
         self.notice = texts
         self.hint.configure(text="▸  " + " · ".join(short) if short else "")

@@ -33,7 +33,7 @@ HELP = (
         "要移一个音程，用“音符 → 移高或移低一个音程”。按 J 换写法，例如 C♯ 变成 D♭，音高不变。按 R 把选中的一段在后面再写一遍，选着整个小节也行。",
         "五连音、六连音这些：点“记号”，在“连音”那一行选平分成几个。",
         "连音线、断音、重音、换气、延长记号、三连音和装饰音都在“记号”里。再点一次就去掉；倚音要点它再按 Delete。",
-        "写好以后，“谱子 → 检查谱子”会找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。")),
+        "写好以后，“工具 → 检查谱子”会找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。")),
     ("改歌词", (
         "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。",
         "按住歌词上下拖，那一行的歌词就一起挪；先按住 Shift 选中几个音，就只挪它们的。字后面加标点：点开就直接打。",
@@ -48,13 +48,13 @@ HELP = (
     ("力度、渐强渐弱和踏板", (
         "选中音，点“记号”，再选 p、f、渐强渐弱或者踏板线。要画在一段音下面，先点第一个音，按住 Shift 点最后一个音。",
         "点谱上的 p、f 会变成蓝色，旁边的小窗口里可以换成别的；小窗口能拖开，点 ✕ 关掉。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。",
-        "让软件自己加踏板线：“音符”菜单里的“自动加踏板”，或者先选中钢琴的一段再点“记号”里的那个。它按和声换踏板，加完可以像自己画的一样改，不满意就撤回。",
+        "让软件自己加踏板线：“工具”菜单里的“自动加踏板”，或者先选中钢琴的一段再点“记号”里的那个。它按和声换踏板，加完可以像自己画的一样改，不满意就撤回。",
         "钢琴的“踏板”打开后画出来的蓝色虚线也能改：点它，拖两头的圆点或者按 Delete，整条踏板就写进谱子，由你接着改。",
         "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。")),
     ("小节、拍号、调号和速度", ("都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。换谱号要先点那一行谱里的音。",)),
     ("和弦记号", (
         "点一个音，按 Ctrl+K，写上 C、F#m7、Bbmaj7、G/B 这样的和弦，它就写在谱子上面。点写好的和弦可以改，空着就是去掉。",
-        "“音符 → 听着谱子自动写和弦”会把整份谱子的和弦都标出来，有不对的点一下就能改。",)),
+        "“工具 → 听着谱子自动写和弦”会把整份谱子的和弦都标出来，有不对的点一下就能改。",)),
     ("声部", (
         "点谱子左边的名字，或者“谱子 → 声部”：可以改名、加一个声部、删掉一个、按箭头换先后。",)),
     ("排练记号", ("谱子上带方框的 A、B、C1：点它就能改字或者去掉；要加新的，先点那个小节里的音，再用“谱子 → 排练记号”，或者按 Ctrl+M。",)),
@@ -70,7 +70,7 @@ HELP = (
         "“谱子”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。",
         "“导出 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。",
         "“文件 → 导出图片”是一页一张图片，可以直接发到聊天里。",
-        "“谱子 → 加一行钢琴缩谱”把合唱的所有声部并成两行钢琴谱，加在最下面，给排练弹琴的人看。改了合唱以后再点一次，就重新写一遍。",
+        "“工具 → 加一行钢琴缩谱”把合唱的所有声部并成两行钢琴谱，加在最下面，给排练弹琴的人看。改了合唱以后再点一次，就重新写一遍。",
         "“抽出声部，做成分谱”会把勾选的声部单独做成一份新谱子，可以印给一个声部的人看。")),
     ("保存", (
         "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
@@ -78,7 +78,7 @@ HELP = (
         "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”；要给 DAW 或者钢琴软件用，选“导出 MIDI”。")),
     ("底栏", ("“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。",)),
     ("自动配和声", (
-        "“谱子 → 自动配和声”：先在一个声部里写好旋律，选一下，就会写出女低、男高、男低。可以和旋律一起唱歌词，也可以唱长音铺在下面。",
+        "“工具 → 自动配和声”：先在一个声部里写好旋律，选一下，就会写出女低、男高、男低。可以和旋律一起唱歌词，也可以唱长音铺在下面。",
         "谱子上有和弦记号（Ctrl+K）就照着和弦写；没有的话，和弦是从旋律猜的，可能和你想的不一样：把和弦记号改好，撤回，再配一次就照新的写。它写的是一份规矩的草稿，出彩的地方还要自己改。",)),
     ("合唱排练", (
         "点工具栏右边的“排练”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡，播放时也变轻。别的声部多响可以拖着调。",
@@ -100,14 +100,14 @@ HELP = (
 def exports(app):
     """所有能导出的东西。“文件”菜单和右下角的“导出”按钮用的是同一份。"""
     ready = any(row.recipe for row in app.rows)
-    items = [(t("导出音频…") if ready else t("导出音频…（要先演唱）"), "Ctrl+E", app.export_audio if ready and not app.working else None),
+    items = [t("声音和练唱"), (t("导出音频…") if ready else t("导出音频…（要先演唱）"), "Ctrl+E", app.export_audio if ready and not app.working else None),
              (t("导出练习包（每个声部的 MP3 和 PDF）…"), "", None if app.working else app.export_pack),
              (t("导出练习网页（发给团员，用浏览器练）…"), "", None if app.working else app.export_web),
              (t("停止做视频"), "", app.stop_export) if app.working and not app.work.singing else (t("导出练习视频（MP4）…"), "", None if app.working else app.export_video),
-             (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("打印…"), "", app.print_score), (t("导出图片（PNG）…"), "", app.export_png), (t("导出简谱（PDF 或图片）…"), "", app.export_numbers),
-             (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), (t("导出 MIDI（全部声部）…"), "", app.export_midi),
+             t("印出来或者发图片"), (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("打印…"), "", app.print_score), (t("导出图片（PNG）…"), "", app.export_png), (t("导出简谱（PDF 或图片）…"), "", app.export_numbers),
+             t("给别的软件"), (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), (t("导出 MIDI（全部声部）…"), "", app.export_midi),
              *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
-    return [(name, key, action if action == app.stop_export or not app.blocked else None) for name, key, action in items]
+    return [x if isinstance(x, str) else (*x[:2], x[2] if x[2] == app.stop_export or not app.blocked else None) for x in items]
 
 
 def _contents(app):
@@ -135,25 +135,23 @@ def _contents(app):
                 (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics), (t("粘贴成两倍长"), "", lambda: staff.paste_scaled(2)), (t("粘贴成一半长"), "", lambda: staff.paste_scaled(.5)),
                 (t("在后面再写一遍"), "R", staff.repeat), (t("把选中的小节复制成图片"), "", staff.copy_picture), (t("全选"), "Ctrl+A", staff.select_all), None,
                 (t("删除选中的音或记号"), "Delete", staff.delete)]) + [
-                    None, (t("复制整首歌词（文字）"), "", staff.copy_all_words), (t("查找和替换歌词…"), "Ctrl+F", app.find_words if editing else None), (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar)]),
+                    None, (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar)]),
             (t("音符"), only(editing, [
-                (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
-                (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),
-                (t("写上 ooh、ah、mm…（伴唱）"), "", staff.hum),
-                (tick(settings.get("syllables") is not False, t("粘贴英文歌词时自动分音节")), "", staff.toggle_syllables),
-                (tick(bool(app.midi_keys.system), t("用 MIDI 键盘写音")), "", app.toggle_midi),
-                (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), None,
+                (t("写音"), "N", staff.toggle_writing),
+                (tick(bool(app.midi_keys.system), t("用 MIDI 键盘写音")), "", app.toggle_midi), None,
                 (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie),
                 (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("符尾连起来或断开"), "", staff.join_beams), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
                 (t("移高或移低一个音程…"), "", staff.transpose), (t("换一种写法（♯ 和 ♭）"), "J", staff.respell),
-                (t("换到同一行谱的另一个声部"), "V", staff.switch_layer),
-                (t("把和弦拆给几个声部"), "", staff.explode), None,
+                (t("换到同一行谱的另一个声部"), "V", staff.switch_layer), None,
                 (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks),
                 (t("把这一段的力度抄给其他声部"), "", staff.share_dynamics),
                 (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words), None,
-                (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), (t("听着谱子自动写和弦"), "", staff.guess_chords),
-                (t("去掉所有和弦"), "", staff.clear_chords), None,
-                (t("自动写换气记号（太长的句子）"), "", app.auto_breaths), (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])),
+                (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), (t("去掉所有和弦"), "", staff.clear_chords)])),
+            (t("歌词"), only(editing, [
+                (t("写歌词"), "Ctrl+L", staff.write_words), (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),
+                (tick(settings.get("syllables") is not False, t("粘贴英文歌词时自动分音节")), "", staff.toggle_syllables),
+                (t("写上 ooh、ah、mm…（伴唱）"), "", staff.hum), (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), None,
+                (t("查找和替换歌词…"), "Ctrl+F", app.find_words)]) + [(t("复制整首歌词（文字）"), "", staff.copy_all_words)]),
             (t("谱子"), only(editing, [
                 (t("标题和作者…"), "", staff.edit_heading), (t("声部（改名、加、删、换顺序）…"), "", app.rename_part), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
@@ -164,12 +162,17 @@ def _contents(app):
                 (t("在后面加一个小节"), "", staff.add_measure), (t("插入几个小节…"), "", staff.insert_measures), (t("删掉这个小节"), "", staff.delete_measure), (t("小节线（双线、终止线、虚线）…"), "", staff.change_line),
                 (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break),
                 (t("在这个小节后面换页（再点一次取消）"), t("Ctrl+回车"), staff.toggle_page), None]) + only(free, [
-                    (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check), (t("和另一个版本比较（改了哪里）…"), "", lambda: compare.choose(app)),
-                    (t("分开又合起来的声部（人数怎么分）…"), "", app.choose_teams if idle and len(app.document.parts) > 1 else None),
-                    (t("抽出声部，做成分谱…"), "", app.extract if idle and len(app.document.parts) > 1 else None),
-                    (t("自动配和声（从旋律写成四部）…"), "", app.harmonize if idle else None),
-                    (t("加一行钢琴缩谱（排练时弹）"), "", app.reduce if idle else None),
                     (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)])),
+            (t("工具"), only(free, [
+                (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check), (t("和另一个版本比较（改了哪里）…"), "", lambda: compare.choose(app)), None,
+                (t("自动配和声（从旋律写成四部）…"), "", app.harmonize if idle else None),
+                (t("把和弦拆给几个声部"), "", staff.explode if editing else None),
+                (t("加一行钢琴缩谱（排练时弹）"), "", app.reduce if idle else None),
+                (t("听着谱子自动写和弦"), "", staff.guess_chords if editing else None), None,
+                (t("自动写换气记号（太长的句子）"), "", app.auto_breaths if editing else None), (t("自动加踏板"), "", app.auto_pedal if editing else None),
+                (t("去掉所有踏板线"), "", app.clear_pedal if editing else None), None,
+                (t("抽出声部，做成分谱…"), "", app.extract if idle and len(app.document.parts) > 1 else None),
+                (t("分开又合起来的声部（人数怎么分）…"), "", app.choose_teams if idle and len(app.document.parts) > 1 else None)])),
             (t("视图"), [
                 (tick(app.view == "staff", t("五线谱")), "", lambda: app.show_view("staff")),
                 (tick(app.view == "numbers", t("简谱")), "", lambda: app.show_view("numbers")),
@@ -237,7 +240,7 @@ def build(app, parent):
     """窗口左上角的一排菜单。点开一个以后，移到旁边就换成旁边的。"""
     bar = tk.Frame(parent, background=shade(PAGE))
     s = ctk.ScalingTracker.get_widget_scaling(parent)
-    labels, words = [], [t(x) for x in (("文件", "编辑", "音符", "谱子", "视图", "播放", "帮助") if app.score else ("文件", "帮助"))]
+    labels, words = [], [t(x) for x in (("文件", "编辑", "音符", "歌词", "谱子", "工具", "视图", "播放", "帮助") if app.score else ("文件", "帮助"))]
 
     def drop(k):
         label = labels[k]

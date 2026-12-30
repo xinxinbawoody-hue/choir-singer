@@ -2127,7 +2127,7 @@ class StaffView:
             return None
         filled, left = result
         self.app.tell(t("歌词比音符多，还剩 {count} 个字没有地方放", count=left) if left else
-                      t("英文单词按音节分开写上了，一个音唱一节。不对的话按 Ctrl+Z 撤回，在“音符”菜单里可以关掉分音节") if cut else
+                      t("英文单词按音节分开写上了，一个音唱一节。不对的话按 Ctrl+Z 撤回，在“歌词”菜单里可以关掉分音节") if cut else
                       t("给 {count} 个音写上了歌词，不对的话按 Ctrl+Z 撤回", count=len(filled)))
         return filled[-1]
 
