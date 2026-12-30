@@ -18,7 +18,7 @@ from PIL import Image
 from . import chords, clefs, fonts, ghost, heading, layers, measures, pedal, pickup, repeats
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
-from .drawing import Drawing, copied, paint, picture_of, width_of
+from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
 from .engraving import GAP, SCALE
 from .form import Form
 from .i18n import Text, t
@@ -382,7 +382,7 @@ class StaffView:
         if place not in self.rows:
             return
         f = g / SPACE                        # 音符按自己的单位画，原点在 (x, 最上面一条线)
-        made = [replace(p, color=color) for p in ghost.note(0, round((y - top) / g * 2) * SPACE / 2, (0, 4 * SPACE), self.value, self.dots, down=down)]
+        made = [replace(p, color=color) for p in ghost.note(0, round((y - top) / g * 2) * SPACE / 2, (0, 4 * SPACE), self.value, self.dots, 0, down)]
         spots = [v for p in made for v in (p.numbers[1], p.numbers[3] if p.shape == "line" else p.numbers[1])]
         left, high, right, low = round(x - .6 * g), round(top + min(spots) * f - 1.2 * g), round(x + 3.6 * g), round(top + max(spots) * f + 1.2 * g)
         page, (drawing, begin) = self.pages[place[0]], self.rows[place]
@@ -2298,6 +2298,8 @@ class StaffView:
             self.canvas.after_cancel(self.zooming)
         self.zooming = None
         self._rescale(glide.at, glide.anchor)
+        if self.canvas.find_withtag("playhead"):
+            self.move_to(self.app.live_time())
         glide.close()
 
     def _items(self):
@@ -2305,7 +2307,7 @@ class StaffView:
         c, found = self.canvas, list(self.heads)
         for item in c.find_all():
             kind, tags = c.type(item), c.gettags(item)
-            if kind not in ("polygon", "line", "oval", "text") or {"sheet", "ghost", "glide"} & set(tags):
+            if kind not in ("polygon", "line", "oval", "text") or {"sheet", "ghost", "glide", "playhead"} & set(tags):
                 continue
             spots = c.coords(item)
             fill = c.itemcget(item, "fill")
@@ -2463,6 +2465,8 @@ class StaffView:
 
     def move_to(self, seconds, follow=False):
         """移动播放光标；follow 时画面跟着翻。只有播放的时候才画出来。"""
+        if self.glide:                       # 正在缩放：动画自己画光标，停下来再摆好
+            return
         place = self._place_at(seconds)
         c = self.canvas
         if not self.app.sounding or not place or not self.pages[place[0]]:
@@ -2561,11 +2565,29 @@ class Glide:
             sheets.append((*(round(v * n) for v in (x0 * k - left, y0 * k + down, x1 * k - left, y1 * k + down)), tint, tint))
         picture = paint((wide * n, high * n), shade(PAGE), sheets, rows, view.app.fonts,
                         (self.over, -left * n, (tops[i] - top - view.pages[i].top * k) * n, k * n), self.room)
+        self._playhead(left, top, tops, k)
         if self.photo is None:
             self.photo = Picture(picture, c)
             c.create_image(c.canvasx(0), c.canvasy(0), image=self.photo, anchor="nw", tags="glide")
         else:
             self.photo.paste(picture)
+
+    def _playhead(self, left, top, tops, k):
+        """播放光标每一帧都画在声音唱到的地方，不会停在开始缩放的时候。"""
+        view, n = self.view, self.n
+        place = view._place_at(view.app.live_time()) if view.app.sounding else None
+        if not place or not view.pages[place[0]]:
+            return
+        p, r, x = place
+        g, system = GAP * self.begun, view.pages[p].systems[r]
+        begin = tops[p] - top
+        y0, y1 = (max(round((begin + y * k) * n), 0) for y in (system.top - 1.5 * g, system.bottom + 1.5 * g))
+        middle, half = ((x + .5 * g) * k - left) * n, view.s * n
+        for column in range(max(int(middle - half) - 1, 0), min(int(middle + half) + 2, self.room.shape[1])):
+            cover = min(column + 1, middle + half) - max(column, middle - half)          # 盖住这一列的多少：慢慢走的时候才不会一格一格地跳
+            if cover > 0:
+                spot = self.room[y0:y1, column, :3]
+                spot[:] = spot * (1 - cover) + np.array(_rgb(shade(ACCENT))) * cover
 
     def close(self):
         self.view.canvas.delete("glide")

@@ -16,13 +16,18 @@ def tone(midi, seconds, attack=.02, release=.08):
     return (wave * shape * (.6 + .4 * np.exp(-3 * t))).astype(np.float32) * .3
 
 
-def track(line, seconds, pan=0.0, begin=0.0):
-    """从 begin 秒开始、长 seconds 秒的简单音色。"""
+def _voice(note, vowel):
+    found = vowel.tone(note.midi, note.end - note.start) if vowel else None
+    return tone(note.midi, note.end - note.start) if found is None else found
+
+
+def track(line, seconds, pan=0.0, begin=0.0, vowel=None):
+    """从 begin 秒开始、长 seconds 秒的简单音色。vowel 是这个歌手唱好的“啊”，有的话就用它。"""
     sound = np.zeros(int(seconds * SR), np.float32)
     for n in line.notes if line.tool != DRUMS else ():         # 打击乐没有音高，等真的声音
         at = int((n.start - begin) * SR)
         if n.end > begin and at < len(sound):
-            wave = tone(n.midi, n.end - n.start)[max(0, -at):]
+            wave = _voice(n, vowel)[max(0, -at):]
             at = max(at, 0)
             sound[at:at + len(wave)] += wave[:len(sound) - at]
     made = Track(line, sound, pan, balance=BALANCE * (.6 if line.piano else 1))
@@ -84,7 +89,7 @@ def fill(track, start, end, begin, piece):
     part[:] = np.clip(new, -32767, 32767)
 
 
-def patch(base, line, changed, pan=0.0):
+def patch(base, line, changed, pan=0.0, vowel=None):
     """改过的那一段先换成简单音色，其他地方还是真唱。base 是改之前的音轨。"""
     begin, old_end, new_end, shift = changed
     a, old_b, new_b = (max(int(x * SR), 0) for x in (begin - .04, old_end, new_end))
@@ -94,7 +99,7 @@ def patch(base, line, changed, pan=0.0):
     sound[:len(head)] = head
     rest = base.sound[old_b:]
     sound[new_b:new_b + len(rest)] = rest[:len(sound) - new_b]
-    piece = track(line, (new_b + tail - a) / SR, pan, a / SR)
+    piece = track(line, (new_b + tail - a) / SR, pan, a / SR, vowel)
     fresh = piece.sound * (piece.scale / base.scale)
     fade = np.ones(len(fresh), np.float32)   # 简单音色在头尾淡入淡出，真唱反过来
     fade[-tail:] = np.linspace(1, 0, tail)

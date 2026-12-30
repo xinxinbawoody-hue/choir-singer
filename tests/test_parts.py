@@ -1,12 +1,13 @@
 """加声部、删声部、换先后。"""
 import re
 import unittest
+import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
 
-from choir_singer import blank, marks, parts, pickup
+from choir_singer import blank, engraving, marks, parts, pickup
 from choir_singer.blank import HIGH
-from choir_singer.document import Document, EditError
+from choir_singer.document import Document, EditError, _short
 from choir_singer.score import load_tree, read_tree, tempo_of
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"

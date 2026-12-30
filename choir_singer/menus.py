@@ -83,6 +83,16 @@ HELP = (
 )
 
 
+def exports(app):
+    """所有能导出的东西。“文件”菜单和右下角的“导出”按钮用的是同一份。"""
+    ready = any(row.recipe for row in app.rows)
+    items = [(t("导出音频…") if ready else t("导出音频…（要先演唱）"), "Ctrl+E", app.export_audio if ready and not app.working else None),
+             (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("导出图片（PNG）…"), "", app.export_png),
+             (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), (t("导出 MIDI（全部声部）…"), "", app.export_midi),
+             *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
+    return [(name, key, None if app.blocked else action) for name, key, action in items]
+
+
 def _contents(app):
     """按现在的界面和语言列出菜单：[(标题, 各项)]，每项是 (文字, 快捷键, 做什么)。"""
     idle, free, staff = not app.working, not app.blocked, app.staff if app.score else None       # free：演唱的时候也可以做
@@ -100,10 +110,7 @@ def _contents(app):
             (t("文件"), files + [(t("关闭这份谱子"), "Ctrl+W", app.close_work)] + only(free, [
                 (t("重新读谱"), "", app.reload if idle else None), None,
                 (t("保存工程"), "Ctrl+S", app.save_project), (t("工程另存为…"), "", lambda: app.save_project(choose=True)), None,
-                (t("导出音频…"), "Ctrl+E", app.export_audio if idle else None), (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("导出图片（PNG）…"), "", app.export_png),
-                (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score),
-                (t("导出 MIDI（全部声部）…"), "", app.export_midi),
-                *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else []),]) + opened + [
+                *exports(app)]) + opened + [
                 None, (t("退出"), "", app.leave)]),
             (t("编辑"), only(editing, [
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,

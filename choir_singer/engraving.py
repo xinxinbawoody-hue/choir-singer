@@ -17,7 +17,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from . import heading
-from .document import own_break, word_down
+from .document import _short, own_break, word_down
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, OWN, edwin, single
 from .harmony import suffix
@@ -132,6 +132,7 @@ def tidy(root):
                     measure.remove(item)
                 marked.add(mark)
     _even(root)
+    _short_names(root)
     for part in root.findall("part"):
         _closing_words(part)
         _own_line(part)
@@ -155,6 +156,22 @@ def tidy(root):
                 for text in item.findall("text"):
                     text.text = WIDE.sub(lambda found: found[0] + ROOM, text.text or "")
     return root
+
+
+def _short_names(root):
+    """第二行起左边写声部的简称（S. A. T. B. Pno.）。谱子里没写简称的，照名字来。只有一个声部就不用写。"""
+    parts = root.findall("part-list/score-part")
+    for about in parts:
+        written, name = about.find("part-abbreviation"), about.find("part-name")
+        hidden = written is not None and written.get("print-object") == "no" or name is not None and name.get("print-object") == "no"
+        if written is None:
+            written = ET.Element("part-abbreviation")
+            before = next((i for i, x in enumerate(about) if x.tag not in ("identification", "part-link", "part-name", "part-name-display")), len(about))
+            about.insert(before, written)
+        if hidden or len(parts) < 2:
+            written.text = ""
+        elif not (written.text or "").strip():
+            written.text = _short(" ".join((about.findtext("part-name") or "").split()))
 
 
 def _even(root):

@@ -12,7 +12,7 @@ from unittest import mock
 import numpy as np
 from PIL import ImageGrab
 
-from choir_singer import ghost, i18n, piano, popup, settings
+from choir_singer import ghost, i18n, piano, popup, settings, staffview
 from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
@@ -452,6 +452,27 @@ class WindowTest(unittest.TestCase):
             self.assertAlmostEqual(staff.scale, wanted, places=3)
             self.assertFalse(staff.canvas.find_withtag("glide"))
         self.assertAlmostEqual(staff.scale, before, places=3)
+        staff.zoom = zoom
+
+    def test_the_playhead_keeps_moving_while_zooming(self):
+        staff, app, spots, real = self.app.staff, self.app, [], staffview.Glide._playhead
+        self.wait(lambda: not staff.zooming, 5)
+        zoom, begun = staff.zoom, time.monotonic()
+        self.addCleanup(setattr, app, "staff_zoom", zoom)
+
+        def spy(glide, left, top, tops, k):
+            before = glide.room.copy()
+            real(glide, left, top, tops, k)
+            spots.append((app.live_time(), int((glide.room != before).any((0, 2)).sum())))
+        with mock.patch.object(type(app), "sounding", True), mock.patch.object(app, "live_time", lambda: time.monotonic() - begun), \
+                mock.patch.object(staffview.Glide, "_playhead", spy):
+            staff.set_zoom(1.3)
+            self.assertTrue(self.wait(lambda: staff.glide is None, 5))
+        staff.canvas.delete("playhead")
+        self.assertGreater(len({at for at, _ in spots}), 2)
+        self.assertTrue(all(wide for _, wide in spots))
+        staff.set_zoom(1 / 1.3)
+        self.wait(lambda: staff.glide is None, 5)
         staff.zoom = zoom
 
     def test_the_note_under_the_mouse_is_the_chosen_one(self):

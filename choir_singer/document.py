@@ -243,8 +243,17 @@ def _lift_pedal(direction, pedal):
     return new
 
 
+SHORT = [(r"^(piano|pno|钢琴)\b", "Pno."), (r"^mezzo|^女中", "Mz."), (r"^sop|^女高", "S."), (r"^alto?\b|^contralto|^女低", "A."), (r"^ten(or)?\b|^男高", "T."),
+         (r"^bari?(tone)?\b|^男中", "Bar."), (r"^bass\b|^男低", "B."), (r"^org(an)?\b|^管风琴", "Org.")]
+
+
 def _short(name):
-    """声部名字的简称：“Soprano 2”是“S. 2”，“女高音”还是“女高音”。"""
+    """声部名字的简称：“Soprano 2”和“女高音 2”是“S. 2”，“Piano”和“钢琴”是“Pno.”。"""
+    found = re.search(r"[\dⅠ-Ⅻ]+$|\b[IV]+$", name)
+    number = " " + found[0] if found else ""
+    known = next((short for rule, short in SHORT if re.search(rule, name, re.I)), None)
+    if known:
+        return known + number
     words = name.split()
     if not name.isascii():
         return name if len(name) <= 4 else name[:2]
@@ -652,6 +661,26 @@ class Document:
         """第 p 个声部的名字。"""
         about = self._about(p)
         return ((about.findtext("part-name") if about is not None else "") or self.parts[p].get("id")).strip()
+
+    def short(self, p):
+        """谱子第二行起左边写的简称。谱子里没写就照名字来；空的是不写。"""
+        about = self._about(p)
+        written = about.find("part-abbreviation") if about is not None else None
+        if written is None or not (written.text or "").strip() and written.get("print-object") != "no":
+            return _short(self.title(p))
+        return "" if written.get("print-object") == "no" else written.text.strip()
+
+    def set_short(self, p, words):
+        about, words = self._about(p), " ".join(words.split())
+        drop(about, "part-abbreviation", "part-abbreviation-display")
+        item = ET.Element("part-abbreviation")
+        item.text = words
+        if not words:
+            item.set("print-object", "no")
+        before = next((i for i, x in enumerate(about) if x.tag not in ("identification", "part-link", "part-name", "part-name-display")), len(about))
+        about.insert(before, item)
+        self.write_head()
+        return []
 
     def rename(self, p, name):
         """改第 p 个声部的名字；谱子后面几行写的简称也跟着改。"""
