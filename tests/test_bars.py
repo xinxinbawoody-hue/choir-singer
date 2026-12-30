@@ -100,6 +100,20 @@ class PickupTest(unittest.TestCase):
         self.assertEqual([n.findtext("pitch/step") for m in range(2) for n in d.measure(0, m).iter("note") if n.find("pitch") is not None],
                          list("CDEFFG"))
 
+    def test_long_notes_stay_tied_over_bars(self):
+        """第一小节里就要写成两个音符的长音，过了小节线还连着；后来从中间切断，也不留半截延音线。"""
+        d = Document(blank.make(blank.KINDS["男声四部"], bars=3))
+        at = d.measure(0, 0).find("note").get("id")
+        first, = d.change(d.write_note, at, "C", "16th", 1)
+        long, = d.change(d.write_note, d.after(first)[1], "D", "whole", 1)
+        tied = lambda kind: [n for n in d.notes.values() if any(t.get("type") == kind for t in n.findall("tie"))]
+        self.assertEqual((len(tied("start")), len(tied("stop"))), (len(tied("stop")),) * 2)
+        end, _ = d.after(long)
+        self.assertEqual(d.event(end)[1], 1)
+        self.assertEqual(Fraction(d.event(end)[3].end, d.divisions(0, 1)), 6 + Fraction(3, 8) - 4)
+        d.change(d.write_rest, end, "quarter")
+        self.assertEqual(len(tied("start")), len(tied("stop")))
+
     def test_writing_rests(self):
         d = Document(blank.make(blank.KINDS["男声四部"], bars=2))
         shape = lambda m: [(e.start, e.length, e.rest) for e in d.events(d.measure(0, m), "1")]

@@ -961,7 +961,9 @@ class Document:
                 marked.append((x, now))
         new = []
         before, after = start - covered[0].start, covered[-1].end - end
-        if before > 0:                       # 前一个音被切短
+        if before > 0:                       # 前一个音被切短，不再连着后面
+            for n in covered[0].notes:
+                self._untie(n, "start")
             new += self._spread(covered[0].notes, covered[0].start, before, unit, voice, staff)
         new += self._spread(notes, start, length, unit, voice, staff, True)
         if after > 0:
@@ -991,13 +993,14 @@ class Document:
         """把一个音写成一个或几个用延音线连起来的音符。given：长短是用户指定的，休止符也照着写，可以有附点。"""
         made = []
         pieces = self._pieces(start, length, unit, bool(notes) and (given or notes[0].find("rest") is None))
+        onward = [any(t.get("type") == "start" for t in n.findall("tie")) for n in notes or ()]
         for i, (size, name, dots) in enumerate(pieces):
             if notes and notes[0].find("rest") is None:
                 chord = notes if not i else [self._copy(n) for n in notes]
-                for n in chord if i else ():
+                for n, tied in zip(chord, onward) if i else ():
                     self._continue(n)
                     self._tie(n, "stop")
-                    self._tie(n, "start", i + 1 < len(pieces))
+                    self._tie(n, "start", i + 1 < len(pieces) or tied)
                 if not i and len(pieces) > 1:
                     # 最后一段才接着原来后面的延音线
                     for n in chord:
