@@ -135,9 +135,12 @@ def midi_of(note):
     return 12 * (octave + 1) + SEMITONES[step] + alter
 
 
-def pitch_name(midi):
-    """给人看的音名，例如 60 是 C4。"""
-    return ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")[midi % 12] + str(midi // 12 - 1)
+def pitch_name(midi, fifths=0):
+    """给人看的音名，例如 60 是 C4。fifths 是调号有几个升号（负数是降号）：降号的调里写 D♭，不写 C♯。"""
+    first = max(min(max(min(fifths - 4, -1), -6), fifths - 1), fifths - 6)       # 五度圈上挨着的十二个音，C 是 0：调里的都在，尽量不写重升重降和 C♭、E♯
+    place = (7 * midi - first) % 12 + first
+    alter = (place + 1) // 7
+    return "FCGDAEB"[(place + 1) % 7] + ("♭" * -alter or "♯" * alter) + str((midi - alter) // 12 - 1)
 
 
 PIECES = re.compile(r"(?P<gap>\s+)|(?P<hold>[-_\u2010-\u2015]+)|"
@@ -1174,6 +1177,12 @@ class Document:
         return [note.get("id")]
 
     # ---------- 用鼠标写音 ----------
+    def fifths(self):
+        """开头的调号有几个升号，负数是降号。移调乐器的不算。"""
+        p = next((p for p in range(len(self.parts)) if self._attribute(p, 0, "transpose") is None), 0)
+        key = self._attribute(p, 0, "key")
+        return int(key.findtext("fifths") or 0) if key is not None else 0
+
     def staves(self, p):
         """这个声部有几条五线谱。"""
         return max((int(x.text) for x in self.parts[p].iter("staves")), default=1)

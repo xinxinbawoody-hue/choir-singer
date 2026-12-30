@@ -34,7 +34,8 @@ def has_pedal(line):
 
 
 class Headers:
-    def __init__(self, parent, rows, on_voice, on_mix, on_reset, on_volume, on_pedal, on_lively, on_options, title, on_name, on_space=lambda: None):
+    def __init__(self, parent, rows, on_voice, on_mix, on_reset, on_volume, on_pedal, on_lively, on_options, title, on_name, on_space=lambda: None, key=lambda: 0):
+        self.key = key                       # 现在的调号，音名照着它写
         self.rows, self.on_voice, self.on_mix, self.on_reset, self.on_volume = rows, on_voice, on_mix, on_reset, on_volume
         self.on_options = on_options
         self.on_pedal, self.on_lively, self.typing, self.title, self.on_name, self.on_space = on_pedal, on_lively, None, title, on_name, on_space
@@ -73,10 +74,11 @@ class Headers:
             self.canvas.create_line(0, top * s, WIDTH * s, top * s, fill=shade(EDGE), tags=tag)
 
         name = Font(self.canvas, font(14, "bold"))
-        pitches = Font(self.canvas, font(11)).measure(row.range) / s
+        reach = row.range(self.key())
+        pitches = Font(self.canvas, font(11)).measure(reach) / s
         shown = fit(row.line.name, lambda words: name.measure(words) / s, MUTE[0] - 26 - pitches)
         text(12, 22, shown, row.color, 14, "bold")
-        text(20 + name.measure(shown) / s, 23, row.range, SOFT, 11)
+        text(20 + name.measure(shown) / s, 23, reach, SOFT, 11)
 
         for box, letter, on in ((MUTE, "M", row.muted), (SOLO, "S", row.solo)):
             self._box(box, top, row.color if on else self._shade_of(r, box), 6, tag)

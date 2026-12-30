@@ -181,6 +181,7 @@ def _contents(app):
                 (tick(app.staff.sideways, t("横着一页一页翻（像翻书）")), "F8", lambda: app.staff.set_sideways(not app.staff.sideways) if app.view == "staff" else None),
                 (t("看见整页") if app.staff.sideways else t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
                 (tick(app.hinting, t("歌词下面写怎么读（拼音、音标）")), "", app.toggle_hints if editing else None),
+                (tick(app.naming, t("音符下面写唱名（do re mi）")), "", app.toggle_names if editing else None),
                 (t("谱子上的字体…"), "", app.choose_fonts if editing else None), (t("间距和字号（字间距、行距）…"), "", (lambda: spacing.show(app)) if editing else None), None, t("外观"),
                 *((tick(app.look == look, t(name)), "", lambda look=look: app.choose_look(look)) for look, name in LOOKS)]),
             (t("播放"), [(t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.blocked, [

@@ -191,7 +191,7 @@ def ask_transpose(app, document):
         result.configure(text=t("移完是：{what}", what=key_words(after(n))))
         beyond = {id(line): (low, high) for line, low, high in reach([row.line for row in singers], n)}
         said = lambda line: "   ".join(t(words) for much, words in zip(beyond.get(id(line), (0, 0)), ("最低的音不好唱", "最高的音不好唱")) if much)
-        ranges.configure(text="\n".join(f"{row.line.name}   {low_high(row.line, n)}   {said(row.line)}".rstrip() for row in singers))
+        ranges.configure(text="\n".join(f"{row.line.name}   {low_high(row.line, n, after(n))}   {said(row.line)}".rstrip() for row in singers))
 
     names = [t("升高 {count} 个半音（{interval}）" if n > 0 else "降低 {count} 个半音（{interval}）", count=abs(n), interval=t(INTERVALS[abs(n) - 1]))
              for n in steps]
@@ -233,10 +233,10 @@ def ask_transpose(app, document):
     return answer[0] if answer else None
 
 
-def low_high(line, more=0):
+def low_high(line, more=0, fifths=0):
     """一条线从最低到最高的音，例如 C4–G5。"""
     midis = [n.midi + more for n in line.notes]
-    return f"{pitch_name(min(midis))}–{pitch_name(max(midis))}"
+    return f"{pitch_name(min(midis), fifths)}–{pitch_name(max(midis), fifths)}"
 
 
 def ask_tempo(app, document, chosen, first):

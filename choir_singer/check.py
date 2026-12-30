@@ -73,6 +73,7 @@ def lower(document, parts):
 
 def problems(score, document):
     """[(第几秒, 小节号, 哪个声部, 说明, 音符的编号或 None)]，按先后排好。"""
+    fifths = document.fifths()
     starts, found, seen, beyond = [at for at, _ in score.bars], [], set(), {}
     place = lambda at: max(bisect_right(starts, at + .01) - 1, 0)
 
@@ -106,10 +107,10 @@ def problems(score, document):
             worst, bars = (max if high else min)(n.midi for n in run), [score.bars[place(n.start)][1] for n in (run[0], run[-1])]
             words = ("{note} 太高了，一般唱到 {limit}" if high else "{note} 太低了，一般唱到 {limit}") if len(run) == 1 else (
                 "{count} 个音太高了，最高到 {note}，一般唱到 {limit}" if high else "{count} 个音太低了，最低到 {note}，一般唱到 {limit}")
-            add(run[0].start, name, t(words, count=len(run), note=pitch_name(worst), limit=pitch_name(limits[high])), run[0].ref,
+            add(run[0].start, name, t(words, count=len(run), note=pitch_name(worst, fifths), limit=pitch_name(limits[high], fifths)), run[0].ref,
                 bars[0] if bars[0] == bars[1] else f"{bars[0]}–{bars[1]}")
     for at, end, high, low, first in _crossings(score):
-        add(at, low.whole, t("比上面的{name}还高（{own} 和 {other}），两个声部交叉了", name=high.whole, own=pitch_name(first[1].midi), other=pitch_name(first[0].midi)),
+        add(at, low.whole, t("比上面的{name}还高（{own} 和 {other}），两个声部交叉了", name=high.whole, own=pitch_name(first[1].midi, fifths), other=pitch_name(first[0].midi, fifths)),
             first[1].ref, _bars(score, place(at), place(end)))
     last = len(score.meters) - 1
     for k, (at, length, sign) in enumerate(score.meters):

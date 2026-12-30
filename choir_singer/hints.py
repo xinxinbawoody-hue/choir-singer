@@ -77,8 +77,8 @@ def of_score(score, latin):
     return found
 
 
-def put(root, found):
-    """在要排版的谱子里，把提示加成最后一段歌词的下面一行。"""
+def put(root, found, alone=False):
+    """在要排版的谱子里，把提示加成最后一段歌词的下面一行。alone 是没有歌词的音也写，和弦里的几个音都写。"""
     if not found:
         return
     for part in root.findall("part"):
@@ -92,18 +92,19 @@ def put(root, found):
             notes = measure.findall("note")
             for i, note in enumerate(notes):
                 lyrics = note.findall("lyric")
-                if not lyrics or not any(lyric.findtext("text") for lyric in lyrics):
+                if note.find("chord") is not None or not alone and not any(lyric.findtext("text") for lyric in lyrics):
                     continue
                 ids = [note.get("id")]       # 和弦里的歌词写在第一个音上，唱它的可能是别的音
                 for other in notes[i + 1:]:
                     if other.find("chord") is None:
                         break
                     ids.append(other.get("id"))
-                hint = next((found[x] for x in ids if x in found), None)
+                said = [found[x] for x in ids if x in found]
+                hint = said and ("/".join(dict.fromkeys(reversed(said))) if alone else said[0])
                 if hint:
-                    new = note.makeelement("lyric", {"number": str(deep[note.findtext("staff"), note.findtext("voice")] + 1)})
+                    new = note.makeelement("lyric", {"number": str(deep.get((note.findtext("staff"), note.findtext("voice")), 0) + 1)})
                     for tag, text in ("syllabic", "single"), ("text", SIGN + hint):
                         child = note.makeelement(tag, {})
                         child.text = text
                         new.append(child)
-                    note.insert(list(note).index(lyrics[-1]) + 1, new)
+                    note.insert(list(note).index(lyrics[-1]) + 1 if lyrics else len(note), new)

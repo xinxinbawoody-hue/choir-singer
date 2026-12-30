@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, syllab, wordsheet
+from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, solfege, syllab, wordsheet
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -80,6 +80,7 @@ class StaffView:
         self.word = None                     # 按住了歌词：((音, 第几段), 按在多高的地方, 一起挪哪些音的歌词, 往下拖了几格)
         self.among = None                    # 按下的是选中的好几个音里的哪一个
         self.picked = self.pull = None       # 选中的记号：(记号, 第几页, 画面上的位置)；正在拖它的哪一头
+        self.named = None, {}                # 上次算的唱名
         self.hinted = None, {}               # 上次查的发音提示
         self.sung = {}                       # 跟唱打分：音 -> 唱得怎么样
         self.mine = set()                    # 合唱排练时自己是谱子里哪几个声部
@@ -2057,7 +2058,7 @@ class StaffView:
 
     @property
     def look(self):
-        return self.app.spacing.options + (("hints", self.hints()),), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
+        return self.app.spacing.options + (("hints", self.hints()), ("solfege", self.sung_names())), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
 
     def hints(self):
         """歌词下面要写的发音提示：{音: 怎么读}，没打开就是空的。改了谱子才重新查。"""
@@ -2067,6 +2068,15 @@ class StaffView:
         if self.hinted[0] != key:
             self.hinted = key, hints.of_score(self.app.score, self.app.latin_way)
         return self.hinted[1]
+
+    def sung_names(self):
+        """音符下面要写的唱名：{音: do}，没打开就是空的。"""
+        if not self.app.naming or not self.app.score:
+            return {}
+        key = self.app.document, self.app.document.version
+        if self.named[0] != key:
+            self.named = key, solfege.of_score(self.app.score, self.app.document)
+        return self.named[1]
 
     def _resized(self, event):
         if event.width != self.shown_width:
