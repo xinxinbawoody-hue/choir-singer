@@ -410,6 +410,7 @@ ENGLISH = {
     "粘贴成两倍长": "Paste at double length",
     "粘贴成一半长": "Paste at half length",
     "先复制一段音，再点要贴的地方": "Copy some notes first, then click where to paste",
+    "原来的音也留着（变成两个音的和弦）": "Keep the original notes too (two-note chords)",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

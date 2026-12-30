@@ -1113,11 +1113,13 @@ class StaffView:
         form.menu("", [t("移高"), t("移低")], 0, 110)
         far = form.menu("", [t(x) for x in INTERVALS], 2, 200)
         form.tick(t("只用调里的音（按音阶走，不加临时记号）"))
+        form.tick(t("原来的音也留着（变成两个音的和弦）"))
         found = form.ask(t("移调"))
         if found:
             sign, steps = -1 if found[0] else 1, (1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7)[far()]
             how = dict(steps=sign * steps) if found[2] else dict(interval=(sign * steps, sign * (far() + 1)))
-            if self._edit(names, lambda d: d.move([n for n in names if d.notes[n].find("pitch") is not None], **how)) and block:
+            act = lambda d: (d.add_moved if found[3] else d.move)([n for n in names if d.notes[n].find("pitch") is not None], **how)
+            if self._edit(names, act) and block:
                 self.select_bars((block[0], block[2]), (block[1], block[3]))
         self.canvas.focus_set()
 
