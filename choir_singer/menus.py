@@ -4,7 +4,7 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from . import about, i18n, settings, spacing
+from . import about, compare, i18n, settings, spacing
 from .i18n import t
 from .popup import Dialog, Popup, close
 from .headers import has_pedal
@@ -161,7 +161,7 @@ def _contents(app):
                 (t("在后面加一个小节"), "", staff.add_measure), (t("插入几个小节…"), "", staff.insert_measures), (t("删掉这个小节"), "", staff.delete_measure), (t("小节线（双线、终止线、虚线）…"), "", staff.change_line),
                 (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break),
                 (t("在这个小节后面换页（再点一次取消）"), t("Ctrl+回车"), staff.toggle_page), None]) + only(free, [
-                    (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check),
+                    (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check), (t("和另一个版本比较（改了哪里）…"), "", lambda: compare.choose(app)),
                     (t("分开又合起来的声部（人数怎么分）…"), "", app.choose_teams if idle and len(app.document.parts) > 1 else None),
                     (t("抽出声部，做成分谱…"), "", app.extract if idle and len(app.document.parts) > 1 else None),
                     (t("自动配和声（从旋律写成四部）…"), "", app.harmonize if idle else None),

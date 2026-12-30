@@ -67,6 +67,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Slides: select a note and click Slide in Marks. A line is drawn to the next note and the voices glide up or down to it (on the piano it is drawn only).
 - Backing parts: select a passage and choose Notes → Write ooh, ah, mm… to sing it on one breath, again in every bar, or again on every note. `mm` is hummed with closed lips.
 - Notes → Add breath marks to long phrases puts them after punctuation and long notes, and the voices really breathe there. `Ctrl` + `A` selects the whole score.
+- Score → Compare with another version lists the bars whose notes, words or dynamics changed. Click one to go there.
 - Write chords on one staff, then choose Notes → Split chords across parts; the highest notes go to the top staff.
 - Score → Harmonize a melody writes alto, tenor and bass under a melody, either with the same words or as long held notes. Chord symbols on the score are followed; without them the chords are guessed from the melody. The result is a draft to edit.
 
