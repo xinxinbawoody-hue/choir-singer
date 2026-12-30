@@ -18,7 +18,7 @@ from choir_singer.mixer import SR
 
 def film(heads=(), marked=(), rows=3):
     """一页纸，每行两个音，每行 2 秒。"""
-    systems = [System(50 + 200 * r, 150 + 200 * r, 30, 370, [(50 + 200 * r, 80 + 200 * r), (120 + 200 * r, 150 + 200 * r)]) for r in range(rows)]
+    systems = [System(50 + 200 * r, 150 + 200 * r, 30, 370, [(50 + 200 * r, 80 + 200 * r), (120 + 200 * r, 150 + 200 * r)], hems=[80 + 200 * r, 150 + 200 * r]) for r in range(rows)]
     spots = {f"{r}{k}": (100 + 150 * k, 60 + 200 * r, r) for r in range(rows) for k in range(2)}
     blank = Drawing(None, [], "#000000", (None, [], (1, 0, 0, 0, 1, 0, 0, 0, 1), ()))
     times = {name: [2 * int(name[0]) + int(name[1])] for name in spots}
