@@ -39,6 +39,7 @@ HELP = (
         "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。",
         "一整段歌词可以先复制，再粘贴到第一个音上：一个音一个字地往后放。一个字要唱几个音，后面多写几个减号，例如 啊--。",
         "反复的段落有第二段歌词：写歌词时按下箭头，就写第二段，再按写第三段，上箭头回到上一段。",
+        "找一句歌词：按 Ctrl+F。一个词分成几个音唱也找得到，字数一样的话可以把每一处都换掉。",
         "字后面的延长线：在字的末尾加上下划线 _ 就有，删掉 _ 就没有；也可以直接点那条线，按 Delete。",
         "唱错了读音，就在歌词后面写等号和读音：汉字写拼音，例如 地=de；英文写一个读音一样的词，例如 read=red。谱子上不会显示等号后面的部分。")),
     ("力度、渐强渐弱和踏板", (
@@ -107,7 +108,7 @@ def _contents(app):
                 (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste),
                 (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics), (t("在后面再写一遍"), "R", staff.repeat), None,
                 (t("删除选中的音或记号"), "Delete", staff.delete)]) + [
-                    None, (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar)]),
+                    None, (t("查找和替换歌词…"), "Ctrl+F", app.find_words if editing else None), (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar)]),
             (t("音符"), only(editing, [
                 (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
                 (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),

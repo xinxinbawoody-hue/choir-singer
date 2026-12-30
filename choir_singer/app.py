@@ -21,7 +21,7 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, partnames, parts, pedal, piano, popup, reduce,
+from . import (about, advanced, backup, blank, check, draft, exporting, extract, find, fonts, heading, i18n, link, menus, midi, paper, partnames, parts, pedal, piano, popup, reduce,
                session, settings, spacing, teams, voices)
 from .cache import Cache
 from .clicks import Clicks, count_in
@@ -86,6 +86,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.keep_wait = self.settle_wait = None         # 排着队的：保存设置、读出改过的旋律
         self.staff_busy = False
         self.checking = None                 # 检查结果的窗口
+        self.finding = None                  # 查找歌词的窗口
         self.look = settings.get("look") or "system"
         set_look(self, self.look)
         self.view = settings.get("view") if settings.get("view") in VIEWS else "staff"
@@ -113,7 +114,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.bind("<Escape>", lambda e: popup.close(self))
         self.bind("<Configure>", self._moved, add="+")
         for keys, action in (("s", self.save_project), ("o", self.open_page), ("n", self.new_score), ("w", self.close_work), ("e", self.export_audio), ("p", self.export_pdf),
-                             ("g", self.go_to_bar)):
+                             ("g", self.go_to_bar), ("f", self.find_words)):
             for key in keys, keys.upper():       # 大写的是开着大写锁定
                 self.bind(f"<{CTRL}-{key}>", lambda e, action=action: action())
         if not MAC:                          # 苹果电脑上 ⌘M 是最小化
@@ -2023,6 +2024,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.staff.select([name], show=True)
             else:
                 self.staff.find_playhead()
+
+    def find_words(self):
+        if not self.score or self.blocked:
+            return
+        if self.finding and self.finding.winfo_exists():
+            self.finding.lift(), self.finding.focus_set()
+        else:
+            self.finding = find.show(self)
 
     def go_to_bar(self):
         """问要去第几小节。"""
