@@ -146,13 +146,14 @@ function follow(box) {
 const clock = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
 // ---------- 选声部 ----------
-function press(row, chosen) { [...row.querySelectorAll("button")].forEach((x, k) => x.setAttribute("aria-pressed", k === chosen)); }
+function press(row, chosen) { [...row.querySelectorAll("button")].slice(0, row.id === "how" ? 3 : undefined).forEach((x, k) => x.setAttribute("aria-pressed", k === chosen)); }
 $("who").append(make("b", { textContent: W.choose }));
 const singers = D.parts.map((x, k) => k).filter(k => !D.parts[k].piano);
 [null, ...singers].forEach((k, place_) => $("who").append(make("button", { textContent: k === null ? W.all : D.parts[k].name, onclick: () => choose(k) })));
 const modes = ["mine", "only", "without"];
 modes.forEach(x => $("how").append(make("button", { textContent: W[x], onclick: () => { mode = x; press($("how"), modes.indexOf(x)); mix(); } })));
 $("how").append(make("label", {}, make("input", { type: "checkbox", id: "crop", onchange: paint }), W.crop));
+$("how").append(make("button", { textContent: W.pitch, onclick: first_note }));
 press($("how"), 0);
 
 function choose(k) {
@@ -248,16 +249,31 @@ function go(seconds) {
   head = position * RATE; tail = null; used = HOP; log = []; finished = false;
   place();
 }
+function wake() {
+  if (!context) {
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+    context = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: RATE });
+    node = context.createScriptProcessor(4096, 0, 2);
+    node.onaudioprocess = fill; node.connect(context.destination);
+  }
+  context.resume();
+}
+function first_note() {                      // 从现在的地方起，我的第一个音；一个声部分成几行，就从低到高一个一个响
+  if (me === null) return;
+  if (playing) toggle(false);
+  const next = D.parts[me].notes.map(line => (line.find(n => n[0] >= position - .05) || line[0] || [])[1]).filter(x => x !== undefined);
+  wake();
+  [...new Set(next)].sort((a, b) => a - b).forEach((midi, k) => {
+    const at = context.currentTime + .05 + k * .9, tone = context.createOscillator(), loud = context.createGain();
+    tone.type = "triangle"; tone.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+    loud.gain.setValueAtTime(0, at); loud.gain.linearRampToValueAtTime(.4, at + .02); loud.gain.setTargetAtTime(0, at + .9, .15);
+    tone.connect(loud).connect(context.destination); tone.start(at); tone.stop(at + 2);
+  });
+}
 async function toggle(on = !playing) {
   if (!sounds.length || on === playing) return;
   if (on) {
-    if (!context) {
-      if (navigator.audioSession) navigator.audioSession.type = "playback";
-      context = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: RATE });
-      node = context.createScriptProcessor(4096, 0, 2);
-      node.onaudioprocess = fill; node.connect(context.destination);
-    }
-    context.resume();
+    wake();
     go(position >= D.end - .05 ? (loop ? loop[0] : 0) : position);
     shown = null;
   } else { position = Math.min(Math.max(position, 0), D.end); }

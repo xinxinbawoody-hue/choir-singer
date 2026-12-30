@@ -19,7 +19,7 @@ from choir_singer.mixer import SR
 
 def tone(pitch, left, right):
     wave = .2 * np.sin(2 * np.pi * pitch * np.arange(2 * SR) / SR)[:, None] * (left, right)
-    return Fake(block=lambda at, count: wave[at:at + count].astype(np.float32))
+    return Fake(line=Fake(notes=[Fake(start=.5, midi=60, spoken=False), Fake(start=1, midi=62, spoken=True)]), block=lambda at, count: wave[at:at + count].astype(np.float32))
 
 
 class WebpageTest(unittest.TestCase):
@@ -52,6 +52,7 @@ class WebpageTest(unittest.TestCase):
         self.assertNotIn("LANGUAGE", page)
         data = json.loads(re.search(r"^const D = (.*);$", page, re.M)[1])
         self.assertEqual((data["title"], data["parts"][0]["name"], data["bars"]), (name, name, [[0, "1"], [2, "2"]]))
+        self.assertEqual(data["parts"][0]["notes"], [[[.5, 60]]])
         self.assertEqual([[at for at, _ in line["path"]] for line in data["lines"]], [[0, 1, 4], [2, 3]])
         for line in data["lines"]:
             self.assertTrue(base64.b64decode(line["image"]).startswith(b"\x89PNG"))
