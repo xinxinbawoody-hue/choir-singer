@@ -126,6 +126,8 @@ class Panel(Dialog):
         self.results, self.seen, self.waiting, self.before = [], 0, 0, self.work.mine
         app.staff.show_sung([])
         self._hush()
+        if app.view != "staff":              # 记号画在五线谱上
+            app.show_view("staff")
         for old in self.places.winfo_children():
             old.destroy()
         self.score.configure(text=t("正在听……"))
@@ -139,7 +141,8 @@ class Panel(Dialog):
         if not ear:
             return
         app = self.app
-        ear.close()
+        ear.closed.set()
+        app.player._do(ear.close)            # 关麦克风也在那个后台线程里，界面不用等
         if app.player.playing or app.player.starting:
             app.player.pause()
         self.work.hush = None
@@ -151,10 +154,10 @@ class Panel(Dialog):
         row = self.row if app.work is self.work else None
         if row:
             late = pitch.lateness(row.line.notes, ear.frames)
-            if late is not None:             # 这次听出来晚多少，下次一开始就用
-                self.late = late
-                settings.put("late", late)
-            self.results = pitch.judge(row.line.notes, ear.frames, self.late)
+            if late is not None:             # 这次听出来晚多少，下次一开始就用。谱子上的时间放慢了，晚的也跟着变少
+                self.late = late / app.player.speed
+                settings.put("late", self.late)
+            self.results = pitch.judge(row.line.notes, ear.frames, self.late * app.player.speed)
             app.staff.show_sung(self.results)
             self._report()
         self._draw()
@@ -184,9 +187,10 @@ class Panel(Dialog):
         self._draw()
         if len(ear.frames) - self.seen > 20:
             self.seen = len(ear.frames)
-            done = ear.frames[-1][0] - self.late
+            late = self.late * player.speed
+            done = ear.frames[-1][0] - late
             notes = [n for n in self.row.line.notes if n.end < done]
-            self.results = pitch.judge(notes, list(ear.frames), self.late)
+            self.results = pitch.judge(notes, list(ear.frames), late)
             self.app.staff.show_sung(self.results)
         self.after(100, self._tick)
 
