@@ -46,7 +46,6 @@ def german(word):
                 and (len(p) > 2 or not re.match(f"[{VOWEL}]", word[len(p)])) and len(word) - len(p) > 2 and re.match(rf"([{VOWEL}]|[^{VOWEL}]+[{VOWEL}])", word[len(p):])
                 and not (p in ("ge", "be", "er", "un", "an", "um", "ab", "zu", "her", "hin", "aus") and re.match("(n[gkdt]|(ben|gen|ten|hen|te|be|de|den|der|n|r|t|d|h|he|ht|hst|hend|hest|ser|sen|ter|tern)$)", word[len(p):]))), 0)
     sounds, i = [], 0
-    last = max((m.start() for m in re.finditer(rf"[{VOWEL}]+", word)), default=0)
     first = next((m.start() for m in re.finditer(rf"[{VOWEL}]+", word[cut:])), 0) + cut
     while i < len(word):
         rest, start = word[i:], i in (0, cut)

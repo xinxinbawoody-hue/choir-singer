@@ -1,6 +1,5 @@
 """只看几个声部：别的声部从屏幕上的五线谱里收起来。只影响看，谱子、声音和导出的都不变。"""
 import copy
-import xml.etree.ElementTree as ET
 from fractions import Fraction
 
 from . import extract

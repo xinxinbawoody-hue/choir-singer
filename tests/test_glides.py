@@ -6,7 +6,7 @@ import numpy as np
 from choir_singer import glides
 from choir_singer.document import Document, EditError, midi_of
 from choir_singer.score import load_tree
-from choir_singer.singer import FRAME, glide
+from choir_singer.singer import glide
 
 SCORE = "examples/evening-wind.musicxml"
 

@@ -236,7 +236,7 @@ def read(document, parts):
         length = max(_length(document, p, m, full) for p in parts)
         beat = Fraction(3, 2) if kind == 8 and beats % 3 == 0 else Fraction(1)
         bar = Bar(beat, shift=full - length if length < full and m == 0 else Fraction(0))
-        key, fifths = document.key(lead, m), document._attribute(lead, m, "key")
+        fifths = document._attribute(lead, m, "key")
         name, _ = tonic(int(fifths.findtext("fifths") or 0) if fifths is not None else 0)
         bar.time = (beats, kind) if (beats, kind) != last[1] else None
         bar.key = name if name != last[0] else ""
