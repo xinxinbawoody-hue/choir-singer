@@ -33,8 +33,6 @@ if __name__ == "__main__":
     V = os.environ.get("VAR", "now"); print("variant", V)
     import ctypes
     from choir_singer import system
-    INTERVAL = {"now": .0001, "nogive": .0001, "ms5": .005, "ms1": .001, "ms1period": .001, "nogive5": .005, "main": .0001, "nogivemain": .0001, "zero": .000001, "nogive1p": .001}[V]
-    sys.setswitchinterval(INTERVAL)
     if V.startswith("nogive"): system.give_way = lambda *a: None
     if V in ("ms1period", "nogive1p"): ctypes.windll.winmm.timeBeginPeriod(1)
     if V.endswith("main"):
@@ -43,7 +41,7 @@ if __name__ == "__main__":
     from choir_singer.app import App
     from choir_singer import rehearse, menus
     from choir_singer.player import Player
-    sys.setswitchinterval(INTERVAL); app = App(); sys.setswitchinterval(INTERVAL); app.geometry("1500x900+0+0")
+    from choir_singer.app import smooth; smooth(); app = App(); app.geometry("1500x900+0+0")
     def wait(s):
         until = time.time() + s
         while time.time() < until:

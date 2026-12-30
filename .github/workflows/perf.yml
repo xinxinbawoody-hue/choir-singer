@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        var: [now, nogive, ms5, ms1, ms1period, nogive5, main, nogivemain, zero, nogive1p]
+        var: [app, app2]
     timeout-minutes: 15
     env:
       PYTHONUTF8: "1"
