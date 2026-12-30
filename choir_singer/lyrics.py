@@ -61,13 +61,37 @@ SENSES = [(word, set(before.split()), set(after.split()), sound.split()) for wor
     ("wind", "", "up", "w ay n d"))]
 
 
+class _Words(dict):
+    """词典里的一行一行先原样放着，用到哪个词再读那个词：全部读好要半秒，打开谱子时窗口会停住。"""
+
+    def ways(self, word):
+        found = dict.__getitem__(self, word)
+        if isinstance(found[0], str):
+            found = [["ax" if p == "AH0" else p.rstrip("012").lower() for p in line.split(" #")[0].split()] for line in found]
+            self[word] = found
+        return found
+
+    __getitem__ = ways
+
+    def get(self, word, other=None):
+        return self.ways(word) if word in self else other
+
+    def values(self):
+        return [self.ways(word) for word in self]
+
+
 @lru_cache(maxsize=1)
 def english_words():
     """CMU 发音词典：约 13 万个英文单词，每个词有一种或者几种读音，常用的在前面。"""
-    words = {word: [sound.split()] for word, sound in (SLANG | SUNG).items()}
+    words = _Words((word, [sound]) for word, sound in (SLANG | SUNG).items())
     for line in (Path(__file__).parent / "data" / "cmudict.dict").read_text("utf-8").splitlines():
-        word, *phonemes = line.split(" #")[0].split()
-        words.setdefault(word.split("(")[0], []).append(["ax" if p == "AH0" else p.rstrip("012").lower() for p in phonemes])
+        word, _, sound = line.partition(" ")
+        if word[-1] == ")":                  # 第二种读法：a(2)
+            word = word.partition("(")[0]
+        if word in words:
+            dict.__getitem__(words, word).append(sound)
+        else:
+            words[word] = [sound]
     return words
 
 

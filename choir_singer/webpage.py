@@ -82,7 +82,7 @@ def words():
     """网页上的字。"""
     return dict(
         choose=t("我唱"), all=t("听合唱"), mine=t("突出我的"), only=t("只听我的"), without=t("不放我的"), play=t("播放"), pause=t("暂停"), speed=t("速度"),
-        loop=t("循环"), bar=t("第 {a} 到 {b} 小节", a="{a}", b="{b}"), crop=t("只看我的谱子"), volumes=t("音量"), loading=t("正在准备声音……"),
+        loop=t("循环"), bar=t("第 {a} 到 {b} 小节", a="{a}", b="{b}"), crop=t("只看我的谱子"), pitch=t("给我起音"), volumes=t("音量"), loading=t("正在准备声音……"),
         failed=t("声音打不开。请换一个浏览器试试，最好是 Chrome、Edge 或 Safari。"), hint=t("点谱子上的任何地方，就从那里开始唱。空格键是播放和暂停。"),
         silent=t("iPhone 没有声音的话，看看侧面的静音开关。"))
 
@@ -93,7 +93,8 @@ def write(path, title, pages, table, score, fonts, found, length, master, progre
     for k, (name, p, piano, tracks) in enumerate(found):
         progress(k / (len(found) + 1))
         data, sides = sound(tracks, length, master, cancelled)
-        made.append(dict(name=name, part=p, piano=bool(piano), sides=sides, sound=base64.b64encode(data).decode()))
+        made.append(dict(name=name, part=p, piano=bool(piano), sides=sides, notes=[[[round(float(n.start), 2), n.midi] for n in track.line.notes if not n.spoken] for track in tracks],
+                         sound=base64.b64encode(data).decode()))
     progress(len(found) / (len(found) + 1))
     data = dict(title=title, rate=RATE, end=round(float(score.end), 3), parts=made, lines=lines(pages, table, score.times, fonts), words=words(),
                 bars=[[round(float(at), 3), str(number)] for at, number in score.bars])

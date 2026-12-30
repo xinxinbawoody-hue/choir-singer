@@ -528,6 +528,7 @@ ENGLISH = {
     "iPhone 没有声音的话，看看侧面的静音开关。": "No sound on an iPhone? Check the silent switch on its side.",
     "循环": "Repeat",
     "有的声部声音还没准备好，请过几秒再导出": "Some parts are still being prepared. Please export again in a few seconds",
+    "给我起音": "My first note",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
