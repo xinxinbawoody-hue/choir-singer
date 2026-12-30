@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import languages
-from .reading import read
+from .reading import read, tones
 from .score import HANZI
 
 
@@ -15,6 +15,7 @@ class Sound:
     """一个音符要发的音。before 是拍点之前的辅音，body 从元音开始，对准拍点。"""
     before: list
     body: list
+    tone: int = 0                            # 念白里的汉字是第几声，5 是轻声；唱的和别的文字是 0
 
 
 PAUSE = .4                                   # 歇了这么多秒，前后的字就不算一个词
@@ -140,6 +141,7 @@ def to_sounds(notes, bank, latin="english"):
     if latin == "english":
         notes = _mended(notes)
     pinyin = iter(read(_sentences(notes)))
+    said = iter(tones(_sentences(notes))) if any(n.spoken for n in notes) else None
     stutters = {}                            # 重复的音节属于哪个单词，比如 ri 属于 rise
     if latin == "english":
         for parts in _english_parts(notes):
@@ -157,6 +159,10 @@ def to_sounds(notes, bank, latin="english"):
             for _ in HANZI.findall(text)[1:]:
                 next(pinyin)
             sounds[i] = _syllable(given.get(i, key), text, bank, unknown)
+            if said:
+                heard = [next(said, 0) for _ in HANZI.findall(text)]
+                if notes[i].spoken and sounds[i]:
+                    sounds[i].tone = heard[0]
             i += 1
         elif latin == "pinyin":
             sounds[i] = _syllable(_letters(text).replace("ü", "v"), text, bank, unknown)

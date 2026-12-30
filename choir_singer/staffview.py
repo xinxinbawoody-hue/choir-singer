@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, showing, repeats, scaled, settings, singalong, solfege, syllab, wordsheet
+from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, showing, repeats, scaled, settings, singalong, snippet, solfege, syllab, wordsheet
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -29,7 +29,7 @@ from .pieces import SPACE, shift
 from .popup import Popup, ToolWindow, close as close_popup
 from .score import HANZI
 from .signdialog import INTERVALS, ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_words
-from .system import CTRL, RIGHT, Picture, alone, density, own_clicks, turned
+from .system import CTRL, MAC, RIGHT, Picture, alone, density, own_clicks, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, NOTES, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
 LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
@@ -1038,6 +1038,36 @@ class StaffView:
             if not self._covers(self._row_of(name), lanes):
                 self._edit([name], lambda d: d.paste(name, lanes), sound=False)
 
+    def copy_picture(self):
+        """选中的几个小节做成图片，放进剪贴板。选的不是整个小节，就要它们所在的小节。"""
+        document, table = self.app.document, self.app.document.table()
+        if self.block:
+            a, b, first, last = self.block
+            parts = {p for p, _ in table[a:b + 1]}
+        elif self.selected:
+            places = [document.place[n] for n in self.selected]
+            parts, bars = {p for p, _ in places}, [m for _, m in places]
+            first, last = min(bars), max(bars)
+        else:
+            self.app.tell(t("请先点选一个音符或休止符"))
+            return
+        kept, fonts = tuple(showing.ids(document)[p] for p in sorted(parts)), self.app.fonts
+
+        def finish(pages):
+            try:
+                if not pages:
+                    raise OSError(t("五线谱没有排出来"))
+                if len(pages) > 5:
+                    raise OSError(t("选得太长了，请用“导出图片”"))
+                snippet.put(snippet.picture(pages, fonts))
+            except OSError as e:
+                self.app.tell(t("图片没有复制成：{reason}", reason=e))
+            else:
+                self.app.tell(t("复制成图片了，到聊天或文档里按 {keys} 贴上", keys="⌘V" if MAC else "Ctrl+V"))
+        self.app.tell(t("正在做图片……"))
+        self.print_out(finish, clip=(first, last, kept))
+        self.engrave_soon()
+
     def _covers(self, row, lanes):
         """从第 row 条谱往下贴，会不会盖住收起来的声部。会就说一声。"""
         here, seen = self.app.document.table()[row:row + max(x.row for x in lanes) - lanes[0].row + 1], self.table()
@@ -1109,7 +1139,7 @@ class StaffView:
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
                      (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
                      (t("延长记号"), self.fermata), (t("琶音（和弦）"), self.roll), (t("翻转符干"), self.flip),
-                     (t("滑音"), self.write_glide)], 3,
+                     (t("滑音"), self.write_glide), (t("念白 ×"), self.speak)], 3,
                     t("唱法和连音，加在选中的音上；已经有了就去掉"), plain=True)
         box.grid_of([(str(k), lambda k=k: self.triplet(k)) for k in (2, 3, 4, 5, 6, 7)], 6, t("连音：把选中的音平分成几个。附点音符能分成 2、4、5、7 个，别的能分成 3、5、6、7 个"))
         box.grid_of([(t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
@@ -1169,6 +1199,10 @@ class StaffView:
 
     def fermata(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.fermata(names))
+
+    def speak(self):
+        """选中的音念出来，不唱。"""
+        self._edit(list(self.selected), lambda d, names=list(self.selected): d.speak(names), sound=False)
 
     def roll(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.roll(names))
@@ -2265,9 +2299,9 @@ class StaffView:
         if not quick or self.whole > self.layout:            # 正在排的整份已经旧了，也要重排
             self.engrave_soon()
 
-    def print_out(self, done, joined=False, hidden=False):
+    def print_out(self, done, joined=False, hidden=False, clip=None):
         """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
-        look = (self.look[0] + (("joined", joined), ("hidden", hidden), ("unseen", None)), "#000000", "#FFFFFF", *self.look[3:])
+        look = (self.look[0] + (("joined", joined), ("hidden", hidden), ("unseen", None), ("clip", clip)), "#000000", "#FFFFFF", *self.look[3:])
         self.printing = self.engraver.ask_print(self.app.document.xml, look), done
 
     def _printed(self, pages):

@@ -1935,7 +1935,32 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                                             defaultextension=".pdf", filetypes=[("PDF", "*.pdf")])
         if not path:
             return
-        path = Path(path) if path.lower().endswith(".pdf") else Path(path + ".pdf")
+        self._make_pdf(Path(path) if path.lower().endswith(".pdf") else Path(path + ".pdf"),
+                       lambda path, count: self.tell(t("PDF 存好了：{name}，一共 {count} 页", name=path, count=count)))
+        self.tell(t("正在导出 PDF……"))
+
+    def print_score(self):
+        """打印：做成 PDF，用电脑里看 PDF 的软件打开，在那里选打印机。"""
+        if not self.score or self.working:
+            return
+        self.staff.close_entry()
+        folder = settings.app_folder() / "print"
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.glob("*.pdf"):     # 以前打印过的，用完了就不留；正开着的删不掉，换个名字
+            try:
+                old.unlink()
+            except OSError:
+                pass
+        names = (folder / f"{self.path.stem}{k and f' ({k})' or ''}.pdf" for k in range(100))
+
+        def show(path, count):
+            open_path(path)
+            self.tell(t("谱子已经在看 PDF 的软件里打开了，一共 {count} 页，在那里按 {keys} 打印", count=count, keys="⌘P" if MAC else "Ctrl+P"))
+        self._make_pdf(next(name for name in names if not name.exists()), show)
+        self.tell(t("正在准备打印……"))
+
+    def _make_pdf(self, path, done):
+        """排好整份谱子，存成 PDF，再叫 done(path, 几页)。"""
         size, chosen, words, heads = self.paper.points, self.fonts, heading.read(self.document.root), self._heads()
 
         def finish(pages):
@@ -1946,8 +1971,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             except OSError as e:             # 最常见的是同名的 PDF 正开着
                 messagebox.showerror(t("合唱谱演唱"), t("PDF 没有存成。如果同名的 PDF 正开着，请先关掉它再试。") + f"\n\n{e}")
                 return
-            self.tell(t("PDF 存好了：{name}，一共 {count} 页", name=path, count=len(pages)))
-        self.tell(t("正在导出 PDF……"))
+            done(path, len(pages))
         self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True)
         self.staff.engrave_soon()            # 只改过几行时别处没有重排，这里一起排新，两边就完全一样
 

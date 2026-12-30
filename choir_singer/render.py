@@ -356,6 +356,10 @@ def _double(wave, person, notes, at, new_timbre=True):
     count = len(wave) + int(.05 * SR)
     sung, written = _pitch(wave, notes, at)
     change = _own_pitch(sung, written, notes, at, person, random)
+    if any(n.spoken for n in notes):         # 念的地方没有谱上的音高可以比：每个人整体高一点或低一点
+        times = at + np.arange(len(sung)) * HOP / SR
+        said = np.any([(times >= n.start - .1) & (times < n.end) for n in notes if n.spoken], 0)
+        sung[said], change[said] = np.nan, body.uniform(-.5, .5)
     step = 130                               # 每个字有时早一点有时晚一点，平均不拖后
     sway = random.normal(.001, .007, int(len(sung) / step) + 5)
     late = map_coordinates(sway, [np.arange(len(sung)) / step], order=3, mode="nearest") * SR
@@ -384,6 +388,7 @@ def _same(job, notes, sounds):
     held = max(b - a for a, b in zip(begins, begins[1:])) > 2.5         # 以前长音的末尾会没有声音，记住的不能再用
     return (job.voice, low, tuple((exact(n.start), exact(n.end), n.midi) for n in notes),
             tuple(s and (tuple(s.before), tuple(s.body)) for s in sounds), *(["held"] if held else []),
+            *([("spoken", tuple((i, s.tone if s else 0) for i, (n, s) in enumerate(zip(notes, sounds)) if n.spoken))] if any(n.spoken for n in notes) else []),
             *([("glide", tuple(i for i, n in enumerate(notes) if n.glide))] if any(n.glide for n in notes[:-1]) else []), exact(notes[-1].end))
 
 

@@ -215,7 +215,7 @@ class Panel(Dialog):
         want = None
         if ear and self.row:
             at = self.app.player.seconds - self.late * self.app.player.speed
-            want = next((n.midi for n in self.row.line.notes if n.start <= at < n.end), None)
+            want = next((n.midi for n in self.row.line.notes if n.start <= at < n.end and not n.spoken), None)
         words = "  ".join(filter(None, [t("要唱 {name}", name=pitch_name(want, self.fifths)) if want is not None else "", t("你唱 {name}", name=pitch_name(round(midi), self.fifths)) if midi is not None else ""]))
         c.create_text(middle, line - 24 * k, text=words, fill=shade(INK), font=font(14))
         if midi is not None and want is not None:

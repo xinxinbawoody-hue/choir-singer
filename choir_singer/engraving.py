@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape
 
 from . import heading
 from .document import _short, own_break, word_down
-from . import courtesy, hints, longrests, showing
+from . import courtesy, hints, longrests, showing, snippet
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, OWN, edwin, single
 from .harmony import suffix
@@ -302,14 +302,14 @@ def _part_pedals(svg):
     return re.sub(r'(<g [^>]*class="pedal.*?</g>)', lambda g: shape.sub(cut, g[0]), svg, flags=re.S)
 
 
-def excerpt(root, first, last, before=None):
+def excerpt(root, first, last, before=None, pad=1):
     """只留下第 first 到 last 小节，单独排成一行，和整份谱子里的那一行一模一样。改完一个音，先只排这一行，快得多。
 
     前面多留一小节、排在上一行，这样从上一行连过来的延音线也在；后面也多留一小节、排在下一行，这一行的宽窄才和原来一样。
-    给了 before 就把从 before 开始的上一行也完整留下。
+    给了 before 就把从 before 开始的上一行也完整留下。pad 是 0 就不要前面多的那一小节。
     """
     breaks = [first] if before is None else [before, first]
-    begin = max(breaks[0] - 1, 0)
+    begin = max(breaks[0] - pad, 0)
     for part in root.findall("part"):
         measures, given = part.findall("measure"), {}
         lines = _open_lines(measures[:begin])
@@ -777,7 +777,7 @@ def _work(asked, done):
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "solfege", "joined", "hidden", "unseen", "courtesy")} | options)
+            multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "solfege", "joined", "hidden", "unseen", "courtesy", "clip")} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
@@ -815,8 +815,12 @@ def _work(asked, done):
         _more_words(root, options)
         margin = options["pageMarginTop"]
         top, moved = heading.staff_top(root, (margin / TOP, options["heading"]), look[4][1] * SCALE / 100), words_down(root)
+        if options.get("clip"):
+            top = None
         count, below = _room(top, margin) if top else (0, 0)
         tidy(root)
+        if options.get("clip"):              # 只要几个小节
+            snippet.cut(root, options["clip"], excerpt)
         if options.get("hidden"):
             _wrapped(root)
         if options.get("joined"):

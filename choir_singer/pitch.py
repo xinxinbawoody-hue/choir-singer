@@ -194,6 +194,8 @@ def judge(notes, frames, late=LATE):
     turns = [([at for at, _ in found], found) for _, found in sorted(turns.items())]
     step, found = HOP / RATE, []
     for note in notes:
+        if note.spoken:                      # 念的没有音高
+            continue
         long = note.end - note.start
         begin, end = note.start + min(.08, .25 * long), note.end - min(.04, .15 * long)          # 刚开口和收尾不算
         for ats, heard in reversed(turns):

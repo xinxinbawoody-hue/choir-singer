@@ -52,6 +52,7 @@ class Note:
     hand: str = field(default="1", compare=False)                  # 钢琴：写在第几行谱上，也就是哪只手
     push: float | None = field(default=None, compare=False)        # 人声：单独写的力度。只影响音量，不用重新唱
     solo: bool = False                         # 谱上写着 Solo：只有一个人唱
+    spoken: bool = False                       # 符头是 ×：念出来，不唱
 
 
 @dataclass
@@ -667,6 +668,9 @@ ROLL = .08                                   # 琶音里一个音比前一个晚
 STACCATO, ACCENT = {"staccato", "staccatissimo", "spiccato"}, {"accent", "strong-accent"}
 
 
+SPOKEN = {"x", "cross", "circle-x"}           # 念白的符头
+
+
 MORE = r"(?:^|\b(?:e|and|et|&) )(?:(?:poco|molto|un|a|e|sempre|piu|più) )*"
 BENDS = [("back", re.compile(r"^(a tempo|tempo primo|tempo i\b|tempo 1|原速|回原速)|\ba tempo$", re.I)),
          ("slower", re.compile(MORE + r"(rit\b|ritard|riten|rall|allarg|slargando|slowing)|^(渐慢|漸慢)", re.I)),
@@ -910,7 +914,7 @@ def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, 
                 chords = voices.setdefault(voice_key(el), {})
                 add = lambda at, end, midi, **more: chords.setdefault(at, []).append(dict(
                     dict(id=el.get("id"), end=end, midi=midi, lyric=None, joined=False, unfinished=False, tie=False, breath=False,
-                         staccato=False, accent=False, glide=False, strength=_strength(el), roll=None, tremolo=None), **more))
+                         staccato=False, accent=False, glide=False, spoken=False, strength=_strength(el), roll=None, tremolo=None), **more))
                 words = dict(lyric=lyric, joined=joined, unfinished=unfinished)
                 size = _grace_length(graces, length) if graces else 0
                 main = start + size * len(graces)
@@ -928,6 +932,7 @@ def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, 
                     # 和弦里只有带记号的那个音在动，别的音一直按着
                     moved = _neighbour(pitch, step, fifths) if step and own else 0
                     add(main + at, start + length if last else main + pieces[k + 1][0], key + moved,
+                    spoken=(el.findtext("notehead") or "") in SPOKEN,
                         tie=not own if k else not graces and any(t.get("type") == "stop" for t in el.findall("tie")),
                         breath=last and bool(signs & {"breath-mark", "caesura"}), staccato=len(pieces) == 1 and bool(signs & STACCATO),
                         accent=not k and bool(signs & ACCENT), glide=last and slides, tremolo=tremolo if len(pieces) == 1 and not graces else None, **words)
@@ -951,7 +956,7 @@ def _pick_line(chords, i):
                 last.end = min(last.end, start)
             # 打谱时常有多余的连字符，比如 more. 后面的 We're 标成了“词尾”：前一个词已经写完就不连
             notes.append(Note(start, n["end"], n["midi"], sung["lyric"], sung["joined"] and unfinished, n["breath"], glide=n["glide"], ref=n["id"],
-                              push=n["strength"], stressed=n["accent"], staccato=n["staccato"]))
+                              push=n["strength"], stressed=n["accent"], staccato=n["staccato"], spoken=n["spoken"]))
             if sung["lyric"]:
                 unfinished = sung["unfinished"]
     return notes
@@ -1003,7 +1008,7 @@ def _split_hanzi(note):
         return [note]
     step = (note.end - note.start) / len(chars)
     return [Note(note.start + k * step, note.start + (k + 1) * step, note.midi, c, False,
-                 note.breath and k == len(chars) - 1, glide=note.glide and k == len(chars) - 1, ref=note.ref, push=note.push, solo=note.solo) for k, c in enumerate(chars)]
+                 note.breath and k == len(chars) - 1, glide=note.glide and k == len(chars) - 1, ref=note.ref, push=note.push, solo=note.solo, spoken=note.spoken) for k, c in enumerate(chars)]
 
 
 def _written_swells(marks, wedges):
