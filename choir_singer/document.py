@@ -1133,7 +1133,7 @@ class Document:
         put(note, "rest")
 
     def write_note(self, name, letter, value, dots=0):
-        """在选中的休止符上写一个音，返回这个音的编号。"""
+        """在选中的休止符上写一个音，返回这个音的编号。letter 是音名，取离前面最近的八度；写成数字就是 MIDI 里的第几个键。"""
         p, m, voice, event = self.event(name)
         near = self._neighbour_pitch(name)
         length = self._cells(p, m, VALUES[value] * (2 - Fraction(1, 2 ** dots)))
@@ -1145,7 +1145,7 @@ class Document:
             note, length = ET.Element("note"), length
             put(note, "voice", voice), put(note, "staff", staff_of(event.notes[0]))
         put(note, "pitch")
-        self._set_pitch(note, letter, self.key(p, m).get(letter, 0), self._nearest(letter, near))
+        self._set_pitch(note, *(self._as_key(letter, p, m) if isinstance(letter, int) else (letter, self.key(p, m).get(letter, 0), self._nearest(letter, near))))
         if not event.tuplet:
             self._write(p, m, voice, event.start, length, [note])
         self._index()
@@ -1242,6 +1242,23 @@ class Document:
                 break
             note = following
         return first
+
+    def _as_key(self, midi, p, m):
+        """第 midi 个键怎么写：升号调里写升号，降号调里写降号。"""
+        key = self.key(p, m)
+        return self._spell(midi, key, sum(key.values()) >= 0)
+
+    def add_key(self, name, midi):
+        """给选中的音加上同时响的第 midi 个键。已经有了就不加。"""
+        p, m, _, event = self.event(name)
+        if event.rest:
+            raise EditError(Text("请先点选一个音符"))
+        note = next((n for n in event.notes if midi_of(n) == midi), None)
+        if note is None:
+            note = self._add_along(event, *self._as_key(midi, p, m))
+            self._index()
+            self._write_accidentals(p, m)
+        return [note.get("id")]
 
     def add_above(self, name, letter):
         """在选中的音上面加一个和它同时响的音。"""

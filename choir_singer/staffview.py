@@ -16,7 +16,7 @@ from PIL import Image
 
 from . import chords, clefs, explode, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, settings, singalong
 from .bars import Bars, copy_bars, names as names_in, paste_bars
-from .document import FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
+from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
 from .engraving import GAP, SCALE
 from .form import Form
@@ -891,6 +891,21 @@ class StaffView:
         else:
             names = list(self.selected)
             self._edit(names, lambda d: d.name_pitch(names, letter))
+
+    def play_key(self, midi, together=False):
+        """弹了 MIDI 键盘的一个键：和按音名一样写上去。together 是还按着前一个键：加成和弦。"""
+        name = self._one()
+        if self.entry or name is None or self.app.document.is_grace(name):
+            return
+        if together and self.typing and self.app.document.notes[name].find("pitch") is not None:
+            if self._edit([name], lambda d: d.add_key(name, midi)):
+                self.typing = True
+        elif not self.typing and self.app.document.notes[name].find("pitch") is not None:
+            now = midi_of(self.app.document.notes[name])
+            if midi != now:
+                self.move(semitones=midi - now)
+        else:
+            self.write(midi)
 
     def add_above(self, letter):
         name = self._one()

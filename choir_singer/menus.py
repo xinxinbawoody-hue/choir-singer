@@ -136,6 +136,7 @@ def _contents(app):
             (t("音符"), only(editing, [
                 (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
                 (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),
+                (tick(bool(app.midi_keys.system), t("用 MIDI 键盘写音")), "", app.toggle_midi),
                 (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), None,
                 (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie),
                 (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),

@@ -606,6 +606,30 @@ class WindowTest(unittest.TestCase):
         app.staff.repeat()
         self.assertIn(t("请先点选一个音符或休止符"), app.status.cget("text"))
 
+    def test_midi_keyboard(self):
+        """弹 MIDI 键盘：选中休止符，一个键写一个音，一起按的是和弦；选中的是音符，就改它的高低。"""
+        app, staff, document = self.app, self.app.staff, self.app.document
+        rest = next(n for n, note in document.notes.items() if note.find("rest") is not None and document.place[n][0] == 0)
+        p, m, voice, event = document.event(rest)
+        fake = SimpleNamespace(busy=[], count=lambda: 1, connect=lambda: ["Keys"], close=lambda: None)
+        with mock.patch.object(app.midi_keys, "system", fake), mock.patch("choir_singer.app.in_front", lambda: True):
+            play = lambda *data: (app.midi_keys.heard(bytes(data)), app._hear_keys())
+            staff.select([rest])
+            staff.set_length("eighth")
+            version = document.version
+            play(0x90, 66, 80), play(0x80, 66, 0)            # G 大调的升 fa
+            play(0x90, 62, 80), play(0x90, 71, 80), play(0x80, 62, 0), play(0x80, 71, 0)
+            written = [sorted(map(midi_of, e.notes)) for e in document.events(document.measure(p, m), voice) if e.start >= event.start and not e.rest]
+            self.assertEqual(written, [[66], [62, 71]])
+            first = next(n for n in document.notes if document.place[n] == (p, m) and document.notes[n].find("pitch") is not None and midi_of(document.notes[n]) == 66)
+            staff.select([first])
+            staff.typing = False
+            play(0x90, 67, 80), play(0x80, 67, 0)
+            self.assertEqual(midi_of(document.notes[first]), 67)
+        while document.version != version:
+            app.undo(-1)
+        app.midi_keys.names = []
+
     def test_octave_line(self):
         """8va：声音不变，画低一个八度；在线下面点着写，写出来的音也算上这个八度。"""
         app, staff = self.app, self.app.staff

@@ -21,7 +21,7 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, check, draft, exporting, extract, find, fonts, harmonize, heading, i18n, jianpu, link, menus, midi, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
+from . import (about, advanced, backup, blank, check, draft, exporting, extract, find, fonts, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
                session, settings, singalong, spacing, teams, video, voices, vowel)
 from .cache import Cache
 from .clicks import Clicks, count_in
@@ -106,6 +106,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
         self.rehearsal = None                # 开着的“合唱排练”窗口
+        self.midi_keys = midikeys.Keys()
         self.hinting = settings.get("hints") is True             # 歌词下面写怎么读
         self.pitching = settings.get("pitching") is True         # 播放以前给起音
         self.was_playing = False
@@ -153,6 +154,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.after(80, self._poll)
         self.after(200, self.engraver.warm_up)
         self.after(300, self.player.warm_up)
+        if settings.get("midi_keys") is True:
+            try:
+                self.midi_keys.start()
+            except (OSError, AttributeError):
+                self.midi_keys.stop()
         self.after(33, self._follow)
         self.after(1500, self._watch)
         self.after(BACKUP * 1000, self._keep_backup)
@@ -761,6 +767,42 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def latin_way(self):
         """字母歌词按什么读：english、pinyin 或 latin。"""
         return list(LATIN.values())[self.latin_choice]
+
+    def toggle_midi(self):
+        """用 MIDI 键盘写音，开或者关。"""
+        on = not self.midi_keys.system
+        if not on:
+            self.midi_keys.stop()
+            self.tell(t("不再听 MIDI 键盘"))
+        else:
+            self.start_midi()
+        settings.put("midi_keys", on)
+
+    def start_midi(self):
+        keys = self.midi_keys
+        try:
+            names = keys.start()
+        except (OSError, AttributeError):    # 系统里没有 MIDI
+            keys.stop()
+            self.tell(t("这台电脑上用不了 MIDI 键盘"))
+            return
+        if names:
+            self.tell(t("接上了 {names}：选中一个休止符，弹哪个键就写哪个音，几个键一起按就是和弦", names=", ".join(names)))
+        elif keys.busy:
+            self.tell(t("{names} 正被别的软件用着，关掉那个软件再试", names=", ".join(keys.busy)))
+        else:
+            self.tell(t("没有找到 MIDI 键盘。插上以后会自动接上"))
+
+    def _hear_keys(self):
+        """弹了 MIDI 键盘：选中了音就写上去，没有就只响一下。"""
+        keys, had = self.midi_keys, self.midi_keys.names
+        if not keys.system:
+            return
+        if keys.look() != had:
+            self.tell(t("接上了 {names}：选中一个休止符，弹哪个键就写哪个音，几个键一起按就是和弦", names=", ".join(keys.names)) if keys.names else t("MIDI 键盘断开了"))
+        for midi, together in keys.pressed():
+            if self.score and self.view == "staff" and not self.blocked and in_front():      # 在别的软件里弹琴，不管
+                self.staff.play_key(midi, together)
 
     def toggle_hints(self):
         """歌词下面写不写拼音和音标。"""
@@ -1970,6 +2012,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                     return
         for work in self.works:
             work.backup.drop()
+        self.midi_keys.stop()
         self.destroy()
 
     def start(self):
@@ -2295,6 +2338,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _follow(self):
         """每秒约 30 次，让播放线跟着声音走。"""
         self.speed.tick()
+        self._hear_keys()
         if self.popup and (not in_front() or self.state() == "iconic"):      # 换到别的软件去了，菜单不能还浮在上面
             popup.close(self)
         if self.player.trouble:
