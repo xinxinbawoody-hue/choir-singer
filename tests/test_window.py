@@ -856,14 +856,14 @@ class WindowTest(unittest.TestCase):
     def test_practice_web_page(self):
         app = self.app
         self.assertTrue(self.wait(lambda: all(row.track or not row.voice for row in app.rows) and not app.working and not app.staff.busy, 30))
-        with tempfile.TemporaryDirectory() as folder, mock.patch("choir_singer.app.messagebox.askokcancel", return_value=True), \
+        with tempfile.TemporaryDirectory() as folder, mock.patch("choir_singer.webpage.ask", return_value=""), \
                 mock.patch("choir_singer.app.filedialog.asksaveasfilename", return_value=str(Path(folder) / "a")):
             app.export_web()
             self.assertTrue(self.wait(lambda: not app.working, 40))
             page = (Path(folder) / "a.html").read_text("utf-8")
             app.sent.destroy()
         self.assertEqual(page.count('"image":'), page.count('"staff":'))
-        self.assertEqual(page.count('"sound":'), len({app._part_of(row) for row in app.rows if row.track}))
+        self.assertEqual(page.count('"sound":'), sum(row.track is not None for row in app.rows))
 
     def test_only_some_parts(self):
         """收起几个声部：谱子上没有它们，选不到也改不到；要去看的时候自己打开。"""

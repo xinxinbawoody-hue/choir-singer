@@ -1938,34 +1938,47 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if any(row.voice and not row.track for row in self.rows):        # 刚打开的谱子，或者刚加的声部
             self.tell(t("有的声部声音还没准备好，请过几秒再导出"))
             return
-        if any(row.voice and not row.recipe for row in self.rows) and not messagebox.askokcancel(
-                t("练习网页"), t("还有声部没唱好，网页里那些地方是简单音色。想要真唱，先点“开始演唱”。现在就导出吗？")):
+        found = webpage.parts(self)
+        first = webpage.ask(self, found)
+        if first is None:
             return
         path = filedialog.asksaveasfilename(title=t("导出练习网页"), initialdir=str(self.path.parent), initialfile=f"{self.path.stem}_{t('练习')}.html",
                                             defaultextension=".html", filetypes=[(t("网页"), "*.html")])
         if not path:
             return
         path = Path(path) if path.lower().endswith((".html", ".htm")) else Path(path + ".html")
-        song, stop, document, score, faces, found = self.work, self.stop, self.document, self.score, self.fonts, webpage.parts(self)
+        song, stop, document, score, faces = self.work, self.stop, self.document, self.score, self.fonts
         title = heading.read(document.root)["title"].replace("\n", " ") or self.path.stem
         stop.clear()
 
+        views, wanted = {}, ["all"] + [p for _, p, piano, _ in found if not piano]              # 总谱，再给每个声部单独排一份
+
+        def ask():
+            name = wanted[len(views)]
+            size = webpage.SHEET if name == "all" else webpage.OWN
+            self.staff.print_out(finish, units=paper.Paper("", width=size[0], height=size[1]).units, only=None if name == "all" else name)
+
         def finish(pages):
+            if pages is None or self.document is not document:
+                self._busy(False)
+                self.tell(t("五线谱没有排出来"))
+                return
+            views[wanted[len(views)]] = pages
+            if len(views) < len(wanted) and not stop.is_set():
+                ask()
+                return
+
             def work():
                 give_way()
                 song.mixer.measure()
                 table = [p for p in range(len(document.parts)) for _ in range(document.staves(p))]
-                webpage.write(path, title, pages, table, score, faces, found, song.mixer.length, song.mixer.master, lambda fraction: self.messages.put(
-                    ("progress", (song, fraction, t("正在做练习网页……")))), stop.is_set)
+                webpage.write(path, title, views, table, score, faces, found, song.mixer.length, song.mixer.master, lambda fraction: self.messages.put(
+                    ("progress", (song, fraction, t("正在做练习网页……")))), stop.is_set, first)
                 return "saved", path
-            if pages is None:
-                self._busy(False)
-                self.tell(t("五线谱没有排出来"))
-                return
             self._work(work)
         self.status.configure(text=t("正在做练习网页……"))
         self._busy(True)
-        self.staff.print_out(finish, units=paper.Paper("", width=webpage.SHEET[0], height=webpage.SHEET[1]).units)
+        ask()
         self.staff.engrave_soon()
 
     def stop_export(self):

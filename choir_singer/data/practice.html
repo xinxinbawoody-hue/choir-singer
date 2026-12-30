@@ -42,15 +42,49 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent) }
 [hidden] { display: none !important }
 @media (max-width: 600px) { main { padding: 16px 0 } main > :not(#score) { margin-left: 12px; margin-right: 12px } #score { border-radius: 0 } footer { padding: 6px 12px calc(6px + env(safe-area-inset-bottom)) } button { padding: 6px 11px } #play { min-width: 76px } }
 @media (max-height: 480px) { footer { padding-top: 4px } footer > div { display: flex; flex-wrap: wrap; gap: 4px 14px } #seek { margin: 0 } footer .row { margin: 0 !important; flex: 1 1 auto; flex-wrap: nowrap } #volumes { flex: 1 1 100% } body { padding-bottom: 130px } html { scroll-padding-bottom: 110px } }
-.line.alone { margin: 8px 0 }
+header { display: flex; align-items: flex-start; gap: 12px }
+header h1 { flex: 1 }
+#language { display: flex; background: var(--quiet); border-radius: 9px; padding: 3px; flex: none }
+#language button { min-height: 32px; padding: 3px 11px; font-size: 14px; background: none; color: var(--soft) }
+#language button[aria-pressed=true] { background: var(--card); color: var(--ink) }
+#score.alone { max-width: 760px; margin-left: auto; margin-right: auto; padding: 14px 0 }
+.head { position: absolute; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none }
+.glow { width: 2.6%; aspect-ratio: 1.25; background: #FFD66B }
+.mark { width: 1.9%; aspect-ratio: 1.25; border: 2.5px solid; transform: translate(-50%, -50%) rotate(-20deg) }
+#sing { background: var(--card); border: 1px solid var(--edge); border-radius: 12px; padding: 14px 16px; margin-top: 12px }
+#lane { display: block; width: 100%; height: 170px; border-radius: 8px; background: var(--page); margin-top: 12px }
+footer #lane { margin: 0 0 8px; height: min(150px, 22vh) }
+@media (max-width: 600px), (max-height: 480px) { footer.live .bars { display: none } }
+@media (max-height: 480px) { footer #lane { flex: 1 1 100%; height: 90px; margin: 0 } }
+button:disabled { opacity: .45; cursor: default }
+#sing .hint { margin: 10px 0 0; font-size: 13px }
+#start { background: var(--accent); color: #fff; font-weight: 600 }
+#result { display: flex; gap: 22px; align-items: center; margin-top: 14px; flex-wrap: wrap }
+#ring { width: 116px; height: 116px; flex: none }
+#ring text { fill: var(--ink); font-weight: 700; font-size: 34px; text-anchor: middle }
+#ring .small { fill: var(--soft); font-weight: 400; font-size: 11px }
+#share { flex: 1 1 260px; min-width: 0 }
+#share .bar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden }
+#share .names { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 14px }
+#share .names i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px }
+#share p { margin: 8px 0 0; font-size: 14px; color: var(--soft) }
+#worst { flex: 1 1 100%; font-size: 14px }
+#worst .row { margin-top: 6px }
 </style>
 </head>
 <body>
 <main>
-  <h1></h1>
+  <header><h1></h1><div id="language"></div></header>
   <p class="hint" id="hint"></p>
   <div class="row" id="who"></div>
+  <div class="row" id="which" style="margin-top:8px" hidden></div>
   <div class="row" id="how" style="margin-top:8px" hidden></div>
+  <section id="sing" hidden>
+    <div class="row"><button id="start" disabled></button><button id="again"></button><label class="push"><input id="guide" type="checkbox"> <span id="guideword"></span></label></div>
+    <canvas id="lane"></canvas>
+    <div id="result" hidden></div>
+    <p class="hint" id="singhint"></p>
+  </section>
   <div id="score"></div>
 </main>
 <footer><div>
@@ -60,57 +94,68 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent) }
     <span id="clock"></span>
     <label class="push"><span id="speedword"></span> <input id="speed" type="range" min="50" max="110" step="5" value="100" style="width:100px"> <span id="speedvalue" style="min-width:3em">100%</span></label>
   </div>
-  <div class="row" style="margin-top:6px"><label><input id="loop" type="checkbox"> <span id="loopword"></span></label><span class="row" id="range" style="font-size:14px;gap:6px"></span><button id="mixer" class="push" aria-pressed="false"></button></div>
+  <div class="row bars" style="margin-top:6px"><label><input id="loop" type="checkbox"> <span id="loopword"></span></label><span class="row" id="range" style="font-size:14px;gap:6px"></span><button id="mixer" class="push" aria-pressed="false"></button></div>
   <div id="volumes" hidden></div>
 </div></footer>
 <script>
 "use strict";
 const D = /*DATA*/null;
-const W = D.words, $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id);
+let tongue = D.language;
+try { tongue = localStorage.getItem("language") || tongue; } catch (e) {}
+const W = { ...D.words[tongue] };
 const Sound = window.AudioContext || window.webkitAudioContext;
 // 苹果手机和平板上，采样率和机器自己的不一样时可能有杂音：那里就用机器自己的
 const apple = /iPhone|iPad/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
 let context = apple ? new Sound() : null;
 const RATE = apple ? context.sampleRate : D.rate;
 const make = (tag, more = {}, ...inside) => { const x = Object.assign(document.createElement(tag), more); x.append(...inside); return x; };
-let waiting = false, me = null, mode = "mine", position = 0, playing = false, loop = null, speed = 1, wanted = true;
+let waiting = false, me = null, which = null, mode = "mine", position = 0, playing = false, loop = null, speed = 1, wanted = true;
 let node = null, sounds = [], shown = null, seeking = false;
-const volumes = D.parts.map(() => 1), gains = D.parts.map(() => 1);
+const volumes = D.sounds.map(() => 1), gains = D.sounds.map(() => 1);          // 每条旋律线一个声音，一个声部可能有好几条
 
 document.title = D.title;
 document.querySelector("h1").textContent = D.title;
-$("hint").textContent = W.loading;
-$("speedword").textContent = W.speed; $("loopword").textContent = W.loop; $("mixer").textContent = W.volumes; $("play").textContent = W.play;
-$("seek").max = D.end; $("seek").setAttribute("aria-label", W.play); $("speed").setAttribute("aria-label", W.speed);
+$("seek").max = D.end;
 
 // ---------- 谱子 ----------
 const cursor = make("div", { id: "cursor", hidden: true });
-const lines = D.lines.map((line, k) => {
-  const image = make("img", { src: "data:image/png;base64," + line.image, width: line.size[0], height: line.size[1], alt: "", draggable: false });
-  image.style.height = "auto";
-  const box = make("div", { className: "line" }, image);
-  box.onclick = e => {
-    const x = (e.clientX - box.getBoundingClientRect().left) / box.clientWidth;
-    const near = line.path.filter(p => p[1] <= x + .012), last = near.length ? near[near.length - 1][1] : (line.path[0] || [0, 0])[1];
-    const times = line.path.filter(p => Math.abs(p[1] - last) < 1e-6).map(p => p[0]);         // 反复的地方会唱好几遍：选离现在最近的
-    if (times.length) go(times.reduce((a, b) => Math.abs(b - position) < Math.abs(a - position) ? b : a));
-  };
-  $("score").append(box);
-  return { ...line, box, image };
-});
-const path = D.lines.flatMap((line, k) => line.path.map(p => [p[0], k, p[1]])).sort((a, b) => a[0] - b[0]);
+const views = {};
+let lines = [], path = [];
+function build(name) {                       // 摆好一种谱子：all 是总谱，别的是只有一个声部的
+  if (views[name]) return views[name];
+  const sheet = make("div"), made = D.views[name].map(line => {
+    const image = make("img", { src: "data:image/png;base64," + line.image, width: line.size[0], height: line.size[1], alt: "", draggable: false });
+    image.style.height = "auto";
+    const box = make("div", { className: "line" }, image);
+    box.onclick = e => {
+      const x = (e.clientX - box.getBoundingClientRect().left) / box.clientWidth;
+      const near = line.path.filter(p => p[1] <= x + .012), last = near.length ? near[near.length - 1][1] : (line.path[0] || [0, 0])[1];
+      const times = line.path.filter(p => Math.abs(p[1] - last) < 1e-6).map(p => p[0]);         // 反复的地方会唱好几遍：选离现在最近的
+      if (times.length) go(times.reduce((a, b) => Math.abs(b - position) < Math.abs(a - position) ? b : a));
+    };
+    sheet.append(box);
+    line.image = null;
+    return { ...line, box };
+  });
+  return views[name] = { sheet, lines: made, path: made.flatMap((line, k) => line.path.map(p => [p[0], k, p[1]])).sort((a, b) => a[0] - b[0]) };
+}
 
 function paint() {
-  const cut = wanted && me !== null;
+  const name = wanted && me !== null && D.views[D.parts[me].part] ? D.parts[me].part : "all", now = build(name);
+  lines = now.lines; path = now.path;
+  if ($("score").firstChild !== now.sheet) $("score").replaceChildren(now.sheet);
+  $("score").classList.toggle("alone", name !== "all");
+  // 一个声部分成几条线时，把我要唱的那几个音垫上颜色
+  const own = mine(), others = me === null ? [] : D.parts[me].sounds.filter(k => !own.includes(k));
+  const shared = new Set(others.flatMap(k => D.sounds[k].notes.map(n => n[3])));
+  const glow = new Set(which === null ? [] : own.flatMap(k => D.sounds[k].notes.map(n => n[3])).filter(r => !shared.has(r)));
   for (const line of lines) {
-    line.box.querySelectorAll(".mine, .veil").forEach(x => x.remove());
-    const bands = me === null ? [] : line.bands[D.parts[me].part] || [], high = line.size[1] / line.size[0];
-    line.box.classList.toggle("marked", bands.length > 0);
-    line.from = 0; line.share = 1;
-    line.box.classList.toggle("alone", bands.length > 0 && $("crop").checked);
-    if (bands.length && $("crop").checked) {
-      line.from = bands[0][0]; line.share = bands[bands.length - 1][1] - line.from;
-    } else if (bands.length) {
+    line.box.querySelectorAll(".mine, .veil, .glow").forEach(x => x.remove());
+    const bands = me === null || name !== "all" ? [] : line.bands[D.parts[me].part] || [];
+    const lit = [...glow].filter(r => line.heads[r]);
+    line.box.classList.toggle("marked", bands.length > 0 || lit.length > 0);
+    if (bands.length) {
       const pale = (a, b) => { if (b > a) { const x = make("div", { className: "veil" }); x.style.top = a * 100 + "%"; x.style.height = (b - a) * 100 + "%"; line.box.append(x); } };
       let at = Math.max(line.staff[0] - .02, 0);
       for (const [a, b] of bands) {
@@ -119,11 +164,13 @@ function paint() {
       }
       pale(at, 1);
     }
-    line.box.style.aspectRatio = 1 / (high * line.share);
-    line.image.style.marginTop = -line.from * high * 100 + "%";
+    for (const r of lit) line.box.insertBefore(spot("glow", line.heads[r]), line.box.querySelector("img"));
+    line.box.style.aspectRatio = line.size[0] / line.size[1];
   }
-  shown = null; place();
+  marks(); shown = null; place();
 }
+const spot = (kind, [x, y]) => { const dot = make("div", { className: "head " + kind }); dot.style.left = x * 100 + "%"; dot.style.top = y * 100 + "%"; return dot; };
+const mine = () => me === null ? [] : which === null ? D.parts[me].sounds : [D.parts[me].sounds[which]];
 
 function place() {
   let a = 0, b = path.length;
@@ -137,7 +184,7 @@ function place() {
   const x = now[2] + (to - now[2]) * Math.min(Math.max((position - now[0]) / Math.max(until - now[0], .01), 0), 1);
   if (shown !== now[1]) {
     line.box.append(cursor); cursor.hidden = false;
-    const [top, low] = line.staff.map(y => Math.min(Math.max((y - line.from) / line.share, 0), 1));
+    const [top, low] = line.staff;
     cursor.style.top = top * 100 + "%"; cursor.style.height = (low - top) * 100 + "%";
     if (playing) follow(line.box);
     shown = now[1];
@@ -151,27 +198,39 @@ function follow(box) {
 const clock = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
 // ---------- 选声部 ----------
-function press(row, chosen) { [...row.querySelectorAll("button")].slice(0, row.id === "how" ? 3 : undefined).forEach((x, k) => x.setAttribute("aria-pressed", k === chosen)); }
-$("who").append(make("b", { textContent: W.choose }));
-const singers = D.parts.map((x, k) => k).filter(k => !D.parts[k].piano);
-[null, ...singers].forEach((k, place_) => $("who").append(make("button", { textContent: k === null ? W.all : D.parts[k].name, onclick: () => choose(k) })));
-const modes = ["mine", "only", "without"];
-modes.forEach(x => $("how").append(make("button", { textContent: W[x], onclick: () => { mode = x; press($("how"), modes.indexOf(x)); mix(); } })));
-$("how").append(make("label", {}, make("input", { type: "checkbox", id: "crop", onchange: paint }), W.crop));
-$("how").append(make("button", { textContent: W.pitch, onclick: first_note }));
+const press = (row, chosen) => [...row.querySelectorAll("button.one")].forEach((x, k) => x.setAttribute("aria-pressed", k === chosen));
+const singers = D.parts.map((x, k) => k).filter(k => !D.parts[k].piano), modes = ["mine", "only", "without"], some = make("b");
+$("who").append(some);
+[null, ...singers].forEach(k => $("who").append(make("button", { className: "one", textContent: k === null ? "" : D.parts[k].name, onclick: () => choose(k) })));
+modes.forEach(x => $("how").append(make("button", { className: "one", onclick: () => { mode = x; press($("how"), modes.indexOf(x)); mix(); } })));
+const crop = make("input", { type: "checkbox", id: "crop", checked: true, onchange: () => { wanted = crop.checked; paint(); } }), cropword = make("span");
+const pitcher = make("button", { onclick: first_note }), scorer = make("button", { id: "scorer", onclick: () => { $("sing").hidden = !$("sing").hidden; if ($("sing").hidden) finish(); else prepare(); mix(); lane(); } });
+$("how").append(make("label", {}, crop, cropword), pitcher, scorer);
 press($("how"), 0);
 
-function choose(k) {
-  me = k; $("how").hidden = k === null;
+function choose(k, line = null) {
+  finish(); clear();
+  me = k; which = line;
+  const sounds = k === null ? [] : D.parts[k].sounds;
+  $("how").hidden = k === null; $("which").hidden = sounds.length < 2;
+  if (k === null) $("sing").hidden = true;
+  $("which").replaceChildren(make("b", { textContent: W.divided }), ...sounds.map((x, i) => make("button", { className: "one", textContent: D.sounds[x].name, onclick: () => choose(k, i) })),
+    make("button", { className: "one", textContent: W.both, onclick: () => choose(k) }));
+  press($("which"), line === null ? sounds.length : line);
   press($("who"), k === null ? 0 : singers.indexOf(k) + 1);
-  try { localStorage.setItem("part " + D.title, k === null ? "" : D.parts[k].name); } catch (e) {}
-  mix(); paint();
+  try { localStorage.setItem("part " + D.title, k === null ? "" : D.parts[k].name + (line === null ? "" : "\n" + line)); } catch (e) {}
+  if (!$("sing").hidden) prepare();
+  mix(); paint(); lane();
 }
 function mix() {
-  D.parts.forEach((x, k) => volumes[k] = me === null ? 1 : k === me ? (mode === "without" ? 0 : 1) : mode === "only" ? 0 : mode === "without" ? 1 : x.piano ? .4 : .25);
+  const own = mine();
+  $("how").querySelectorAll("button.one").forEach(x => x.disabled = !$("sing").hidden);
+  scorer.setAttribute("aria-pressed", !$("sing").hidden);
+  D.sounds.forEach((x, k) => volumes[k] = me === null ? 1 : !$("sing").hidden ? (own.includes(k) ? ($("guide").checked ? .3 : 0) : 1) :
+    own.includes(k) ? (mode === "without" ? 0 : 1) : mode === "only" ? 0 : mode === "without" ? 1 : x.piano ? .4 : .25);
   [...$("volumes").querySelectorAll("input")].forEach((x, k) => x.value = volumes[k] * 100);
 }
-D.parts.forEach((x, k) => {
+D.sounds.forEach((x, k) => {
   const slide = make("input", { type: "range", min: 0, max: 100, value: 100, oninput: () => volumes[k] = slide.value / 100 });
   $("volumes").append(make("label", {}, make("span", { textContent: x.name }), slide));
 });
@@ -180,9 +239,6 @@ $("mixer").onclick = () => { $("volumes").hidden = !$("volumes").hidden; $("mixe
 // ---------- 循环 ----------
 const first = make("input", { type: "number", min: 0, step: 1 }), last = make("input", { type: "number", min: 0, step: 1 });
 {
-  const [before, middle, after] = W.bar.split(/\{[ab]\}/);
-  $("range").append(before, first, middle, last, after);
-  first.setAttribute("aria-label", W.loop + " 1"); last.setAttribute("aria-label", W.loop + " 2");
   const numbers = D.bars.map(b => parseInt(b[1])).filter(n => n >= 0);
   first.value = numbers[0] || 0; last.value = numbers[Math.min(3, numbers.length - 1)] || 0;
 }
@@ -211,7 +267,7 @@ function add(from, count, left, right) {
   sounds.forEach((s, k) => {
     const g = gains[k];
     if (g < .001) return;
-    const a = g * D.parts[k].sides[0] / 32768, b = g * D.parts[k].sides[1] / 32768;
+    const a = g * D.sounds[k].sides[0] / 32768, b = g * D.sounds[k].sides[1] / 32768;
     for (let i = Math.max(0, -from), stop = Math.min(count, s.length - from); i < stop; i++) { const v = s[from + i]; left[i] += a * v; right[i] += b * v; }
   });
 }
@@ -252,11 +308,11 @@ function fill(e) {
 function go(seconds) {
   position = Math.min(Math.max(seconds, 0), D.end);
   head = position * RATE; tail = null; used = HOP; log = []; finished = false;
-  place();
+  place(); if (!playing) lane();
 }
 function wake() {
   if (!node) {
-    if (navigator.audioSession) navigator.audioSession.type = "playback";
+    if (navigator.audioSession) navigator.audioSession.type = ear ? "play-and-record" : "playback";
     context = context || new Sound({ sampleRate: RATE });
     node = context.createScriptProcessor(4096, 1, 2);
     node.onaudioprocess = fill; node.connect(context.destination);
@@ -268,7 +324,7 @@ function wake() {
 function first_note() {                      // 从现在的地方起，我的第一个音；一个声部分成几行，就从低到高一个一个响
   if (me === null) return;
   if (playing) toggle(false);
-  const next = D.parts[me].notes.map(line => (line.find(n => n[0] >= position - .05) || line[0] || [])[1]).filter(x => x !== undefined);
+  const next = mine().map(k => D.sounds[k].notes).map(line => (line.find(n => n[0] >= position - .05) || line[0] || [])[2]).filter(x => x !== undefined);
   wake();
   [...new Set(next)].sort((a, b) => a - b).forEach((midi, k) => {
     const at = context.currentTime + .05 + k * .9, tone = context.createOscillator(), loud = context.createGain();
@@ -289,18 +345,21 @@ async function toggle(on = !playing) {
   } else { position = Math.min(Math.max(position, 0), D.end); }
   playing = on;
   $("play").textContent = on ? W.pause : W.play;
+  if (!on) finish();
   if (on) requestAnimationFrame(draw);
+}
+function where() {                          // 现在从音箱里出来的是第几秒；还没出来是 null
+  const now = context.currentTime - (context.outputLatency || 0), known = log.filter(x => x[0] <= now).pop();
+  if (!playing || !known) return null;
+  const at = known[1] + (now - known[0]) * known[2];
+  return loop && at >= loop[1] ? loop[0] + (at - loop[1]) : at;
 }
 function draw() {
   if (!playing) return;
-  const now = context.currentTime - (context.outputLatency || 0);
-  const known = log.filter(x => x[0] <= now).pop();
-  if (known) {
-    position = known[1] + (now - known[0]) * known[2];
-    if (loop && position >= loop[1]) position = loop[0] + (position - loop[1]);
-    position = Math.min(Math.max(position, 0), D.end);
-  }
+  const at = where();
+  if (at !== null) position = Math.min(Math.max(at, 0), D.end);
   place();
+  if (ear) lane();
   if (finished) { toggle(false); go(0); return; }
   requestAnimationFrame(draw);
 }
@@ -311,23 +370,272 @@ $("seek").oninput = () => { seeking = true; go(+$("seek").value); }; $("seek").o
 addEventListener("keydown", e => { if (e.code === "Space" && !(e.target.type === "number")) { e.preventDefault(); toggle(); } });
 addEventListener("keyup", e => { if (e.code === "Space" && e.target.tagName === "BUTTON") e.preventDefault(); });
 
+// ---------- 跟唱打分 ----------
+// 和软件里的一样：听出唱的是多高，再和谱子比。声音只在这个网页里算，不录下来，也不发到任何地方。
+const COLORS = { right: "#2E9E5B", high: "#D9822B", low: "#3B7DD8", wrong: "#CF3F4F", missed: "#8A94A6" }, FINE = .2, RIGHT = .4, WRONG = 1.5;
+let ear = null, results = [], late = .18, state = "idle", middle = null;
+try { const x = parseFloat(localStorage.getItem("late")); if (x > -.1 && x < .8) late = x; } catch (e) {}
+const folded = off => ((off + 6) % 12 + 12) % 12 - 6, median = x => { const y = [...x].sort((a, b) => a - b), k = y.length >> 1; return y.length % 2 ? y[k] : (y[k - 1] + y[k]) / 2; };
+const song = () => mine().length ? D.sounds[mine()[0]].notes : [];
+
+function pitch_of(wave, rate) {              // 自相关：声音往后挪一个周期，和自己最像。返回 [音高或 null, 多响]
+  const n = wave.length, power = new Float64Array(n + 1);
+  let mean = 0;
+  for (const v of wave) mean += v / n;
+  for (let i = 0; i < n; i++) { const v = wave[i] -= mean; power[i + 1] = power[i] + v * v; }
+  const level = Math.sqrt(power[n] / n);
+  if (level < .0015) return [null, level];
+  const last = Math.min(Math.floor(rate / 65), n / 2 - 2), alike = new Float32Array(last + 2);
+  for (let lag = 0; lag <= last + 1; lag++) {
+    let sum = 0;
+    for (let i = 0, stop = n - lag; i < stop; i++) sum += wave[i] * wave[i + lag];
+    alike[lag] = 2 * sum / Math.max(power[n - lag] + power[n] - power[lag], 1e-9);
+  }
+  let begin = 0;
+  while (begin < last && alike[begin] >= 0) begin++;
+  begin = Math.max(begin, Math.floor(rate / 1200));
+  const tops = [];
+  for (let k = begin + 1; k < last; k++) if (alike[k] >= alike[k - 1] && alike[k] > alike[k + 1]) tops.push(k);
+  const best = Math.max(...tops.map(k => alike[k]), 0);
+  if (best < .7) return [null, level];
+  const k = tops.find(k => alike[k] >= .92 * best), [a, b, c] = [alike[k - 1], alike[k], alike[k + 1]], bend = a - 2 * b + c;
+  return [69 + 12 * Math.log2(rate / (k + (bend ? (a - c) / (2 * bend) : 0)) / 440), level];
+}
+
+class Ear {
+  constructor() { this.frames = []; this.turn = 0; this.rest = new Float32Array(0); this.loud = 0; this.latest = null; this.seen = 0; this.tries = 1; }
+  async open() {
+    const ask = navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+    if (!ask) throw new Error("none");
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    this.context = new Sound();
+    const source = this.context.createMediaStreamSource(this.stream), node = this.context.createScriptProcessor(2048, 1, 1), quiet = this.context.createGain();
+    quiet.gain.value = 0; source.connect(node).connect(quiet).connect(this.context.destination);
+    this.rate = this.context.sampleRate / (this.context.sampleRate > 30000 ? 2 : 1);
+    node.onaudioprocess = e => this.put(e.inputBuffer.getChannelData(0), where(), speed);
+    this.node = node;                        // 不留着的话，有的浏览器会把它收走
+    await this.context.resume();
+  }
+  put(wave, at, pace) {
+    const half = this.rate < (this.context ? this.context.sampleRate : 48000), count = half ? wave.length >> 1 : wave.length, joined = new Float32Array(this.rest.length + count);
+    joined.set(this.rest);
+    for (let i = 0; i < count; i++) joined[this.rest.length + i] = half ? (wave[2 * i] + wave[2 * i + 1]) / 2 : wave[i];
+    this.rest = joined;
+    const size = 2048, hop = 512;
+    while (this.rest.length >= size) {
+      let [midi, level] = pitch_of(this.rest.slice(0, size), this.rate);
+      this.loud = Math.max(this.loud * .9995, level);
+      if (level < .06 * this.loud) midi = null;              // 比自己唱的轻得多：是耳机里漏出来的伴奏
+      this.latest = midi;
+      if (at !== null) {
+        const when = at - (this.rest.length - size / 2) / this.rate * pace;
+        if (this.frames.length && when < this.frames[this.frames.length - 1][0] - .1) this.turn++;           // 跳回前面了：再唱一遍
+        this.frames.push([when, midi, this.turn]);
+      }
+      this.rest = this.rest.slice(hop);
+    }
+  }
+  close() {
+    if (this.node) this.node.onaudioprocess = null;
+    if (this.stream) this.stream.getTracks().forEach(x => x.stop());
+    if (this.context) this.context.close();
+  }
+}
+
+function lateness(notes, frames) {           // 声音录进来晚了多少秒：试着挪一挪，看哪里和谱子最合
+  const sung = frames.filter(f => f[1] !== null);
+  if (sung.length < 60 || new Set(notes.map(n => n[2] % 12)).size < 3) return null;
+  const best = [];
+  for (let d = -.05; d < .71; d += .02) {
+    const offs = [];
+    let k = 0;
+    for (const [at, midi] of sung) {
+      while (k > 0 && notes[k][0] > at - d) k--;
+      while (k + 1 < notes.length && notes[k + 1][0] <= at - d) k++;
+      if (notes[k][0] <= at - d && at - d < notes[k][1]) offs.push(folded(midi - notes[k][2]));
+    }
+    const lean = offs.length ? Math.max(-1.3, Math.min(1.3, median(offs))) : 0;
+    best.push([offs.reduce((sum, x) => sum + Math.exp(-(((x - lean) / .6) ** 2)), 0), d]);
+  }
+  const top = Math.max(...best.map(x => x[0]));
+  if (top < .25 * sung.length) return null;
+  const near = best.filter(x => x[0] > .985 * top).map(x => x[1]);
+  return near[near.length - 1] - near[0] < .15 ? (near[0] + near[near.length - 1]) / 2 : near[0];
+}
+function judge(notes, frames, late, step) {
+  const turns = new Map(), found = [];
+  for (const [at, midi, turn] of frames) { if (!turns.has(turn)) turns.set(turn, []); turns.get(turn).push([at - late, midi]); }
+  const all = [...turns.keys()].sort((a, b) => b - a).map(k => turns.get(k));
+  for (const note of notes) {
+    const long = note[1] - note[0], begin = note[0] + Math.min(.08, .25 * long), end = note[1] - Math.min(.04, .15 * long);
+    let inside = null;
+    for (const heard of all) { const x = heard.filter(f => f[0] > begin && f[0] <= end); if (x.length >= Math.max(1, .5 * (end - begin) / step)) { inside = x; break; } }
+    if (!inside) continue;
+    const offs = inside.filter(f => f[1] !== null).map(f => folded(f[1] - note[2])), sung = offs.length / inside.length;
+    if (sung < .3) { found.push({ note, kind: "missed", off: 0, points: 0 }); continue; }
+    const off = median(offs), far = Math.abs(off);
+    found.push({ note, off, kind: far <= RIGHT ? "right" : far > WRONG ? "wrong" : off > 0 ? "high" : "low", points: Math.max(0, 1 - Math.max(0, far - FINE)) * Math.min(1, sung / .6) });
+  }
+  return found;
+}
+const weight = r => Math.min(r.note[1] - r.note[0], 2), total = found => found.length ? Math.round(100 * found.reduce((s, r) => s + weight(r) * r.points, 0) / found.reduce((s, r) => s + weight(r), 0)) : 0;
+
+function prepare() {                         // 打开评分：一个人只能唱一条线
+  if (which === null && D.parts[me].sounds.length > 1) { choose(me, 0); return; }
+  $("result").hidden = true; state = "idle"; tell();
+}
+function clear() { results = []; $("result").hidden = true; marks(); }
+function tell(words) { $("singhint").textContent = words || (state === "listening" ? W.listening : W.earphones); $("start").textContent = ear ? W.stop : W.start; $("start").classList.toggle("on", !!ear); }
+async function start(from) {
+  if (ear || !sounds.length || me === null) return;
+  if (playing) await toggle(false);
+  clear();
+  ear = new Ear(); state = "listening"; tell(W.asking);
+  if (navigator.audioSession) navigator.audioSession.type = "play-and-record";
+  const own = ear;
+  try { await own.open(); } catch (e) {
+    own.close(); if (ear === own) { ear = null; state = "idle"; tell(e.message === "none" ? W.nomic : W.denied); }
+    return;
+  }
+  if (ear !== own) { own.close(); return; }
+  mix(); tell();
+  document.querySelector("footer > div").prepend($("lane")); document.querySelector("footer").classList.add("live"); document.body.style.paddingBottom = document.querySelector("footer").offsetHeight + 24 + "px";               // 谱子会往下翻，要唱的音一直留在下面看得见
+  if (from !== undefined) go(from);
+  await toggle(true);
+}
+function finish() {
+  const own = ear;
+  if (!own) return;
+  ear = null; state = "idle"; own.close();
+  $("result").before($("lane")); document.querySelector("footer").classList.remove("live"); document.body.style.paddingBottom = "";
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
+  if (playing) toggle(false);
+  const notes = song(), step = 512 / (own.rate || 24000), found = own.frames.length ? lateness(notes, own.frames) : null;
+  if (found !== null) { late = found / speed; try { localStorage.setItem("late", late); } catch (e) {} }
+  results = judge(notes, own.frames, late * speed, step);
+  tell(results.length ? "" : W.nothing);
+  marks(); report(); lane();
+}
+function marks() {                           // 谱子上唱过的音，圈上颜色
+  for (const line of lines) {
+    line.box.querySelectorAll(".mark").forEach(x => x.remove());
+    for (const r of results) if (line.heads[r.note[3]]) { const x = spot("mark", line.heads[r.note[3]]); x.style.borderColor = COLORS[r.kind]; line.box.append(x); }
+  }
+}
+function report() {
+  const box = $("result");
+  box.hidden = !results.length;
+  if (!results.length) return;
+  const score = total(results), kinds = Object.keys(COLORS).map(k => [k, results.filter(r => r.kind === k).length]).filter(x => x[1]);
+  const color = score >= 80 ? COLORS.right : score >= 60 ? COLORS.high : COLORS.wrong, round = 2 * Math.PI * 50;
+  const ring = make("div");
+  ring.innerHTML = `<svg id="ring" viewBox="0 0 116 116" role="img"><circle cx="58" cy="58" r="50" fill="none" stroke="var(--quiet)" stroke-width="10"/><circle cx="58" cy="58" r="50" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${round * score / 100} ${round}" transform="rotate(-90 58 58)"/><text x="58" y="66">${score}</text><text class="small" x="58" y="84"></text></svg>`;
+  ring.querySelector(".small").textContent = W.points;
+  const bar = make("div", { className: "bar" }), names = make("div", { className: "names" });
+  for (const [kind, count] of kinds) {
+    const piece = make("div"); piece.style.cssText = `flex:${count};background:${COLORS[kind]}`; bar.append(piece);
+    const dot = make("i"); dot.style.background = COLORS[kind]; names.append(make("span", {}, dot, W[kind] + " " + count));
+  }
+  const share = make("div", { id: "share" }, bar, names), offs = results.filter(r => ["right", "high", "low"].includes(r.kind)).map(r => r.off), lean = offs.length ? Math.round(100 * median(offs)) : 0;
+  if (Math.abs(lean) >= 15) share.append(make("p", { textContent: (lean > 0 ? W.sharp : W.flat).replace("{cents}", Math.abs(lean)) }));
+  const bars = new Map();
+  for (const r of results) if (r.kind !== "right") { let k = 0; while (k + 1 < D.bars.length && D.bars[k + 1][0] <= r.note[0] + .01) k++; if (!bars.has(k)) bars.set(k, []); bars.get(k).push(r); }
+  const lost = k => bars.get(k).reduce((s, r) => s + (1 - r.points) * weight(r), 0), worst = [...bars.keys()].sort((a, b) => lost(b) - lost(a)).slice(0, 5).sort((a, b) => a - b);
+  const place = make("div", { id: "worst" });
+  if (worst.length) place.append(W.practise, make("div", { className: "row" }, ...worst.map(k => {
+    const count = {}; bars.get(k).forEach(r => count[r.kind] = (count[r.kind] || 0) + 1);
+    const most = Object.keys(count).sort((a, b) => count[b] - count[a])[0], dot = make("i"); dot.style.cssText = `display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;background:${COLORS[most]}`;
+    return make("button", { onclick: () => { go(D.bars[k][0]); if (lines[shown]) follow(lines[shown].box); } }, dot, W.place.replace("{number}", D.bars[k][1]).replace("{what}", W[most]));
+  })));
+  box.replaceChildren(ring, share, place);
+}
+function lane() {                            // 要唱的音一格一格走过来，自己唱的画成一条线
+  if ($("sing").hidden) return;
+  const board = $("lane"), dots = devicePixelRatio || 1, wide = board.clientWidth, high = board.clientHeight, c = board.getContext("2d");
+  if (!wide) return;
+  if (board.width !== Math.round(wide * dots) || board.height !== Math.round(high * dots)) { board.width = Math.round(wide * dots); board.height = Math.round(high * dots); }
+  c.setTransform(dots, 0, 0, dots, 0, 0); c.clearRect(0, 0, wide, high);
+  const look = getComputedStyle(document.documentElement), color = name => look.getPropertyValue(name).trim(), notes = song();
+  const pace = Math.max(wide / 7, 60), line = Math.min(wide * .3, 200), x = at => line + (at - position) * pace, seen = notes.filter(n => x(n[1]) > -pace * 2 && x(n[0]) < wide + pace * 2);
+  if (seen.length) { const a = Math.min(...seen.map(n => n[2])), b = Math.max(...seen.map(n => n[2])), want = [(a + b) / 2, Math.max(b - a, 7) + 5]; middle = middle && playing ? middle.map((v, k) => v + (want[k] - v) * .06) : want; }
+  if (!middle) return;
+  const step = Math.min((high - 24) / middle[1], 16), y = midi => high / 2 - 6 - (midi - middle[0]) * step, tall = Math.max(Math.min(step * 1.1, 15), 7);
+  c.strokeStyle = color("--edge"); c.lineWidth = 1;
+  for (let m = Math.ceil(middle[0] - middle[1]); m < middle[0] + middle[1]; m++) if ([0, 2, 4, 5, 7, 9, 11].includes((m % 12 + 12) % 12)) { c.globalAlpha = .55; c.beginPath(); c.moveTo(0, y(m)); c.lineTo(wide, y(m)); c.stroke(); }
+  c.globalAlpha = 1; c.font = "13px system-ui, sans-serif"; c.textAlign = "center";
+  const done = new Map(results.map(r => [r.note, r.kind]));
+  for (const n of seen) {
+    const a = x(n[0]) + 1, w = Math.max(x(n[1]) - a - 1, 4), kind = done.get(n), now = n[0] <= position && position < n[1];
+    c.fillStyle = kind ? COLORS[kind] : color("--accent"); c.globalAlpha = kind ? .5 : now ? .75 : .35;
+    c.beginPath(); c.roundRect ? c.roundRect(a, y(n[2]) - tall / 2, w, tall, tall / 2) : c.rect(a, y(n[2]) - tall / 2, w, tall); c.fill(); c.globalAlpha = 1;
+    if (n[4]) { c.fillStyle = color("--ink"); c.fillText(n[4], a + Math.min(w / 2, 24), y(n[2]) + tall / 2 + 15); }
+  }
+  c.strokeStyle = color("--accent"); c.lineWidth = 2; c.beginPath(); c.moveTo(line, 6); c.lineTo(line, high - 6); c.stroke();
+  if (!ear) return;
+  const shift = late * speed;
+  let before = null;
+  c.lineWidth = 3.5; c.lineCap = "round";
+  for (const [at, midi] of ear.frames.slice(-160)) {
+    const when = at - shift;
+    if (midi === null || x(when) < -10 || when > position + .3) { before = null; continue; }
+    const want = seen.find(n => n[0] <= when && when < n[1]), near = want ? want[2] : middle[0], off = folded(midi - near), here = [x(when), y(near + off)];
+    const kind = !want ? "missed" : Math.abs(off) <= RIGHT ? "right" : Math.abs(off) > WRONG ? "wrong" : off > 0 ? "high" : "low";
+    if (before && here[0] > before[0] && here[0] - before[0] < pace / 4) { c.strokeStyle = COLORS[kind]; c.beginPath(); c.moveTo(...before); c.lineTo(...here); c.stroke(); }
+    before = here;
+  }
+  if (before) { c.fillStyle = color("--ink"); c.beginPath(); c.arc(...before, 5, 0, 7); c.fill(); }
+  if (ear.frames.length - ear.seen > 24) {   // 刚唱过的音马上看得见准不准
+    ear.seen = ear.frames.length;
+    const found = ear.frames.length > 100 * ear.tries ? (ear.tries++, lateness(notes, ear.frames)) : null;
+    if (found !== null) late = found / speed;               // 每台电脑、每副耳机晚多少都不一样：边唱边量
+    const until = ear.frames[ear.frames.length - 1][0] - late * speed;
+    results = judge(notes.filter(n => n[1] < until), ear.frames, late * speed, 512 / ear.rate);
+    marks();
+  }
+}
+$("start").onclick = () => ear ? finish() : start(position >= D.end - .05 ? 0 : undefined);
+$("again").onclick = () => { finish(); start(0); };
+$("guide").onchange = mix;
+addEventListener("resize", lane);
+
+// ---------- 中文和英文 ----------
+$("language").append(...["zh", "en"].map(x => make("button", { className: "one", textContent: x === "zh" ? "中文" : "English", onclick: () => { tongue = x; try { localStorage.setItem("language", x); } catch (e) {} speak(); } })));
+function speak() {
+  Object.assign(W, D.words[tongue]);
+  document.documentElement.lang = tongue === "zh" ? "zh-CN" : "en";
+  press($("language"), tongue === "zh" ? 0 : 1);
+  $("speedword").textContent = W.speed; $("loopword").textContent = W.loop; $("mixer").textContent = W.volumes; $("play").textContent = playing ? W.pause : W.play;
+  $("seek").setAttribute("aria-label", W.play); $("speed").setAttribute("aria-label", W.speed);
+  some.textContent = W.choose; $("who").querySelector("button").textContent = W.all;
+  modes.forEach((x, k) => $("how").querySelectorAll("button.one")[k].textContent = W[x]);
+  cropword.textContent = W.crop; pitcher.textContent = W.pitch; scorer.textContent = W.sing; $("guideword").textContent = W.guide; $("again").textContent = W.again;
+  if (me !== null && !$("which").hidden) { $("which").querySelector("b").textContent = W.divided; $("which").lastChild.textContent = W.both; }
+  const [before, middle, after] = W.bar.split(/\{[ab]\}/);
+  $("range").replaceChildren(before, first, middle, last, after);
+  first.setAttribute("aria-label", W.loop + " 1"); last.setAttribute("aria-label", W.loop + " 2");
+  news(); tell(); report();
+}
+let told = () => W.loading;
+function news() { $("hint").textContent = told(); }
+
 async function open() {
   const room = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, RATE), made = [];
-  for (const [k, part] of D.parts.entries()) {
-    $("hint").textContent = W.loading + " " + (k + 1) + "/" + D.parts.length;
+  for (const [k, part] of D.sounds.entries()) {
+    told = () => W.loading + " " + (k + 1) + "/" + D.sounds.length; news();
     const bytes = Uint8Array.from(atob(part.sound), c => c.charCodeAt(0)); part.sound = null;
     const wave = (await room.decodeAudioData(bytes.buffer)).getChannelData(0), small = new Int16Array(wave.length);      // 手机内存小，存成一半大
     for (let i = 0; i < wave.length; i++) small[i] = Math.max(-1, Math.min(1, wave[i])) * 32767;
     made.push(small);
   }
-  sounds = made; $("play").disabled = false;
-  $("hint").textContent = W.hint + (apple ? " " + W.silent : "");
+  sounds = made; $("play").disabled = $("start").disabled = false;
+  told = () => W.hint + (apple ? " " + W.silent : ""); news();
 }
 let before = null;
 try { before = localStorage.getItem("part " + D.title); } catch (e) {}
-const again = singers.find(k => D.parts[k].name === before);
-choose(again === undefined ? null : again);
-open().catch(e => { console.error(e); $("hint").textContent = W.failed; });
+const [who, row] = (before === null ? D.first || "" : before).split("\n"), again = singers.find(k => D.parts[k].name === who);
+speak();
+choose(again === undefined ? null : again, again !== undefined && row !== undefined && +row < D.parts[again].sounds.length ? +row : null);
+open().catch(e => { console.error(e); told = () => W.failed; news(); });
 </script>
 </body>
 </html>
