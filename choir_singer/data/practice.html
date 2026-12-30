@@ -151,10 +151,11 @@ function paint() {
   // 一个声部分成几条线时，把我要唱的那几个音垫上颜色
   const own = mine(), others = me === null ? [] : D.parts[me].sounds.filter(k => !own.includes(k));
   const shared = new Set(others.flatMap(k => D.sounds[k].notes.map(n => n[3])));
-  const glow = new Set(which === null ? [] : own.flatMap(k => D.sounds[k].notes.map(n => n[3])).filter(r => !shared.has(r)));
+  const theirs = new Set(D.sounds.flatMap((s, k) => own.includes(k) ? [] : s.mixed));       // SA 写在一行的：我的音也垫上颜色
+  const glow = new Set(which === null ? own.flatMap(k => D.sounds[k].mixed).filter(r => !theirs.has(r)) : own.flatMap(k => D.sounds[k].notes.map(n => n[3])).filter(r => !shared.has(r)));
   for (const line of lines) {
     line.box.querySelectorAll(".mine, .veil, .glow").forEach(x => x.remove());
-    const bands = me === null || name !== "all" ? [] : line.bands[D.parts[me].part] || [];
+    const bands = me === null || name !== "all" ? [] : D.parts[me].bands.flatMap(p => line.bands[p] || []).sort((a, b) => a[0] - b[0]);
     const lit = [...glow].filter(r => line.heads[r]);
     line.box.classList.toggle("marked", bands.length > 0 || lit.length > 0);
     if (bands.length) {

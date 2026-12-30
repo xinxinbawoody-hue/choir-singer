@@ -2,6 +2,7 @@
 import time
 import tkinter as tk
 import unicodedata
+from collections import Counter
 from dataclasses import replace
 from fractions import Fraction
 from functools import lru_cache
@@ -1192,7 +1193,7 @@ class StaffView:
     def share_dynamics(self):
         """选中的一段里的强弱、渐强渐弱，抄给别的演唱声部。"""
         names, count = list(self.selected), []
-        others = sorted({self.app._part_of(row) for row in self.app.rows if not row.line.piano})
+        others = sorted({p for row in self.app.rows if not row.line.piano for p in self.app._parts_of(row)})
         if self._edit(names, lambda d: count.append(share(d, names, others)) or names, sound=False, quick=False):
             self.app.tell(t("力度抄给了 {count} 个声部，不对的话按 Ctrl+Z 撤回", count=count[-1]))
 
@@ -2345,14 +2346,31 @@ class StaffView:
             self.engrave_soon()
 
     def print_out(self, done, joined=False, hidden=False, clip=None, units=None, only=None):
-        """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印，units 是换一种大小的纸，only 是只排第几个声部。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
-        unseen = None if only is None else frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p != only)
+        """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印，units 是换一种大小的纸，only 是只排哪几个声部。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
+        unseen = None if only is None else frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p not in only)
         look = (self.look[0] + (("joined", joined), ("hidden", hidden), ("unseen", unseen), ("clip", clip)), "#000000", "#FFFFFF", self.look[3], units or self.look[4])
         self.printing = self.engraver.ask_print(self.app.document.xml, look), done
 
     def _printed(self, pages):
         (_, done), self.printing = self.printing, (None, None)
+        self._name_staves(pages or ())
         done(pages)
+
+    def _name_staves(self, pages):
+        """空着的谱表没印的时候，看上面的音是谁的，记下每一行谱印出来的是第几条。"""
+        document = self.app.document
+        table = {x: i for i, x in enumerate(document.table())}
+        for page, _ in pages:
+            seen = [[Counter() for _ in system.staves] for system in page.systems]
+            for name, (_, y, r) in page.spots.items():
+                note = document.notes.get(name)
+                if note is not None and note.find("pitch") is not None and len(seen[r]) < len(table):
+                    staff = min(range(len(seen[r])), key=lambda k: abs(sum(page.systems[r].staves[k]) / 2 - y))
+                    seen[r][staff][table.get((document.place[name][0], staff_of(note)), -1)] += 1
+            for system, found in zip(page.systems, seen):
+                which = [x.most_common(1)[0][0] if x else -1 for x in found]
+                if which and -1 not in which and which == sorted(set(which)):
+                    system.which = which
 
     # ---------- 换到别的谱子，再换回来 ----------
     def park(self):

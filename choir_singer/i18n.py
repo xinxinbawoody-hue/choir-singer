@@ -555,6 +555,8 @@ ENGLISH = {
     "请允许使用麦克风。": "Please allow the microphone.", "没有拿到麦克风。请在浏览器问的时候点“允许”，也看看麦克风插好没有。": "The microphone could not be used. Choose Allow when the browser asks, and check that it is plugged in.",
     "这个浏览器不让网页用麦克风。请在电脑上用 Chrome 或 Edge 打开这个文件。": "This browser does not let the page use the microphone. Open the file in Chrome or Edge on a computer.",
     "分": "points",
+    "几个声部写在同一行的谱子（SA 一行、TB 一行）直接就能唱：高的音给 S，低的给 A，只有一个音时两边都唱，写着休止符的那一边不唱。谱子里另外有 Soprano、Alto 几行的，换到 SA 那一行时还是同样的人接着唱，人数和声音不用另外调。认的是声部的名字，例如 SA、S/A、TB、Tenor 1/2。":
+        "Scores with several parts on one staff (SA on one, TB on the other) can be sung as they are: the upper note goes to S, the lower one to A, a single note is sung by both, and a part with a rest stays silent. If the score also has Soprano and Alto staves, the same singers go on when the music moves to the SA staff, with the same head-count and voice. The app goes by the part's name, such as SA, S/A, TB or Tenor 1/2.",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

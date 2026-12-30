@@ -73,8 +73,8 @@ def unseen(app):
 
 def alone(app):
     """排练时只留自己的声部和钢琴，该收起哪几个。"""
-    mine = {app._part_of(row) for row in app.rows if row.line.key in app.work.mine}
-    return {app._part_of(row) for row in app.rows if not row.line.piano} - mine if mine else set()
+    mine = set().union(*(app._parts_of(row) for row in app.rows if row.line.key in app.work.mine))
+    return {app._part_of(row) for row in app.rows if not row.line.piano}.union(*(app._parts_of(row) for row in app.rows)) - mine - {app._part_of(row) for row in app.rows if row.line.piano} if mine else set()
 
 
 def ask(app):

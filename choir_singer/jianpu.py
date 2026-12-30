@@ -113,6 +113,7 @@ class Song:
     where: dict                              # 音符的编号 -> 写在哪个 Sign 里
     breaks: set
     pages: set
+    shares: bool = False                     # 有几个声部合写的一行：四行和两行换着用，一行里整条空着的就不印
 
 
 def tonic(fifths):
@@ -493,7 +494,7 @@ def _system(song, bars):
     within, rows = set(bars), []
     verses = sorted({v for row in song.rows for m in bars for sign in row.signs[m] for v in sign.words}, key=lambda v: (len(v), v))
     for row in song.rows:
-        if not row.main and not row.sings(bars):
+        if not row.main and not row.sings(bars) or song.shares and not row.sings(bars) and any(other.sings(bars) for other in song.rows):
             continue
         signs = [sign for m in bars for sign in row.signs[m]]
         heads = max([HIGH] + [sign.tops[-1] for sign in signs if sign.heads])
@@ -638,12 +639,13 @@ class Page:
 
 def of_app(app, ink="#000000", mine=(), paper="#FFFFFF"):
     """正在看的谱子排成简谱：[Page]，没有人声就是空的。mine 是自己唱第几个声部，别的声部印得淡。"""
-    from .pack import voices
-    parts = [p for _, p, _ in voices(app)]
+    parts = sorted({p for row in app.rows if not row.line.piano for p in app._parts_of(row)})
     if not parts:
         return []
     faces = {place: heading.font_of(place, app.fonts) for place in ("title", "people")}
-    return pages(read(app.document, parts), app.document.root, app.paper, app.fonts, faces, app.spacing.air, ink, blend(ink, paper, .6), mine)
+    song = read(app.document, parts)
+    song.shares = app._shares
+    return pages(song, app.document.root, app.paper, app.fonts, faces, app.spacing.air, ink, blend(ink, paper, .6), mine)
 
 
 def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999999", mine=()):

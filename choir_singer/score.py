@@ -15,6 +15,7 @@ from fractions import Fraction
 from functools import cache, cached_property
 from pathlib import Path
 
+from . import shared
 from .feel import Style
 from .i18n import Text
 
@@ -72,6 +73,8 @@ class Line:
     part: object = None                                           # 同一个声部拆成几条线时，它们的这个值相同
     tool: int | None = None                                       # 不是钢琴的乐器：MIDI 音色从 0 数起是第几号
     key: str = ""                                                 # 声部编号加上是第几条线：改了名字也不变
+    named: str = ""                                               # 从“SA”这样写在一起的一行里分出来的：它自己叫什么
+    also: list = field(default_factory=list)                      # 有一些音写在别的行上（SA 那一行）：那几行的声部编号
     lively: bool = False                                          # 钢琴：弹得更像真人，怎么弹在 feel.py
     style: Style = Style()                                        # 钢琴：真人感和踏板的高级选项
     grid: list = field(default_factory=list)                      # 钢琴：每个小节 (开始的秒数, 第几拍开始, 几拍长)
@@ -82,7 +85,7 @@ class Line:
     @property
     def whole(self):
         """所在声部的名字：去掉拆成几条线时加的编号。"""
-        return self.name.rsplit(" ", 1)[0] if " " in self.key else self.name
+        return self.named or (self.name.rsplit(" ", 1)[0] if " " in self.key else self.name)
 
     def use_auto(self, over):
         """谱子上写了踏板时，用写的还是用自动的。没写的只有自动的。"""
@@ -433,7 +436,11 @@ def read_tree(root, known=None):
         if tools.get(part.get("id")) is None and words and part not in words and not VOICE.search(names.get(part.get("id")) or "") \
                 and int(part.findtext("measure/attributes/staves") or 1) > 1:
             tools[part.get("id")] = 0
+    for part in parts:
+        if shared.members(names.get(part.get("id")) or ""):              # “SA”是两个声部，不管写的是什么音色
+            tools[part.get("id")] = None
     whole = _lengths([p.findall("measure") for p in parts], known)
+    read = []
     keys = {x.get("id"): int(x.findtext("midi-unpitched") or 0) - 1 for x in root.iterfind("part-list/score-part/midi-instrument")}
     for part in parts:
         drums = [n for n in part.iterfind("measure/note") if n.find("unpitched") is not None]
@@ -454,7 +461,7 @@ def read_tree(root, known=None):
             units.append((d, fifths, shift))
             sign = _time_sign(m.find("attributes/time")) or sign
             signs.append(sign)
-        voices, dyn, wedges, pedal, clock, starts, lengths, printed = {}, {}, {}, [], 0.0, [], [], []
+        voices, dyn, wedges, pedal, clock, starts, lengths, printed, rests = {}, {}, {}, [], 0.0, [], [], [], {}
         for index, verse in order:
             if index < len(measures):
                 starts.append((clock, measures[index].get("number", str(index + 1))))
@@ -465,21 +472,36 @@ def read_tree(root, known=None):
                 if "printed" not in seen:
                     seen["printed"] = _printed(measures[index])
                 printed.append((starts[-1][0], clock, *seen["printed"]))
+                if ("rests", units[index][0]) not in seen:
+                    seen["rests", units[index][0]] = _rests(measures[index], units[index][0])
+                for key, spans in seen["rests", units[index][0]].items():
+                    rests.setdefault(key, []).extend((starts[-1][0] + a, starts[-1][0] + b) for a, b in spans)
                 hides = hides or bool(printed[-1][3]) and not printed[-1][2]
                 lengths.append((starts[-1][0], clock - starts[-1][0], signs[index]))
         bars, meters = max(bars, starts, key=len), max(meters, lengths, key=len)
+        if not voices and drums:
+            warnings.append(Text("“{name}”是打击乐，软件不会弹，只显示在谱子上。", name=name))
+        read.append(dict(id=part.get("id"), name=name, voices=voices, dyn=dyn, wedges=wedges, pedal=pedal, clock=clock, starts=starts, printed=printed, rests=rests,
+                         staves=max([int(x.text or 1) for x in part.iterfind("measure/attributes/staves")] or [1]), sings=tools.get(part.get("id")) is None and not drums, split=[], given=[], also=[]))
+    shared.fold(read)
+    for part in read:
+        name, voices, dyn, wedges, clock, starts, printed = (part[k] for k in ("name", "voices", "dyn", "wedges", "clock", "starts", "printed"))
+        for own, mark, staff, chords in part["split"]:                   # 从写在一起的一行里分出来的
+            size = max(len(c) for c in chords.values())
+            for i in range(size):
+                notes = _pick_line(chords, i)
+                _solos(notes, dyn.get((staff, "crew"), []), [at for at, _ in starts] + [clock])
+                lines.append(Line(own + (f" {i + 1}" if size > 1 else ""), notes, _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part["id"], mark),
+                                  key=f"{part['id']} {mark}" + (f"-{i + 1}" if size > 1 else ""), named=own, away=[(start, end) for start, end, shown, _ in printed if not shown]))
         if not voices:
-            if drums:
-                warnings.append(Text("“{name}”是打击乐，软件不会弹，只显示在谱子上。", name=name))
             continue
-
         words = [any(n["lyric"] for n in chord) for voice in voices.values() for chord in voice.values()]
         # 两行的钢琴谱下面偶尔写着几个字，还是钢琴；十个音里有一个以上带歌词，才是写在钢琴谱表上的合唱
         few = sum(words) <= (len(words) / 10 if len({staff for staff, _ in voices}) > 1 else 0)
-        tool = tools.get(part.get("id"))
+        tool = tools.get(part["id"])
         if few and tool is not None:
-            lines.append(_read_piano(name, voices, dyn, wedges, pedal, clock))
-            lines[-1].key, lines[-1].tool = part.get("id"), tool or None
+            lines.append(_read_piano(name, voices, dyn, wedges, part["pedal"], clock))
+            lines[-1].key, lines[-1].tool = part["id"], tool or None
             continue
         split, before = 0, len(lines)
         for (staff, voice), chords in sorted(voices.items()):
@@ -490,7 +512,7 @@ def read_tree(root, known=None):
                 notes = _pick_line(chords, i)
                 _solos(notes, dyn.get((staff, "crew"), []), [at for at, _ in starts] + [clock])
                 lines.append(Line(name + (f" {split}" if which else ""), notes,
-                                  _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which,
+                                  _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part["id"], staff), key=part["id"] + which, also=part["also"],
                                   away=_gone((staff, voice), printed)))
         _share_lyrics(lines[before:], [at for at, _ in starts])
 
@@ -526,6 +548,19 @@ def read_tree(root, known=None):
         line.away = [(to_sec(a), to_sec(b)) for a, b in line.away]
     return Score(lines, warnings, [(to_sec(t), number) for t, number in bars],
                  {name: [to_sec(t) for t in starts] for name, starts in times.items()}, marks, meters, hides, straight)
+
+
+def _rests(measure, divisions):
+    """看得见的休止符：{声音: [(开始, 结束)]}，从小节开头数起，单位是拍。"""
+    now, found = 0.0, {}
+    for el in measure:
+        if el.tag not in ("note", "backup", "forward") or el.find("chord") is not None or el.find("grace") is not None:
+            continue
+        length = float(el.findtext("duration") or 0) / divisions
+        if el.tag == "note" and el.find("rest") is not None and el.get("print-object") != "no" and not el.get("away"):
+            found.setdefault(voice_key(el), []).append((now, now + length))
+        now += -length if el.tag == "backup" else length
+    return found
 
 
 def _gone(key, printed):

@@ -52,6 +52,7 @@ class System:
     staves: list = field(default_factory=list)           # 每一条五线谱的 (上边, 下边)
     measures: list = field(default_factory=list)         # 每一小节的 (左边, 右边)
     hems: list = field(default_factory=list)             # 每一条五线谱下面的歌词，最低的一行在多高；没有歌词就是五线谱的下边
+    which: list | None = None                            # 有的谱表空着没印时，印出来的是第几条
 
 
 @dataclass
