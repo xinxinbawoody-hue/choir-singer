@@ -97,6 +97,24 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(self.app.document.lyric(name)[0], "zoo")
         staff.close_entry(save=False)
 
+    def test_words_start_at_the_first_selected_note(self):
+        staff, document = self.app.staff, self.app.document
+        self.wait(lambda: not staff.busy and not staff.zooming)
+        staff.select(self.notes[3::-1])
+        staff.write_words()
+        self.assertEqual(staff.entry[1], self.notes[0])
+        before = document.lyric(self.notes[0])[0]
+        for start, then in ((before, before), ("", "new")):      # Esc：改原来的字不算，新写的字留下
+            document.change(lambda: document.set_lyric(self.notes[0], start, False) or [])
+            staff.write_words()
+            staff.entry[0].delete(0, "end")
+            staff.entry[0].insert(0, "new")
+            staff.entry[0].focus_force()
+            self.wait(lambda: False, .1)
+            staff.entry[0].event_generate("<Escape>")
+            self.wait(lambda: not staff.entry)
+            self.assertEqual(document.lyric(self.notes[0])[0], then)
+
     def test_pasted_english_is_split(self):
         for on, wanted in ((True, ["Eve", "ning", "wind"]), (False, ["Evening", "wind", "blows"])):
             if not on:

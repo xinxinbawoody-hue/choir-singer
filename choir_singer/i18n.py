@@ -871,7 +871,7 @@ ENGLISH = {
     "导出 MIDI（全部声部）…": "Export MIDI (all parts)…",
     "导出 MIDI（只有钢琴）…": "Export MIDI (piano only)…",
     "导出 MIDI": "Export MIDI",
-    "钢琴": "piano",
+    "钢琴": "Piano",
     "MIDI 存好了：{name}": "MIDI saved: {name}",
     "导出 MusicXML（给 MuseScore）…": "Export MusicXML (for MuseScore)…",
     "没有存成。": "It was not saved.",
@@ -961,10 +961,10 @@ ENGLISH = {
     "渐强  ＜": "Crescendo  ＜",
     "点谱上的 p、f 会变成蓝色，旁边的小窗口里可以换成别的；小窗口能拖开，点 ✕ 关掉。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。":
         "Click a p or f in the score: it turns blue and a small window lets you change it; drag that window aside or close it with ✕. Click a hairpin or pedal line and drag the dots at its ends to change the length. Delete removes it.",
-    "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 取消":
-        "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Down arrow: second verse. Esc: cancel",
-    "正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 取消":
-        "Writing verse {number}, sung on pass {number}. Space: next note. Up arrow: previous verse. Esc: cancel",
+    "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 结束":
+        "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Down arrow: second verse. Esc: finish",
+    "正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 结束":
+        "Writing verse {number}, sung on pass {number}. Space: next note. Up arrow: previous verse. Esc: finish",
     "线，画在选中的一段音下面": "Lines, over the selected notes",
     "自动": "Auto",
     "记号": "Marks",

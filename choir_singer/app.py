@@ -586,7 +586,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.title_label.configure(text=self.work.name + (" *" if self.document.unsaved else ""))
         if self.tabs:
             self.tabs.refresh()
-        self.summary.configure(text=t("{count} 个声部，{time}", count=len(self.score.lines), time=clock(self.score.end)) if self.rows else t("还没有写音"))
+        self.summary.configure(text=t("{count} 个声部，{time}", count=max(len(self.score.lines), len(self.document.parts)), time=clock(self.score.end)) if self.rows else t("还没有写音"))
 
     def _build_controls(self):
         options = ctk.CTkFrame(self.page, fg_color="transparent")

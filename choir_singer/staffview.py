@@ -700,6 +700,12 @@ class StaffView:
     def _one(self):
         return self.selected[-1] if self.selected else None
 
+    def _first(self):
+        """选中的一段里最前面的音符：歌词从这里写起。一个音符也没有，就是最后点的那个。"""
+        document = self.app.document
+        notes = [n for n in self.selected if document.notes[n].find("pitch") is not None and document.notes[n].find("grace") is None]
+        return min(notes, key=lambda n: (document.place[n], document.event(n)[3].start), default=self._one())
+
     def select(self, names, anchor=None, show=False, block=None):
         notes = self.app.document.notes
         self.block = block
@@ -1913,7 +1919,7 @@ class StaffView:
     def write_words(self, verse=1):
         """直接在谱子上写选中的音的第 verse 段歌词。"""
         self.close_entry()
-        document, name = self.app.document, self._one()
+        document, name = self.app.document, self._first()
         if not name or document.notes[name].find("pitch") is None:
             self.app.tell(t("请先点选一个音符"))
             return
@@ -1994,10 +2000,10 @@ class StaffView:
         entry.bind("<Down>", lambda e: (self._other_verse(1), "break")[1])
         entry.bind("<Up>", lambda e: (self._other_verse(-1), "break")[1])
         entry.bind("<<Paste>>", pasted)
-        entry.bind("<Escape>", lambda e: (self.close_entry(save=False), "break")[1])
+        entry.bind("<Escape>", lambda e: (self.close_entry(save=not words), "break")[1])         # 新写的字留下；改原来的字，就不改了
         entry.bind("<FocusOut>", lambda e: self.close_entry())
-        self.app.tell(t("空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 取消") if verse == 1 else
-                      t("正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 取消", number=verse))
+        self.app.tell(t("空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 结束") if verse == 1 else
+                      t("正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 结束", number=verse))
 
     def _words_beside(self, name, among=None):
         """和这个音的歌词在同一行的歌词都是哪些音的；给了 among 就只要里面有的。这个音自己不在里面，就是空的。"""
@@ -2071,7 +2077,7 @@ class StaffView:
 
     def paste_words(self):
         """把剪贴板里的一段歌词从选中的音开始，一个音一个字地写上。"""
-        verse, name = self.entry[4] if self.entry else 1, self.entry[1] if self.entry else self._one()
+        verse, name = self.entry[4] if self.entry else 1, self.entry[1] if self.entry else self._first()
         try:
             text = self.canvas.clipboard_get()
         except tk.TclError:
