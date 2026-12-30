@@ -48,7 +48,7 @@ class WebpageTest(unittest.TestCase):
             path = Path(folder) / "晚风.html"
             pages = [(Page(400, 450, spots, systems=rows), [(blank, 0)] * 2)]
             webpage.write(path, name, {"all": pages, 0: pages}, [0, 1], Fake(times=times, end=5.0, bars=[(0.0, 1), (2.0, "2")]),
-                          (None, None), [(name, 0, False, [("1", tone(440, 1, 1)), ("2", tone(550, 1, 1))]), ("Piano", 1, True, [("Piano", tone(220, 1, 1))])], 2 * SR, 1)
+                          (None, None), [(name, 0, False, [("1", tone(440, 1, 1)), ("2", tone(550, 1, 1))]), ("Piano", 1, True, [("Piano", tone(220, 1, 1))])], {}, {"00"}, 2 * SR, 1)
             page = path.read_text("utf-8")
             self.assertEqual(list(Path(folder).iterdir()), [path])
         self.assertEqual(page.count("</script>"), 1)

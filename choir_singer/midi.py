@@ -93,11 +93,11 @@ def write(score, lines=None):
         score = replace(score, tempos=score.straight)
     parts = {}
     for line in score.lines if lines is None else lines:
-        parts.setdefault(line.key.split(" ")[0], []).append(line)
+        parts.setdefault((line.key.split(" ")[0], line.named), []).append(line)
     first = [(round(at * TICKS), 1, _meta(81, min(round(6e7 / bpm), 0xffffff).to_bytes(3, "big"))) for at, bpm in score.tempos]
     first += [(at, 0, _meta(88, bytes([count, unit.bit_length() - 1, 24, 8]))) for at, (count, unit) in _signs(score)]
     tracks = [_track(first)]
     for i, group in enumerate(parts.values()):
         channel = 9 if group[0].tool == DRUMS else i % 15 + (i % 15 > 8)          # 第 10 个通道（9）留给打击乐
-        tracks.append(_part(score, group[0].name.rsplit(" ", 1)[0] if len(group) > 1 else group[0].name, group, channel))
+        tracks.append(_part(score, group[0].named or (group[0].name.rsplit(" ", 1)[0] if len(group) > 1 else group[0].name), group, channel))
     return b"MThd" + (6).to_bytes(4, "big") + b"".join(n.to_bytes(2, "big") for n in (1, len(tracks), TICKS)) + b"".join(tracks)

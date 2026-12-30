@@ -35,8 +35,9 @@ def parts(app):
     found = {}
     for row in app.rows:
         if row.track:
-            found.setdefault(app._part_of(row), []).append(row)
-    return [(app.document.title(p), p, rows[0].line.piano, [(row.line.name, row.track) for row in rows]) for p, rows in sorted(found.items())]
+            found.setdefault((app._part_of(row), row.line.named), []).append(row)
+    return [(named or app.document.title(p), p, rows[0].line.piano, [(row.line.name, row.track) for row in rows])
+            for (p, named), rows in sorted(found.items(), key=lambda x: x[0][0])]
 
 
 def lines(pages, table, times, fonts, refs):
@@ -99,8 +100,8 @@ def words():
     return dict(zh=WORDS, en={key: i18n.ENGLISH[said] for key, said in WORDS.items()})
 
 
-def write(path, title, views, table, score, fonts, found, length, master, progress=lambda fraction: None, cancelled=lambda: False, first=""):
-    """存成网页。found 是 parts 给的。views 是排好的谱子：{"all": 总谱, 第几个声部: 只有这个声部的}。first 是打开时先选好哪个声部。"""
+def write(path, title, views, table, score, fonts, found, also, mixed, length, master, progress=lambda fraction: None, cancelled=lambda: False, first=""):
+    """存成网页。found 是 parts 给的。also 是 {第几个声部: 它的音写在哪几个声部}，mixed 是几个声部合写的那几行上的音。views 是排好的谱子：{"all": 总谱, 第几个声部: 只有这个声部的}。first 是打开时先选好哪个声部。"""
     stems, listed = [(name, bool(piano), track) for _, _, piano, rows in found for name, track in rows], []
     refs, sounds = {}, []
     with ThreadPoolExecutor(max(min((os.cpu_count() or 2) // 2, 4), 1)) as hands:           # 几条线一起压缩，快很多
@@ -111,17 +112,17 @@ def write(path, title, views, table, score, fonts, found, length, master, progre
             made.append(one.result())
     for (name, piano, track), (data, sides) in zip(stems, made):
         notes = [] if piano else [[round(float(n.start), 3), round(float(n.end), 3), n.midi, refs.setdefault(n.ref, len(refs)), n.lyric or ""] for n in track.line.notes if not n.spoken]
-        sounds.append(dict(name=name, piano=piano, sides=sides, notes=notes, sound=base64.b64encode(data).decode()))
+        sounds.append(dict(name=name, piano=piano, sides=sides, notes=notes, mixed=[] if piano else sorted({refs[n.ref] for n in track.line.notes if n.ref in mixed and n.ref in refs}), sound=base64.b64encode(data).decode()))
     at = 0
     for name, p, piano, rows in found:
-        listed.append(dict(name=name, part=p, piano=bool(piano), sounds=list(range(at, at + len(rows)))))
+        listed.append(dict(name=name, part=p, bands=sorted(also.get(p, {p})), piano=bool(piano), sounds=list(range(at, at + len(rows)))))
         at += len(rows)
     progress(len(stems) / (len(stems) + 1))
     drawn = {}
     for name, pages in views.items():
         if cancelled():
             raise InterruptedError
-        drawn[name] = lines(pages, table if name == "all" else [p for p in table if p == name], score.times, fonts, refs)
+        drawn[name] = lines(pages, table if name == "all" else [], score.times, fonts, refs)
     data = dict(title=title, language=i18n.current, first=first, rate=RATE, end=round(float(score.end), 3), parts=listed, sounds=sounds, views=drawn, words=words(),
                 bars=[[round(float(at), 3), str(number)] for at, number in score.bars])
     page = (Path(__file__).parent / "data" / "practice.html").read_text("utf-8")

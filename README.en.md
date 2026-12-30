@@ -109,6 +109,7 @@ Changes are played at once with a simple sound. A second or two after you stop w
 
 - Every part has volume, mute, solo and a number of singers. The number only changes the loudness, so nothing has to be sung again.
 - When a part divides into several staves and joins again later, the same people sing it throughout: Tenor 1 keeps its total while it is spread over several staves, and when only one tenor staff is left, all the tenors sing it. This is recognised when a score is opened; Tools → Parts that divide and join lets you choose which staves share their people.
+- Scores with several parts on one staff (SA on one, TB on the other) can be sung as they are: the upper note goes to S, the lower one to A, a single note is sung by both, and a part with a rest stays silent. If the score also has Soprano and Alto staves, the same singers go on when the music moves to the SA staff, with the same head-count and voice. The app goes by the part's name, such as SA, S/A, TB or Tenor 1/2.
 - To see more of the score, click “Hide bottom bar” in the lower right corner (or press `F9`); click it again to bring the bar back. The View menu can also hide just the quality row or the hint line. Meanwhile Space still plays, and Sing is in the Play menu.
 - Light or dark: choose Light, Dark or Same as the system in the View menu. At first it follows your computer.
 - The curve under each part is its loudness: click to add a point, drag it, right-click to delete it.

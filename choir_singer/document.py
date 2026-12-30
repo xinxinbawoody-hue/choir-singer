@@ -13,6 +13,7 @@ from fractions import Fraction
 
 from .i18n import Text
 from .score import PIANO, SAID, Reader, keep_away, said, tempo_of
+from .shared import members
 
 STEPS = "CDEFGAB"
 SEMITONES = dict(zip(STEPS, (0, 2, 4, 5, 7, 9, 11)))
@@ -253,6 +254,9 @@ SHORT = [(r"^(piano|pno|钢琴)\b", "Pno."), (r"^mezzo|^女中", "Mz."), (r"^sop
 
 def _short(name):
     """声部名字的简称：“Soprano 2”和“女高音 2”是“S. 2”，“Piano”和“钢琴”是“Pno.”。"""
+    together = members(name)
+    if together and name.isascii() and not any(number for _, number, _ in together):
+        return "".join(letter for letter, *_ in together)                # Soprano/Alto 是 SA，不是 S.
     found = re.search(r"[\dⅠ-Ⅻ]+$|\b[IV]+$", name)
     number = " " + found[0] if found else ""
     known = next((short for rule, short in SHORT if re.search(rule, name, re.I)), None)

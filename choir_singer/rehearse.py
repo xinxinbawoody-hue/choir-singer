@@ -18,16 +18,21 @@ WAYS = {"mine": "突出我的", "only": "只听我的", "without": "不放我的
 
 def choices(app):
     """可以选哪些声部：[(名字, 有哪几行)]。一个声部分成几条线的，可以选全部，也可以只选一条。"""
-    parts = {}
-    for row in app.rows:
-        if not row.line.piano:
-            parts.setdefault(app._part_of(row), []).append(row)
     found = []
-    for p, rows in parts.items():
-        found.append((app.document.title(p), tuple(row.line.key for row in rows)))
+    for name, _, rows in singers(app):
+        found.append((name, tuple(row.line.key for row in rows)))
         if len(rows) > 1:
             found += [("    " + row.line.name, (row.line.key,)) for row in rows]
     return found
+
+
+def singers(app):
+    """唱歌的声部：[(名字, 谱子里第几个, 有哪几行)]。写成“SA”一行的，算 S 和 A 两个。"""
+    parts = {}
+    for row in app.rows:
+        if not row.line.piano:
+            parts.setdefault((app._part_of(row), row.line.named), []).append(row)
+    return [(named or app.document.title(p), p, rows) for (p, named), rows in parts.items()]
 
 
 def mine(app, row):
@@ -38,7 +43,7 @@ def mine(app, row):
 
 def parts(app):
     """自己的声部是谱子里第几个：要在谱子上突出的。没在排练是空的。"""
-    return {app._part_of(row) for row in app.rows if row.line.key in app.work.mine} if app.work.mine else set()
+    return set().union(*(app._parts_of(row) for row in app.rows if row.line.key in app.work.mine))
 
 
 def way():
@@ -73,7 +78,9 @@ def reach(page, r, g):
 def bands(page, r, table, chosen, g):
     """自己的声部在这一行谱上占哪些高度：[(上, 下)]。g 是两条线之间的距离。"""
     system, (high, low) = page.systems[r], reach(page, r, g)
-    if len(system.staves) != len(table):     # 有的行没有印出来，对不上
+    if system.which:                         # 空着的谱表没印
+        table = [table[i] for i in system.which]
+    if len(system.staves) != len(table):     # 对不上
         return []
     edges = [high]
     for (_, under), hem, (over, _) in zip(system.staves, system.hems, system.staves[1:]):

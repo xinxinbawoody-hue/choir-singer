@@ -472,8 +472,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         part = row.line.key.split(" ")[0] if row.line.piano else row.line.part[0]
         return next(p for p, x in enumerate(self.document.parts) if x.get("id") == part)
 
+    def _parts_of(self, row):
+        """这一行的音写在谱子里第几个声部：Soprano 有时候写在 SA 那一行。"""
+        return {self._part_of(row)} | {p for p, x in enumerate(self.document.parts) if x.get("id") in row.line.also}
+
+    @property
+    def _shares(self):
+        """谱子里有没有几个声部合写的一行：四行和两行换着用，总有几行是空的。"""
+        return any(row.line.also for row in self.rows)
+
     def _title_of(self, row):
-        return self.document.title(self._part_of(row))
+        return row.line.named or self.document.title(self._part_of(row))
 
     def _rename(self, row, name):
         p = self._part_of(row)
@@ -1566,7 +1575,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if not found:
             return
         pianos = {self._part_of(row): self._keys(row) for row in self.rows if row.line.piano}
-        singers = {self._part_of(row): self._vowel(row) for row in self.rows if not row.line.piano}
+        singers = {p: self._vowel(row) for row in reversed(self.rows) if not row.line.piano for p in sorted(self._parts_of(row))}
         waves = []
         for part, midi in found:
             keys = pianos.get(part)
@@ -1865,14 +1874,15 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         folder, whole, picked, numbers = chosen
         files, names = pack.sounds(folder, whole, picked, self.rows, self._title_of), pack.names(picked, [True] * len(picked))
         song, size, faces, heads, document = self.work, self.paper.points, self.fonts, self._heads(), self.document
-        numbered = [jianpu.of_app(self, mine={p}) for _, p, _ in picked] if numbers else []
+        picked = [(name, set().union(*(self._parts_of(row) for row in rows)), rows) for name, _, rows in picked]       # 要在谱子上突出哪几行
+        numbered = [jianpu.of_app(self, mine=p) for _, p, _ in picked] if numbers else []
 
         def finish(pages):
             """五线谱排好了：先存每个声部的 PDF，再到后台存声音。"""
             def work():
                 folder.mkdir(parents=True, exist_ok=True)
                 for (name, p, _), (_, pdf) in zip(picked, names):
-                    save_pdf(folder / pdf, pages, size, heads(pages), faces, f"{song.path.stem} {name}", marked=pack.marked(pages, document, {p}))
+                    save_pdf(folder / pdf, pages, size, heads(pages), faces, f"{song.path.stem} {name}", marked=pack.marked(pages, document, p))
                 for (name, *_), (_, pdf), drawn in zip(picked, names, numbered):
                     jianpu.save(folder / pdf.replace(".pdf", f"_{t('简谱')}.pdf"), drawn, f"{song.path.stem} {name}")
                 if files:
@@ -1885,7 +1895,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._work(work)
         self.status.configure(text=t("正在导出练习包……"))
         self._busy(True)
-        self.staff.print_out(finish)
+        self.staff.print_out(finish, hidden=self._shares)
         self.staff.engrave_soon()
 
     def export_video(self):
@@ -1900,6 +1910,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         chosen = video.ask(self)
         if not chosen:
             return
+        own = set().union(*(self._parts_of(row) for row in chosen[1][2])) if chosen[1] else set()
         (path, part), song, stop, heads, document, score, faces = chosen, self.work, self.stop, self._heads(), self.document, self.score, self.fonts
         stop.clear()
 
@@ -1915,7 +1926,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 if how:
                     mixer.balance(how)
                 block = (lambda at: mixer.part(how, at, SR)) if how else (lambda at: mixer.block(at, SR))
-                film = video.Film(pages, heads(pages), score.times, score.end, faces, pack.marked(pages, document, {part[1]}) if part else ())
+                film = video.Film(pages, heads(pages), score.times, score.end, faces, pack.marked(pages, document, own) if part else ())
                 give_way()
                 video.make(path, film, block, mixer.length, progress("正在做视频……"), stop.is_set)
                 return "saved", path
@@ -1951,12 +1962,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         title = heading.read(document.root)["title"].replace("\n", " ") or self.path.stem
         stop.clear()
 
-        views, wanted = {}, ["all"] + [p for _, p, piano, _ in found if not piano]              # 总谱，再给每个声部单独排一份
+        # 总谱，再给每个声部单独排一份
+        views, wanted = {}, ["all"] + list(dict.fromkeys(p for _, p, piano, _ in found if not piano))
+        also = {self._part_of(row): self._parts_of(row) for row in self.rows}
+        shares, together = self._shares, {x for row in self.rows for x in row.line.also} | {row.line.part[0] for row in self.rows if row.line.named}
+        together = {p for p, x in enumerate(document.parts) if x.get("id") in together}
 
         def ask():
             name = wanted[len(views)]
             size = webpage.SHEET if name == "all" else webpage.OWN
-            self.staff.print_out(finish, units=paper.Paper("", width=size[0], height=size[1]).units, only=None if name == "all" else name)
+            self.staff.print_out(finish, units=paper.Paper("", width=size[0], height=size[1]).units, only=None if name == "all" else also[name],
+                                 hidden=shares if name == "all" else len(also[name]) > 1)
 
         def finish(pages):
             if pages is None or self.document is not document:
@@ -1972,7 +1988,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 give_way()
                 song.mixer.measure()
                 table = [p for p in range(len(document.parts)) for _ in range(document.staves(p))]
-                webpage.write(path, title, views, table, score, faces, found, song.mixer.length, song.mixer.master, lambda fraction: self.messages.put(
+                webpage.write(path, title, views, table, score, faces, found, also, {name for name, (p, *_) in document.place.items() if p in together}, song.mixer.length, song.mixer.master, lambda fraction: self.messages.put(
                     ("progress", (song, fraction, t("正在做练习网页……")))), stop.is_set, first)
                 return "saved", path
             self._work(work)

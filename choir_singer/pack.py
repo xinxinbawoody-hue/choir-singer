@@ -16,11 +16,7 @@ TINT, PALE = "#E9ECFB", .62                  # 自己的声部下面垫的颜色
 
 def voices(app):
     """[(声部名, 谱子里第几个声部, 有哪几行)]，钢琴不算。"""
-    found = {}
-    for row in app.rows:
-        if not row.line.piano:
-            found.setdefault(app._part_of(row), []).append(row)
-    return [(app.document.title(p), p, rows) for p, rows in found.items()]
+    return rehearse.singers(app)
 
 
 def names(found, ready):
