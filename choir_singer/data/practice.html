@@ -66,10 +66,15 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent) }
 <script>
 "use strict";
 const D = /*DATA*/null;
-const W = D.words, $ = id => document.getElementById(id), RATE = D.rate;
+const W = D.words, $ = id => document.getElementById(id);
+const Sound = window.AudioContext || window.webkitAudioContext;
+// 苹果手机和平板上，采样率和机器自己的不一样时可能有杂音：那里就用机器自己的
+const apple = /iPhone|iPad/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+let context = apple ? new Sound() : null;
+const RATE = apple ? context.sampleRate : D.rate;
 const make = (tag, more = {}, ...inside) => { const x = Object.assign(document.createElement(tag), more); x.append(...inside); return x; };
 let me = null, mode = "mine", position = 0, playing = false, loop = null, speed = 1, wanted = true;
-let context = null, node = null, sounds = [], shown = null, seeking = false;
+let node = null, sounds = [], shown = null, seeking = false;
 const volumes = D.parts.map(() => 1), gains = D.parts.map(() => 1);
 
 document.title = D.title;
@@ -197,7 +202,7 @@ $("loop").onchange = first.oninput = last.oninput = bars;
 
 // ---------- 声音 ----------
 // 各个声部按音量加起来，再按速度一小段一小段地接（WSOLA）：放慢了音高不变，声部之间也永远对得齐。
-const SIZE = 2048, HOP = SIZE / 2, SEEK = 320;
+const HOP = Math.round(RATE * .032), SEEK = Math.round(RATE * .01);
 const rise = Float32Array.from({ length: HOP }, (_, k) => .5 - .5 * Math.cos(Math.PI * (k + .5) / HOP));
 let head = 0, tail = null, ready = [new Float32Array(HOP), new Float32Array(HOP)], used = HOP, log = [], finished = false;
 
@@ -250,11 +255,13 @@ function go(seconds) {
   place();
 }
 function wake() {
-  if (!context) {
+  if (!node) {
     if (navigator.audioSession) navigator.audioSession.type = "playback";
-    context = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: RATE });
-    node = context.createScriptProcessor(4096, 0, 2);
+    context = context || new Sound({ sampleRate: RATE });
+    node = context.createScriptProcessor(4096, 1, 2);
     node.onaudioprocess = fill; node.connect(context.destination);
+    const quiet = context.createGain(), pulse = context.createOscillator();          // 有的浏览器要有东西接进来才肯动
+    quiet.gain.value = 0; pulse.connect(quiet).connect(node); pulse.start();
   }
   context.resume();
 }
@@ -310,7 +317,7 @@ async function open() {
     made.push(small);
   }
   sounds = made; $("play").disabled = false;
-  $("hint").textContent = W.hint + (/iPhone|iPad/.test(navigator.userAgent) ? " " + W.silent : "");
+  $("hint").textContent = W.hint + (apple ? " " + W.silent : "");
 }
 let before = null;
 try { before = localStorage.getItem("part " + D.title); } catch (e) {}
