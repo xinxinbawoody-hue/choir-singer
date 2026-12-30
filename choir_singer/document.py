@@ -639,7 +639,7 @@ class Document:
         """做一步修改。中途发现改不了，就恢复成原来的样子。返回改完以后应该选中的音。"""
         try:
             chosen = action(*args)
-        except EditError:
+        except Exception:                    # 改不了，或者程序出错：都不能留下改到一半的谱子
             before = self.kept[self.version]
             self._keep()                     # 改到一半的样子
             self._restore(self.kept[self.version], before)

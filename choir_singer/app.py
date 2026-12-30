@@ -32,7 +32,7 @@ from .feel import Style
 from .headers import WIDTH, Headers, has_pedal
 from .history import History
 from .i18n import Text, t
-from .lyrics import guess_reading, has_latin
+from .lyrics import english_words, guess_reading, has_latin
 from .mixer import SR, Practice, safe_name
 from .numberview import Numbers
 from .player import BLOCK, Player
@@ -1315,6 +1315,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 about.remember(*sys.exc_info())
                 raise ScoreError(Text("这份谱子里有写错的内容，读不了。请用 MuseScore 打开它，重新导出成 MusicXML 再试。\n（{reason}）",
                                       reason=f"{type(e).__name__}: {e}")) from e
+            if has_latin(score.lines):       # 等一下要猜是哪种语言：词典现在就在后台读好
+                english_words()
             return "score", (path, document, score, stamp, saved, lost, again)
         self._work(work, "not read")
 
