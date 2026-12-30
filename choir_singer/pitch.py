@@ -17,7 +17,7 @@ from .mixer import SR
 RATE = SR // 2                               # 听音高用一半的采样率，够了
 WINDOW, HOP = 2048, 512
 LOW, HIGH = 65, 1200                         # 人声的范围（赫兹）
-CLEAR, LOUD = .8, .004                       # 多像自己才算有音高；多响才算在唱
+CLEAR, LOUD = .7, .0015                      # 多像自己才算有音高；多响才算在唱
 FINE, RIGHT, WRONG = .2, .4, 1.5             # 差多少个半音：这以内满分、算准、再多就是唱成别的音了
 LATE = .18                                   # 没有别的办法知道时，声音从出音箱到录进来大约晚多少秒
 KINDS = "right", "high", "low", "wrong", "missed"

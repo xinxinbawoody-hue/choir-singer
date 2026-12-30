@@ -73,7 +73,7 @@ const apple = /iPhone|iPad/.test(navigator.userAgent) || /Macintosh/.test(naviga
 let context = apple ? new Sound() : null;
 const RATE = apple ? context.sampleRate : D.rate;
 const make = (tag, more = {}, ...inside) => { const x = Object.assign(document.createElement(tag), more); x.append(...inside); return x; };
-let me = null, mode = "mine", position = 0, playing = false, loop = null, speed = 1, wanted = true;
+let waiting = false, me = null, mode = "mine", position = 0, playing = false, loop = null, speed = 1, wanted = true;
 let node = null, sounds = [], shown = null, seeking = false;
 const volumes = D.parts.map(() => 1), gains = D.parts.map(() => 1);
 
@@ -278,9 +278,12 @@ function first_note() {                      // 从现在的地方起，我的�
   });
 }
 async function toggle(on = !playing) {
-  if (!sounds.length || on === playing) return;
+  if (!sounds.length || on === playing || waiting) return;
   if (on) {
     wake();
+    waiting = true;                          // 刚打开声音时，设备要过一会儿才真的响：等它走起来再唱，不然开头听不见
+    for (let k = 0; k < 40 && context.currentTime < .3; k++) await new Promise(done => setTimeout(done, 25));
+    waiting = false;
     go(position >= D.end - .05 ? (loop ? loop[0] : 0) : position);
     shown = null;
   } else { position = Math.min(Math.max(position, 0), D.end); }
@@ -301,6 +304,7 @@ function draw() {
   if (finished) { toggle(false); go(0); return; }
   requestAnimationFrame(draw);
 }
+addEventListener("click", wake, { once: true, capture: true });          // 第一次点页面上的什么地方，就先把声音打开
 $("play").onclick = () => toggle();
 $("speed").oninput = () => { speed = $("speed").value / 100; $("speedvalue").textContent = $("speed").value + "%"; };
 $("seek").oninput = () => { seeking = true; go(+$("seek").value); }; $("seek").onchange = () => seeking = false;
