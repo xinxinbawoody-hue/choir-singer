@@ -247,6 +247,12 @@ def _loosen(document, p, m):
         for note in after[0].notes if after else ():
             if _tied(note, "stop") and pitch_of(note) not in held:
                 document._tie(note, "stop", False)
+                beside = document.around(note.get("id"), -1)
+                while beside and document.notes[beside].find("rest") is not None:      # 休止符前面那个音的那一头也去掉
+                    beside = document.around(beside, -1)
+                for other in document.event(beside)[3].notes if beside else ():
+                    if _tied(other, "start") and pitch_of(other) == pitch_of(note):
+                        document._tie(other, "start", False)
 
 
 def _rebar(document, p, part, begin, stop, lengths, size, count, move=None, whole=True):
