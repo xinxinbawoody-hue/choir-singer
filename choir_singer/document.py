@@ -121,7 +121,7 @@ def delay(mark, cells):
         if not cells:
             return
         offset = ET.Element("offset")
-        mark.insert(max((i for i, x in enumerate(mark) if x.tag == "direction-type"), default=len(mark) - 1) + 1, offset)
+        mark.insert(next((i for i, x in enumerate(mark) if x.tag in ("editorial", "footnote", "level", "voice", "staff", "sound", "listening")), len(mark)), offset)
     offset.text = str(int(float(offset.text or 0)) + cells)
 
 
@@ -873,6 +873,13 @@ class Document:
         if any(x.tag in ("backup", "forward") for x in children[first:last]):
             raise EditError(Text("这里的写法太复杂，暂时不能改"))
 
+        # 夹在中间的强弱、踏板、和弦这些记号现在在什么时间，要趁音还没改的时候记下来
+        now, marked = covered[0].start, []
+        for x in children[first:last + 1]:
+            if x.tag == "note" and x.find("chord") is None and x.find("grace") is None:
+                now += int(x.findtext("duration") or 0)
+            elif x.tag in ("direction", "harmony"):
+                marked.append((x, now))
         new = []
         before, after = start - covered[0].start, covered[-1].end - end
         if before > 0:                       # 前一个音被切短
@@ -886,14 +893,10 @@ class Document:
                     self._untie(note, "stop"), self._untie(note, "start")
                     self._unslur(note)
         lonely = [x for e in covered if not any(e.notes[0] is n for n in new) for x in self._with_graces(e.notes[0])]
-        # 夹在中间的强弱和踏板记号留在原来的时间：现在它们排到了后面，要往回移
-        now, region_end = covered[0].start, covered[-1].end
         removed = {id(n) for e in covered for n in e.notes}
-        for x in children[first:last + 1]:
-            if x.tag == "note" and x.find("chord") is None and x.find("grace") is None:
-                now += int(x.findtext("duration") or 0)
-            elif x.tag == "direction" and now != region_end:
-                delay(x, now - region_end)
+        for x, now in marked:                # 它们留在原来的时间：现在排到了后面，要往回移
+            if now != covered[-1].end:
+                delay(x, now - covered[-1].end)
         for x in children[first:last + 1]:
             if id(x) in removed:
                 measure.remove(x)

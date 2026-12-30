@@ -15,7 +15,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import clefs, fonts, ghost, heading, measures, pedal, pickup, repeats
+from . import chords, clefs, fonts, ghost, heading, measures, pedal, pickup, repeats
 from .bars import Bars, copy_bars, delete_bars, names as names_in, paste_bars
 from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, copied, paint, picture_of, width_of
@@ -23,7 +23,8 @@ from .engraving import GAP, SCALE
 from .form import Form
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength, set_words,
-                    strength, stretch, tempo_word)
+                    strength, stretch, tempo_word,
+                    _span as marks_span)
 from .piano import pressed
 from .pieces import SPACE, shift
 from .popup import ToolWindow, close as close_popup
@@ -198,7 +199,7 @@ class StaffView:
             "<Return>": self.toggle_break, "<Escape>": self._escape,
         }.items():
             c.bind(keys, lambda e, action=action: (action(), "break")[1])
-        for letter, action in {"l": self.write_words, "c": self.copy, "x": self.cut, "v": self.paste, "t": self.edit_words}.items():
+        for letter, action in {"l": self.write_words, "c": self.copy, "x": self.cut, "v": self.paste, "t": self.edit_words, "k": self.edit_chord}.items():
             for key in letter, letter.upper():               # 大写的是开着大写锁定
                 c.bind(f"<{CTRL}-{key}>", lambda e, action=action: (action(), "break")[1])
         for key in "v", "V":
@@ -437,6 +438,10 @@ class StaffView:
         if found and found[0].kind == "words":
             self._unpick()
             self.canvas.after_idle(lambda: self.edit_words(found[0]))
+            return
+        if found and found[0].kind == "chord":
+            self._unpick()
+            self.canvas.after_idle(lambda: self.edit_chord(found[0]))
             return
         if found and found[0].kind == "rehearsal":
             self._unpick()
@@ -1581,6 +1586,28 @@ class StaffView:
         if text is not None and text != (mark.text if mark else ""):
             self._edit([True] if mark else names, lambda d: set_words(d, mark, text) if mark else add_words(d, names, text), sound=False)
         self.canvas.focus_set()
+
+    def edit_chord(self, mark=None):
+        """改谱子上的一个和弦，或者在选中的音上面写新的。"""
+        self.close_entry()
+        names, document = list(self.selected), self.app.document
+        if not mark and not names:
+            self.app.tell(t("请先点选一个音符或休止符，和弦写在它上面"))
+            return
+        if not mark:                         # 选中的音上面已经有了，就是改它
+            p, staff, at, _ = marks_span(document, names)
+            mark = next((m for m in self._marks(p) if m.kind == "chord" and m.start == at and m.staff == staff), None)
+        text = chords.ask(self.app, mark.text if mark else "")
+        if text is not None and text != (mark.text if mark else ""):
+            self._edit(names or [True], lambda d: chords.set_chord(d, names, text, mark), sound=False)
+        self.canvas.focus_set()
+
+    def guess_chords(self):
+        if self._edit([True], lambda d: chords.write_all(d) or self.selected, sound=False) is not None:
+            self.app.tell(t("和弦写好了，点一下可以改。不想要就按 Ctrl+Z 撤回"))
+
+    def clear_chords(self):
+        self._edit([True], lambda d: chords.clear(d) or self.selected, sound=False)
 
     def _place_words(self, on):
         """没选中音就要写文字：等用户点一个音。"""

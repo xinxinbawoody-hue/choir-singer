@@ -20,6 +20,7 @@ from . import heading
 from .document import own_break, word_down
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, OWN, edwin, single
+from .harmony import suffix
 from .spacing import TOP
 
 LINK = "{http://www.w3.org/1999/xlink}href"
@@ -145,6 +146,10 @@ def tidy(root):
                 item.attrib.pop(name, None)
             if item.tag == "pedal" and item.get("type") == "resume":
                 item.set("type", "start")
+            if item.tag == "harmony" and item.find("kind") is not None:      # 显示成和界面上说的一样
+                item.find("kind").set("text", suffix(item))
+                for degree in item.findall("degree"):
+                    item.remove(degree)
             if item.tag == "lyric":
                 for text in item.findall("text"):
                     text.text = WIDE.sub(lambda found: found[0] + ROOM, text.text or "")
@@ -417,6 +422,13 @@ def read_svg(text, moved={}, size=1):
                     x, y = zip(*points)
                     glyphs = "".join(LOUD.get(use.get(LINK, use.get("href", ""))[1:5], "?") for use in g.iter(SVG + "use"))
                     page.marks.append((MARKS[kind[0]], row, glyphs if kind == ["dynam"] and "?" not in glyphs else len(measures) - 1, min(x), min(y), max(x), max(y)))
+            if kind == ["harm"]:
+                text = g.find(SVG + "text")
+                runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip()] if text is not None and text.get("x") else []
+                if runs:
+                    size = min(float(re.sub("[^0-9.]", "", x.get("font-size") or "") or 405) for x in runs)
+                    x, y = at(text.get("x"), text.get("y"))
+                    page.marks.append(("chord", row, None, x, y - .8 * size * scale, x + sum(len(r.text.strip()) for r in runs) * .6 * size * scale, y + .2 * size * scale))
             if kind in (["dir"], ["tempo"]):  # 表情、速度这些字。第三项记的是字，点的时候好对上
                 text = g.find(SVG + "text")
                 runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip() and x.get("font-family") not in ("Leipzig", "Leland")] if text is not None and text.get("x") else []
@@ -560,6 +572,13 @@ def _wide_boxes(svg):
     return re.sub(r'<g [^>]*class="reh".*?</g>', widen, svg, flags=re.S)
 
 
+def _plain_signs(found):
+    """和弦里的升降号用普通的字来写：Verovio 用的那几个，乐谱字体里没有。"""
+    for sign, code in {"♭": 0xEA64, "♮": 0xEA65, "♯": 0xEA66}.items():
+        found = re.sub(f'<tspan [^>]*>{chr(code)}</tspan>', f'<tspan font-size="405px">{sign}</tspan>', found[1] if hasattr(found, "group") else found)
+    return found
+
+
 class Sheet:
     """排版进程里记着的一页：每行谱的 SVG 和位置。"""
 
@@ -568,6 +587,7 @@ class Sheet:
         # 短得只剩一个点的歌词延长线，不如不画
         svg = re.sub(r'<rect x="\d+" y="\d+" height="22" width="(\d\d?|1[0-4]\d)" />', "", svg)
         svg = _wide_boxes(_part_pedals(svg))
+        svg = re.sub(r'(<g [^>]*class="harm".*?</g>)', _plain_signs, svg, flags=re.S)
         chinese, english = look[3]
         if english:
             svg = re.sub(r'font-family="[^"]*, serif"', lambda m: f'font-family="{escape(english[0])}, serif"', svg)
