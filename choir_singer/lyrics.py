@@ -22,11 +22,25 @@ SLANG = {"tryna": "t r ay n ax", "coulda": "k uh d ax", "shoulda": "sh uh d ax",
          "imma": "ay m ax", "ima": "ay m ax", "finna": "f ih n ax", "cuz": "k ax z", "coz": "k ax z", "woah": "w ow", "whoah": "w ow", "ayy": "ey", "doot": "d uw t", "ooo": "uw", "im": "ay m",
          "o'er": "ao r", "e'er": "eh r", "ne'er": "n eh r", "where'er": "w eh r eh r", "whene'er": "w eh n eh r", "howe'er": "hh aw eh r",
          "canst": "k ae n s t", "hadst": "hh ae d s t", "didst": "d ih d s t", "wouldst": "w uh d s t", "couldst": "k uh d s t", "shouldst": "sh uh d s t",
-         "'neath": "n iy th", "thro'": "th r uw", "hosanna": "hh ow z ae n ax", "lullay": "l ah l ey"}
+         "'neath": "n iy th", "thro'": "th r uw", "hosanna": "hh ow z ae n ax", "lullay": "l ah l ey", "halleluah": "hh ae l ax l uw ax"}
 # 写法一样、读音不一样的词，歌词里通常是这样读的（词典里排第一的常常是另一个）
 SUNG = {"live": "l ih v", "lives": "l ih v z", "wind": "w ih n d", "tear": "t ih r", "tears": "t ih r z", "read": "r iy d", "lead": "l iy d",
         "wound": "w uw n d", "wounds": "w uw n d z", "use": "y uw z", "close": "k l ow s", "bow": "b ow", "bass": "b ey s",
-        "dost": "d ah s t", "doth": "d ah th", "content": "k ax n t eh n t", "cause": "k ao z", "excuse": "ih k s k y uw z"}
+        "dost": "d ah s t", "doth": "d ah th", "content": "k ax n t eh n t", "cause": "k ao z", "excuse": "ih k s k y uw z",
+        "oo": "uw", "ba": "b aa", "fa": "f aa", "pah": "p aa", "dah": "d aa", "lah": "l aa", "moh": "m ow", "noo": "n uw", "tum": "t ah m", "pum": "p ah m",
+        "zum": "z ah m", "dn": "d ax n", "dm": "d ax m", "doowop": "d uw w aa p", "shooby": "sh uw b iy", "uhhuh": "ah hh ah"}
+# 没有意思、只是跟着哼的音节。连着写的时候（ooh-ooh、la-la-la）一个一个地读，不能拼成一个词
+VOCAL = {piece: sound.split() for pieces, sound in (
+    ("ooh oo oooh ooo", "uw"), ("oh ohh o", "ow"), ("ah ahh aah a", "aa"), ("uh", "ah"), ("eh", "eh"), ("ey ay ayy", "ey"), ("ee", "iy"), ("eah", "ae"),
+    ("la lah", "l aa"), ("na nah", "n aa"), ("da dah", "d aa"), ("ba bah", "b aa"), ("pa pah", "p aa"), ("ma mah", "m aa"), ("ta tah", "t aa"),
+    ("ya yah", "y aa"), ("wa wah", "w aa"), ("ha hah", "hh aa"), ("sha", "sh aa"), ("tra", "t r aa"), ("fa", "f aa"), ("ja jah", "jh aa"), ("ra", "r aa"),
+    ("doo du", "d uw"), ("boo", "b uw"), ("loo lu", "l uw"), ("noo nu", "n uw"), ("moo", "m uw"), ("woo", "w uw"), ("hoo", "hh uw"), ("shoo", "sh uw"),
+    ("too tu", "t uw"), ("yoo", "y uw"), ("dee di", "d iy"), ("bee bi", "b iy"), ("lee li", "l iy"), ("nee", "n iy"), ("mee", "m iy"), ("wee", "w iy"), ("tee ti", "t iy"),
+    ("lo loh", "l ow"), ("no noh", "n ow"), ("doh", "d ow"), ("bo boh", "b ow"), ("moh", "m ow"), ("wo woh whoa woah", "w ow"), ("yo yoh", "y ow"), ("ho hoh", "hh ow"),
+    ("hey", "hh ey"), ("yeah", "y ae"), ("lay", "l ey"), ("day", "d ey"), ("huh", "hh ah"), ("by", "b iy"), ("ri ree", "r iy"),
+    ("dum", "d ah m"), ("bum", "b ah m"), ("tum", "t ah m"), ("pum", "p ah m"), ("bom", "b aa m"), ("dom", "d aa m"), ("pom", "p aa m"), ("bam", "b ae m"), ("dun", "d ah n"),
+    ("ding", "d ih ng"), ("dong", "d ao ng"), ("bop", "b aa p"), ("wop", "w aa p"), ("doot", "d uw t"), ("dn", "d ax n"), ("dm", "d ax m"), ("mm mmm", "m ax m")) for piece in pieces.split()}
+SURE = set("ooh oo oooh ooo oh ohh ah ahh aah uh la lah na nah sha doo hey yeah eah".split())            # 全是这些的，词典里碰巧有也不管
 THINGS = "me us it them you him my your our his her their the this that these those every"
 # 看前后的词换一种读法：(词, 前面是这些词, 后面是这些词, 读音)，空着就是不看
 SENSES = [(word, set(before.split()), set(after.split()), sound.split()) for word, before, after, sound in (
@@ -225,6 +239,10 @@ def _stutter(parts, bank):
 
 def _syllables(parts, stutters, bank, unknown, around=("", "")):
     """一个单词的每个音节怎么发音。around 是前一个和后一个词。"""
+    again = _letters(parts[0]) in stutters and all(_letters(p) == _letters(parts[0]) for p in parts)         # 别处写着 ri-ri-rise，这里的 ri-ri 照它读
+    hummed = None if again else _hummed(parts, bank, unknown, around)
+    if hummed:
+        return hummed
     count = _stutter(parts, bank)
     target = "".join(parts[count:])
     if not count and all(_letters(p) == _letters(parts[0]) for p in parts) and not _known("".join(parts), bank):
@@ -238,8 +256,31 @@ def _syllables(parts, stutters, bank, unknown, around=("", "")):
     return [opening] * count + (_word(target, len(parts) - count, bank, unknown, around) if count < len(parts) else [])
 
 
+def _hummed(parts, bank, unknown, around):
+    """la-la-la、oh-oh、hey-ey、stay-ay-ay、you-ooh 这些：不是一个词，各读各的；重复前面元音的就接着唱。不是这样写的就返回 None。"""
+    keys = [_letters(p) for p in parts]
+    if len(keys) < 2 or not all(keys):
+        return None
+    listed = _known("".join(parts), bank)
+    echo = lambda i: keys[i] in ("a", "o", "i", "e", "ay", "ey", "ow", "ee", "eah", "igh", "y") and keys[i - 1].endswith(keys[i])
+    if all(k in VOCAL for k in keys) and (keys[0] not in ("a", "o") or all(k[0] == keys[0] for k in keys)):
+        if listed and len(keys[0]) > 1 and not all(k in SURE for k in keys):
+            return None
+        start, sounds = 0, []
+    else:                                    # 前面是一个真的词，后面是跟着它唱的
+        start = next((i for i in range(1, len(keys)) if all(echo(k) or keys[k] in VOCAL and keys[k][0] in "aeou" and keys[k] != "a" for k in range(i, len(keys)))), None)
+        if start is None or not _known("".join(parts[:start]), bank) or listed and not (start == 1 and all(map(echo, range(1, len(keys))))):
+            return None
+        sounds = _word("".join(parts[:start]), start, bank, unknown, around)
+    for i in range(start, len(keys)):
+        sounds.append(None if i and echo(i) else _word(keys[i], 1, bank, unknown, around)[0] if keys[i].startswith("mm") else _spread(VOCAL[keys[i]], 1, bank)[0])
+    return sounds
+
+
 def _word(word, count, bank, unknown, around=("", "")):
     """把一个英文单词分给 count 个音符。around 是前一个和后一个词，有些词要看它们才知道怎么读。"""
+    if re.fullmatch("h?m{2,}|h?m", _letters(word)):         # 闭着嘴哼：没有元音，一直唱 m
+        return [Sound([], [bank.english_symbol("m")])] + [None] * (count - 1)
     pieces = [x for x in re.split(r"[\s,;:.!?]+", word) if _letters(x)]
     if len(pieces) > 1 and count == 1:       # 一个音上写了两个词，例如 take,Death’s：连着唱
         return _spread([p for piece in pieces for p in _phonemes(piece, 1, bank, unknown, ("", ""))], 1, bank)

@@ -64,6 +64,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Paste at double or half length: in the Edit menu. Moving notes by an interval can also keep the original notes, for example to add parallel thirds.
 - Octave lines (8va, 8vb) are in Marks: select some notes, then click. The sound stays the same with far fewer ledger lines.
 - Slides: select a note and click Slide in Marks. A line is drawn to the next note and the voices glide up or down to it (on the piano it is drawn only).
+- Backing parts: select a passage and choose Notes → Write ooh, ah, mm… to sing it on one breath, again in every bar, or again on every note. `mm` is hummed with closed lips.
 - Write chords on one staff, then choose Notes → Split chords across parts; the highest notes go to the top staff.
 - Score → Harmonize a melody writes alto, tenor and bass under a melody, either with the same words or as long held notes. Chord symbols on the score are followed; without them the chords are guessed from the melody. The result is a draft to edit.
 

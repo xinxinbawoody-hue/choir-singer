@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, syllab
+from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, syllab
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -766,7 +766,7 @@ class StaffView:
         chosen = self.app.edit(action, quick)
         if chosen is None:
             return None
-        self.select(chosen, show=True)
+        self.select(chosen, show=not (len(chosen) > 1 and any(self._page_of(n) is not None and self._visible(n) for n in chosen)))      # 改一长段时不跳到最后
         if sound and not self.app.player.playing:
             self.app.sound(chosen)
         return chosen
@@ -1951,6 +1951,18 @@ class StaffView:
             self._fill_words(name, cut, verse, cut != text)
         else:
             self.app.tell(t("请先点选一个音符"))
+
+    def hum(self):
+        """选中的一段写上 ooh、ah、mm。"""
+        self.close_entry()
+        names, block = list(self.selected), self.block
+        if not names:
+            self.app.tell(t("先选中一段音（点第一个，再按住 Shift 点最后一个）"))
+            return
+        found = humming.ask(self.app)
+        if found and self._edit(names, lambda d: humming.fill(d, names, *found), sound=False) and block:
+            self.select_bars((block[0], block[2]), (block[1], block[3]))
+        self.canvas.focus_set()
 
     def toggle_syllables(self):
         """粘贴英文歌词时分不分音节。"""
