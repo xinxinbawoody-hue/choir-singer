@@ -1442,7 +1442,7 @@ class Document:
     # ---------- 符干 ----------
     def flip(self, names):
         """符干朝上的改成朝下，朝下的改成朝上。符尾连在一起的几个音一起改。"""
-        done, groups = set(), []
+        done, groups, marked = set(), [], {}
         for name in names:
             if self.is_grace(name):
                 groups.append((self.place[name], [self.notes[name]]))
@@ -1466,8 +1466,10 @@ class Document:
             now = next((n.findtext("stem") for n in notes if n.findtext("stem") in ("up", "down")), None)
             if now is None:                  # 没有写明，就是离中间那条线最远的音决定的
                 from .marks import marks, octaves_at
+                if p not in marked:          # 选了一大片时，每个声部只找一次
+                    marked[p] = marks(self, p)
                 place = m, Fraction(self.event(notes[0].get("id"))[3].start, self.divisions(p, m))
-                middle = self.clef(p, m, staff_of(notes[0])) + 4 + 7 * octaves_at(marks(self, p), staff_of(notes[0]), place)
+                middle = self.clef(p, m, staff_of(notes[0])) + 4 + 7 * octaves_at(marked[p], staff_of(notes[0]), place)
                 far = [STEPS.index(step) + 7 * octave - middle for step, _, octave in map(pitch_of, notes)]
                 now = "up" if -min(far) > max(far) else "down"
             for note in notes:

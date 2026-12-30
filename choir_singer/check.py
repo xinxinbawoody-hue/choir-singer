@@ -21,6 +21,30 @@ def _range(name):
     return next(((low, high) for words, low, high in RANGES if re.search(words, name, re.I)), None)
 
 
+def reach(lines, more=0):
+    """整首移 more 个半音以后，每条线够不够得着：[(line, 低几个半音, 高几个半音)]，都是 0 就唱得到。认不出是哪个声部的不算。"""
+    found = []
+    for line in lines:
+        limits, midis = _range(line.whole), [n.midi + more for n in line.notes]
+        if limits and midis:
+            found.append((line, max(limits[0] - min(midis), 0), max(max(midis) - limits[1], 0)))
+    return found
+
+
+def best_shift(lines, most=6):
+    """整首移高或移低几个半音最好唱：唱不到的音最少，一样好就移得最少。0 是不用移。"""
+    def bad(more):
+        beyond = 0
+        for line in lines:
+            limits = _range(line.whole)
+            if limits:
+                for n in line.notes:
+                    out = max(limits[0] - n.midi - more, n.midi + more - limits[1])
+                    beyond += max(out, 0) * (n.end - n.start)
+        return round(beyond, 3), abs(more)
+    return min(range(-most, most + 1), key=bad)
+
+
 def too_high(document):
     """男声写成普通的高音谱号，又高得唱不到：多半是谱号下面漏了一个小 8，要低八度唱。返回这样的声部是第几个。"""
     found = []
