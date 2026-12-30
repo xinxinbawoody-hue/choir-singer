@@ -5,7 +5,7 @@ import customtkinter as ctk
 import numpy as np
 import skia
 
-from . import heading, i18n, jianpu, playhead
+from . import heading, i18n, jianpu, playhead, rehearse
 from .drawing import _image, _rgb
 from .i18n import t
 from .system import CTRL, Picture, density, turned
@@ -81,12 +81,12 @@ class Numbers:
     def refresh(self):
         """谱子、纸、字体变了就重新排；没变就什么都不做，所以可以随时叫。"""
         app = self.app
-        key = app.document, app.document.version, app.paper, app.fonts, app.spacing.air, i18n.current, shade(NOTES), heading.called(), tuple(
+        key = app.document, app.document.version, app.paper, app.fonts, app.spacing.air, i18n.current, shade(NOTES), heading.called(), app.work.mine, tuple(
             heading.font_of(place, app.fonts) for place in ("title", "people"))
         if key == self.key:
             return
         self.key = key
-        self.pages = jianpu.of_app(app, shade(NOTES))
+        self.pages = jianpu.of_app(app, shade(NOTES), rehearse.parts(app), shade(CARD))
         self.path = playhead.trace(self.pages, app.score.times)
         self.starts = [x[0] for x in self.path]
         self.draw()

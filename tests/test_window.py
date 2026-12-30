@@ -17,6 +17,7 @@ from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
 from choir_singer.marks import marks
+from choir_singer import pack
 from choir_singer.mixer import SR, Track
 from choir_singer.timeline import ROW
 
@@ -583,6 +584,18 @@ class WindowTest(unittest.TestCase):
         panel.destroy()
         self.wait(lambda: False, .1)
         self.assertFalse(app.staff.canvas.find_withtag("sung"))
+
+    def test_practice_pack(self):
+        """还没有演唱：每个声部一份五线谱 PDF，勾了简谱就再加一份。"""
+        app = self.app
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder) / "pack"
+            picked = pack.voices(app)[:2]
+            with mock.patch("choir_singer.pack.ask", return_value=(home, True, picked, True)):
+                app.export_pack()
+                self.assertTrue(self.wait(lambda: not app.working and home.exists() and len(list(home.iterdir())) == 4, 30))
+            self.wait(lambda: False, .3)
+            self.assertTrue(all(x.read_bytes().startswith(b"%PDF") for x in home.iterdir()))
 
 
 if __name__ == "__main__":
