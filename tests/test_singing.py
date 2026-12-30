@@ -406,7 +406,7 @@ class PlayingTest(unittest.TestCase):
             voice.volume = volume
             self.mixer.balance(how)
             self.assertGreater(level(voice), 1.9 * level(piano_track))
-            loudest = max(np.abs(self.mixer._practice(how, at, SR)).max() for at in range(0, self.mixer.length, SR))
+            loudest = max(np.abs(self.mixer.part(how, at, SR)).max() for at in range(0, self.mixer.length, SR))
             self.assertAlmostEqual(float(loudest), .89, places=3)
 
     def test_voices_sound_equally_loud(self):

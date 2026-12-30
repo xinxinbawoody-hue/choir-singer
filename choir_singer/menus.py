@@ -76,6 +76,13 @@ HELP = (
         "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。",
         "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”；要给 DAW 或者钢琴软件用，选“导出 MIDI”。")),
     ("底栏", ("“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。",)),
+    ("合唱排练", (
+        "点工具栏右边的“排练”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡，播放时也变轻。别的声部多响可以拖着调。",
+        "“导出 → 练习包”：每个声部一个 MP3 和一个 PDF，自己的声部突出，一次全部存好，可以直接发给合唱团。",
+        "“导出 → 练习视频”：谱子跟着歌声往下走，存成 MP4，可以是完整的合唱，也可以突出一个声部。",
+        "同一个小窗口里可以放慢（音高不变）、循环选中的几小节、播放以前给起音（从低到高，选了自己的声部就只给自己的）、打节拍、横着翻页。这些都不改谱子，也不进导出的音频。",)),
+    ("翻页", (
+        "“视图 → 横着一页一页翻”（F8）：纸从左往右摆，一次看见整页，窗口够宽就并排放两页。播放到下一页会自己翻过去；自己翻用 PageUp、PageDown 或滚轮。再选一次就回到从上往下。",)),
     ("音量", ("点“音量控制”（或按 F10），右边会出现每个声部的音量、静音 M、独奏 S、人数和声音。再点一次收起来。",)),
     ("播放", ("空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。",
             "写谱子停手一会儿，后台就自己开始唱，唱好一句换上一句；演唱的时候也能播放、能改谱子，还没唱好的地方是简单音色，改过的地方最后会补唱。不想要就在“播放”菜单里关掉。",
@@ -87,10 +94,12 @@ def exports(app):
     """所有能导出的东西。“文件”菜单和右下角的“导出”按钮用的是同一份。"""
     ready = any(row.recipe for row in app.rows)
     items = [(t("导出音频…") if ready else t("导出音频…（要先演唱）"), "Ctrl+E", app.export_audio if ready and not app.working else None),
+             (t("导出练习包（每个声部的 MP3 和 PDF）…"), "", None if app.working else app.export_pack),
+             (t("停止做视频"), "", app.stop_export) if app.working and not app.work.singing else (t("导出练习视频（MP4）…"), "", None if app.working else app.export_video),
              (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("导出图片（PNG）…"), "", app.export_png),
              (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), (t("导出 MIDI（全部声部）…"), "", app.export_midi),
              *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
-    return [(name, key, None if app.blocked else action) for name, key, action in items]
+    return [(name, key, action if action == app.stop_export or not app.blocked else None) for name, key, action in items]
 
 
 def _contents(app):
@@ -155,13 +164,15 @@ def _contents(app):
                 (tick(app.shown["bottom"] and app.shown["effects"], t("底栏里的效果和音准")), "", lambda: app.toggle_shown("effects")),
                 (tick(app.shown["bottom"] and app.shown["words"], t("最底下的说明文字")), "", lambda: app.toggle_shown("words")), None,
                 (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
-                (t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
+                (tick(app.staff.sideways, t("横着一页一页翻（像翻书）")), "F8", lambda: app.staff.set_sideways(not app.staff.sideways) if app.view == "staff" else None),
+                (t("看见整页") if app.staff.sideways else t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
                 (t("谱子上的字体…"), "", app.choose_fonts if editing else None), (t("间距和字号（字间距、行距）…"), "", (lambda: spacing.show(app)) if editing else None), None, t("外观"),
                 *((tick(app.look == look, t(name)), "", lambda look=look: app.choose_look(look)) for look, name in LOOKS)]),
             (t("播放"), [(t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.blocked, [
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,
                 (t("上一小节"), "", lambda: app.skip_bar(-1)), (t("下一小节"), "", lambda: app.skip_bar(1)),
                 (t("回到光标"), "", app.find_playhead),
+                (tick(bool(app.work.mine), t("合唱排练（选自己的声部）…")), "", app.open_rehearsal),
                 (tick(app.looping, t("循环选中的一段")), "", app.toggle_loop), None,
                 (tick(app.clicking, t("节拍器")), "", app.toggle_clicks)]) + only(idle, [
                 *((tick(on, t(words)), "", lambda row=row, change=change: change(row)) for row in app.rows[:] if has_pedal(row.line)
@@ -170,6 +181,7 @@ def _contents(app):
                   for row in app.rows if row.line.own and has_pedal(row.line)),
                 *([(t("钢琴高级选项…"), "", app.piano_options)] if any(has_pedal(row.line) for row in app.rows) else []),
                 (tick(app.eager, t("写谱子时在后台演唱")), "", app.toggle_eager),
+                (tick(app.pitching, t("播放以前给起音")), "", app.toggle_pitching),
                 (tick(app.counting, t("播放以前先数一小节")), "", app.toggle_counting), None, t("放慢练习"),
                 *((tick(round(app.player.speed * 100) == k, f"{k}%"), "", lambda k=k: app.set_speed(k)) for k in (100, 90, 80, 70, 60, 50))]))]
     return found + [(t("帮助"), [(t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]

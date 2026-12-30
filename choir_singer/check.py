@@ -84,6 +84,9 @@ def problems(score, document):
                 "{count} 个音太高了，最高到 {note}，一般唱到 {limit}" if high else "{count} 个音太低了，最低到 {note}，一般唱到 {limit}")
             add(run[0].start, name, t(words, count=len(run), note=pitch_name(worst), limit=pitch_name(limits[high])), run[0].ref,
                 bars[0] if bars[0] == bars[1] else f"{bars[0]}–{bars[1]}")
+    for at, end, high, low, first in _crossings(score):
+        add(at, low.whole, t("比上面的{name}还高（{own} 和 {other}），两个声部交叉了", name=high.whole, own=pitch_name(first[1].midi), other=pitch_name(first[0].midi)),
+            first[1].ref, _bars(score, place(at), place(end)))
     last = len(score.meters) - 1
     for k, (at, length, sign) in enumerate(score.meters):
         if not sign:
@@ -94,6 +97,37 @@ def problems(score, document):
         elif length < full - 1e-6 and 0 < k < last and not _split(score.meters, k, full):
             add(now, "", t("这一小节比拍号短，少了 {beats} 拍", beats=f"{full - length:g}"))
     return sorted(found, key=lambda x: x[0])
+
+
+def _bars(score, first, last):
+    return score.bars[first][1] if first == last else f"{score.bars[first][1]}–{score.bars[last][1]}"
+
+
+def _crossings(score):
+    """下面的声部唱得比上面的还高的地方：[(从几秒, 到几秒, 上面的线, 下面的线, 差得最多的两个音)]。隔得近的合在一起。
+    只比相邻的、都认得出是哪个声部、而且本来就该一高一低的；碰一下就过去的不算。"""
+    lines, found = [line for line in score.lines if not line.piano and line.notes and _range(line.whole)], []
+    for high, low in zip(lines, lines[1:]):
+        if high.whole == low.whole or _range(high.whole)[1] <= _range(low.whole)[1]:
+            continue
+        k, spans = 0, []
+        for n in low.notes:
+            while k < len(high.notes) and high.notes[k].end <= n.start + 1e-3:
+                k += 1
+            j = k
+            while j < len(high.notes) and high.notes[j].start < n.end - 1e-3:
+                above = high.notes[j]
+                begin, end = max(n.start, above.start), min(n.end, above.end)
+                if n.midi > above.midi and end - begin > .12:
+                    if spans and begin - spans[-1][1] < 4:
+                        old = spans[-1]
+                        worst = max(old[2], (above, n), key=lambda pair: pair[1].midi - pair[0].midi)
+                        spans[-1] = old[0], end, worst
+                    else:
+                        spans.append((begin, end, (above, n)))
+                j += 1
+        found += [(begin, end, high, low, pair) for begin, end, pair in spans]
+    return found
 
 
 def _runs(notes, bar):

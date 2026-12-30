@@ -2,7 +2,6 @@
 import time
 import tkinter as tk
 import unicodedata
-from bisect import bisect_right
 from dataclasses import replace
 from fractions import Fraction
 from functools import lru_cache
@@ -15,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, fonts, ghost, heading, layers, measures, pedal, pickup, repeats
+from . import chords, clefs, fonts, ghost, heading, layers, measures, pedal, pickup, playhead, rehearse, repeats, settings
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -34,6 +33,7 @@ from .system import CTRL, Picture, alone, density, own_clicks, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, NOTES, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
 LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
+TURN = .32                                   # 翻一页用多久（秒）
 FRAME, EASE = 1 / 75, .05                    # 放大缩小的动画：一帧多久，多久走完剩下的六成（秒）
 MARGIN = 18                                  # 纸和纸之间、纸和窗口边之间留多少空
 LENGTHS = ["whole", "half", "quarter", "eighth", "16th", "32nd"]
@@ -80,7 +80,10 @@ class StaffView:
         self.word = None                     # 按住了歌词：((音, 第几段), 按在多高的地方, 一起挪哪些音的歌词, 往下拖了几格)
         self.among = None                    # 按下的是选中的好几个音里的哪一个
         self.picked = self.pull = None       # 选中的记号：(记号, 第几页, 画面上的位置)；正在拖它的哪一头
+        self.mine = set()                    # 合唱排练时自己是谱子里哪几个声部
         self.shown_width, self.following = 0, True
+        self.sideways = bool(settings.get("sideways"))      # 纸从左往右摆，像翻书一样
+        self.turning = None                  # 正在翻页：(定时, 翻到哪里)
         self.path, self.starts = [], []      # 播放光标走的路：[(秒, 页, 行, x)]
 
         self.frame = ctk.CTkFrame(parent, fg_color="transparent")
@@ -134,6 +137,8 @@ class StaffView:
         self._explain(self.side_button, t("打开或收起右边的音量、静音、独奏、人数和声音"), "F10").pack(side="right")
         self.bottom_button = self.app._button(tools, t("底栏"), lambda: self.app.toggle_shown("bottom"), width=60)
         self._explain(self.bottom_button, t("打开或收起最下面的演唱和播放那几行"), "F9").pack(side="right", padx=(0, 8))
+        self.rehearse_button = self.app._button(tools, t("排练"), self.app.open_rehearsal, width=60)
+        self._explain(self.rehearse_button, t("合唱排练：选自己的声部，它会突出来，别的变淡变轻；还可以放慢、循环、给起音"), "").pack(side="right", padx=(0, 8))
         self.about = ctk.CTkLabel(tools, text="", font=self.app._font(12), text_color=SOFT, anchor="w")
         self.about.pack(side="left", padx=(14, 8), fill="x", expand=True)
         tools.bind("<Configure>", lambda e: self._fit_tools(tools, e.width), add="+")
@@ -184,20 +189,20 @@ class StaffView:
         c.bind("<Double-Button-1>", self._double)
         c.bind("<Motion>", self._hover)
         c.bind("<Leave>", lambda e: c.delete("ghost"))
-        c.bind("<MouseWheel>", lambda e: self._scroll("scroll", round(-turned(e) * .8), "units"))
+        c.bind("<MouseWheel>", lambda e: self._wheel(round(-turned(e) * .8)))
         c.bind("<Shift-MouseWheel>", lambda e: self._scroll_across("scroll", round(-turned(e) * .8), "units"))
         c.bind(f"<{CTRL}-MouseWheel>", lambda e: self.set_zoom(1.15 ** (turned(e) / 120), (e.x, e.y)))
         for button, step in ((4, -90), (5, 90)):
-            c.bind(f"<Button-{button}>", lambda e, step=step: self._scroll("scroll", step, "units"))
+            c.bind(f"<Button-{button}>", lambda e, step=step: self._wheel(step))
             c.bind(f"<{CTRL}-Button-{button}>", lambda e, step=step: self.set_zoom(1.15 if step < 0 else 1 / 1.15, (e.x, e.y)))
         for keys, action in {
             "<Up>": lambda: self.move(semitones=1), "<Down>": lambda: self.move(semitones=-1),
             f"<{CTRL}-Up>": lambda: self.move(octaves=1), f"<{CTRL}-Down>": lambda: self.move(octaves=-1),
             "<Left>": lambda: self.step(-1), "<Right>": lambda: self.step(1),
             "<Shift-Left>": lambda: self.step(-1, True), "<Shift-Right>": lambda: self.step(1, True),
-            "<Prior>": lambda: self._scroll("scroll", -self.canvas.winfo_height() + 60, "units"),
-            "<Next>": lambda: self._scroll("scroll", self.canvas.winfo_height() - 60, "units"),
-            f"<{CTRL}-Home>": lambda: self._scroll("moveto", 0), f"<{CTRL}-End>": lambda: self._scroll("moveto", 1),
+            "<Prior>": lambda: self.turn(-1),
+            "<Next>": lambda: self.turn(1),
+            f"<{CTRL}-Home>": lambda: self._to_end(0), f"<{CTRL}-End>": lambda: self._to_end(1),
             "<Delete>": self.delete, "<BackSpace>": self.delete,
             "<Return>": self.toggle_break, "<Escape>": self._escape,
         }.items():
@@ -224,7 +229,7 @@ class StaffView:
     def _spot_at(self, event):
         """鼠标下面的音：编号，没有就是 None。同时返回点在哪一页、哪一行。"""
         x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
-        i = self._page_at(y)
+        i = self._page_at(y, x)
         if i is None:
             return None, None, None
         page, y = self.pages[i], y - self.pages[i].top
@@ -389,8 +394,8 @@ class StaffView:
         plain, blue = self.blue.get(place, (None, None))
         below = page.top + page.systems[place[1]].top - begin * self.drawn
         picture = paint(((right - left) * n, (low - high) * n), shade(CARD), self._tinted_sheets(left, high, n), [
-            (blue if plain is drawing else drawing, -left * n, (below - high) * n, self.drawn * n),
-            (Drawing(None, [], color, (None, made, (f, 0, 0, 0, f, 0, 0, 0, 1), ())), (x - left) * n, (top - high) * n, n)], self.app.fonts)
+            (blue if plain is drawing else drawing, (page.left - left) * n, (below - high) * n, self.drawn * n),
+            (Drawing(None, [], color, (None, made, (f, 0, 0, 0, f, 0, 0, 0, 1), ())), (x - left) * n, (top - high) * n, n)], self.app.fonts, veils=self._veils(left, high, n))
         self.under = Picture(picture, c)
         c.create_image(left, high, image=self.under, anchor="nw", tags="ghost")
         c.tag_raise("fresh")
@@ -419,7 +424,7 @@ class StaffView:
     def _word_at(self, event):
         """鼠标下面的歌词属于哪个音、是第几段：(音, 段)。"""
         x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
-        i = self._page_at(y)
+        i = self._page_at(y, x)
         if i is None:
             return None
         page, g = self.pages[i], self.gap
@@ -545,8 +550,8 @@ class StaffView:
     def _name_at(self, event):
         """点在五线谱左边的声部名字上：是第几个声部。"""
         x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
-        i = self._page_at(y)
-        if i is None or x < 0:
+        i = self._page_at(y, x)
+        if i is None or x < self.pages[i].left:
             return None
         y -= self.pages[i].top
         for r, system in enumerate(self.pages[i].systems):
@@ -814,14 +819,14 @@ class StaffView:
             self.tinted = key, drawing.altered(lambda pieces, _: [replace(p, color=shade(ACCENT)) if k in chosen else p for k, p in enumerate(pieces)])
         self.blue[place] = self.rows[place][0], self.tinted[1]
         picture = paint(((right - left) * n, (bottom - top) * n), shade(CARD), self._tinted_sheets(left, top, n), [
-            (self.tinted[1], -left * n, (page.top + page.systems[r].top - begin * self.drawn - top) * n, self.drawn * n)], self.app.fonts)
+            (self.tinted[1], (page.left - left) * n, (page.top + page.systems[r].top - begin * self.drawn - top) * n, self.drawn * n)], self.app.fonts, veils=self._veils(left, top, n))
         self.patches = self.patches[-60:] + [Picture(picture, self.canvas)]
         self.canvas.create_image(left, top, image=self.patches[-1], anchor="nw", tags="mark")
 
     def _tinted_sheets(self, left, top, n):
         """选中的小节的底色，给 paint 用。"""
         color = blend(shade(CARD), shade(ACCENT), .14)
-        return [(*(round(v * n) for v in box), color, color) for box in self._tints(left, top)]
+        return self._bright(left, top, n) + [(*(round(v * n) for v in box), color, color) for box in self._tints(left, top)]
 
     def _pieces_in(self, place, kind, box):
         """画在 box（画布上的位置）里的这种符号：[第几个 Piece]。"""
@@ -832,7 +837,7 @@ class StaffView:
         page, found = self.pages[i], []
         for k, p in enumerate(pieces):
             if p.kind == kind and p.shape == "glyph":
-                x = (a * p.numbers[0] + dx) * self.drawn
+                x = page.left + (a * p.numbers[0] + dx) * self.drawn
                 y = page.top + page.systems[r].top + (b * p.numbers[1] + dy - begin) * self.drawn
                 if box[0] <= x <= box[2] and box[1] <= y <= box[3]:
                     found.append(k)
@@ -1149,7 +1154,7 @@ class StaffView:
     def _mark_at(self, event):
         """鼠标下面的记号：(记号, 第几页, 画的时候的位置)。"""
         x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
-        i = self._page_at(y)
+        i = self._page_at(y, x)
         if i is None:
             return None
         page, g = self.pages[i], self.gap
@@ -1354,7 +1359,7 @@ class StaffView:
         """拖线的一头：线跟着鼠标走，竖的虚线是松手以后停的地方，也就是最近的音或拍子。"""
         end, (mark, was, drawn) = self.pull[0], self.picked
         x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
-        i = self._page_at(y)
+        i = self._page_at(y, x)
         i = was if i is None else i
         page = self.pages[i]
         row = min(range(len(page.systems)), key=lambda r: max(page.systems[r].top - (y - page.top), y - page.top - page.systems[r].bottom - 6 * self.gap, 0))
@@ -1483,10 +1488,10 @@ class StaffView:
         faces, drawn = {place: heading.font_of(place, self.app.fonts) for place in ("title", "people")}, {}
         for x, y, size, side, words, bold, place in heading.spots(self.titles[1], page.width / f, air[0],
                                                                      lambda words, size: width_of(words, size, faces["people"])):
-            self.heads.append(("text", (x * f, page.top + (y + .34 * size) * f), shade(NOTES), "", 0, (words, size * f, side, faces[place], bold)))
+            self.heads.append(("text", (page.left + x * f, page.top + (y + .34 * size) * f), shade(NOTES), "", 0, (words, size * f, side, faces[place], bold)))
             key = words, size * f * n, faces[place], bold, shade(NOTES), shade(CARD)
             drawn[key] = self.headed.get(key) or Picture(picture_of(*key), c)
-            c.create_image(x * f + {"start": -2, "end": 2}.get(side, 0), page.top + y * f, image=drawn[key], tags="title",
+            c.create_image(page.left + x * f + {"start": -2, "end": 2}.get(side, 0), page.top + y * f, image=drawn[key], tags="title",
                            anchor={"start": "w", "middle": "center", "end": "e"}[side])
         self.headed = drawn                  # 没变的下次不用再画
 
@@ -1574,6 +1579,44 @@ class StaffView:
         things = [y + .5 * g for x, y, row in page.spots.values() if row == r] + [m[6] for m in page.marks if m[1] == r and m[0] != "extend"]
         low = max([bottom + 1.5 * g] + [y for y in things if y > bottom and (below is None or y < below - 2 * g)]) + 1.6 * g
         return page.top + (low if below is None else min(low, below - 1.5 * g))
+
+    # ---------- 合唱排练 ----------
+    def show_mine(self):
+        """换了自己的声部：谱子重新涂一遍。"""
+        self.mine = rehearse.parts(self.app) if self.app.score else set()
+        if self.pages and not self.away:
+            self._show(repaint=True)
+
+    def _bands(self):
+        """自己的声部在画布上占哪里：[(第几页, 左, 右, 这一行谱的上边, 下边, [(上, 下)])]，没在排练是空的。"""
+        if not self.mine or not self.app.score:
+            return
+        document, g = self.app.document, self.gap
+        table = [p for p in range(len(document.parts)) for _ in range(document.staves(p))]
+        for i, page in enumerate(self.pages):
+            if not self.glide and not self._in_sight(i):
+                continue
+            for r in range(len(page.systems)):
+                found = rehearse.bands(page, r, table, self.mine, g)
+                if found:
+                    yield i, page.left + 1, page.left + page.width - 1, *rehearse.reach(page, r, g), found
+
+    def _bright(self, left, top, n=1):
+        """自己的声部下面垫一条浅浅的颜色，给 paint 用。"""
+        color = blend(shade(CARD), shade(ACCENT), .07)
+        return [(*(round(v * n) for v in (x0 - left, self.pages[i].top + a - top, x1 - left, self.pages[i].top + b - top)), color, color)
+                for i, x0, x1, _, _, found in self._bands() for a, b in found]
+
+    def _veils(self, left, top, n=1):
+        """别的声部上面蒙的纸色，给 paint 用。"""
+        made = []
+        for i, x0, x1, high, low, found in self._bands():
+            at = high
+            for a, b in found + [(low, low)]:
+                if a > at:
+                    made.append((*(round(v * n) for v in (x0 - left, self.pages[i].top + at - top, x1 - left, self.pages[i].top + a - top)), shade(CARD), .62))
+                at = max(at, b)
+        return made
 
     # ---------- 小节、拍号和调号 ----------
     def add_measure(self):
@@ -1916,7 +1959,7 @@ class StaffView:
                 self._fit()
                 self.drawn = self.scale
                 self.engrave_soon(1)
-        elif self.pages and not self.away and not self.zooming:       # 只是变高变矮：纸的大小没变，不用重画
+        elif self.pages and not self.away and not self.zooming and not self.sideways:       # 只是变高变矮：纸的大小没变，不用重画
             c = self.canvas
             left, _, right, _ = map(float, c.cget("scrollregion").split())
             c.configure(scrollregion=(left, 0, right, max(self.pages[-1].top + self.pages[-1].height + MARGIN * self.s, event.height)))
@@ -1931,9 +1974,37 @@ class StaffView:
         elif self.zoom is not None:
             self._zoom_to(self.zoom * self.s, at)
 
+    def set_sideways(self, on):
+        """纸从左往右摆，一次看见整页，播放时像翻书一样翻；或者还是从上往下摆。"""
+        if on == self.sideways:
+            return
+        self.close_entry()
+        self._land()
+        held = self._one() or self._middle()
+        self.sideways = on
+        settings.put("sideways", on)
+        self.zoom = self.app.staff_zoom = None
+        if self.zooming:
+            self.canvas.after_cancel(self.zooming)
+            self.zooming = None
+        self._fit()
+        if not self.pages or self.away:
+            return
+        self._land()
+        if self.zooming:
+            self.canvas.after_cancel(self.zooming)
+        self._rescale(self.zoom_at)
+        if held and self._page_of(held) is not None:
+            i = self._page_of(held)
+            self._go_to_system(i, self.pages[i].spots[held][2])
+
     def _fitting(self, width):
         """宽 width 的纸放大多少，正好和窗口一样宽。窗口很宽时，也不会比 A4 纸的 1.3 倍还大。"""
-        return min(self.shown_width - 2 * MARGIN * self.s, 1.3 * self.s * max(width, 1239)) / width
+        most = min(self.shown_width - 2 * MARGIN * self.s, 1.3 * self.s * max(width, 1239)) / width
+        if self.sideways:                    # 横着摆：一整页从上到下都看得见
+            across, down = self.app.paper.units
+            most = min(most, max(self.canvas.winfo_height() - 2 * MARGIN * self.s, 100) / (width * down / across))
+        return most
 
     @property
     def away(self):
@@ -2097,7 +2168,7 @@ class StaffView:
         self._stack()
         if held and (i := self._page_of(held[0])) is not None:
             page = self.pages[i]
-            self._look_at(y=page.top + page.spots[held[0]][1] - held[1])
+            self._look_at(self._spread(i) if self.sideways else None, page.top + page.spots[held[0]][1] - held[1])
         self._trace()
         for i, page in enumerate(pages):     # 一次全要来，翻页时就不用等；看得见的先要
             for r in range(len(page.systems)):
@@ -2119,14 +2190,79 @@ class StaffView:
         name = self._one()
         if name is None or name not in notes or not self._visible(name):
             middle = c.canvasy(c.winfo_height() / 2)
-            i = self._page_at(middle)
+            i = self._middle_page()
             name = min((n for n in self.pages[i].spots if n in notes), default=None,
                        key=lambda n: abs(self.pages[i].top + self.pages[i].spots[n][1] - middle)) if i is not None else None
         i = self._page_of(name) if name else None
         return (name, self.pages[i].top + self.pages[i].spots[name][1] - c.canvasy(0)) if i is not None else None
 
+    def _middle_page(self):
+        """画面中间是第几页，没有就是 None。"""
+        c = self.canvas
+        return self._page_at(c.canvasy(c.winfo_height() / 2), c.canvasx(c.winfo_width() / 2 - MARGIN * self.s))
+
+    def _middle(self):
+        """画面中间那一页最上面看得见的一个音。"""
+        i, notes = self._middle_page() if self.pages else None, self.app.document.notes if self.app.document else {}
+        spots = self.pages[i].spots if i is not None else {}
+        low = self.canvas.canvasy(0) - self.pages[i].top if spots else 0
+        return min((n for n in spots if n in notes and spots[n][1] >= low), key=lambda n: spots[n][1:0:-1] + (spots[n][0],), default=None)
+
+    def _abreast(self, width=None):
+        """横着摆的时候，窗口里并排放得下几页。"""
+        margin = MARGIN * self.s
+        return max(int((self.canvas.winfo_width() - margin + 1) // ((width or self.pages[0].width) + margin)), 1)
+
+    def _spread(self, i):
+        """横着摆的时候，要看第 i 页，画面的左边在哪里。并排的几页一起翻，像翻书一样。"""
+        return self._spreads(self.pages[0].width, self._abreast(), i)
+
+    def _spreads(self, width, n, i):
+        step, wide = width + MARGIN * self.s, self.canvas.winfo_width()
+        most = min(n, len(self.pages))       # 只有一页的谱子放在正中间
+        return i // n * n * step - max((wide - most * step + MARGIN * self.s) / 2, MARGIN * self.s)
+
+    def _span(self, width):
+        """横着摆的时候，所有的纸从哪里到哪里（连两边的空）。"""
+        n = self._abreast(width)
+        first, last = self._spreads(width, n, 0), self._spreads(width, n, max(len(self.pages) - 1, 0))
+        return first, max(last + self.canvas.winfo_width(), len(self.pages) * (width + MARGIN * self.s))
+
+    def _lay_across(self):
+        """把纸从左往右摆好。"""
+        c, margin = self.canvas, MARGIN * self.s
+        high, width = c.winfo_height(), self.pages[0].width
+        for k, page in enumerate(self.pages):
+            page.slide(k * (width + margin))
+            page.top = max((high - page.height) / 2, margin)
+        left, right = self._span(width)
+        c.configure(scrollregion=(left, 0, right, max(high, self.pages[0].height + 2 * margin)))
+        if right - left > c.winfo_width() + 1:
+            self.across.grid(row=2, column=0, sticky="ew", padx=(12, 0))
+        else:
+            self.across.grid_forget()
+        self.shown = None
+
     def _stack(self):
-        """把一页一页的纸从上往下摆好。"""
+        """把一页一页的纸从上往下摆好，或者从左往右摆好。"""
+        self._stop_turning()
+        before = [page.left for page in self.pages]
+        if self.sideways and self.pages:
+            self._lay_across()
+        else:
+            for page in self.pages:
+                page.slide(0)
+            self._lay_down()
+        moved = [page.left - left for page, left in zip(self.pages, before)]
+        if any(moved):
+            self.path = [(when, p, r, x + (moved[p] if p < len(moved) else 0)) for when, p, r, x in self.path]
+            self.beats = {}
+            if self.picked and self.picked[1] < len(moved):
+                mark, i, drawn = self.picked
+                d = moved[i]
+                self.picked = mark, i, (*drawn[:3], drawn[3] + d, drawn[4], drawn[5] + d, drawn[6])
+
+    def _lay_down(self):
         c, margin = self.canvas, MARGIN * self.s
         at = margin
         for page in self.pages:
@@ -2156,7 +2292,7 @@ class StaffView:
         if {placed[n][1] for n in new.spots if n in placed} - set(page.bars[r]):         # 挤进了旁边一行的小节：要整份重排
             self.engrave_soon()
             return
-        page.replace(r, new.resize(page.scale))
+        page.replace(r, new.resize(page.scale).slide(page.left))
         self.beats = {}
         self._find_picked()
         self.rows[place] = drawing, page.systems[r].top / page.scale - down
@@ -2183,7 +2319,8 @@ class StaffView:
 
     def _in_sight(self, i):
         c, page = self.canvas, self.pages[i]
-        return page.top < c.canvasy(c.winfo_height()) and page.top + page.height > c.canvasy(0)
+        return page.top < c.canvasy(c.winfo_height()) and page.top + page.height > c.canvasy(0) and (
+            not self.sideways or page.left < c.canvasx(c.winfo_width()) and page.left + page.width > c.canvasx(0))
 
     def _show(self, fresh=False, spare=0, repaint=False):
         """把看得见的那一块画出来。翻到别处、改了大小或者谱子变了（fresh）才要重画。spare 是下面多画多高。"""
@@ -2197,16 +2334,16 @@ class StaffView:
             for i, page in enumerate(self.pages):
                 if not self._in_sight(i):
                     continue
-                y = page.top - top
-                sheets.append((round(-left), round(y), round(page.width - left), round(y + page.height), shade(CARD), shade(EDGE)))
+                x, y = page.left - left, page.top - top
+                sheets.append((round(x), round(y), round(x + page.width), round(y + page.height), shade(CARD), shade(EDGE)))
                 for r, system in enumerate(page.systems):
                     if (i, r) in self.rows and y + system.top - 90 * self.drawn < high and y + system.bottom + 150 * self.drawn > 0:
                         drawing, begin = self.rows[i, r]
-                        rows.append((drawing, -left, y + system.top - begin * self.drawn, self.drawn))
+                        rows.append((drawing, x, y + system.top - begin * self.drawn, self.drawn))
             n = density()                    # 高清屏上，一个点要画 n 个像素
             picture = paint((wide * n, high * n), shade(PAGE), [(*(v * n for v in box), *colors) for *box, colors in
                                                                ((*sheet[:4], sheet[4:]) for sheet in sheets)] + self._tinted_sheets(left, top, n),
-                            [(drawing, x * n, y * n, scale * n) for drawing, x, y, scale in rows], self.app.fonts)
+                            [(drawing, x * n, y * n, scale * n) for drawing, x, y, scale in rows], self.app.fonts, veils=self._veils(left, top, n))
             if self.photo is None or self.photo.size != picture.size:
                 self.photo = Picture(picture, c)
                 c.delete("sheet")
@@ -2337,6 +2474,7 @@ class StaffView:
             return
         i, x, y = anchor or self._anchor(at)
         i, x, y = min(i, len(self.pages) - 1), x * factor, y * factor
+        whole = self.sideways and self.zoom is None          # 正好看见整页：总是停在一页的开头
         if factor != 1:
             for page in self.pages:
                 page.resize(self.scale)
@@ -2348,25 +2486,76 @@ class StaffView:
             c.delete("fresh")
             self._uncover()
         self._stack()
-        self._look_at(x - at[0], self.pages[i].top + y - at[1])
+        self._look_at(self._spread(i) if whole else self.pages[i].left + x - at[0], self.pages[i].top + y - at[1])
         self._show(fresh=True)
 
     def _anchor(self, at):
         """画面里的 at 那一点在哪一页、那一页的哪里：(第几页, x, 从纸边往下多远)。"""
         c = self.canvas
-        i = self._page_at(c.canvasy(at[1]))
-        i = i if i is not None else min(range(len(self.pages)), key=lambda i: abs(self.pages[i].top - c.canvasy(at[1])))
-        return i, c.canvasx(at[0]), c.canvasy(at[1]) - self.pages[i].top
+        x, y = c.canvasx(at[0]), c.canvasy(at[1])
+        i = self._page_at(y, x)
+        if i is None:
+            i = min(range(len(self.pages)), key=lambda i: abs(self.pages[i].left + self.pages[i].width / 2 - x) if self.sideways else abs(self.pages[i].top - y))
+        return i, x - self.pages[i].left, y - self.pages[i].top
 
     # ---------- 位置 ----------
-    def _page_at(self, y):
-        return next((i for i, p in enumerate(self.pages) if p.top <= y < p.top + p.height), None)
+    def _page_at(self, y, x):
+        return next((i for i, p in enumerate(self.pages) if p.top <= y < p.top + p.height and (not self.sideways or p.left <= x < p.left + p.width)), None)
 
     def _page_of(self, name):
         return next((i for i, p in enumerate(self.pages) if name in p.spots), None)
 
+    def _stop_turning(self):
+        if self.turning:
+            self.canvas.after_cancel(self.turning[0])
+            self.turning = None
+
+    def _turn_to(self, x):
+        """横着翻到 x：纸滑过去，像翻书一样。"""
+        c = self.canvas
+        if self.turning and abs(self.turning[1] - x) < 1:
+            return
+        self._stop_turning()
+        begin, since = c.canvasx(0), time.perf_counter()
+        if abs(begin - x) < 1:
+            return
+
+        def go():
+            part = min((time.perf_counter() - since) / TURN, 1)
+            self._look_at(x=begin + (x - begin) * (1 - (1 - part) ** 3))
+            self.turning = (c.after(max(round(1000 * FRAME) - 6, 1), go), x) if part < 1 else None
+            self._show()
+        go()
+
+    def turn(self, step):
+        """往后（1）或往前（-1）翻一次。竖着摆就是上下滚一屏。"""
+        if not self.sideways or not self.pages:
+            self._scroll("scroll", step * (self.canvas.winfo_height() - 60), "units")
+            return
+        self._land()
+        self.following = False
+        at, n = self.turning[1] if self.turning else self.canvas.canvasx(0), self._abreast()
+        stops = [self._spread(i) for i in range(0, len(self.pages), n)]
+        ahead = [s for s in stops if (s - at) * step > 2]
+        if ahead:
+            self._turn_to(min(ahead) if step > 0 else max(ahead))
+
+    def _wheel(self, amount):
+        """滚轮：竖着摆是上下滚；横着摆、整页都看得见的时候是左右滚。"""
+        flat = self.sideways and self.pages and self.pages[0].height + 2 * MARGIN * self.s <= self.canvas.winfo_height() + 1
+        (self._scroll_across if flat else self._scroll)("scroll", amount, "units")
+
+    def _to_end(self, last):
+        if self.sideways and self.pages:
+            self._land()
+            self._turn_to(self._spread(len(self.pages) - 1 if last else 0))
+            self.following = False
+        else:
+            self._scroll("moveto", last)
+
     def _scroll_across(self, *args):
         self._land()
+        self._stop_turning()
         self.canvas.xview(*args)
         self._show()
         self.following = False
@@ -2382,7 +2571,17 @@ class StaffView:
         if i is None:
             return False
         y = self.pages[i].top + self.pages[i].spots[name][1]
-        return self.canvas.canvasy(0) <= y <= self.canvas.canvasy(self.canvas.winfo_height())
+        return self.canvas.canvasy(0) <= y <= self.canvas.canvasy(self.canvas.winfo_height()) and self._beside(i)
+
+    def _beside(self, i):
+        """横着摆的时候，第 i 页是不是左右都看得见；页比窗口还宽，看得见一点就行。"""
+        if not self.sideways:
+            return True
+        page, c = self.pages[i], self.canvas
+        left, right = c.canvasx(0), c.canvasx(c.winfo_width())
+        if page.width > right - left:
+            return page.left < right and page.left + page.width > left
+        return page.left >= left - 2 and page.left + page.width <= right + 2
 
     def _reveal(self, name):
         i = self._page_of(name)
@@ -2414,12 +2613,17 @@ class StaffView:
     def _look_across(self, x):
         """纸比窗口宽的时候，左右翻到看得见 x 的地方。"""
         c, wide = self.canvas, self.canvas.winfo_width()
+        if self.sideways and self.pages[0].width <= wide:
+            return                           # 整页都看得见
         if not c.canvasx(.04 * wide) <= x <= c.canvasx(.92 * wide):
             self._look_at(x=x - .15 * wide)
             self._show()
 
     def _go_to_system(self, i, r):
         page = self.pages[i]
+        if self.sideways:
+            self._stop_turning()
+            self._look_at(x=self._spread(i))
         self._look_at(y=page.top + page.systems[r].top - 5 * self.gap)
         self._show()
 
@@ -2432,28 +2636,12 @@ class StaffView:
 
     def _trace(self):
         """每个时刻光标应该在哪里。"""
-        times, first = self.app.score.times, {}
-        for i, page in enumerate(self.pages):
-            for name, (x, _, r) in page.spots.items():
-                for at in times.get(name, ()):
-                    key = round(at, 3), i, r
-                    first[key] = min(x, first.get(key, x))
-        self.path = []
-        for (at, i, r), x in sorted(first.items()):
-            if self.path and self.path[-1][0] == at:
-                continue
-            self.path.append((at, i, r, x))
+        self.mine = rehearse.parts(self.app)
+        self.path = playhead.trace(self.pages, self.app.score.times)
         self.starts = [p[0] for p in self.path]
 
     def _place_at(self, seconds):
-        k = bisect_right(self.starts, seconds + 1e-3) - 1
-        if k < 0:
-            return self.path[0][1:] if self.path else None
-        at, i, r, x = self.path[k]
-        after = self.path[k + 1] if k + 1 < len(self.path) else None
-        end, until = (after[3], after[0]) if after and after[1:3] == (i, r) and after[3] > x else (
-            self.pages[i].systems[r].right, after[0] if after else self.app.score.end)
-        return i, r, x + (end - x) * min(max((seconds - at) / max(until - at, .01), 0), 1)
+        return playhead.place_at(self.path, self.starts, self.pages, self.app.score.end, seconds)
 
     def _time_at(self, i, r, x):
         """点在一行谱的 x 位置，是第几秒。"""
@@ -2483,6 +2671,12 @@ class StaffView:
         if not follow or self.entry or self.drag:
             return
         fits = box[1] >= c.canvasy(0) and box[3] <= c.canvasy(c.winfo_height())
+        if self.sideways and not self._beside(i):
+            if self.following:               # 唱到下一页了：翻过去
+                if not fits:
+                    self._look_at(y=page.top + system.top - 5 * g)
+                self._turn_to(self._spread(i))
+            return
         if fits:
             self.following = True
         elif self.following and not (box[1] >= c.canvasy(0) and box[1] < c.canvasy(4 * g)):
@@ -2502,6 +2696,7 @@ class Glide:
         self.anchor, self.begun, self.last = view._anchor(at), view.drawn, time.perf_counter()
         self.over = copied(view._items(), view.app.fonts)
         self.tops = [page.top for page in view.pages]
+        self.lefts = [0] * len(view.pages)
         self.n, c = density(), view.canvas
         self.size = c.winfo_width(), c.winfo_height()
         self.room = np.empty((self.size[1] * self.n, self.size[0] * self.n, 4), np.uint8)
@@ -2511,13 +2706,18 @@ class Glide:
         """现在这么大时，画面左上角在哪里、每一页从哪里开始。和 _stack、_look_at 摆出来的一样。"""
         view, k = self.view, self.scale / self.begun
         (wide, high), margin, tops = self.size, MARGIN * view.s, []
-        at = margin
+        at, sheet, (i, x, y) = margin, view.pages[0].width * k, self.anchor
+        if view.sideways:
+            tall = view.pages[0].height * k
+            tops = [max((high - page.height * k) / 2, margin) for page in view.pages]
+            self.lefts = [p * (sheet + margin) for p in range(len(tops))]
+            first, last = view._span(sheet)
+            left = view._spreads(sheet, view._abreast(sheet), i) if view.zoom is None else min(max(self.lefts[i] + x * k - self.at[0], first), last - wide)
+            return round(left), round(min(max(tops[i] + y * k - self.at[1], 0), max(tall + 2 * margin - high, 0))), tops
         for page in view.pages:
             tops.append(at)
             at += page.height * k + margin
-        sheet = view.pages[0].width * k
         room = max(wide, sheet + 2 * margin)
-        i, x, y = self.anchor
         left = min(max(x * k - self.at[0], (sheet - room) / 2), (sheet + room) / 2 - wide)
         return round(left), round(min(max(tops[i] + y * k - self.at[1], 0), max(at - high, 0))), tops
 
@@ -2526,8 +2726,8 @@ class Glide:
         left, top, tops = self.layout()
         k = self.scale / self.begun
         x, y = left + at[0], top + at[1]
-        i = max((i for i, page_top in enumerate(tops) if page_top <= y), default=0)
-        self.anchor = i, x / k, (y - tops[i]) / k
+        i = max((i for i, begin in enumerate(self.lefts if self.view.sideways else tops) if begin <= (x if self.view.sideways else y)), default=0)
+        self.anchor = i, (x - self.lefts[i]) / k, (y - tops[i]) / k
         return at
 
     def step(self):
@@ -2548,23 +2748,27 @@ class Glide:
         k, (left, top, tops), (wide, high) = self.scale / self.begun, self.layout(), self.size
         sheets, rows, i = [], [], self.anchor[0]
         for p, (page, at) in enumerate(zip(view.pages, tops)):
-            y = at - top
-            if y > high or y + page.height * k < 0:
+            x, y = self.lefts[p] - left, at - top
+            if y > high or y + page.height * k < 0 or x > wide or x + page.width * k < 0:
                 continue
-            sheets.append((*(round(v * n) for v in (-left, y, page.width * k - left, y + page.height * k)), shade(CARD), shade(EDGE)))
+            sheets.append((*(round(v * n) for v in (x, y, x + page.width * k, y + page.height * k)), shade(CARD), shade(EDGE)))
             for r, system in enumerate(page.systems):
                 if (p, r) in view.rows and y + system.top * k - 90 * self.scale < high and y + system.bottom * k + 150 * self.scale > 0:
                     drawing, begin = view.rows[p, r]
                     plain, blue = view.blue.get((p, r), (None, None))
                     drawing = blue if plain is drawing else drawing
-                    rows.append((drawing, -left * n, (y + system.top * k - begin * self.scale) * n, self.scale * n))
+                    rows.append((drawing, x * n, (y + system.top * k - begin * self.scale) * n, self.scale * n))
+        def placed(x0, y0, x1, y1):
+            """画布上的一块地方，这一帧画在哪里。"""
+            p = max((p for p, page in enumerate(view.pages) if (page.left <= x0 if view.sideways else page.top <= y0)), default=0)
+            down, side = tops[p] - top - view.pages[p].top * k, self.lefts[p] - left - view.pages[p].left * k
+            return tuple(round(v * n) for v in (x0 * k + side, y0 * k + down, x1 * k + side, y1 * k + down))
         tint = blend(shade(CARD), shade(ACCENT), .14)
+        sheets += [(*placed(*box), *colors) for *box, a, b in view._bright(0, 0) for colors in [(a, b)]]
         for x0, y0, x1, y1 in view._tints(0, 0):
-            p = max((p for p, page in enumerate(view.pages) if page.top <= y0), default=0)
-            down = tops[p] - top - view.pages[p].top * k
-            sheets.append((*(round(v * n) for v in (x0 * k - left, y0 * k + down, x1 * k - left, y1 * k + down)), tint, tint))
+            sheets.append((*placed(x0, y0, x1, y1), tint, tint))
         picture = paint((wide * n, high * n), shade(PAGE), sheets, rows, view.app.fonts,
-                        (self.over, -left * n, (tops[i] - top - view.pages[i].top * k) * n, k * n), self.room)
+                        (self.over, (self.lefts[i] - left - view.pages[i].left * k) * n, (tops[i] - top - view.pages[i].top * k) * n, k * n), self.room, [(*placed(*box), color, part) for *box, color, part in view._veils(0, 0)])
         self._playhead(left, top, tops, k)
         if self.photo is None:
             self.photo = Picture(picture, c)
@@ -2582,7 +2786,7 @@ class Glide:
         g, system = GAP * self.begun, view.pages[p].systems[r]
         begin = tops[p] - top
         y0, y1 = (max(round((begin + y * k) * n), 0) for y in (system.top - 1.5 * g, system.bottom + 1.5 * g))
-        middle, half = ((x + .5 * g) * k - left) * n, view.s * n
+        middle, half = ((x + .5 * g - view.pages[p].left) * k + self.lefts[p] - left) * n, view.s * n
         for column in range(max(int(middle - half) - 1, 0), min(int(middle + half) + 2, self.room.shape[1])):
             cover = min(column + 1, middle + half) - max(column, middle - half)          # 盖住这一列的多少：慢慢走的时候才不会一格一格地跳
             if cover > 0:

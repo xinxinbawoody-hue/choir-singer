@@ -21,8 +21,8 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, check, draft, exporting, extract, find, fonts, heading, i18n, link, menus, midi, paper, partnames, parts, pedal, piano, popup, reduce,
-               session, settings, spacing, teams, voices, vowel)
+from . import (about, advanced, backup, blank, check, draft, exporting, extract, find, fonts, heading, i18n, link, menus, midi, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
+               session, settings, spacing, teams, video, voices, vowel)
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
@@ -33,7 +33,7 @@ from .headers import WIDTH, Headers, has_pedal
 from .history import History
 from .i18n import Text, t
 from .lyrics import guess_reading, has_latin
-from .mixer import SR, safe_name
+from .mixer import SR, Practice, safe_name
 from .player import BLOCK, Player
 from .popup import Dialog
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
@@ -104,6 +104,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.player, self.on_air = Player(self.mixer), self.work           # on_air：player 里放的是哪一份谱子，不一定是正在看的
         self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
+        self.rehearsal = None                # 开着的“合唱排练”窗口
+        self.pitching = settings.get("pitching") is True         # 播放以前给起音
         self.was_playing = False
         self._build()
         self.drop_target_register(DND_FILES)
@@ -127,6 +129,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             except tk.TclError:              # 最后一个只有 Linux 有
                 pass
         self.bind("<F1>", lambda e: self.show_help())
+        self.bind("<F8>", lambda e: (self.score and self.view == "staff" and self.staff.set_sideways(not self.staff.sideways), "break")[1])
         self.bind("<F9>", lambda e: (self.toggle_shown("bottom"), "break")[1])
         self.bind("<F10>", lambda e: (self.toggle_side(), "break")[1])
         self.bind("<Home>", lambda e: isinstance(self.focus_widget(), tk.Entry) or self.play_from_start())
@@ -980,6 +983,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _park(self):
         """离开现在这一份：改动都读好、记好。正在播放的话接着放。"""
         popup.close(self)
+        if self.rehearsal and self.rehearsal.winfo_exists():
+            self.rehearsal.destroy()
         if self.checking:                    # 里面说的是这一份谱子
             self.checking.destroy()
             self.checking = None
@@ -1309,6 +1314,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 rows[i] = old[name]
         self._split_rows(rows, old)
         self.score, self.rows = score, rows
+        rehearse.refresh(self)
 
     def _split_rows(self, rows, old):
         """一个声部多了或少了一条线（比如写了和弦）：新的行沿用原来的声音和设置，唱过的不用从头再唱。"""
@@ -1721,6 +1727,88 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         paper.save(new)
         self.staff.engrave_soon()
 
+    def _heads(self):
+        """标题和作者写在第一页哪里，给导出用。返回一个函数：收到排好的几页，给出 save_pdf 要的 heads。"""
+        root, air = self.document.root, self.spacing.air
+        faces = {place: heading.font_of(place, self.fonts) for place in ("title", "people")}
+        return lambda pages: [(*spot, faces[place]) for *spot, place in heading.spots(
+            heading.lines(root, air, pages[0][0].height), pages[0][0].width, air[0], lambda words, size: width_of(words, size, faces["people"]))]
+
+    def export_pack(self):
+        """练习包：每个声部的 MP3 和 PDF 一起导出。"""
+        if not self.score or self.working:
+            return
+        self.staff.close_entry()
+        self._settle()
+        chosen = pack.ask(self)
+        if not chosen:
+            return
+        folder, whole, picked = chosen
+        files, names = pack.sounds(folder, whole, picked, self.rows, self._title_of), pack.names(picked, [True] * len(picked))
+        song, size, faces, heads, document = self.work, self.paper.points, self.fonts, self._heads(), self.document
+
+        def finish(pages):
+            """五线谱排好了：先存每个声部的 PDF，再到后台存声音。"""
+            def work():
+                folder.mkdir(parents=True, exist_ok=True)
+                for (name, p, _), (_, pdf) in zip(picked, names):
+                    save_pdf(folder / pdf, pages, size, heads(pages), faces, f"{song.path.stem} {name}", marked=pack.marked(pages, document, {p}))
+                if files:
+                    song.mixer.export(files, lambda fraction: self.messages.put(("progress", (song, fraction, t("正在导出练习包……")))))
+                return "saved", folder / names[0][1]
+            if pages is None:
+                self._busy(False)
+                self.tell(t("五线谱没有排出来"))
+                return
+            self._work(work)
+        self.status.configure(text=t("正在导出练习包……"))
+        self._busy(True)
+        self.staff.print_out(finish)
+        self.staff.engrave_soon()
+
+    def export_video(self):
+        """练习视频：谱子跟着歌声走。"""
+        if not self.score or self.working or not self.mixer.tracks:
+            return
+        self.staff.close_entry()
+        self._settle()
+        chosen = video.ask(self)
+        if not chosen:
+            return
+        (path, part), song, stop, heads, document, score, faces = chosen, self.work, self.stop, self._heads(), self.document, self.score, self.fonts
+        stop.clear()
+
+        def finish(pages):
+            progress = lambda text: lambda fraction: self.messages.put(("progress", (song, fraction, t(text) + f" {fraction:.0%}")))
+
+            def work():
+                if not video.tool():
+                    video.install(progress("正在下载 FFmpeg……"), stop.is_set)
+                mixer = song.mixer
+                mixer.measure()
+                how = Practice([row.track for row in part[2]]) if part else None
+                if how:
+                    mixer.balance(how)
+                block = (lambda at: mixer.part(how, at, SR)) if how else (lambda at: mixer.block(at, SR))
+                film = video.Film(pages, heads(pages), score.times, score.end, faces, pack.marked(pages, document, {part[1]}) if part else ())
+                give_way()
+                video.make(path, film, block, mixer.length, progress("正在做视频……"), stop.is_set)
+                return "saved", path
+            if pages is None:
+                self._busy(False)
+                self.tell(t("五线谱没有排出来"))
+                return
+            self._work(work)
+        self.status.configure(text=t("正在做视频……"))
+        self._busy(True)
+        self.staff.print_out(finish)
+        self.staff.engrave_soon()
+
+    def stop_export(self):
+        """不要这个视频了。"""
+        self.stop.set()
+        self.status.configure(text=t("正在停止……"))
+
     def export_pdf(self):
         """把谱子导出成 PDF，每一页和窗口里看到的一样。"""
         if not self.score or self.working:
@@ -1731,17 +1819,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if not path:
             return
         path = Path(path) if path.lower().endswith(".pdf") else Path(path + ".pdf")
-        document, size, chosen, words = self.document, self.paper.points, self.fonts, heading.read(self.document.root)
-        air, faces = self.spacing.air, {place: heading.font_of(place, chosen) for place in ("title", "people")}
+        size, chosen, words, heads = self.paper.points, self.fonts, heading.read(self.document.root), self._heads()
 
         def finish(pages):
             try:
                 if pages is None:
                     raise OSError(t("五线谱没有排出来"))
-                save_pdf(path, pages, size, [(*spot, faces[place]) for *spot, place in heading.spots(
-                    heading.lines(document.root, air, pages[0][0].height), pages[0][0].width, air[0],
-                    lambda words, size: width_of(words, size, faces["people"]))], chosen,
-                         words["title"].replace("\n", " ") or path.stem, words["composer"].replace("\n", " "))
+                save_pdf(path, pages, size, heads(pages), chosen, words["title"].replace("\n", " ") or path.stem, words["composer"].replace("\n", " "))
             except OSError as e:             # 最常见的是同名的 PDF 正开着
                 messagebox.showerror(t("合唱谱演唱"), t("PDF 没有存成。如果同名的 PDF 正开着，请先关掉它再试。") + f"\n\n{e}")
                 return
@@ -1760,17 +1844,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if not path:
             return
         path = Path(path) if path.lower().endswith(".png") else Path(path + ".png")
-        document, chosen, air = self.document, self.fonts, self.spacing.air
-        faces = {place: heading.font_of(place, chosen) for place in ("title", "people")}
+        chosen, heads = self.fonts, self._heads()
 
         def finish(pages):
             try:
                 if pages is None:
                     raise OSError(t("五线谱没有排出来"))
                 names = [path if len(pages) == 1 else path.with_name(f"{path.stem}-{k + 1}.png") for k in range(len(pages))]
-                for name, picture in zip(names, page_pictures(pages, [(*spot, faces[place]) for *spot, place in heading.spots(
-                        heading.lines(document.root, air, pages[0][0].height), pages[0][0].width, air[0],
-                        lambda words, size: width_of(words, size, faces["people"]))], chosen)):
+                for name, picture in zip(names, page_pictures(pages, heads(pages), chosen)):
                     save_picture(picture, name)
             except OSError as e:
                 messagebox.showerror(t("合唱谱演唱"), t("图片没有存成。") + f"\n\n{e}")
@@ -1932,7 +2013,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.looping:
             self._set_loop()
         self.player.clicks = Clicks(self.score) if self.clicking else None
-        self.player.play(count_in(self.score, self._start_at(), BLOCK, self.player.speed) if self.counting else None)
+        self.player.play(self._lead())
+
+    def _lead(self):
+        """开始以前先响的：给起音、数一小节。都不要就是 None。"""
+        begin, found = self._start_at(), []
+        if self.pitching:
+            keys = next((self._keys(row) for row in self.rows if row.line.piano), None)
+            found.append(rehearse.pitches(rehearse.first_notes(self, begin), BLOCK, keys))
+        if self.counting:
+            found.append(count_in(self.score, begin, BLOCK, self.player.speed))
+        return np.concatenate(found) if found else None
 
     def _start_at(self):
         """按下播放会从第几秒开始。"""
@@ -1962,6 +2053,24 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.counting = not self.counting
         settings.put("count_in", self.counting)
         self.tell(t("播放以前会先数一小节") if self.counting else t("不再数预备拍"))
+
+    def toggle_pitching(self):
+        """播放以前先给每个声部的第一个音。"""
+        self.pitching = not self.pitching
+        settings.put("pitching", self.pitching)
+        self.tell(t("播放以前会先给每个声部的第一个音") if self.pitching else t("不再给起音"))
+
+    def open_rehearsal(self):
+        """合唱排练：选自己的声部、放慢、循环。"""
+        if self.score and not self.blocked:
+            rehearse.show(self)
+
+    def rehearse(self, keys):
+        """自己唱 keys 这几行：谱子上突出，播放时别的轻一些。空的就是结束排练。"""
+        self.work.mine = tuple(keys)
+        rehearse.refresh(self)
+        self.staff.show_mine()
+        self.tell(t("自己的声部突出来了，别的声部轻一些") if keys else t("所有声部恢复原样"))
 
     def find_playhead(self):
         """翻到播放到的地方。"""
@@ -2694,6 +2803,7 @@ class Row:
     def __init__(self, line, color):
         self.line, self.color, self.original = line, color, list(line.loudness)
         self.volume, self.muted, self.solo, self.hushed, self.locked = 1.0, False, False, False, False
+        self.back = 1.0                      # 合唱排练时放多响，见 rehearse
         self.people = 4                      # 这一批一共几个人。只影响音量，不用重新唱
         self.team = self.section = teams.own(line)           # 和哪些行是同一批人、同一个大声部
         self.share = [(0.0, 1.0)]            # 每个时刻占这一批人的几分之几，由 teams.share 算
@@ -2764,7 +2874,7 @@ class Row:
         self.fill()
         if self.track:
             self.track.volume, self.track.people, self.track.share = self.volume, self.people, self.share
-            self.track.muted, self.track.solo, self.track.reverb = self.muted, self.solo, self.reverb
+            self.track.muted, self.track.solo, self.track.reverb, self.track.back = self.muted, self.solo, self.reverb, self.back
 
     def set_people(self, people):
         self.people = people

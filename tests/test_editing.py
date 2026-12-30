@@ -1055,7 +1055,7 @@ class SmallThingsTest(unittest.TestCase):
         self.assertEqual(row.now_at(new, sung(3, 5)), sung(3, 5))
 
     def test_slow_sound_card_does_not_hold_up_the_window(self):
-        player = Player(SimpleNamespace(length=SR, master=1, block=lambda at, count: np.zeros((count, 2), np.float32)))
+        player = Player(SimpleNamespace(length=SR, master=1, block=lambda at, count, *_: np.zeros((count, 2), np.float32)))
         with mock.patch.object(player, "_open", lambda: time.sleep(.5)):
             began = time.monotonic()
             player.ping(np.ones(9, np.float32))
@@ -1086,7 +1086,7 @@ class SmallThingsTest(unittest.TestCase):
         self.assertGreater(np.abs(sound).max(), .5)
 
     def test_loop_goes_back_to_the_beginning(self):
-        player = Player(SimpleNamespace(length=SR, master=1, block=lambda at, count: np.full((count, 2), at / SR, np.float32)))
+        player = Player(SimpleNamespace(length=SR, master=1, block=lambda at, count, *_: np.full((count, 2), at / SR, np.float32)))
         player.set_loop(.1, .15)
         with mock.patch.object(player, "_open"), mock.patch.object(player, "_do", lambda job: job()):
             player.play()
