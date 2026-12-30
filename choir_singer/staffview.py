@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, settings, singalong
+from . import chords, clefs, explode, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -959,6 +959,15 @@ class StaffView:
         if self.app.clip and self.selected:
             name = self.selected[0]
             self._edit([name], lambda d: d.paste(name, getattr(self.app.clip, "lanes", self.app.clip)), sound=False)
+
+    def paste_scaled(self, times):
+        """贴成 times 倍长：两倍或者一半。"""
+        self.typing = False
+        if not self.app.clip or not self.selected:
+            self.app.tell(t("先复制一段音，再点要贴的地方"))
+            return
+        name, clip = self.selected[0], getattr(self.app.clip, "lanes", self.app.clip)
+        self._edit([name], lambda d: d.paste(name, scaled.lanes(clip, times)), sound=False)
 
     def _starts_bar(self, name):
         note = self.app.document.notes[name]
