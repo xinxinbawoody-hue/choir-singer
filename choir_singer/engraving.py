@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape
 
 from . import heading
 from .document import _short, own_break, word_down
-from . import hints
+from . import hints, longrests
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, OWN, edwin, single
 from .harmony import suffix
@@ -726,7 +726,7 @@ def _work(asked, done):
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints")} | options)
+            multiRestStyle="block", font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "joined")} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
@@ -765,7 +765,10 @@ def _work(asked, done):
         margin = options["pageMarginTop"]
         top, moved = heading.staff_top(root, (margin / TOP, options["heading"]), look[4][1] * SCALE / 100), words_down(root)
         count, below = _room(top, margin) if top else (0, 0)
-        load(_make_room(tidy(root), count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below)
+        tidy(root)
+        if options.get("joined"):
+            longrests.join(root)
+        load(_make_room(root, count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below)
         pages, sheets = [], {}
         for i in range(tools.getPageCount()):
             if stop():

@@ -49,7 +49,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - The Score menu has transposing the whole score, key and time signatures, tempo, bars, repeats and jumps (D.C., D.S., Fine, Coda), part names, rehearsal marks (`Ctrl` + `M`), page setup, and the title and composer. Automatic pedal for the piano is in the Notes menu.
 - `Enter` starts a new line after the selected bar.
 - `Ctrl` + `Z` undoes and `Ctrl` + `Y` redoes. `Ctrl` + `S` saves a project file (`.choir`) with the score and the mix. Unsaved changes are backed up automatically.
-- To print one part, choose Score → Extract parts into a new score. The new score opens in its own tab with tempo and rehearsal marks; export it as a PDF.
+- To print one part, choose Score → Extract parts into a new score. The new score opens in its own tab with tempo and rehearsal marks; export it as a PDF. With a single staff, bars of rest in a row become one multi-bar rest in the PDF or picture.
 - Score → Check the score lists notes outside a voice's usual range, phrases with no place to breathe, missing lyrics and bars of the wrong length; click one to go there. `Ctrl` + `G` jumps to a bar.
 - Click text on the score, such as dolce, to change or remove it. To add text, click a note and choose Notes → Add text (`Ctrl` + `T`), or use Marks. The singers follow rit., cresc., Andante and the like.
 - For practice, turn on the metronome next to the play buttons, choose Play → Count in one bar before playing, or slow playback down to 50–90% at the same pitch. None of this changes exported audio.

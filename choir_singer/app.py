@@ -1861,7 +1861,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 return
             self.tell(t("PDF 存好了：{name}，一共 {count} 页", name=path, count=len(pages)))
         self.tell(t("正在导出 PDF……"))
-        self.staff.print_out(finish)
+        self.staff.print_out(finish, joined=True)
         self.staff.engrave_soon()            # 只改过几行时别处没有重排，这里一起排新，两边就完全一样
 
     def export_png(self):
@@ -1888,7 +1888,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 return
             self.tell(t("图片存好了：{name}，一共 {count} 页", name=names[0], count=len(pages)))
         self.tell(t("正在导出图片……"))
-        self.staff.print_out(finish)
+        self.staff.print_out(finish, joined=True)
         self.staff.engrave_soon()
 
     def export_numbers(self):
