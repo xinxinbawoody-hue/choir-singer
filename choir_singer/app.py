@@ -22,7 +22,7 @@ import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import (about, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
-               session, settings, singalong, spacing, teams, video, voices, vowel)
+               session, settings, showing, singalong, spacing, teams, video, voices, vowel)
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
@@ -824,6 +824,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.close_entry()
         self.staff.engrave_soon()
         self.tell(t("音符下面写上了唱名：大调的主音是 do，小调的主音是 la") if self.naming else t("不再写唱名"))
+
+    def choose_parts(self):
+        """五线谱上只看几个声部。"""
+        gone = showing.ask(self)
+        if gone is not None and gone != showing.unseen(self):
+            self.staff.show_parts(gone)
+
+    def toggle_alone(self):
+        """排练时只看自己的声部和钢琴。"""
+        if not self.work.mine:
+            self.tell(t("先在上面选“我是”哪个声部"))
+        else:
+            self.staff.show_parts(set() if showing.unseen(self) else showing.alone(self))
 
     def choose_fonts(self):
         """给谱子上的中文和英文选字体。"""
@@ -2200,8 +2213,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def rehearse(self, keys):
         """自己唱 keys 这几行：谱子上突出，播放时别的轻一些。空的就是结束排练。"""
+        alone = self.work.mine and showing.unseen(self) == showing.alone(self) != set()
         self.work.mine = tuple(keys)
         rehearse.refresh(self)
+        if alone:                            # 原来只看自己的声部：换了人就换，不排练了就都打开
+            self.staff.show_parts(showing.alone(self))
         self.staff.show_mine()
         self.tell(t("自己的声部突出来了，别的声部轻一些") if keys else t("所有声部恢复原样"))
 

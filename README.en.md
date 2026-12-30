@@ -73,6 +73,8 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Write the dynamics once: select the passage, then Notes → Copy these dynamics to the other voices.
 - The transpose window works out the key that is easiest for all voices to reach.
 - Sight-singing: View → Show solfège under the notes writes movable-do syllables under every voice, in PDFs too.
+- When a score has many parts, View → Show only some parts puts the others away; Rehearse can show only
+  your part and the piano. The parts put away are still sung and exported.
 - Score → Compare with another version lists the bars whose notes, words or dynamics changed. Click one to go there.
 - Write chords on one staff, then choose Notes → Split chords across parts; the highest notes go to the top staff.
 - Score → Harmonize a melody writes alto, tenor and bass under a melody, either with the same words or as long held notes. Chord symbols on the score are followed; without them the chords are guessed from the melody. The result is a draft to edit.

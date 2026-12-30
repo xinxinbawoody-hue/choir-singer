@@ -4,7 +4,7 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from . import about, compare, i18n, settings, spacing
+from . import about, compare, i18n, settings, showing, spacing
 from .i18n import t
 from .popup import Dialog, Popup, close
 from .headers import has_pedal
@@ -180,6 +180,7 @@ def _contents(app):
                 (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
                 (tick(app.staff.sideways, t("横着一页一页翻（像翻书）")), "F8", lambda: app.staff.set_sideways(not app.staff.sideways) if app.view == "staff" else None),
                 (t("看见整页") if app.staff.sideways else t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
+                (tick(bool(app.score and showing.unseen(app)), t("只看几个声部…")), "", app.choose_parts if editing and len(app.document.parts) > 1 else None),
                 (tick(app.hinting, t("歌词下面写怎么读（拼音、音标）")), "", app.toggle_hints if editing else None),
                 (tick(app.naming, t("音符下面写唱名（do re mi）")), "", app.toggle_names if editing else None),
                 (t("谱子上的字体…"), "", app.choose_fonts if editing else None), (t("间距和字号（字间距、行距）…"), "", (lambda: spacing.show(app)) if editing else None), None, t("外观"),

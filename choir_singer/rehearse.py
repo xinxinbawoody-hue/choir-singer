@@ -2,7 +2,7 @@
 import customtkinter as ctk
 import numpy as np
 
-from . import draft, piano, settings
+from . import draft, piano, settings, showing
 from .i18n import t
 from .mixer import SR
 from .popup import Dialog, close
@@ -140,6 +140,7 @@ class Panel(Dialog):
         self.pace = self._slider(page, 2, t("放多快"), *SPEEDS, 10, self._speed)
         self.ticks = []
         for k, (words, on, change) in enumerate((
+                (t("谱子上只看自己的声部和钢琴"), lambda: bool(showing.unseen(app)), app.toggle_alone),
                 (t("循环选中的一段"), lambda: app.looping, app.toggle_loop),
                 (t("播放以前给起音"), lambda: app.pitching, app.toggle_pitching),
                 (t("播放以前先数一小节"), lambda: app.counting, app.toggle_counting),
@@ -150,9 +151,9 @@ class Panel(Dialog):
             box.grid(row=3 + k, column=1, columnspan=2, sticky="w", pady=5)
             self.ticks.append((box, on))
         app._label(page, t("要循环几小节：先在谱子上点第一个音，按住 Shift 点最后一个音，再勾上“循环”。这里的设置只影响看和听，不改谱子。"), 12, color=SOFT,
-                   wraplength=390, justify="left").grid(row=8, column=0, columnspan=3, sticky="w", pady=(10, 0))
+                   wraplength=390, justify="left").grid(row=9, column=0, columnspan=3, sticky="w", pady=(10, 0))
         buttons = ctk.CTkFrame(page, fg_color="transparent")
-        buttons.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(14, 0))
+        buttons.grid(row=10, column=0, columnspan=3, sticky="ew", pady=(14, 0))
         app._button(buttons, t("播放或暂停"), app.toggle, main=True, width=120).pack(side="right")
         app._button(buttons, t("结束排练"), self._leave, width=100).pack(side="right", padx=10)
         app._button(buttons, t("跟唱打分"), app.open_singalong, width=100).pack(side="left", padx=(0, 10))

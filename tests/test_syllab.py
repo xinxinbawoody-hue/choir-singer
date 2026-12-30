@@ -28,6 +28,17 @@ class SyllabTest(unittest.TestCase):
                          "Eve-ning wind, don't re-mem-ber! “Moon-light” 晚风 For-ev-er_ read=red")
         self.assertEqual(len(syllables(hyphened("Moonlight rests upon your fingers"))), 8)
 
+    def test_words_not_in_the_dictionary(self):
+        for word in ("e-ven-tide", "may-ing", "dew-drops", "fad-eth", "run-neth", "go-eth", "wan-der-eth", "sing-est", "green-sleeves", "night-in-gales", "ho-san-nas", "lul-lay", "mid-sum-mer", "blargs"):
+            self.assertEqual("-".join(split(word.replace("-", ""))), word)
+
+    def test_reading_of_words_not_in_the_dictionary(self):
+        from choir_singer.lyrics import _derived
+        for word, sound in {"maying": "m ey ih ng", "nightingales": "n ay t ih ng g ey l z", "merrier": "m eh r iy er", "slumbered": "s l ah m b er d", "fadeth": "f ey d ih th"}.items():
+            self.assertEqual(_derived(word)[0], sound.split())
+        for word in ("freud'", "saides"):
+            self.assertFalse(_derived(word))
+
 
 if __name__ == "__main__":
     unittest.main()

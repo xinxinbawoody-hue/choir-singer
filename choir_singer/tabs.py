@@ -33,6 +33,7 @@ class Work:
         self.eager = False                   # 改过谱子了：停手的时候在后台唱，不用等用户点“开始演唱”
         self.looping = False
         self.mine = ()                       # 合唱排练时自己是哪几行，见 rehearse
+        self.unseen = frozenset()            # 从屏幕上的五线谱里收起来的声部（编号），见 showing
         self.hush = None                     # 跟唱打分的时候，自己的声部放多响，见 singalong
         self.widgets = None                  # 收起来的界面
         self.position, self.zoom, self.view = 0, 1, None     # 离开时播放到哪里、音轨放大多少、五线谱的样子

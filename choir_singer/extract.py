@@ -91,16 +91,23 @@ def take(root, picked):
 
 
 def ask(app, root):
-    """挑声部的窗口。返回 [第几个声部]；取消就是空的。"""
+    """挑哪几个声部单独做成一份。返回 [第几个声部]；取消就是空的。"""
+    called = names(root)
+    return pick(app, called, t("抽出声部"), t("把哪些声部单独做成一份新谱子？"), t("会在新的标签里打开，可以导出 PDF 印给一个声部看。原来的谱子不变。"),
+                t("做成新谱子"), [False] * len(called), len(called) - 1)
+
+
+def pick(app, called, title, question, note, button, ticked, most=None):
+    """挑声部的窗口，最多挑 most 个。返回 [第几个声部]；取消就是空的。"""
     box = Dialog(app)
-    box.title(t("抽出声部"))
+    box.title(title)
     box.transient(app)
     box.resizable(False, False)
     box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
-    page, answer, called = ctk.CTkFrame(box, fg_color="transparent"), [], names(root)
+    page, answer = ctk.CTkFrame(box, fg_color="transparent"), []
     page.pack(padx=26, pady=22)
-    app._label(page, t("把哪些声部单独做成一份新谱子？"), 14, True).pack(anchor="w")
-    app._label(page, t("会在新的标签里打开，可以导出 PDF 印给一个声部看。原来的谱子不变。"), 12, color=SOFT, wraplength=380,
+    app._label(page, question, 14, True).pack(anchor="w")
+    app._label(page, note, 12, color=SOFT, wraplength=380,
                justify="left").pack(anchor="w", pady=(4, 12))
     card = ctk.CTkScrollableFrame(page, width=380, height=min(34 * len(called), 300), fg_color=CARD, corner_radius=10)
     card._scrollbar.configure(height=0)      # 不然它自己至少有 200 高
@@ -110,10 +117,10 @@ def ask(app, root):
         return [i for i, value in enumerate(ticks) if value.get()]
 
     def show():
-        go.configure(state="normal" if 0 < len(chosen()) < len(called) else "disabled")
+        go.configure(state="normal" if 0 < len(chosen()) <= (len(called) if most is None else most) else "disabled")
     ticks = []
-    for name in called:
-        ticks.append(ctk.BooleanVar(box, False))
+    for name, on in zip(called, ticked):
+        ticks.append(ctk.BooleanVar(box, on))
         ctk.CTkCheckBox(card, text=name, variable=ticks[-1], command=show, font=app._font(), text_color=INK, fg_color=ACCENT,
                         hover_color=PRESSED, border_color=SOFT, border_width=2, checkbox_width=20, checkbox_height=20,
                         corner_radius=5).pack(anchor="w", padx=8, pady=5)
@@ -124,7 +131,7 @@ def ask(app, root):
             box.destroy()
     buttons = ctk.CTkFrame(page, fg_color="transparent")
     buttons.pack(fill="x", pady=(16, 0))
-    go = app._button(buttons, t("做成新谱子"), finish, main=True, width=130)
+    go = app._button(buttons, button, finish, main=True, width=130)
     go.pack(side="right")
     app._button(buttons, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
     show()
