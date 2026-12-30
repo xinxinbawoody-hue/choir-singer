@@ -55,7 +55,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Click text on the score, such as dolce, to change or remove it. To add text, click a note and choose Notes → Add text (`Ctrl` + `T`), or use Marks. The singers follow rit., cresc., Andante and the like.
 - For practice, turn on the metronome next to the play buttons, choose Play → Count in one bar before playing, or slow playback down to 50–90% at the same pitch. None of this changes exported audio.
 - File → Print opens the score in your PDF viewer, where you choose the printer.
-- `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore, and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
+- `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore (choose `.mxl` for a much smaller file), and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
 
 - Parts can be added, removed, renamed and reordered (Score → Parts). Clefs can change at any bar. `V` switches to the second voice on the same staff.
 - Tuplets of other sizes are under Marks. The Notes menu transposes a selection by an interval and respells accidentals (`J`); `R` repeats the selection. The Score menu inserts bars, changes barlines and starts new pages.

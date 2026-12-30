@@ -508,6 +508,7 @@ ENGLISH = {
     "正在做图片……": "Making the picture…",
     "图片没有复制成：{reason}": "The picture could not be copied: {reason}",
     "复制成图片了，到聊天或文档里按 {keys} 贴上": "Copied as a picture. Press {keys} in a chat or a document to paste it",
+    "压缩的 MusicXML（文件小，方便发送）": "Compressed MusicXML (small, easy to send)",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

@@ -1791,17 +1791,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         ending = "_" + t("改")
         stem = self.path.stem if self.path.stem.endswith(ending) else self.path.stem + ending
         path = filedialog.asksaveasfilename(title=t("导出 MusicXML"), initialdir=str(self.path.parent), initialfile=stem + ".musicxml",
-                                            defaultextension=".musicxml", filetypes=[("MusicXML", "*.musicxml")])
+                                            defaultextension=".musicxml", filetypes=[("MusicXML", "*.musicxml"), (t("压缩的 MusicXML（文件小，方便发送）"), "*.mxl")])
         if not path:
             return
         path = Path(path)
-        if path.suffix.lower() not in (".musicxml", ".xml"):
+        if path.suffix.lower() not in (".musicxml", ".xml", ".mxl"):
             path = path.with_name(path.name + ".musicxml")
         if path == self.path and not path.stem.endswith(ending):
             messagebox.showinfo(t("合唱谱演唱"), t("为了保护原来的谱子，请换一个文件名。"))
             return
         try:
-            path.write_text(self.document.text(), "utf-8")
+            self.document.export(path)
         except OSError as e:
             messagebox.showerror(t("合唱谱演唱"), t("没有存成。") + "\n\n" + about.explain(e))
             return
