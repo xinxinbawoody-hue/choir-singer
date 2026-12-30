@@ -84,11 +84,22 @@ class DocumentTest(unittest.TestCase):
         d.change(d.set_length, self.names(d)[3], "half")
         self.assertEqual(tune(d)[-1], (3, 5, 65, "lo"))
 
+    def test_a_long_note_at_the_end_gets_a_new_measure(self):
+        d = document(FOUR)
+        d.change(d.set_length, self.names(d)[3], "whole")
+        self.assertEqual(tune(d)[-1], (3, 7, 65, "lo"))
+        self.assertEqual(len(d.parts[0].findall("measure")), 2)
+
     def test_failed_edit_changes_nothing(self):
         d = document(FOUR)
         before, version = tune(d), d.version
+
+        def halfway(d):                      # 改到一半才发现不行
+            d.move(self.names(d), semitones=2)
+            d.set_length(self.names(d)[3], "half")
+            raise EditError("")
         with self.assertRaises(EditError):
-            d.change(d.set_length, self.names(d)[3], "whole")
+            d.change(halfway, d)
         self.assertEqual((tune(d), d.version, d.unsaved), (before, version, False))
 
     def test_writes_deletes_ties_and_undoes(self):

@@ -901,13 +901,20 @@ class Document:
         if measure is None:
             raise EditError(Text("后面没有小节了，请先加一个小节"))
         events = self.events(measure, voice)
-        if not events:
-            raise EditError(Text("下一小节里没有这个声部，写不过去"))
+        if not events:                       # 这个小节里还没有这个声部
+            if not notes or notes[0].find("rest") is not None:
+                return                       # 本来就空着，不用写休止符
+            from .bars import _add_voice
+            _add_voice(self, p, m, voice, staff_of(notes[0]))
+            self._index_bar(p, m)
+            events = self.events(measure, voice)
         full = events[-1].end
         rest_of_it = start + length - full
         if rest_of_it > 0:                   # 超出小节：剩下的写到下一小节
             length = full - start
-            if notes:
+            if notes and notes[0].find("rest") is None:
+                if self.measure(p, m + 1) is None:       # 写到了谱子外面：自动加一个小节
+                    self.add_measure(measure.find("note").get("id"))
                 following = [self._copy(n) for n in notes]
                 for a, b in zip(notes, following):
                     self._tie(a, "start"), self._tie(b, "stop")
@@ -1681,9 +1688,12 @@ class Document:
                 self.add_measure(self.measure(p, m).find("note").get("id"))
             beat, m = beat - full, m + 1
         events = self.events(self.measure(p, m), voice)
-        event = next((e for e in reversed(events) if e.start <= beat * self.divisions(p, m)), None)
-        if event is None:
-            raise EditError(Text("后面这个小节里没有这个声部，写不下"))
+        if not events:
+            from .bars import _add_voice
+            _add_voice(self, p, m, voice, staff_of(event.notes[0]))
+            self._index_bar(p, m)
+            events = self.events(self.measure(p, m), voice)
+        event = next(e for e in reversed(events) if e.start <= beat * self.divisions(p, m))
         return self._paste_at(p, m, voice, event, beat, clip)
 
     def _paste_at(self, p, m, voice, event, beat, clip):

@@ -23,6 +23,17 @@ class LayersTest(unittest.TestCase):
     def write(self, m, at, up, value, p=0, staff="1"):
         return self.d.change(layers.write, self.d, p, m, staff, F(at), self.d.clef(p, m, staff) + up, value)
 
+    def test_the_second_voice_goes_on_into_the_next_bar(self):
+        before = self.voice(1, 0)
+        self.assertEqual(len(layers.voices(self.d, 0, 1, "1")), 1)
+        self.write(0, 2, 2, "whole")         # 后面那个小节里还没有第二个声部
+        self.assertEqual(self.voice(0, 1)[-1], (2, 2, ["G"]))
+        self.assertEqual(self.voice(1, 1), [(0, 2, ["G"]), (2, 2, [])])
+        self.assertEqual(self.voice(1, 0), before)
+        name = next(n.get("id") for n in self.d.measure(0, 0).findall("note") if n.findtext("voice") == layers.voices(self.d, 0, 0, "1")[1] and n.find("pitch") is not None)
+        self.d.change(lambda d: d.repeat([name]), self.d)
+        self.assertIn(["G"], [notes for *_, notes in self.voice(1, 1)])
+
     def test_the_first_voice_stays_as_it_is(self):
         before = self.voice(0, 0)
         self.write(0, 0, 2, "half")
