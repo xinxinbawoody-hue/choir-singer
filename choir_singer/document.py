@@ -1639,8 +1639,9 @@ class Document:
             if not group or event.tuplet and not all(e.tuplet for e in group):
                 raise EditError(Text("这组连音太复杂，暂时不能复制"))
             unit = self.divisions(p, m)
-            if (p, m) not in begins:
-                begins[p, m] = sum((self._long(p, k) for k in range(m)), Fraction(0))
+            for k in range(m + 1):           # 每个小节从第几拍开始
+                if (p, k) not in begins:
+                    begins[p, k] = begins[p, k - 1] + self._long(p, k - 1) if k else Fraction(0)
             lane.items.append((begins[p, m] + Fraction(group[0].start, unit), Fraction(sum(e.length for e in group), unit),
                                [(Fraction(e.length, unit), [self._copy(n) for n in e.notes]) for e in group]))
             lane.events += group
@@ -1686,6 +1687,11 @@ class Document:
         return self._paste_at(p, m, voice, event, beat, clip)
 
     def _paste_at(self, p, m, voice, event, beat, clip):
+        room, at = beat + (sum(beats for _, beats, _ in clip[0].items) if len(clip) == 1 else max(at + beats for lane in clip for at, beats, _ in lane.items)), m
+        while room > (full := self._long(p, at)):            # 后面的小节不够，就在最后加上
+            if self.measure(p, at + 1) is None:
+                self.add_measure(self.measure(p, at).find("note").get("id"))
+            room, at = room - full, at + 1
         table = self.table()
         row, chosen = table.index((p, staff_of(event.notes[0]))), []
         for lane in clip:
@@ -1699,13 +1705,19 @@ class Document:
         for _, beats, inner in lane.items:
             for size in (beats, *(b for b, _ in inner)):
                 self._cells(p, m, size)
-        made, begin = [], beat
+        made, begin, longs, walked = [], beat, {}, (m, Fraction(0))              # walked：上一个音在哪个小节，那个小节离 m 多少拍
+
+        def long(bar):                       # 贴的时候小节的长短不变，每个小节只数一次
+            if bar not in longs:
+                longs[bar] = self._long(p, bar)
+            return longs[bar]
         for at, beats, inner in lane.items:
             if not close:
                 beat = begin + at
-            bar, start = m, beat
-            while start >= (full := self._long(p, bar)):
+            bar, start = walked[0], beat - walked[1]
+            while start >= (full := long(bar)):
                 start, bar = start - full, bar + 1
+            walked = bar, beat - start
             inner = [(b, [self._copy(n) for n in notes]) for b, notes in inner]
             for n in [n for _, notes in inner for n in notes]:
                 for kind in ("start", "stop"):
