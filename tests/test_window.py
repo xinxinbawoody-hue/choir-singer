@@ -606,6 +606,24 @@ class WindowTest(unittest.TestCase):
             for name, spot in page.spots.items():
                 self.assertAlmostEqual(spot[0], before[name][0], delta=.5)
 
+    def test_zooming_never_stops_halfway(self):
+        """横着摆的时候一直放大缩小，滚动条一出来一收起，动画以前会断在半路，画面卡住。"""
+        app, staff = self.app, self.app.staff
+        self.addCleanup(lambda: (staff._land(), staff.set_sideways(False), self.wait(lambda: not staff.zooming, 5)))
+        staff.set_sideways(True)
+        self.wait(lambda: not staff.zooming, 5)
+        for factor in (1.6, 1 / 1.6, 1.6, 1.6, 1 / 2.6):
+            staff.set_zoom(factor, (300, 200))
+            self.wait(lambda: staff.glide and staff.glide.photo, 2)
+            staff._resized(SimpleNamespace(width=staff.canvas.winfo_width(), height=staff.canvas.winfo_height() - 14))           # 滚动条出来了
+            self.assertTrue(self.wait(lambda: not staff.glide and not staff.zooming, 3))
+            self.assertFalse(staff.canvas.find_withtag("glide"))
+            self.assertAlmostEqual(staff.drawn, staff.scale)
+        staff.set_zoom(1.5)
+        with mock.patch.object(staff.glide, "draw", side_effect=ValueError), mock.patch.object(app, "report_callback_exception"):         # 画的时候出错也会停好
+            self.assertTrue(self.wait(lambda: not staff.glide and not staff.zooming, 3))
+        self.assertFalse(staff.canvas.find_withtag("glide"))
+
     def test_rehearsal(self):
         """选了自己的声部：别的变轻、变淡，自己的不变；结束以后都恢复。"""
         app, staff = self.app, self.app.staff

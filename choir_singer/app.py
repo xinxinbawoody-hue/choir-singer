@@ -2314,7 +2314,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.view == "staff":
             self.staff.find_playhead()
         elif self.view == "numbers":
-            self.numbers.following = self.numbers.clicked = True
+            self.numbers.following = True
+            self.numbers.flash()
             self.numbers.move_to(self.timeline.position, follow=True)
         else:
             self.timeline.move_to(self.timeline.position, follow=True)
