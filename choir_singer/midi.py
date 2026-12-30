@@ -61,6 +61,8 @@ def _part(score, name, lines, channel):
     events = [(0, 0, _meta(3, name.encode("utf-8"))), (0, 1, bytes([192 | channel, (lines[0].tool or 0) % DRUMS if lines[0].piano else AAHS]))]
     notes, words = {}, {}
     for line in lines:
+        sung = [n for n in line.notes if n.lyric]
+        unfinished = {id(a) for a, b in zip(sung, sung[1:]) if b.joined}        # 单词还没唱完的，后面写减号
         # 钢琴像真人那样弹时，快慢和轻重都写进去；踏板另外写，所以这里不延长
         for n, begin, until, force in [(n, a, b, touch(line, n, more)) for n, a, b, more in performed(line, held=False)] if line.piano else \
                 [(n, n.start, n.end, _force(line, n)) for n in line.notes]:
@@ -68,7 +70,7 @@ def _part(score, name, lines, channel):
             end, before = notes.get((n.midi, start), (0, 0))
             notes[n.midi, start] = max(end, tick(until), start + 1), max(before, force)
             if n.lyric:
-                words.setdefault(start, n.lyric.partition("=")[0])
+                words.setdefault(start, n.lyric.partition("=")[0] + "-" * (id(n) in unfinished))
         for down, up in pressed(line):
             down, up = tick(down), tick(up)
             if up > down:

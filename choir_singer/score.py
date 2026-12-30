@@ -154,7 +154,8 @@ def read_score(path):
 
 MUSESCORE = ".mscz", ".mscx"
 # 别的软件的谱子，MuseScore 认得的，也请它转
-OTHERS = (".mid", ".midi", ".kar", ".gp", ".gp3", ".gp4", ".gp5", ".gpx", ".gtp", ".ove", ".cap", ".capx", ".ptb", ".mei")
+MIDIS = ".mid", ".midi", ".kar"
+OTHERS = (".gp", ".gp3", ".gp4", ".gp5", ".gpx", ".gtp", ".ove", ".cap", ".capx", ".ptb", ".mei")
 
 
 def load_tree(path):
@@ -164,6 +165,12 @@ def load_tree(path):
         raise ScoreError(Text("找不到这个文件，可能已经移走或者删掉了。"))
     if path.suffix.lower() == ".pdf":
         raise ScoreError(Text("PDF 不能直接打开。请先把它转成 MusicXML，再拖进来"))
+    if path.suffix.lower() in MIDIS:
+        from . import midiin                 # 它也要用这里的东西，不能写在最上面
+        try:
+            return midiin.convert(path.read_bytes(), path.stem)
+        except midiin.NotMidi:
+            raise ScoreError(Text("这个 MIDI 文件里没有音符，或者已经损坏。")) from None
     if path.suffix.lower() in MUSESCORE + OTHERS:
         with tempfile.TemporaryDirectory() as folder:
             return _load_xml(_convert(path, Path(folder) / "score.musicxml"))

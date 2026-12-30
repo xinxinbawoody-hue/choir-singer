@@ -37,7 +37,7 @@ from .mixer import SR, safe_name
 from .player import BLOCK, Player
 from .popup import Dialog
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
-from .score import DRUMS, OTHERS, ScoreError, _find_musescore, band, load_tree, seats
+from .score import DRUMS, MIDIS, OTHERS, ScoreError, _find_musescore, band, load_tree, seats
 from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
@@ -283,7 +283,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         Staff(middle).pack(pady=(0, 22))
         self.drop_text = self._label(middle, t("把谱子拖到这里"), 20, True)
         self.drop_text.pack()
-        self._label(middle, t("支持 MuseScore 文件（.mscz）、导出的 MusicXML 和保存过的工程（.choir）"), color=SOFT).pack(pady=(6, 20))
+        self._label(middle, t("支持 MuseScore 文件（.mscz）、导出的 MusicXML、MIDI 和保存过的工程（.choir）"), color=SOFT).pack(pady=(6, 20))
         self.open_button = self._button(middle, t("选择文件"), self.choose_score, main=True, width=160)
         self.open_button.pack()
         self._button(middle, t("新建谱子"), self.new_score, width=160).pack(pady=(10, 0))
@@ -871,7 +871,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _dropped(self, event):
         self._highlight(False)
         paths = [Path(p) for p in self.tk.splitlist(event.data)]
-        scores = [p for p in paths if p.suffix.lower() in (*SCORES, *OTHERS, ".pdf")]
+        scores = [p for p in paths if p.suffix.lower() in (*SCORES, *MIDIS, *OTHERS, ".pdf")]
         if paths:
             if not scores:
                 self.status.configure(text=t("这个打不开。请拖入 .choir、.mscz 或 MusicXML；用别的软件写的谱子，请先在那里导出成 MusicXML。"))
@@ -882,8 +882,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     # ---------- 操作 ----------
     def choose_score(self):
         self.open_files(filedialog.askopenfilenames(title=t("选择文件"), filetypes=[
-            (t("乐谱"), " ".join("*" + s for s in (*SCORES, *([".pdf"] if link.converter() else [])))),
-            (t("别的软件的谱子（要装有 MuseScore）"), " ".join("*" + s for s in OTHERS)), (t("所有文件"), "*.*")]))
+            (t("乐谱"), " ".join("*" + s for s in (*SCORES, *MIDIS, *([".pdf"] if link.converter() else [])))),
+            ("MIDI", " ".join("*" + s for s in MIDIS)), (t("别的软件的谱子（要装有 MuseScore）"), " ".join("*" + s for s in OTHERS)), (t("所有文件"), "*.*")]))
 
     # ---------- 同时打开几份 ----------
     def open_page(self):

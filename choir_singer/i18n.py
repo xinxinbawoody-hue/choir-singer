@@ -66,7 +66,7 @@ ENGLISH = {
     "合唱谱演唱": "Choir Singer",
     "窗口": "Window",
     "把谱子拖到这里": "Drop your score here",
-    "支持 MuseScore 文件（.mscz）、导出的 MusicXML 和保存过的工程（.choir）": "MuseScore files (.mscz), exported MusicXML and saved projects (.choir)",
+    "支持 MuseScore 文件（.mscz）、导出的 MusicXML、MIDI 和保存过的工程（.choir）": "MuseScore files (.mscz), exported MusicXML, MIDI and saved projects (.choir)",
     "选择文件": "Choose file",
     "{count} 个声部，{time}": "Parts: {count}, {time}",
     "这个打不开。请拖入 .choir、.mscz 或 MusicXML；用别的软件写的谱子，请先在那里导出成 MusicXML。":
@@ -300,6 +300,9 @@ ENGLISH = {
     "换到同一行谱的另一个声部": "Move to the other voice on this staff",
     "一行谱上写两个声部、各有各的节奏：“写音”开着的时候按 V（或者点旁边的“声部 1”），写下去的就是第二个声部，符干朝下。没在写音时，选中几个音再按 V，就把它们换到另一个声部，和弦里只选下面那个音就能把它分出来。":
         "Two voices on one staff, each with its own rhythm: while writing notes, press V (or click “Voice 1” next to the button) and what you write goes into the second voice, stems down. When not writing, select notes and press V to move them to the other voice. Select only the lower note of a chord to split it off.",
+    "这个 MIDI 文件里没有音符，或者已经损坏。": "This MIDI file has no notes in it, or it is damaged.",
+    "“打开谱子”也能打开 MIDI 文件：声部、小节、长短和歌词会自动写成谱子。照着节拍器弹的最准，打开以后再检查一下长短。":
+        "You can also open a MIDI file: parts, bars, note lengths and lyrics are turned into a score. It works best if it was played to a metronome; check the note lengths afterwards.",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "谱子左边写的就是这些名字。删掉的声部按 Ctrl+Z 能找回来。": "These are the names at the left of the staves. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
