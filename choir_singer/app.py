@@ -21,12 +21,12 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, partnames, parts, pedal, piano, popup, spacing,
-               session, settings, teams, voices)
+from . import (about, advanced, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, partnames, parts, pedal, piano, popup, reduce,
+               session, settings, spacing, teams, voices)
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
-from .drawing import paint, save as save_picture, save_pdf, width_of
+from .drawing import page_pictures, paint, save as save_picture, save_pdf, width_of
 from .engraving import Engraver, hurry
 from .feel import Style
 from .headers import WIDTH, Headers, has_pedal
@@ -1722,6 +1722,55 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.tell(t("正在导出 PDF……"))
         self.staff.print_out(finish)
         self.staff.engrave_soon()            # 只改过几行时别处没有重排，这里一起排新，两边就完全一样
+
+    def export_png(self):
+        """把谱子存成图片，一页一张，可以直接发给别人看。"""
+        if not self.score or self.working:
+            return
+        self.staff.close_entry()
+        path = filedialog.asksaveasfilename(title=t("导出图片"), initialdir=str(self.path.parent), initialfile=self.path.stem + ".png",
+                                            defaultextension=".png", filetypes=[(t("图片"), "*.png")])
+        if not path:
+            return
+        path = Path(path) if path.lower().endswith(".png") else Path(path + ".png")
+        document, chosen, air = self.document, self.fonts, self.spacing.air
+        faces = {place: heading.font_of(place, chosen) for place in ("title", "people")}
+
+        def finish(pages):
+            try:
+                if pages is None:
+                    raise OSError(t("五线谱没有排出来"))
+                names = [path if len(pages) == 1 else path.with_name(f"{path.stem}-{k + 1}.png") for k in range(len(pages))]
+                for name, picture in zip(names, page_pictures(pages, [(*spot, faces[place]) for *spot, place in heading.spots(
+                        heading.lines(document.root, air, pages[0][0].height), pages[0][0].width, air[0],
+                        lambda words, size: width_of(words, size, faces["people"]))], chosen)):
+                    save_picture(picture, name)
+            except OSError as e:
+                messagebox.showerror(t("合唱谱演唱"), t("图片没有存成。") + f"\n\n{e}")
+                return
+            self.tell(t("图片存好了：{name}，一共 {count} 页", name=names[0], count=len(pages)))
+        self.tell(t("正在导出图片……"))
+        self.staff.print_out(finish)
+        self.staff.engrave_soon()
+
+    def reduce(self):
+        """把合唱并成一个钢琴声部，加在最下面，排练的时候弹。"""
+        if not self.score or self.blocked:
+            return
+        self.staff.close_entry()
+        title, lost = t("钢琴缩谱"), []
+        if self.edit(lambda d: (lost.append(reduce.add(d, title)), list(self.staff.selected))[1], quick=False) is None:
+            return
+        for row in self.rows:                # 和唱的一样，两样一起响会很吵：先不响，要听就去掉 M
+            if row.line.name == title:
+                row.muted = True
+                row.fit(self._patch_soon)
+                self.headers.refresh(row)
+        self.history.states[self.history.at] = self._state()
+        self._show_mix()
+        self._refresh_mixer()
+        self.tell(t("钢琴缩谱加在最下面了，现在是静音的，想听就点掉它的 M。要单独印，用“抽出声部，做成分谱”")
+                  + (t("。有 {count} 个小节节奏太复杂，只写了一部分音", count=lost[0]) if lost[0] else ""))
 
     def _changed(self):
         return self.unsaved(self.work)

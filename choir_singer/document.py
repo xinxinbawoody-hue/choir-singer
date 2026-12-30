@@ -198,6 +198,10 @@ class Snapshot:
         """用户让哪些小节从新的一行开始。"""
         return {m for m, bar in enumerate(self.parts[0][1]) if f'<print id="{LINE}' in bar} if self.parts else set()
 
+    def pages(self):
+        """用户让哪些小节从新的一页开始。"""
+        return {m for m, bar in enumerate(self.parts[0][1]) if re.search(f'<print id="{LINE}[^>]*new-page', bar)} if self.parts else set()
+
     def differs(self, other):
         """和另一版比，哪些小节不一样；小节数或者声部的名字变了就是 None。"""
         if self.head != other.head or [len(bars) for _, bars in self.parts] != [len(bars) for _, bars in other.parts]:
@@ -1880,17 +1884,18 @@ class Document:
         self._index()
         return [name]
 
-    def toggle_break(self, name):
-        """选中的小节后面换到下一行；已经换了就取消。"""
+    def toggle_break(self, name, page=False):
+        """选中的小节后面换到下一行（page：下一页）；已经是这样了就取消。"""
         _, at = self.place[name]
         after = [measures[at + 1] for part in self.parts if at + 1 < len(measures := part.findall("measure"))]
         if not after:
             raise EditError(Text("后面没有小节了，不用换行"))
         old = [(measure, item) for measure in after for item in measure.findall("print") if own_break(item)]
+        same = any((item.get("new-page") == "yes") == page for _, item in old)
         for measure, item in old:
             measure.remove(item)
-        for measure in after if not old else ():
-            measure.insert(0, ET.Element("print", {"id": LINE + uuid.uuid4().hex[:12], "new-system": "yes"}))
+        for measure in after if not same else ():
+            measure.insert(0, ET.Element("print", {"id": LINE + uuid.uuid4().hex[:12], "new-page" if page else "new-system": "yes"}))
         return [name]
 
     def delete_measure(self, name):

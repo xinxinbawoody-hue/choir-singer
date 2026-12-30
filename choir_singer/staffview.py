@@ -204,6 +204,7 @@ class StaffView:
                 c.bind(f"<{CTRL}-{key}>", lambda e, action=action: (action(), "break")[1])
         for key in "v", "V":
             c.bind(f"<{CTRL}-Shift-{key}>", lambda e: (self.paste_lyrics(), "break")[1])
+        c.bind(f"<{CTRL}-Return>", lambda e: (self.toggle_page(), "break")[1])
         c.bind("<period>", alone(self.toggle_dot))
         for letter, action in {"t": self.tie, "s": self.slur, "x": self.flip, "n": self.toggle_writing, "r": self.repeat, "j": self.respell}.items():
             c.bind(f"<Key-{letter}>", alone(action))
@@ -1456,6 +1457,14 @@ class StaffView:
                            anchor={"start": "w", "middle": "center", "end": "e"}[side])
         self.headed = drawn                  # 没变的下次不用再画
 
+    def toggle_page(self):
+        """选中的小节后面换到下一页，或者取消。"""
+        name = self._one()
+        if self._edit([name], lambda d: d.toggle_break(name, True), sound=False):
+            m = self.app.document.place[name][1] + 1
+            self.app.tell(t("第 {number} 小节从新的一页开始。同样再点一次就取消", number=self._number(m)) if m in self.app.document.xml.pages()
+                          else t("第 {number} 小节前面的换页取消了", number=self._number(m)))
+
     def toggle_break(self):
         """选中的小节后面换到下一行，或者取消。"""
         name = self._one()
@@ -1471,10 +1480,11 @@ class StaffView:
         """自己加的换行，在行尾画一个小记号。"""
         c, g = self.canvas, self.gap
         c.delete("break")
+        leaves = self.app.document.xml.pages() if self.breaks else ()
         for page in self.pages if self.breaks else ():
             for bars, system in zip(page.bars, page.systems):
                 if bars and bars[-1] + 1 in self.breaks:
-                    c.create_text(system.right + .3 * g, page.top + system.top - 1.6 * g, text="↵", anchor="e", fill=shade(ACCENT),
+                    c.create_text(system.right + .3 * g, page.top + system.top - 1.6 * g, text="⇊" if bars[-1] + 1 in leaves else "↵", anchor="e", fill=shade(ACCENT),
                                   font=(FONT, -round(2.2 * g)), tags="break")
 
     def draw_pedal(self):

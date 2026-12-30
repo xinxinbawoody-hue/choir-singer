@@ -57,7 +57,7 @@ HELP = (
     ("反复", ("“谱子”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。",)),
     ("标题、作者和换行", (
         "点第一页最上面的标题或作者就能改。还没有的话，用“谱子”菜单里的“标题和作者…”。",
-        "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。",
+        "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。换到下一页是 Ctrl+回车。",
         "歌词太挤、几段歌词靠得太近、字太小：“视图”菜单里的“间距和字号”，拖着调，谱子跟着变。")),
     ("同时打开几份谱子", (
         "“文件 → 打开谱子”、最右边的“＋”，或者把一份或几份谱子拖进窗口，都可以再打开。每份一个标签，点标签换过去，点 × 关掉，Ctrl+Tab 换到下一份。",
@@ -65,6 +65,8 @@ HELP = (
     ("纸张和 PDF", (
         "“谱子”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。",
         "“导出 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。",
+        "“文件 → 导出图片”是一页一张图片，可以直接发到聊天里。",
+        "“谱子 → 加一行钢琴缩谱”把合唱的所有声部并成两行钢琴谱，加在最下面，给排练弹琴的人看。改了合唱以后再点一次，就重新写一遍。",
         "“抽出声部，做成分谱”会把勾选的声部单独做成一份新谱子，可以印给一个声部的人看。")),
     ("保存", (
         "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
@@ -95,7 +97,7 @@ def _contents(app):
             (t("文件"), files + [(t("关闭这份谱子"), "Ctrl+W", app.close_work)] + only(free, [
                 (t("重新读谱"), "", app.reload if idle else None), None,
                 (t("保存工程"), "Ctrl+S", app.save_project), (t("工程另存为…"), "", lambda: app.save_project(choose=True)), None,
-                (t("导出音频…"), "Ctrl+E", app.export_audio if idle else None), (t("导出 PDF…"), "Ctrl+P", app.export_pdf),
+                (t("导出音频…"), "Ctrl+E", app.export_audio if idle else None), (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("导出图片（PNG）…"), "", app.export_png),
                 (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score),
                 (t("导出 MIDI（全部声部）…"), "", app.export_midi),
                 *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else []),]) + opened + [
@@ -126,10 +128,12 @@ def _contents(app):
                 (t("整首移调（移高或移低）…"), "", lambda: staff.change_sign("transpose")),
                 (t("反复、结尾和 D.C.…"), "", staff.open_repeats), None,
                 (t("在后面加一个小节"), "", staff.add_measure), (t("插入几个小节…"), "", staff.insert_measures), (t("删掉这个小节"), "", staff.delete_measure), (t("小节线（双线、终止线、虚线）…"), "", staff.change_line),
-                (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break), None]) + only(free, [
+                (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break),
+                (t("在这个小节后面换页（再点一次取消）"), t("Ctrl+回车"), staff.toggle_page), None]) + only(free, [
                     (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check),
                     (t("分开又合起来的声部（人数怎么分）…"), "", app.choose_teams if idle and len(app.document.parts) > 1 else None),
                     (t("抽出声部，做成分谱…"), "", app.extract if idle and len(app.document.parts) > 1 else None),
+                    (t("加一行钢琴缩谱（排练时弹）"), "", app.reduce if idle else None),
                     (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)])),
             (t("视图"), [
                 (tick(app.view == "staff", t("五线谱")), "", lambda: app.show_view("staff")),

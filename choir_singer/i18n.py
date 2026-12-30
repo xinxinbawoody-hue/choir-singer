@@ -270,6 +270,16 @@ ENGLISH = {
     "请先点选一个音符或休止符，和弦写在它上面": "First click a note or rest; the chord goes above it",
     "和弦写好了，点一下可以改。不想要就按 Ctrl+Z 撤回": "Chords written. Click one to change it, or press Ctrl+Z to undo",
     "谱子上没有和弦记号": "There are no chord symbols", "谱子里还没有音，听不出和弦": "There are no notes yet to work out chords from",
+    "第 {number} 小节从新的一页开始。同样再点一次就取消": "Bar {number} now starts a new page. Do the same again to undo it",
+    "第 {number} 小节前面的换页取消了": "Removed the page break before bar {number}",
+    "在这个小节后面换页（再点一次取消）": "Page break after this bar (again to remove)", "Ctrl+回车": "Ctrl+Enter",
+    "导出图片": "Export pictures", "导出图片（PNG）…": "Export pictures (PNG)…", "图片": "Picture", "图片没有存成。": "The pictures were not saved.",
+    "图片存好了：{name}，一共 {count} 页": "Pictures saved: {name}, {count} pages", "正在导出图片……": "Exporting pictures…",
+    "“文件 → 导出图片”是一页一张图片，可以直接发到聊天里。": "“File → Export pictures” makes one picture per page, ready to send in a chat.",
+    "钢琴缩谱": "Piano reduction", "加一行钢琴缩谱（排练时弹）": "Add a piano reduction (for rehearsals)", "谱子里没有人声，没有可以缩的": "There are no voices to reduce",
+    "钢琴缩谱加在最下面了，现在是静音的，想听就点掉它的 M。要单独印，用“抽出声部，做成分谱”": "The piano reduction is at the bottom. It is muted; click its M to hear it. To print it alone, use “Extract parts”",
+    "。有 {count} 个小节节奏太复杂，只写了一部分音": ". In {count} bars the rhythm is too complex, so some notes were left out",
+    "“谱子 → 加一行钢琴缩谱”把合唱的所有声部并成两行钢琴谱，加在最下面，给排练弹琴的人看。改了合唱以后再点一次，就重新写一遍。": "“Score → Add a piano reduction” puts all choir parts on two piano staves at the bottom, for the rehearsal pianist. After changing the choir, choose it again to rewrite it.",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "谱子左边写的就是这些名字。删掉的声部按 Ctrl+Z 能找回来。": "These are the names at the left of the staves. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
@@ -910,8 +920,8 @@ ENGLISH = {
     "标题、作者和换行": "Title, credits and line breaks",
     "点第一页最上面的标题或作者就能改。还没有的话，用“谱子”菜单里的“标题和作者…”。":
         "Click the title or credits at the top of the first page to change them. If there are none yet, use Title and credits… in the Score menu.",
-    "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。":
-        "To start a new line after a bar, click a note in that bar and press Enter. A ↵ appears at the end of the line. Do the same again to remove it.",
+    "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。换到下一页是 Ctrl+回车。":
+        "To start a new line after a bar, click a note in that bar and press Enter. A ↵ appears at the end of the line. Do the same again to remove it. Ctrl+Enter starts a new page instead.",
     "打开谱子": "Open score",
     "“{name}”改过的内容还没有保存。要先存成工程文件吗？": "“{name}” has unsaved changes. Save it as a project first?",
     "自动加踏板": "Add pedal automatically",
