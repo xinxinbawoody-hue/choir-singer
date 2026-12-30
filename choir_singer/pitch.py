@@ -57,6 +57,7 @@ class Ear:
         self.rest, self.heard = np.zeros(0, np.float32), queue.SimpleQueue()
         self.latest = None, 0.0              # 刚听到的，给界面看
         self.asked, self.trouble, self.stream, self.audio = None, None, None, None
+        self.loud = 0.0                      # 自己唱得最响的时候有多响
         self.closed = threading.Event()
 
     # ---------- 声音进来 ----------
@@ -66,6 +67,9 @@ class Ear:
         self.rest = np.concatenate([self.rest, wave])
         while len(self.rest) >= WINDOW:
             found = pitch_of(self.rest[:WINDOW])
+            self.loud = max(self.loud * .9995, found[1])
+            if found[1] < .06 * self.loud:   # 比自己唱的轻得多：是耳机里漏出来的伴奏
+                found = None, found[1]
             self.latest = found
             if at:
                 seconds, speed = at

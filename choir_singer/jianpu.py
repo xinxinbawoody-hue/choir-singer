@@ -15,6 +15,7 @@ from . import heading, marks
 from .document import SEMITONES, STEPS, VALUES, staff_of, voice_of
 from .drawing import CHINESE, MUSIC, _draw_words, _lay, _rgb, _split
 from .i18n import t
+from .theme import blend
 
 EM = 15.5                                    # 数字多大（七十二分之一英寸）
 HIGH, HALF = .69, .28                        # 数字有多高，半个数字有多宽
@@ -505,9 +506,9 @@ def _system(song, bars):
     return System(bars, rows, .3 + 1.0 * any(song.bars[m].top or song.bars[m].key and m for m in bars) + .85 * any(song.bars[m].ending for m in bars), verses, bars[0] in song.pages)
 
 
-def _draw(sheet, song, system, y, edge):
-    """画一行谱，y 是最上面。"""
-    bars, em = system.bars, sheet.em
+def _draw(sheet, song, system, y, edge, inks=()):
+    """画一行谱，y 是最上面。inks 是每个声部用什么颜色，空的就都一样。"""
+    bars, em, plain = system.bars, sheet.em, sheet.ink
     songs, base = song.bars, []
     now = y + system.top
     for row, up, down, *_ in system.rows:
@@ -546,6 +547,8 @@ def _draw(sheet, song, system, y, edge):
             if shut:
                 sheet.line(bar.right - .1, high, bar.right - .1, high + .6, .045)
     for (row, up, _, (heads, arcs, deep), own), y in zip(system.rows, base):
+        r = song.rows.index(row)
+        sheet.ink = inks[r] if inks else plain
         if row.name:
             sheet.text(row.name, edge - .4, y, .8, "end")
         signs = [sign for m in bars for sign in row.signs[m]]
@@ -560,7 +563,6 @@ def _draw(sheet, song, system, y, edge):
                 _sign(sheet, sign, y)
             _under(sheet, row.signs[m], bar, y)
             _bar_line(sheet, bar, y - .85, y + .25, m == len(songs) - 1)
-        r = song.rows.index(row)
         for a, b in song.slurs:
             if a.row != r or b.bar < bars[0] or a.bar > bars[-1]:
                 continue
@@ -613,6 +615,7 @@ def _draw(sheet, song, system, y, edge):
                     for n in range(count := max(1, int((b - a) / 3))):
                         middle = a + (b - a) * (n + .5) / count
                         sheet.line(middle - .1, line - .22, middle + .1, line - .22, .05)
+    sheet.ink = plain
 
 
 @dataclass
@@ -633,17 +636,17 @@ class Page:
     spots: dict = field(default_factory=dict)            # 音符的编号 -> (x, y, 第几行)
 
 
-def of_app(app, ink="#000000"):
-    """正在看的谱子排成简谱：[Page]，没有人声就是空的。"""
+def of_app(app, ink="#000000", mine=(), paper="#FFFFFF"):
+    """正在看的谱子排成简谱：[Page]，没有人声就是空的。mine 是自己唱第几个声部，别的声部印得淡。"""
     from .pack import voices
     parts = [p for _, p, _ in voices(app)]
     if not parts:
         return []
     faces = {place: heading.font_of(place, app.fonts) for place in ("title", "people")}
-    return pages(read(app.document, parts), app.document.root, app.paper, app.fonts, faces, app.spacing.air, ink)
+    return pages(read(app.document, parts), app.document.root, app.paper, app.fonts, faces, app.spacing.air, ink, blend(ink, paper, .6), mine)
 
 
-def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000"):
+def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999999", mine=()):
     """排成一页一页：[Page]，大小是 paper.points。faces 是标题和作者的字体，air 是 (页边距, 标题上下的距离)。"""
     width, height = paper.points
     pen = Pen(fonts, EM * paper.size / 100)
@@ -689,7 +692,7 @@ def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000"):
             begin()
             y = MARGIN / em
         _place(song, system.bars, left, room, k == len(systems) - 1)
-        _draw(sheet, song, system, y, left)
+        _draw(sheet, song, system, y, left, mine and [skia.Color(*_rgb(ink if row.part in mine else pale)) for row in song.rows])
         page = found[-1]
         for m in system.bars:
             page.spots.update((name, (song.where[name].x * em, y * em, len(page.systems))) for name in names.get(m, ()))

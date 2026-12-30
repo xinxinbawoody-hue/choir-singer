@@ -17,6 +17,7 @@ from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
 from choir_singer.marks import marks
+from choir_singer import pack
 from choir_singer.mixer import SR, Track
 from choir_singer.timeline import ROW
 
@@ -54,6 +55,16 @@ class WindowTest(unittest.TestCase):
                 return True
             time.sleep(.01)
         return False
+
+    def picture(self, window, name):
+        """设了 CHECK_PICTURES 就把这个窗口截下来，好看看 Windows 上的样子。"""
+        if folder := os.environ.get("CHECK_PICTURES"):
+            window.attributes("-topmost", True)
+            self.wait(lambda: False, .5)
+            x, y = window.winfo_rootx(), window.winfo_rooty()
+            Path(folder).mkdir(exist_ok=True)
+            ImageGrab.grab((x, y, x + window.winfo_width(), y + window.winfo_height())).save(Path(folder) / f"{name}.png")
+            window.attributes("-topmost", False)
 
     def click(self, canvas, x, y, twice=False):
         """canvas 画面上的一点。"""
@@ -404,12 +415,7 @@ class WindowTest(unittest.TestCase):
         for open_panel in staff.open_marks, staff.open_repeats:
             open_panel()
             self.assertTrue(self.wait(lambda: staff.panel and staff.panel.ready))
-            if folder := os.environ.get("CHECK_PICTURES"):
-                staff.panel.attributes("-topmost", True)
-                self.wait(lambda: False, .5)
-                x, y = staff.panel.winfo_rootx(), staff.panel.winfo_rooty()
-                Path(folder).mkdir(exist_ok=True)
-                ImageGrab.grab((x, y, x + staff.panel.winfo_width(), y + staff.panel.winfo_height())).save(Path(folder) / f"{open_panel.__name__}.png")
+            self.picture(staff.panel, open_panel.__name__)
             if open_panel == staff.open_marks:
                 self.press(staff.panel, "fermata")
                 self.assertTrue(self.wait(lambda: self.app.document.notes[name].find("notations/fermata") is not None))
@@ -550,6 +556,7 @@ class WindowTest(unittest.TestCase):
         self.click(view.canvas, x + 1, (top + low) / 2)
         self.assertAlmostEqual(app.timeline.position, at, 2)
         self.assertTrue(view.canvas.find_withtag("playhead"))
+        self.picture(app, "numbers")
         old = view.pages
         app.staff.selected = [next(n for n in self.notes if app.document.notes[n].find("pitch") is not None)]
         app.staff.move(semitones=1)
@@ -576,6 +583,7 @@ class WindowTest(unittest.TestCase):
                 panel.ear.frames += [(at + panel.late, note.midi - .6, 0) for at in np.arange(note.start, note.end, .023)]
             self.assertTrue(self.wait(lambda: app.staff.canvas.find_withtag("sung")))
             panel.stop()
+        self.picture(panel, "sing_along")
         self.assertEqual({r.kind for r in panel.results}, {"low"})
         self.assertGreaterEqual(len(panel.results), 11)
         self.assertFalse(app.player.playing)
@@ -583,6 +591,18 @@ class WindowTest(unittest.TestCase):
         panel.destroy()
         self.wait(lambda: False, .1)
         self.assertFalse(app.staff.canvas.find_withtag("sung"))
+
+    def test_practice_pack(self):
+        """还没有演唱：每个声部一份五线谱 PDF，勾了简谱就再加一份。"""
+        app = self.app
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder) / "pack"
+            picked = pack.voices(app)[:2]
+            with mock.patch("choir_singer.pack.ask", return_value=(home, True, picked, True)):
+                app.export_pack()
+                self.assertTrue(self.wait(lambda: not app.working and home.exists() and len(list(home.iterdir())) == 4, 30))
+            self.wait(lambda: False, .3)
+            self.assertTrue(all(x.read_bytes().startswith(b"%PDF") for x in home.iterdir()))
 
 
 if __name__ == "__main__":

@@ -1770,9 +1770,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         chosen = pack.ask(self)
         if not chosen:
             return
-        folder, whole, picked = chosen
+        folder, whole, picked, numbers = chosen
         files, names = pack.sounds(folder, whole, picked, self.rows, self._title_of), pack.names(picked, [True] * len(picked))
         song, size, faces, heads, document = self.work, self.paper.points, self.fonts, self._heads(), self.document
+        numbered = [jianpu.of_app(self, mine={p}) for _, p, _ in picked] if numbers else []
 
         def finish(pages):
             """五线谱排好了：先存每个声部的 PDF，再到后台存声音。"""
@@ -1780,6 +1781,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 folder.mkdir(parents=True, exist_ok=True)
                 for (name, p, _), (_, pdf) in zip(picked, names):
                     save_pdf(folder / pdf, pages, size, heads(pages), faces, f"{song.path.stem} {name}", marked=pack.marked(pages, document, {p}))
+                for (name, *_), (_, pdf), drawn in zip(picked, names, numbered):
+                    jianpu.save(folder / pdf.replace(".pdf", f"_{t('简谱')}.pdf"), drawn, f"{song.path.stem} {name}")
                 if files:
                     song.mixer.export(files, lambda fraction: self.messages.put(("progress", (song, fraction, t("正在导出练习包……")))))
                 return "saved", folder / names[0][1]

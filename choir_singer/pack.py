@@ -4,7 +4,7 @@ from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
-from . import rehearse
+from . import rehearse, settings
 from .engraving import GAP, SCALE
 from .i18n import t
 from .mixer import Practice, safe_name
@@ -55,7 +55,7 @@ def marked(pages, document, chosen):
 
 
 def ask(app):
-    """选要哪些声部、放在哪里。返回 (文件夹, 要不要总混音, [voices 里的])；取消是 None。"""
+    """选要哪些声部、放在哪里。返回 (文件夹, 要不要总混音, [voices 里的], 要不要简谱)；取消是 None。"""
     box = Dialog(app)
     box.title(t("练习包"))
     box.transient(app)
@@ -75,6 +75,7 @@ def ask(app):
         return value
     ticks = [tick(name) for name, *_ in found]
     whole = tick(t("总混音 MP3"))
+    numbers = tick(t("每个声部再加一份简谱 PDF"), settings.get("pack_numbers") is True)
     quiet = [name for name, _, rows in found if not all(row.recipe for row in rows)]
     if quiet:
         app._label(page, t("还没唱好的声部只有 PDF，没有 MP3：{names}。想要 MP3，先点“开始演唱”。", names="、".join(quiet)), 12, color=SOFT, wraplength=400,
@@ -91,7 +92,8 @@ def ask(app):
         if folder.exists() and any(folder.iterdir()) and not messagebox.askyesno(
                 t("练习包"), t("“{name}”文件夹已经有了，里面同名的文件会换成新的，继续吗？", name=folder.name), parent=box):
             return
-        answer.append((folder, bool(whole.get()), picked))
+        settings.put("pack_numbers", bool(numbers.get()))
+        answer.append((folder, bool(whole.get()), picked, bool(numbers.get())))
         box.destroy()
     keys = ctk.CTkFrame(page, fg_color="transparent")
     keys.pack(fill="x", pady=(6, 0))

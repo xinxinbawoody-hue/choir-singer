@@ -382,6 +382,7 @@ ENGLISH = {
         "Score → Harmonize a melody: write a melody in one part, choose it, and alto, tenor and bass are written for you. They can sing the words with the melody or hold long notes underneath.",
     "谱子上有和弦记号（Ctrl+K）就照着和弦写；没有的话，和弦是从旋律猜的，可能和你想的不一样：把和弦记号改好，撤回，再配一次就照新的写。它写的是一份规矩的草稿，出彩的地方还要自己改。":
         "Chord symbols on the score (Ctrl+K) are followed. Without them the chords are guessed from the melody and may differ from what you have in mind: write the chords you want and harmonize again. The result is a correct but plain draft. The special moments are up to you.",
+    "每个声部再加一份简谱 PDF": "Also a PDF in numbered notation for each part",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
