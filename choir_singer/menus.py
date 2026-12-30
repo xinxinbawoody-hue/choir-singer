@@ -83,7 +83,8 @@ HELP = (
         "“导出 → 练习视频”：谱子跟着歌声往下走，存成 MP4，可以是完整的合唱，也可以突出一个声部。",
         "同一个小窗口里可以放慢（音高不变）、循环选中的几小节、播放以前给起音（从低到高，选了自己的声部就只给自己的）、打节拍、横着翻页。这些都不改谱子，也不进导出的音频。",)),
     ("翻页", (
-        "“视图 → 横着一页一页翻”（F8）：纸从左往右摆，一次看见整页，窗口够宽就并排放两页。播放到下一页会自己翻过去；自己翻用 PageUp、PageDown 或滚轮。再选一次就回到从上往下。",)),
+        "“视图 → 横着一页一页翻”（F8）：纸从左往右摆，一次看见整页，窗口够宽就并排放两页。播放到下一页会自己翻过去；自己翻用 PageUp、PageDown 或滚轮。再选一次就回到从上往下。",
+        "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 导出简谱”存成 PDF 或图片。",)),
     ("音量", ("点“音量控制”（或按 F10），右边会出现每个声部的音量、静音 M、独奏 S、人数和声音。再点一次收起来。",)),
     ("播放", ("空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。",
             "写谱子停手一会儿，后台就自己开始唱，唱好一句换上一句；演唱的时候也能播放、能改谱子，还没唱好的地方是简单音色，改过的地方最后会补唱。不想要就在“播放”菜单里关掉。",
@@ -97,7 +98,7 @@ def exports(app):
     items = [(t("导出音频…") if ready else t("导出音频…（要先演唱）"), "Ctrl+E", app.export_audio if ready and not app.working else None),
              (t("导出练习包（每个声部的 MP3 和 PDF）…"), "", None if app.working else app.export_pack),
              (t("停止做视频"), "", app.stop_export) if app.working and not app.work.singing else (t("导出练习视频（MP4）…"), "", None if app.working else app.export_video),
-             (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("导出图片（PNG）…"), "", app.export_png),
+             (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("导出图片（PNG）…"), "", app.export_png), (t("导出简谱（PDF 或图片）…"), "", app.export_numbers),
              (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), (t("导出 MIDI（全部声部）…"), "", app.export_midi),
              *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
     return [(name, key, action if action == app.stop_export or not app.blocked else None) for name, key, action in items]
@@ -158,6 +159,7 @@ def _contents(app):
                     (t("页面设置（纸张大小、谱子大小）…"), "", app.set_page)])),
             (t("视图"), [
                 (tick(app.view == "staff", t("五线谱")), "", lambda: app.show_view("staff")),
+                (tick(app.view == "numbers", t("简谱")), "", lambda: app.show_view("numbers")),
                 (tick(app.view == "tracks", t("音轨")), "", lambda: app.show_view("tracks")), None,
                 (tick(app.view == "staff" and app.side_open, t("音量控制")), "F10", app.toggle_side),
                 (tick(app.side_out, t("音量控制单独放")), "", lambda: app.move_side(not app.side_out)), None,

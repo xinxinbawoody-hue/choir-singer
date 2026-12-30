@@ -1,0 +1,729 @@
+"""简谱：把人声声部排成简谱，存成 PDF 或者图片。
+
+用首调：1 是大调的主音，小调从 6 开始。女声写实际的高度；用低音谱号或者低八度高音谱号的男声，照合唱简谱的习惯写高八度。
+每行先算出每个音要占多宽，几个声部同一拍的音上下对齐；一行放得下几小节就放几小节，再拉开到两边一样宽。
+大小都按数字的字号算，字号 1 就是一个字那么高。
+"""
+import re
+from dataclasses import dataclass, field
+from fractions import Fraction
+from pathlib import Path
+
+import skia
+
+from . import heading, marks
+from .document import SEMITONES, STEPS, VALUES, staff_of, voice_of
+from .drawing import CHINESE, MUSIC, _draw_words, _lay, _rgb, _split
+from .i18n import t
+
+EM = 15.5                                    # 数字多大（七十二分之一英寸）
+HIGH, HALF = .69, .28                        # 数字有多高，半个数字有多宽
+SMALL, WORDS = .62, .8                       # 升降号和小字、歌词多大
+LINE, DOT = .15, .055                        # 减时线隔多远，高低音的点半径多大
+EDGE, MARGIN = 42, 46                        # 左右、上下留多少（七十二分之一英寸）
+ACCIDENTALS = {-2: "♭♭", -1: "♭", 0: "♮", 1: "♯", 2: "♯♯"}
+TONICS = "Cb Gb Db Ab Eb Bb F C G D A E B F# C#".split()          # 七个降号到七个升号
+SIGNS = {"accent": ">", "staccato": "▼", "strong-accent": "∧", "tenuto": "–", "breath-mark": "∨"}
+
+LOUD = dict(zip("pmfrsz", "\ue520\ue521\ue522\ue523\ue524\ue525"))                 # 力度记号的字形
+
+
+@dataclass(eq=False)
+class Sign:
+    """占一个位置的东西：一个音（heads 不止一个就是和弦）、一个 0，或者一条增时线。"""
+    at: Fraction                             # 这一小节的第几拍
+    kind: str                                # note、rest 或 dash
+    heads: list = field(default_factory=list)            # [(写什么, 高几个八度, 升降号)]，从低到高
+    dots: int = 0
+    lines: int = 0                           # 几条减时线
+    graces: list = field(default_factory=list)           # 前面的倚音，写法和 heads 里的一样
+    words: dict = field(default_factory=dict)            # 第几段 -> (字, 后面是不是同一个词)
+    tied: bool = False                       # 和后面的音连着
+    tuplet: tuple = ()                       # (开头还是结尾, 几连音)
+    above: list = field(default_factory=list)            # 音上面的记号
+    bar: int = 0
+    row: int = 0
+    x: float = 0
+
+    @property
+    def tops(self):
+        """每个数字的底边比最下面那个高多少；最后一个是整摞的顶。"""
+        found, y = [], 0
+        for k, (_, octave, _) in enumerate(self.heads):
+            y += k and .13 + .15 * max(-octave, 0)
+            found.append(y)
+            y += HIGH + .16 * max(octave, 0)
+        return found + [y + (.42 * len(self.above))]
+
+    @property
+    def depth(self):
+        return LINE * self.lines + .16 * max(-self.heads[0][1], 0) if self.heads else 0
+
+    @property
+    def left(self):
+        if self.kind == "dash":
+            return .25
+        return HALF + max((.3 * len(sign) for *_, sign in self.heads), default=0) + sum(.48 + .2 * len(sign) for *_, sign in self.graces)
+
+    @property
+    def right(self):
+        return .25 if self.kind == "dash" else HALF + .24 * self.dots
+
+
+@dataclass
+class Row:
+    """简谱里的一行：一个声部，或者同一条五线谱上分出来的另一个声部。"""
+    part: int
+    staff: str
+    voice: str
+    name: str
+    main: bool                               # 是不是这条五线谱上的第一个声部
+    up: int                                  # 写高几个八度
+    signs: dict = field(default_factory=dict)            # 第几小节 -> [Sign]
+    marks: list = field(default_factory=list)            # 力度、渐强渐弱、表情文字
+
+    def sings(self, bars):
+        return any(sign.kind == "note" for m in bars for sign in self.signs.get(m, ()))
+
+
+@dataclass
+class Bar:
+    beat: Fraction                           # 几个四分音符是一拍，减时线连到哪里用
+    time: tuple | None = None                # 从这里换的拍号
+    key: str = ""                            # 从这里换的调
+    shift: Fraction = Fraction(0)            # 弱起小节少了几拍
+    opens: bool = False                      # 从这里开始反复
+    style: str = ""                          # 右边的小节线
+    closes: bool = False
+    ending: tuple = ()                       # (第几遍, 从这里开始, 到这里结束, 右边要不要封口)
+    top: list = field(default_factory=list)  # 写在最上面一行上面的：[(第几拍, 文字, 种类)]
+    left: float = 0                          # 这一行里从哪里到哪里
+    right: float = 0
+    columns: dict = field(default_factory=dict)          # 第几拍 -> 离小节开头多远
+    width: float = 0
+
+
+@dataclass
+class Song:
+    rows: list
+    bars: list
+    first: str                               # 第一页左上角写的调号、拍号和速度
+    slurs: list                              # [(开头的 Sign, 结尾的 Sign)]
+    where: dict                              # 音符的编号 -> 写在哪个 Sign 里
+    breaks: set
+    pages: set
+
+
+def tonic(fifths):
+    """调号对应的主音：(写给人看的, C0 是 0 时在第几个音名)。"""
+    name = TONICS[max(-7, min(7, fifths)) + 7]
+    return {"b": "♭", "#": "♯"}.get(name[1:], "") + name[0], 28 + STEPS.index(name[0])
+
+
+def split(length):
+    """几个四分音符长的音怎么写：(增时线几条, 附点几个, 减时线几条)。"""
+    if length >= 2:
+        return int(length) - 1, int(length % 1 > 0), 0
+    base, lines = Fraction(1), 0
+    while base > length and lines < 5:
+        base, lines = base / 2, lines + 1
+    return 0, 2 if length >= base * Fraction(7, 4) else int(length >= base * Fraction(3, 2)), lines
+
+
+def _written(note, length):
+    """音符写着的长短，三连音里的八分音符还是半拍。"""
+    base = VALUES.get(note.findtext("type")) or {"breve": Fraction(8), "128th": Fraction(1, 32)}.get(note.findtext("type"))
+    if base is None or note.find("rest[@measure='yes']") is not None:
+        return length
+    return base * (2 - Fraction(1, 2 ** len(note.findall("dot"))))
+
+
+def _digit(note, home, key, up, known):
+    """一个音写成 (数字, 高几个八度, 升降号)。known 记着这一小节前面写过的升降号。"""
+    pitch = note.find("pitch")
+    if pitch is None:
+        return "X", 0, ""
+    step, octave = pitch.findtext("step"), int(pitch.findtext("octave"))
+    alter = round(float(pitch.findtext("alter") or 0)) - key.get(step, 0)
+    place = 7 * octave + STEPS.index(step)
+    sign = ""
+    held = any(x.get("type") == "stop" for x in note.findall("tie"))
+    if alter != known.get(place, 0) and not held:
+        known[place], sign = alter, ACCIDENTALS.get(alter, "")
+    return str((place - home) % 7 + 1), (place - home) // 7 + up, sign
+
+
+def _words(note):
+    found = {}
+    for lyric in note.findall("lyric"):
+        text = "".join(x.text or "" for x in lyric if x.tag in ("text", "elision")).strip()
+        if text:
+            found[lyric.get("number", "1")] = text, lyric.findtext("syllabic") in ("begin", "middle")
+    return found
+
+
+def _signs(document, row, m, home, key, bar, length, where):
+    """一个声部一小节的内容。where 记下每个音符写在哪个 Sign 里。"""
+    measure, unit, known, found = document.measure(row.part, m), document.divisions(row.part, m), {}, []
+    now = Fraction(0)
+
+    def rest(at, long, whole=False):
+        """空着的地方写 0，一拍一个。"""
+        beat = bar.beat if whole else Fraction(1)
+        while long > 0:
+            one = min(long, beat)
+            _, dots, lines = split(one)
+            found.append(Sign(at, "rest", [("0", 0, "")], dots, lines))
+            at, long = at + one, long - one
+    for event in document.events(measure, row.voice) if measure is not None else ():
+        note, at, long = event.notes[0], Fraction(event.start, unit), Fraction(event.length, unit)
+        if staff_of(note) != row.staff or not long:
+            continue
+        if at > now:
+            rest(now, at - now)
+        now = max(now, at + long)
+        written = _written(note, long)
+        if event.rest:
+            if written == long:
+                rest(at, long, long == length)
+                continue
+            _, dots, lines = split(min(written, Fraction(7, 4)))
+            sign = Sign(at, "rest", [("0", 0, "")], dots, lines)
+            found.append(sign)
+        else:
+            dashes, dots, lines = split(written)
+            graces = [_digit(x, home, key, row.up, known) for x in document.graces(note.get("id"))]
+            notes = sorted(event.notes, key=lambda x: (lambda p: 0 if p is None else 12 * int(p.findtext("octave")) + SEMITONES[p.findtext("step")] + float(p.findtext("alter") or 0))(x.find("pitch")))
+            sign = Sign(at, "note", [_digit(x, home, key, row.up, known) for x in notes], 0 if dashes else dots, lines, graces, _words(note),
+                        any(x.get("type") == "start" for n in event.notes for x in n.findall("tie")))
+            sign.above = [SIGNS[x.tag] for x in note.findall("notations/articulations/*") if x.tag in SIGNS]
+            sign.above += ["fermata"] * (note.find("notations/fermata") is not None)
+            where.update((x.get("id"), sign) for x in event.notes)
+            found.append(sign)
+            found += [Sign(at + k * long / written, "dash", dots=dots if k == dashes else 0) for k in range(1, dashes + 1)]
+        turn = next((x.get("type") for x in note.findall("notations/tuplet")), None)
+        if turn in ("start", "stop"):
+            sign.tuplet = turn, note.findtext("time-modification/actual-notes") or "3"
+    if now < length:
+        rest(now, length - now, not now)
+    for sign in found:
+        sign.bar = m
+    return found
+
+
+def _length(document, p, m, full):
+    """这一小节实际有几拍。"""
+    measure = document.measure(p, m)
+    longest = max((e.end for v in {voice_of(n) for n in measure.findall("note")} for e in document.events(measure, v)), default=0)
+    return Fraction(longest, document.divisions(p, m)) or full
+
+
+def read(document, parts):
+    """把谱子里的这几个声部读成简谱：Song。parts 是第几个声部，钢琴不要放进来。"""
+    rows = []
+    for p in parts:
+        notes = [n for n in document.parts[p].iter("note")]
+        for s in range(1, document.staves(p) + 1):
+            voices = sorted({voice_of(n) for n in notes if staff_of(n) == str(s) and n.find("rest") is None}, key=lambda v: (len(v), v))
+            up = int(document.clef(p, 0, str(s)) <= 23)        # 低音谱号、低八度的高音谱号：男声
+            for k, voice in enumerate(voices or [voice_of(notes[0]) if notes else "1"]):
+                rows.append(Row(p, str(s), voice, document.short(p) if not k and s == 1 else "", not k, up))
+    lead, bars, where, last = parts[0], [], {}, (None, None)
+    for m in range(len(document.parts[lead].findall("measure"))):
+        beats, kind = document.meter(lead, m)
+        full = Fraction(4 * beats, kind)
+        length = max(_length(document, p, m, full) for p in parts)
+        beat = Fraction(3, 2) if kind == 8 and beats % 3 == 0 else Fraction(1)
+        bar = Bar(beat, shift=full - length if length < full and m == 0 else Fraction(0))
+        key, fifths = document.key(lead, m), document._attribute(lead, m, "key")
+        name, _ = tonic(int(fifths.findtext("fifths") or 0) if fifths is not None else 0)
+        bar.time = (beats, kind) if (beats, kind) != last[1] else None
+        bar.key = name if name != last[0] else ""
+        last = name, (beats, kind)
+        for r, row in enumerate(rows):
+            own = document._attribute(row.part, m, "key")
+            _, home = tonic(int(own.findtext("fifths") or 0) if own is not None else 0)
+            row.signs[m] = _signs(document, row, m, home, document.key(row.part, m), bar, length, where)
+            for sign in row.signs[m]:
+                sign.row = r
+        for line in document.measure(lead, m).findall("barline"):
+            repeat = line.find("repeat")
+            if repeat is not None:
+                bar.opens, bar.closes = bar.opens or repeat.get("direction") == "forward", bar.closes or repeat.get("direction") == "backward"
+            if line.get("location", "right") == "right":
+                bar.style = line.findtext("bar-style") or ""
+            for x in line.findall("ending"):
+                number, begins, ends, shut = bar.ending or (x.get("number", ""), False, False, False)
+                bar.ending = number, begins or x.get("type") == "start", ends or x.get("type") != "start", shut or x.get("type") == "stop"
+        bars.append(bar)
+    speeds = marks.tempos(document)
+    for (m, beat), bpm in speeds.items():
+        if m < len(bars) and (m, beat) != (0, 0):
+            bars[m].top.append((beat, f"♩={bpm:.0f}", "tempo"))
+    for (m, beat), text in marks.rehearsals(document).items():
+        bars[m].top.append((beat, text, "rehearsal"))
+    for p in parts:
+        for mark in marks.marks(document, p):
+            if mark.kind == "chord":
+                bars[mark.start[0]].top.append((mark.start[1], mark.text, "chord"))
+            elif mark.kind in ("dynamics", "wedge", "words") and mark.text and not re.match(r"[♩♪]|\W*=", mark.text):
+                row = next((x for x in rows if x.part == p and x.staff == mark.staff and x.main), None)
+                if row:
+                    row.marks.append(mark)
+    slurs = []
+    for row in rows:
+        slurs += [(where[a.get("id")], where[b.get("id")]) for (a, _), (b, _) in document._slurs(row.part, row.voice)
+                  if a.get("id") in where and b.get("id") in where and where[a.get("id")].row == rows.index(row)]
+        notes = [sign for m in range(len(bars)) for sign in row.signs[m] if sign.kind == "note"]
+        slurs += [(a, b) for a, b in zip(notes, notes[1:]) if a.tied]
+    slurs = [pair for pair in dict.fromkeys(slurs) if pair[0] is not pair[1]]
+    kept = document.kept[document.version]
+    beats, kind = bars[0].time
+    first = f"1={bars[0].key}   {beats}/{kind}" + (f"   ♩={speeds[0, 0]:.0f}" if (0, 0) in speeds else "")
+    return Song(rows, bars, first + ("   " + t("男声实际低八度") if any(row.up for row in rows) else ""), slurs, where, kept.breaks(), kept.pages())
+
+
+# ---------- 排版：横的 ----------
+class Pen:
+    """用一种字号写字。"""
+    def __init__(self, fonts, em):
+        self.fonts, self.em, self.wide = fonts, em, {}
+
+    def lay(self, words, size, bold=False, italic=False):
+        return _lay([(a, size * self.em, b, bold, italic) for a, _, b, _, _ in _split(words, size, self.fonts, bold)], self.fonts)
+
+    def width(self, words, size):
+        """有多宽，单位是一个数字的字号。"""
+        if (words, size) not in self.wide:
+            self.wide[words, size] = self.lay(words, size)[1] / self.em
+        return self.wide[words, size]
+
+
+def _measure(song, m, pen):
+    """一小节里每个位置离开头多远。"""
+    bar, start = song.bars[m], .55 + (.35 if song.bars[m].opens else 0) + (.95 if song.bars[m].time and m else 0)
+    times = sorted({sign.at for row in song.rows for sign in row.signs[m]})
+    after, before = {}, {}                   # 位置 -> [(前一个位置, 至少隔多远)]；离小节开头至少多远
+    close = {}
+    for row in song.rows:
+        signs = row.signs[m]
+        for a, b in zip(signs, signs[1:]):
+            after.setdefault(b.at, []).append((a.at, a.right + b.left + .12))
+        if signs:
+            before[signs[0].at] = max(before.get(signs[0].at, 0), start + signs[0].left)
+            close[signs[-1].at] = max(close.get(signs[-1].at, 0), signs[-1].right + .45)
+        for verse in {v for sign in signs for v in sign.words}:
+            sung = [(sign.at, pen.width(sign.words[verse][0], WORDS) / 2, sign.words[verse][1]) for sign in signs if verse in sign.words]
+            for (a, half, more), (b, other, _) in zip(sung, sung[1:]):
+                after.setdefault(b, []).append((a, half + other + (.42 if more else .2)))
+            before[sung[0][0]] = max(before.get(sung[0][0], 0), start - .4 + sung[0][1])
+            close[sung[-1][0]] = max(close.get(sung[-1][0], 0), sung[-1][1] + (.35 if sung[-1][2] else .1))
+    bar.columns, last = {}, None
+    for at in times:
+        x = before.get(at, start + HALF)
+        if last is not None:
+            x = max(x, bar.columns[last] + 1.5 * float(at - last) ** .45)
+        bar.columns[at] = max([x] + [bar.columns[a] + far for a, far in after.get(at, ())])
+        last = at
+    bar.width = max([start + .6] + [bar.columns[at] + far for at, far in close.items()] + ([bar.columns[last] + .95] if times else []))
+
+
+def _lines(song, room):
+    """哪几小节排在一行：[[第几小节]]。"""
+    found, now, used = [], [], 0
+    for m, bar in enumerate(song.bars):
+        if now and (used + bar.width > room or m in song.breaks):
+            found.append(now)
+            now, used = [], 0
+        now.append(m)
+        used += bar.width
+    if len(found) > 0 and len(now) == 1 and len(found[-1]) > 2 and now[0] not in song.breaks:        # 最后不要孤零零剩一小节
+        now.insert(0, found[-1].pop())
+    return found + [now]
+
+
+def _place(song, bars, left, room, last):
+    """把一行里的每个音放到自己的位置上，两边对齐。最后一行太短就不拉开。"""
+    wide = sum(song.bars[m].width for m in bars)
+    grow = room / wide
+    if last and grow > 1.35:
+        grow = 1.15
+    x = left
+    for m in bars:
+        bar = song.bars[m]
+        bar.left, bar.right = x, x + bar.width * grow
+        for row in song.rows:
+            for sign in row.signs[m]:
+                sign.x = x + bar.columns[sign.at] * grow
+        x = bar.right
+
+
+# ---------- 画 ----------
+class Sheet:
+    """一页纸。所有的位置都按数字的字号算，画的时候再放大。"""
+    def __init__(self, canvas, pen, ink):
+        self.canvas, self.pen, self.em, self.ink = canvas, pen, pen.em, skia.Color(*_rgb(ink))
+
+    def paint(self, **more):
+        return skia.Paint(AntiAlias=True, Color=self.ink, **more)
+
+    def text(self, words, x, y, size=1, anchor="middle", bold=False, italic=False):
+        laid, wide = self.pen.lay(words, size, bold, italic)
+        _draw_words(self.canvas, self.paint(), x * self.em - {"middle": wide / 2, "end": wide}.get(anchor, 0), y * self.em, laid, False)
+        return wide / self.em
+
+    def glyph(self, letter, x, y, size, anchor="middle"):
+        laid, wide = _lay([(letter, size * self.em, MUSIC, False, False)], self.pen.fonts)
+        _draw_words(self.canvas, self.paint(), x * self.em - (wide / 2 if anchor == "middle" else 0), y * self.em, laid, False)
+        return wide / self.em
+
+    def line(self, x, y, right, low, thick=.055):
+        self.canvas.drawLine(x * self.em, y * self.em, right * self.em, low * self.em, self.paint(StrokeWidth=thick * self.em))
+
+    def dot(self, x, y, size=DOT):
+        self.canvas.drawCircle(x * self.em, y * self.em, size * self.em, self.paint())
+
+    def arc(self, x, right, y):
+        """连音线：中间粗两头细。"""
+        e, high = self.em, min(.22 + .03 * (right - x), .42)
+        path = skia.Path()
+        path.moveTo(x * e, y * e)
+        path.cubicTo((x + .2 * (right - x)) * e, (y - high * 1.25) * e, (right - .2 * (right - x)) * e, (y - high * 1.25) * e, right * e, y * e)
+        path.cubicTo((right - .2 * (right - x)) * e, (y - high * 1.25 + .07) * e, (x + .2 * (right - x)) * e, (y - high * 1.25 + .07) * e, x * e, y * e)
+        self.canvas.drawPath(path, self.paint())
+
+
+def _head(sheet, head, x, y, size=1.0, under=0):
+    """一个数字和它的升降号、高低音点。under 是下面有几条减时线，低音点要写在它们下面。"""
+    digit, octave, sign = head
+    sheet.text(digit, x, y, size)
+    if sign:
+        sheet.text(sign, x - HALF * size, y - .3 * size, SMALL * size, "end")
+    for k in range(abs(octave)):
+        sheet.dot(x, y - (HIGH + .13 + .16 * k) * size if octave > 0 else y + (.16 + .16 * k) * size + LINE * under, DOT * size ** .5)
+
+
+def _sign(sheet, sign, y):
+    if sign.kind == "dash":
+        sheet.line(sign.x - .25, y - HIGH / 2, sign.x + .25, y - HIGH / 2, .07)
+        if sign.dots:
+            sheet.dot(sign.x + .4, y - HIGH / 2)
+        return
+    for k, (head, up) in enumerate(zip(sign.heads, sign.tops)):
+        _head(sheet, head, sign.x, y - up, under=0 if k else sign.lines)
+    for k in range(sign.dots):
+        sheet.dot(sign.x + HALF + .12 + .22 * k, y - .28, .06)
+    x = sign.x - HALF - max((.3 * len(s) for *_, s in sign.heads), default=0)
+    for head in reversed(sign.graces):
+        x -= .3
+        _head(sheet, head, x, y - .42, .58)
+        sheet.line(x - .17, y - .33, x + .17, y - .33, .04)
+        x -= .18 + .2 * len(head[2])
+    top = y - sign.tops[-1] + .42 * len(sign.above) - .12
+    for mark in sign.above:
+        if mark == "fermata":
+            sheet.glyph("\ue4c0", sign.x, top - .1, .9)
+        else:
+            sheet.text(mark, sign.x, top, .5)
+        top -= .42
+
+
+def _under(sheet, signs, bar, y):
+    """减时线：同一拍里的连在一起。"""
+    beat = lambda sign: (sign.at + bar.shift) // bar.beat
+    for level in range(1, 6):
+        run = []
+        for sign in [*signs, None]:
+            if run and (sign is None or sign.lines < level or beat(sign) != beat(run[-1])):
+                low = y + .02 + LINE * level
+                sheet.line(run[0].x - HALF, low, run[-1].x + HALF + .2 * bool(run[-1].dots), low, .05)
+                run = []
+            if sign is not None and sign.lines >= level:
+                run.append(sign)
+
+
+def _bar_line(sheet, bar, top, low, ending):
+    x, middle = bar.right, (top + low) / 2
+    if bar.closes or bar.style == "light-heavy" or ending and bar.style in ("", "regular"):
+        sheet.line(x - .06, top, x - .06, low, .14)
+        sheet.line(x - .28, top, x - .28, low)
+        if bar.closes:
+            sheet.dot(x - .45, middle - .15, .06)
+            sheet.dot(x - .45, middle + .15, .06)
+    elif bar.style != "none":
+        sheet.line(x, top, x, low)
+        if bar.style == "light-light":
+            sheet.line(x - .2, top, x - .2, low)
+    if bar.opens:
+        sheet.line(bar.left + .06, top, bar.left + .06, low, .14)
+        sheet.line(bar.left + .28, top, bar.left + .28, low)
+        sheet.dot(bar.left + .45, middle - .15, .06)
+        sheet.dot(bar.left + .45, middle + .15, .06)
+
+
+def _where(song, m, beat):
+    """第 m 小节第几拍在这一行的哪里：有音就在音上，没有就按比例。"""
+    bar = song.bars[m]
+    points = [(at, sign.x) for row in song.rows for sign in row.signs[m] for at in (sign.at,)]
+    points = sorted(dict(points).items()) or [(Fraction(0), bar.left + .8)]
+    if beat <= points[0][0]:
+        return points[0][1]
+    for (a, x), (b, y) in zip(points, points[1:]):
+        if a <= beat < b:
+            return x + (y - x) * float((beat - a) / (b - a))
+    return points[-1][1] if beat == points[-1][0] else bar.right - .3
+
+
+@dataclass
+class System:
+    bars: list
+    rows: list                               # [(Row, 每行的上面要多高, 下面要多深, 上面几层)]
+    top: float                               # 最上面写速度、排练记号要多高
+    verses: list
+    page: bool = False                       # 用户让它从新的一页开始
+
+    @property
+    def high(self):
+        return self.top + sum(up + down for _, up, down, *_ in self.rows)
+
+
+def _system(song, bars):
+    """一行谱要多高。这一行里没有音的第二声部不印。"""
+    within, rows = set(bars), []
+    verses = sorted({v for row in song.rows for m in bars for sign in row.signs[m] for v in sign.words}, key=lambda v: (len(v), v))
+    for row in song.rows:
+        if not row.main and not row.sings(bars):
+            continue
+        signs = [sign for m in bars for sign in row.signs[m]]
+        heads = max([HIGH] + [sign.tops[-1] for sign in signs if sign.heads])
+        arcs = .5 if any(a.row == b.row == song.rows.index(row) and (a.bar in within or b.bar in within) for a, b in song.slurs) or any(sign.tuplet for sign in signs) else 0
+        said = 1.05 if any(mark.start[0] in within or mark.end and mark.start[0] <= bars[-1] and mark.end[0] >= bars[0] for mark in row.marks) else 0
+        deep = max([0] + [sign.depth for sign in signs])
+        words = sum(any(v in sign.words for sign in signs) for v in verses)
+        own = [v for v in verses if any(v in sign.words for sign in signs)]
+        rows.append((row, heads + arcs + said + .35, deep + .3 + 1 * words + (.1 if words else .15), (heads, arcs, deep), own))
+    return System(bars, rows, .3 + 1.0 * any(song.bars[m].top or song.bars[m].key and m for m in bars) + .85 * any(song.bars[m].ending for m in bars), verses, bars[0] in song.pages)
+
+
+def _draw(sheet, song, system, y, edge):
+    """画一行谱，y 是最上面。"""
+    bars, em = system.bars, sheet.em
+    songs, base = song.bars, []
+    now = y + system.top
+    for row, up, down, *_ in system.rows:
+        base.append(now + up)
+        now += up + down
+    top, low = base[0] - .85, base[-1] + .25
+    if len(system.rows) > 1:                 # 几个声部括在一起
+        sheet.line(edge, top, edge, low)
+        sheet.line(edge - .16, top - .08, edge - .16, low + .08, .13)
+    if bars[0]:
+        sheet.text(str(bars[0] + 1), edge, top - .2, .5, "start")
+    over = y + system.top - .25              # 最上面一层字的底边
+    for m in bars:
+        bar = songs[m]
+        taken = bar.left
+        named = [(Fraction(0), "1=" + bar.key, "key")] if bar.key and m else []
+        for beat, text, kind in sorted(named + bar.top, key=lambda x: (x[0], x[2] != "rehearsal")):
+            x = max(_where(song, m, beat) - HALF, taken)
+            if kind == "rehearsal":
+                wide = sheet.text(text, x, over, .8, "start", bold=True)
+                sheet.canvas.drawRect(skia.Rect.MakeLTRB((x - .15) * em, (over - .72) * em, (x + wide + .15) * em, (over + .15) * em),
+                                      sheet.paint(Style=skia.Paint.kStroke_Style, StrokeWidth=.05 * em))
+            elif kind == "tempo":
+                sheet.glyph("\ue1d5", x + .15, over, .55)
+                wide = .35 + sheet.text(text[1:], x + .35, over, .72, "start")
+            else:
+                wide = sheet.text(text, x, over, .75, "start")
+            taken = x + wide + .45
+        if bar.ending:
+            number, begins, ends, shut = bar.ending
+            high = over - (.95 if any(songs[k].top or songs[k].key and k for k in bars) else 0) - .6
+            sheet.line(bar.left + .1, high, bar.right - .1 * ends, high, .045)
+            if begins:
+                sheet.line(bar.left + .1, high, bar.left + .1, high + .6, .045)
+                sheet.text(number + ".", bar.left + .3, high + .55, .6, "start")
+            if shut:
+                sheet.line(bar.right - .1, high, bar.right - .1, high + .6, .045)
+    for (row, up, _, (heads, arcs, deep), own), y in zip(system.rows, base):
+        if row.name:
+            sheet.text(row.name, edge - .4, y, .8, "end")
+        signs = [sign for m in bars for sign in row.signs[m]]
+        for m in bars:
+            bar = songs[m]
+            if bar.time and m:
+                x = bar.left + .55 + .35 * bar.opens
+                sheet.text(str(bar.time[0]), x + .2, y - .42, .62)
+                sheet.line(x - .05, y - .33, x + .45, y - .33, .05)
+                sheet.text(str(bar.time[1]), x + .2, y + .15, .62)
+            for sign in row.signs[m]:
+                _sign(sheet, sign, y)
+            _under(sheet, row.signs[m], bar, y)
+            _bar_line(sheet, bar, y - .85, y + .25, m == len(songs) - 1)
+        r = song.rows.index(row)
+        for a, b in song.slurs:
+            if a.row != r or b.bar < bars[0] or a.bar > bars[-1]:
+                continue
+            left, right = a.x if a.bar >= bars[0] else songs[bars[0]].left + .15, b.x if b.bar <= bars[-1] else songs[bars[-1]].right - .1
+            spot = lambda sign: (sign.bar, sign.at)
+            tall = max(sign.tops[-1] for sign in signs if sign.heads and spot(a) <= spot(sign) <= spot(b))
+            sheet.arc(left, right, y - tall - .1)
+        begun = None
+        for sign in signs:
+            if sign.tuplet and sign.tuplet[0] == "start":
+                begun = sign
+            elif sign.tuplet and begun:
+                tall = y - max(s.tops[-1] for s in signs if s.heads and (begun.bar, begun.at) <= (s.bar, s.at) <= (sign.bar, sign.at)) - .15
+                middle = (begun.x + sign.x) / 2
+                sheet.text(sign.tuplet[1], middle, tall, .5, italic=True)
+                for x, end, side in (begun.x - .2, middle - .25, begun.x - .2), (middle + .25, sign.x + .2, sign.x + .2):
+                    sheet.line(x, tall - .16, end, tall - .16, .04)
+                    sheet.line(side, tall - .16, side, tall, .04)
+                begun = None
+        said, taken = y - heads - arcs - .38, 0
+        for mark in sorted(row.marks, key=lambda x: (x.start, x.kind == "wedge")):
+            end = mark.end or mark.start
+            if end[0] < bars[0] or mark.start[0] > bars[-1]:
+                continue
+            x = _where(song, *mark.start) if mark.start[0] >= bars[0] else songs[bars[0]].left + .3
+            if mark.kind == "wedge":
+                right = _where(song, *end) - .2 if end[0] <= bars[-1] else songs[bars[-1]].right - .2
+                x = max(x, taken)
+                if right - x > .5:
+                    small, big = (0, .2) if mark.text == "crescendo" else (.2, 0)
+                    for way in -1, 1:
+                        sheet.line(x, said - .2 + way * small, right, said - .2 + way * big, .045)
+                    taken = right + .2
+            else:
+                x = max(x - HALF, taken)
+                if mark.kind == "dynamics" and set(mark.text) <= set(LOUD):
+                    taken = x + sheet.glyph("".join(LOUD[c] for c in mark.text), x, said, 1.25, "start") + .25
+                else:
+                    taken = x + sheet.text(mark.text, x, said, .7, "start", italic=not CHINESE.search(mark.text)) + .25
+        for k, verse in enumerate(own):
+            line, sung = y + deep + .3 + 1 * (k + .72), [sign for sign in signs if verse in sign.words]
+            if len(system.verses) > 1:
+                sheet.text(verse + ".", edge + .05, line, .6, "start")
+            for sign, after in zip(sung, sung[1:] + [None]):
+                text, more = sign.words[verse]
+                sheet.text(text, sign.x, line, WORDS)
+                if more:
+                    a = sign.x + sheet.pen.width(text, WORDS) / 2
+                    b = after.x - sheet.pen.width(after.words[verse][0], WORDS) / 2 if after else songs[bars[-1]].right
+                    for n in range(count := max(1, int((b - a) / 3))):
+                        middle = a + (b - a) * (n + .5) / count
+                        sheet.line(middle - .1, line - .22, middle + .1, line - .22, .05)
+
+
+@dataclass
+class Box:
+    """一行谱在纸上的位置（七十二分之一英寸）。"""
+    top: float
+    bottom: float
+    right: float
+
+
+@dataclass
+class Page:
+    """排好的一页。spots 和 systems 的用法同 engraving.Page，播放线按它走。"""
+    width: float
+    height: float
+    picture: object = None
+    systems: list = field(default_factory=list)
+    spots: dict = field(default_factory=dict)            # 音符的编号 -> (x, y, 第几行)
+
+
+def of_app(app, ink="#000000"):
+    """正在看的谱子排成简谱：[Page]，没有人声就是空的。"""
+    from .pack import voices
+    parts = [p for _, p, _ in voices(app)]
+    if not parts:
+        return []
+    faces = {place: heading.font_of(place, app.fonts) for place in ("title", "people")}
+    return pages(read(app.document, parts), app.document.root, app.paper, app.fonts, faces, app.spacing.air, ink)
+
+
+def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000"):
+    """排成一页一页：[Page]，大小是 paper.points。faces 是标题和作者的字体，air 是 (页边距, 标题上下的距离)。"""
+    width, height = paper.points
+    pen = Pen(fonts, EM * paper.size / 100)
+    em, edge = pen.em, EDGE * air[0]
+    indent = max([pen.width(row.name, .8) for row in song.rows] + [0]) + .65 if len(song.rows) > 1 else 0
+    left, room = edge / em + indent, (width - 2 * edge) / em - indent
+    for m in range(len(song.bars)):
+        _measure(song, m, pen)
+    unit = paper.mm[0] * 4.9 * 100 / paper.size                 # 标题按五线谱那一页的单位排
+    heads = heading.lines(root, air, unit * height / width)
+    spots = heading.spots(heads, unit, air[0], lambda words, size: _lay(_split(words, size, faces["people"], False), faces["people"])[1])
+    start = max((line.y + line.size for line in heads), default=0) * width / unit / em
+    y = max(start, MARGIN / em) + 1.9
+    found, first, recorder, sheet = [], True, None, None
+
+    def begin():
+        nonlocal recorder, sheet
+        recorder = skia.PictureRecorder()
+        sheet = Sheet(recorder.beginRecording(skia.Rect.MakeWH(width, height)), pen, ink)
+        found.append(Page(width, height))
+
+    def finish():
+        if len(found) > 1:
+            sheet.text(str(len(found)), width / 2 / em, (height - 24) / em, .6)
+        found[-1].picture = recorder.finishRecordingAsPicture()
+    begin()
+    for x, middle, high, anchor, words, bold, place in spots:
+        laid, wide = _lay(_split(words, high * width / unit, faces[place], bold), faces[place])
+        _draw_words(sheet.canvas, sheet.paint(), x * width / unit - {"middle": wide / 2, "end": wide}.get(anchor, 0), (middle + .34 * high) * width / unit, laid, False)
+    before, note, after = song.first.partition("♩")
+    x = edge / em + sheet.text(before, edge / em, y - .6, .85, "start")
+    if note:
+        sheet.glyph("\ue1d5", x + .15, y - .6, .6)
+        sheet.text(after, x + .35, y - .6, .85, "start")
+    names = {}                               # 第几小节 -> 里面的音符
+    for name, sign in song.where.items():
+        names.setdefault(sign.bar, []).append(name)
+    systems = [_system(song, bars) for bars in _lines(song, room)]
+    bottom = (height - MARGIN) / em
+    for k, system in enumerate(systems):
+        if not first and (y + system.high > bottom or system.page):
+            finish()
+            begin()
+            y = MARGIN / em
+        _place(song, system.bars, left, room, k == len(systems) - 1)
+        _draw(sheet, song, system, y, left)
+        page = found[-1]
+        for m in system.bars:
+            page.spots.update((name, (song.where[name].x * em, y * em, len(page.systems))) for name in names.get(m, ()))
+        page.systems.append(Box((y + system.top) * em, (y + system.high) * em, (left + room) * em))
+        y += system.high + .75
+        first = False
+    finish()
+    return found
+
+
+# ---------- 存 ----------
+def save(path, drawn, title=""):
+    """按文件名存成 PDF 或者图片；图片一页一张。返回存了哪几个文件。"""
+    path = Path(path)
+    if path.suffix.lower() != ".png":
+        stream = skia.DynamicMemoryWStream()
+        document = skia.PDF.MakeDocument(stream, skia.PDF.Metadata(dict(Title=title, Creator="Choir Singer")))
+        for page in drawn:
+            document.beginPage(page.width, page.height).drawPicture(page.picture)
+            document.endPage()
+        document.close()
+        path.write_bytes(bytes(stream.detachAsData()))
+        return [path]
+    names = [path if len(drawn) == 1 else path.with_name(f"{path.stem}-{k + 1}.png") for k in range(len(drawn))]
+    for name, page in zip(names, drawn):
+        name.write_bytes(bytes(picture_of(page).encodeToData()))
+    return names
+
+
+def picture_of(page, scale=200 / 72):
+    """一页画成图片，每英寸 200 点。"""
+    surface = skia.Surface(round(page.width * scale), round(page.height * scale))
+    canvas = surface.getCanvas()
+    canvas.clear(skia.ColorWHITE)
+    canvas.scale(scale, scale)
+    canvas.drawPicture(page.picture)
+    return surface.makeImageSnapshot()

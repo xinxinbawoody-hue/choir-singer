@@ -21,7 +21,7 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, check, draft, exporting, extract, find, fonts, heading, i18n, link, menus, midi, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
+from . import (about, advanced, backup, blank, check, draft, exporting, extract, find, fonts, heading, i18n, jianpu, link, menus, midi, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
                session, settings, spacing, teams, video, voices, vowel)
 from .cache import Cache
 from .clicks import Clicks, count_in
@@ -34,6 +34,7 @@ from .history import History
 from .i18n import Text, t
 from .lyrics import guess_reading, has_latin
 from .mixer import SR, Practice, safe_name
+from .numberview import Numbers
 from .player import BLOCK, Player
 from .popup import Dialog
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
@@ -53,11 +54,11 @@ SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显�
 QUALITY = {"清晰（像一个人）": (1, 10, 1), "标准": (2, 10, 1), "厚实（像大合唱）": (3, 10, 1), "精细（慢一倍以上）": (2, 20, 2)}
 LATIN = {"英文": "english", "汉语拼音": "pinyin", "拉丁文": "latin"}
 TUNING = {"自然": 0, "更准": .8}             # 音准往谱上的音靠多少
-VIEWS = {"staff": "五线谱", "tracks": "音轨"}
+VIEWS = {"staff": "五线谱", "numbers": "简谱", "tracks": "音轨"}
 BACKUP = 15                                  # 隔多少秒看一次要不要备份
 # 每份谱子各有一套的界面，换到别的谱子时收起来，换回来马上就能用
 WIDGETS = ("page", "language", "switch", "drop", "drop_text", "open_button", "reload_button", "undo_button", "redo_button", "title_label",
-           "summary", "hint", "notes", "notice", "octave", "side", "side_top", "side_bar", "side_window", "tracks", "headers", "timeline", "staff", "quality", "latin", "tuning",
+           "summary", "hint", "notes", "notice", "octave", "side", "side_top", "side_bar", "side_window", "tracks", "headers", "timeline", "staff", "numbers", "quality", "latin", "tuning",
            "go", "transport", "strips", "handle", "time", "folder_button", "save_button", "slider", "status", "bar")
 PROJECT = ".choir"                           # 工程文件：谱子和所有设置
 SCORES = (PROJECT, ".musicxml", ".mxl", ".xml", ".mscz", ".mscx")
@@ -346,7 +347,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.side_bar.grid(row=1, column=1, sticky="ns", padx=(4, 6))
         self.tracks = None
         self._build_tracks()
-        self.staff = StaffView(self.drop, self)
+        self.staff, self.numbers = StaffView(self.drop, self), Numbers(self.drop, self)
         self.show_view(self.view)
         self._build_controls()
 
@@ -504,18 +505,25 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.view = view
         settings.put("view", view)
         self.switch.set(t(VIEWS[view]))
-        shown, hidden = (self.staff.frame, self.tracks) if view == "staff" else (self.tracks, self.staff.frame)
+        frames = {"staff": self.staff.frame, "numbers": self.numbers.frame, "tracks": self.tracks}
         if view == "staff":
             self.headers.finish_typing()
         else:
             self.staff.close_entry()
             self.staff.close_marks()
-        hidden.grid_forget()
-        shown.grid(row=2, column=0, columnspan=1 if view == "staff" else 2, sticky="nsew", padx=3, pady=(0, 12))
+        for name, frame in frames.items():
+            if name != view:
+                frame.grid_forget()
+        frames[view].grid(row=2, column=0, columnspan=1 if view == "staff" else 2, sticky="nsew", padx=3, pady=(0, 12))
         self._place_headers()
         if view == "staff":
             self.staff.focus()
             self.staff.move_to(self.timeline.position)
+        elif view == "numbers":
+            self.numbers.canvas.focus_set()
+            self.numbers.refresh()
+            self.numbers.following = True
+            self.numbers.move_to(self.timeline.position, follow=True)
         if hasattr(self, "status") and self.status.winfo_exists():
             self._show_bottom()
             self.tell(self._hint())
@@ -559,6 +567,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.view == "staff" and self.rows and not any(row.recipe for row in self.rows):
             return t("点左下角的“开始演唱”，合唱就会唱出来。要改谱子，直接点音符或歌词")
         return (t("点音符改音，点歌词改歌词；要写新的音，点“写音”") if self.view == "staff" else
+                t("点一个音，就从那里开始放；改谱子请回到五线谱，这里会跟着变") if self.view == "numbers" else
                 t("点时间轴可以跳转；拖动力度曲线可以调强弱，右键删除一个点"))
 
     def _show_title(self):
@@ -710,6 +719,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def zoom(self, factor):
         if self.score and self.view == "staff":
             self.staff.set_zoom(1.15 if factor > 1 else 1 / 1.15)
+        elif self.score and self.view == "numbers":
+            self.numbers.set_zoom(1.15 if factor > 1 else 1 / 1.15)
         elif self.score:
             self.timeline.set_zoom(self.timeline.zoom * factor)
 
@@ -1877,6 +1888,27 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.print_out(finish)
         self.staff.engrave_soon()
 
+    def export_numbers(self):
+        """人声排成简谱，存成 PDF 或者图片。"""
+        if not self.score or self.working:
+            return
+        self.staff.close_entry()
+        pages = jianpu.of_app(self)
+        if not pages:
+            self.tell(t("这份谱子没有人声，没有简谱可以看"))
+            return
+        path = filedialog.asksaveasfilename(title=t("导出简谱"), initialdir=str(self.path.parent), initialfile=f"{self.path.stem} {t('简谱')}.pdf",
+                                            defaultextension=".pdf", filetypes=[("PDF", "*.pdf"), (t("图片"), "*.png")])
+        if not path:
+            return
+        path = Path(path) if path.lower().endswith((".pdf", ".png")) else Path(path + ".pdf")
+        try:
+            names = jianpu.save(path, pages, heading.read(self.document.root)["title"].replace("\n", " ") or path.stem)
+        except OSError as e:
+            messagebox.showerror(t("合唱谱演唱"), t("简谱没有存成。如果同名的文件正开着，请先关掉它再试。") + f"\n\n{e}")
+            return
+        self.tell(t("简谱存好了：{name}，一共 {count} 页", name=names[0], count=len(pages)))
+
     def reduce(self):
         """把合唱并成一个钢琴声部，加在最下面，排练的时候弹。"""
         if not self.score or self.blocked:
@@ -2093,6 +2125,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.timeline.following = True
         if self.view == "staff":
             self.staff.find_playhead()
+        elif self.view == "numbers":
+            self.numbers.following = self.numbers.clicked = True
+            self.numbers.move_to(self.timeline.position, follow=True)
         else:
             self.timeline.move_to(self.timeline.position, follow=True)
 
@@ -2210,6 +2245,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.following = True
         self.timeline.move_to(seconds)
         self.staff.move_to(seconds, follow=show)
+        self.numbers.following = True
+        if self.view == "numbers":
+            self.numbers.move_to(seconds, follow=show)
         if self.on_air is self.work:
             self.player.seek(seconds)
         self._show_time()
@@ -2238,9 +2276,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.status.configure(text=t("声音设备断开了。请再按一次播放"))
         playing = self.player.playing
         if self.score and self.on_air is self.work and (playing or self.was_playing):
-            for view in (self.timeline, self.staff):
+            for view in (self.timeline, self.staff, *([self.numbers] if self.view == "numbers" else [])):
                 view.move_to(min(self.player.seconds, self.score.end), follow=playing)
             self._show_time()
+        if self.score and self.view == "numbers":
+            self.numbers.refresh()           # 撤回、改了字体这些：没变就什么都不做
         if playing != self.was_playing:
             self._show_playing(playing)
         self.was_playing = playing
