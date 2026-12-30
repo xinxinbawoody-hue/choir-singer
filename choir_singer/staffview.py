@@ -705,6 +705,7 @@ class StaffView:
         """选中的一段里最前面的音符：歌词从这里写起。一个音符也没有，就是最后点的那个。"""
         document = self.app.document
         notes = [n for n in self.selected if document.notes[n].find("pitch") is not None and document.notes[n].find("grace") is None]
+        notes = [n for n in notes if not any(x.get("type") == "stop" for x in document.notes[n].findall("tie"))] or notes      # 延音线后面的音不另外唱字
         return min(notes, key=lambda n: (document.place[n], document.event(n)[3].start), default=self._one())
 
     def select(self, names, anchor=None, show=False, block=None):
