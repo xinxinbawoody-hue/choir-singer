@@ -351,6 +351,23 @@ ENGLISH = {
     "点一个音，就从那里开始放；改谱子请回到五线谱，这里会跟着变": "Click a note to play from there. Edit in the staff view, and this page follows",
     "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 导出简谱”存成 PDF 或图片。":
         "Choose Numbers at the top left to see the voices in numbered notation (jianpu), without the piano. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores. Click a note to play from there, and hold Ctrl with the wheel to zoom. Edit in the staff view and this page follows. Export → Export numbered notation saves a PDF or pictures.",
+    "跟唱打分": "Sing along", "跟唱打分（用麦克风）…": "Sing along and get a score (microphone)…",
+    "这份谱子没有人声": "This score has no voices",
+    "我唱": "I sing", "麦克风": "Microphone", "电脑默认的": "System default", "我的声部也小声放出来": "Also play my part softly",
+    "请戴耳机，不然麦克风会把伴奏也听进去。唱高或唱低一个八度都可以。声音只用来听音高，不会录下来，也不会上传。":
+        "Wear headphones, or the microphone hears the accompaniment too. Singing an octave higher or lower is fine. The sound is only used to find the pitch. It is not recorded or uploaded.",
+    "开始跟唱": "Start", "从头开始": "From the beginning", "停下来看分数": "Stop and score", "正在听……": "Listening…",
+    "麦克风没有声音。请看看它插好没有，电脑的隐私设置里有没有允许使用麦克风。":
+        "No sound from the microphone. Check that it is plugged in and that the computer's privacy settings allow using it.",
+    "准": "In tune", "偏高": "Sharp", "偏低": "Flat", "唱成了别的音": "Wrong note", "没唱到": "Not sung",
+    "要唱 {name}": "Sing {name}", "你唱 {name}": "You: {name}",
+    "还没有听到能打分的音。跟着放出来的声音唱久一点再停。": "No notes to score yet. Sing along a little longer before you stop.",
+    "{score} 分（一共 {count} 个音）": "{score} points ({count} notes)",
+    "整体偏高 {cents} 音分（100 音分是一个半音）": "Sharp overall by {cents} cents (100 cents are a semitone)",
+    "整体偏低 {cents} 音分（100 音分是一个半音）": "Flat overall by {cents} cents (100 cents are a semitone)",
+    "先练这几个地方（点一下就翻过去）：": "Practise these first (click to go there):",
+    "“播放 → 跟唱打分”：戴上耳机，选自己的声部，跟着别的声部唱。谱子上绿点是准，▲ 是偏高，▼ 是偏低，叉是唱成了别的音，空心的圈是没唱到。停下来就有分数，还会列出最该练的几小节。声音只用来听音高，不录下来，也不上传。":
+        "Play → Sing along: put on headphones, choose your part and sing with the others. On the score a green dot is in tune, ▲ is sharp, ▼ is flat, a cross is a wrong note and an empty circle was not sung. Stop to get a score and the bars to practise first. The sound is only used to find the pitch. It is not recorded or uploaded.",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

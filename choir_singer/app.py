@@ -22,7 +22,7 @@ import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import (about, advanced, backup, blank, check, draft, exporting, extract, find, fonts, heading, i18n, jianpu, link, menus, midi, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
-               session, settings, spacing, teams, video, voices, vowel)
+               session, settings, singalong, spacing, teams, video, voices, vowel)
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
@@ -2112,6 +2112,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """合唱排练：选自己的声部、放慢、循环。"""
         if self.score and not self.blocked:
             rehearse.show(self)
+
+    def open_singalong(self):
+        """跟唱打分。"""
+        if self.score and not self.blocked:
+            if singalong.choices(self):
+                singalong.show(self)
+            else:
+                self.tell(t("这份谱子没有人声"))
 
     def rehearse(self, keys):
         """自己唱 keys 这几行：谱子上突出，播放时别的轻一些。空的就是结束排练。"""
