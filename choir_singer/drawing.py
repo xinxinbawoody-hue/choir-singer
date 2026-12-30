@@ -185,6 +185,20 @@ def save_pdf(path, pages, size, heads, fonts, title="", author=""):
     Path(path).write_bytes(bytes(stream.detachAsData()))
 
 
+def page_pictures(pages, heads, fonts, scale=2):
+    """每一页画成一张图片。pages 和 heads 同 save_pdf。scale 是比屏幕上大多少，A4 的两倍是每英寸 250 点左右。"""
+    for i, (page, rows) in enumerate(pages):
+        size = round(page.width * scale), round(page.height * scale)
+        over = None
+        if i == 0 and heads:
+            recorder = skia.PictureRecorder()
+            canvas = recorder.beginRecording(skia.Rect(0, 0, page.width, page.height))
+            for x, y, high, anchor, words, bold, own in heads:
+                _write(canvas, skia.Paint(AntiAlias=True, Color=skia.ColorBLACK), x, y + .34 * high, anchor, _split(words, high, own, bold), own)
+            over = recorder.finishRecordingAsPicture(), 0, 0, scale
+        yield paint(size, "#FFFFFF", [], [(drawing, 0, down * scale, scale) for drawing, down in rows], fonts, over)
+
+
 def _rgb(color):
     return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
 

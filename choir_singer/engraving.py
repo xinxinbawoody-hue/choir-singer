@@ -17,9 +17,10 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from . import heading
-from .document import own_break, word_down
+from .document import _short, own_break, word_down
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, OWN, edwin, single
+from .harmony import suffix
 from .spacing import TOP
 
 LINK = "{http://www.w3.org/1999/xlink}href"
@@ -130,8 +131,11 @@ def tidy(root):
                 if mark in marked:
                     measure.remove(item)
                 marked.add(mark)
+    _even(root)
+    _short_names(root)
     for part in root.findall("part"):
         _closing_words(part)
+        _own_line(part)
     for measure in root.iter("measure"):
         for item in measure.findall("print"):
             if not own_break(item):
@@ -144,10 +148,76 @@ def tidy(root):
                 item.attrib.pop(name, None)
             if item.tag == "pedal" and item.get("type") == "resume":
                 item.set("type", "start")
+            if item.tag == "harmony" and item.find("kind") is not None:      # 显示成和界面上说的一样
+                item.find("kind").set("text", suffix(item))
+                for degree in item.findall("degree"):
+                    item.remove(degree)
             if item.tag == "lyric":
                 for text in item.findall("text"):
                     text.text = WIDE.sub(lambda found: found[0] + ROOM, text.text or "")
     return root
+
+
+def _short_names(root):
+    """第二行起左边写声部的简称（S. A. T. B. Pno.）。谱子里没写简称的，照名字来。只有一个声部就不用写。"""
+    parts = root.findall("part-list/score-part")
+    for about in parts:
+        written, name = about.find("part-abbreviation"), about.find("part-name")
+        hidden = written is not None and written.get("print-object") == "no" or name is not None and name.get("print-object") == "no"
+        if written is None:
+            written = ET.Element("part-abbreviation")
+            before = next((i for i, x in enumerate(about) if x.tag not in ("identification", "part-link", "part-name", "part-name-display")), len(about))
+            about.insert(before, written)
+        if hidden or len(parts) < 2:
+            written.text = ""
+        elif not (written.text or "").strip():
+            written.text = _short(" ".join((about.findtext("part-name") or "").split()))
+
+
+def _even(root):
+    """中间换谱号的谱子，各声部的一拍要分得一样细：Verovio 只看其中一个声部的，不一样就把谱号画到别的地方去。"""
+    parts = root.findall("part")
+    if not any(measure.find("attributes/clef") is not None for part in parts for measure in part.findall("measure")[1:]):
+        return
+    sizes = {int(x.text) for x in root.iter("divisions")}
+    if len(sizes) < 2:
+        return
+    fine = math.lcm(*sizes)
+    for part in parts:
+        size = 1
+        for item in part.iter():
+            if item.tag == "divisions":
+                size, item.text = int(item.text), str(fine)
+            elif item.tag in ("duration", "offset") and item.text:
+                item.text = str(int(float(item.text)) * fine // size)
+
+
+def _own_line(part):
+    """同一行谱上两个声部都写了歌词，第二个声部的写在下面一行，不然会叠在一起。"""
+    rows, clash = {}, set()                  # (谱, 声部) -> 有歌词的音
+    for measure in part.findall("measure"):
+        here, now = {}, 0
+        for note in measure:
+            if note.tag == "note" and note.find("lyric") is not None:
+                key = note.findtext("staff") or "1", note.findtext("voice") or "1"
+                rows.setdefault(key, []).append(note)
+                here.setdefault(key[0], {}).setdefault(key[1], []).append(now)
+            if note.tag in ("backup", "forward") or note.tag == "note" and note.find("chord") is None:
+                now += float(note.findtext("duration") or 0) * (-1 if note.tag == "backup" else 1)
+        for staff, voices in here.items():               # 一个唱完另一个才唱的，写在一行里也不会碰到
+            spans = sorted((min(at), max(at)) for at in voices.values())
+            if any(a[1] >= b[0] for a, b in zip(spans, spans[1:])):
+                clash.add(staff)
+    number = lambda lyric: int(lyric.get("number")) if (lyric.get("number") or "").isdigit() else 1
+    for staff in clash:
+        down = 0
+        for key in sorted((key for key in rows if key[0] == staff), key=lambda key: (len(key[1]), key[1])):
+            words = [lyric for note in rows[key] for lyric in note.findall("lyric")]
+            deep = max(map(number, words))
+            if down:
+                for lyric in words:
+                    lyric.set("number", str(number(lyric) + down))
+            down += deep
 
 
 def _closing_words(part):
@@ -398,6 +468,13 @@ def read_svg(text, moved={}, size=1):
                     x, y = zip(*points)
                     glyphs = "".join(LOUD.get(use.get(LINK, use.get("href", ""))[1:5], "?") for use in g.iter(SVG + "use"))
                     page.marks.append((MARKS[kind[0]], row, glyphs if kind == ["dynam"] and "?" not in glyphs else len(measures) - 1, min(x), min(y), max(x), max(y)))
+            if kind == ["harm"]:
+                text = g.find(SVG + "text")
+                runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip()] if text is not None and text.get("x") else []
+                if runs:
+                    size = min(float(re.sub("[^0-9.]", "", x.get("font-size") or "") or 405) for x in runs)
+                    x, y = at(text.get("x"), text.get("y"))
+                    page.marks.append(("chord", row, None, x, y - .8 * size * scale, x + sum(len(r.text.strip()) for r in runs) * .6 * size * scale, y + .2 * size * scale))
             if kind in (["dir"], ["tempo"]):  # 表情、速度这些字。第三项记的是字，点的时候好对上
                 text = g.find(SVG + "text")
                 runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip() and x.get("font-family") not in ("Leipzig", "Leland")] if text is not None and text.get("x") else []
@@ -541,6 +618,13 @@ def _wide_boxes(svg):
     return re.sub(r'<g [^>]*class="reh".*?</g>', widen, svg, flags=re.S)
 
 
+def _plain_signs(found):
+    """和弦里的升降号用普通的字来写：Verovio 用的那几个，乐谱字体里没有。"""
+    for sign, code in {"♭": 0xEA64, "♮": 0xEA65, "♯": 0xEA66}.items():
+        found = re.sub(f'<tspan [^>]*>{chr(code)}</tspan>', f'<tspan font-size="405px">{sign}</tspan>', found[1] if hasattr(found, "group") else found)
+    return found
+
+
 class Sheet:
     """排版进程里记着的一页：每行谱的 SVG 和位置。"""
 
@@ -549,6 +633,7 @@ class Sheet:
         # 短得只剩一个点的歌词延长线，不如不画
         svg = re.sub(r'<rect x="\d+" y="\d+" height="22" width="(\d\d?|1[0-4]\d)" />', "", svg)
         svg = _wide_boxes(_part_pedals(svg))
+        svg = re.sub(r'(<g [^>]*class="harm".*?</g>)', _plain_signs, svg, flags=re.S)
         chinese, english = look[3]
         if english:
             svg = re.sub(r'font-family="[^"]*, serif"', lambda m: f'font-family="{escape(english[0])}, serif"', svg)

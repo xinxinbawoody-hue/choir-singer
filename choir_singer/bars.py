@@ -9,7 +9,7 @@ from .i18n import Text
 from .marks import _remove, _scan, place
 from .score import tempo_of
 
-KINDS = "dynamics", "wedge", "pedal", "words"            # 跟着小节走的记号
+KINDS = "dynamics", "wedge", "pedal", "words", "chord"            # 跟着小节走的记号
 
 
 @dataclass
@@ -176,7 +176,7 @@ def _whole_rest(document, p, m, voice):
     children = list(measure)
     if any(x.tag in ("backup", "forward") for x in children[children.index(events[0].notes[0]):children.index(events[-1].notes[0])]):
         return
-    if any(x.tag == "direction" for x in children[children.index(events[0].notes[0]):children.index(events[-1].notes[0])]):
+    if any(x.tag in ("direction", "harmony") for x in children[children.index(events[0].notes[0]):children.index(events[-1].notes[0])]):
         return                               # 中间还夹着记号
     first = events[0].notes[0]
     for e in events[1:]:

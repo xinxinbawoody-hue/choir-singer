@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from .document import EditError, staff_of
+from .harmony import text_of
 from .i18n import Text
 from .score import TEMPO_WORDS, Rough, bend_of, tempo_of, words_of
 
@@ -16,7 +17,7 @@ LINES = ("crescendo", "diminuendo", "pedal")
 @dataclass(frozen=True)
 class Mark:
     """谱子上的一个记号。时间是 (第几小节, 第几拍)，都从 0 数起。"""
-    kind: str                                # dynamics、wedge、pedal、rehearsal 或 words（表情、速度这些字）
+    kind: str                                # dynamics、wedge、pedal、rehearsal、chord 或 words（表情、速度这些字）
     text: str                                # mf 之类；线是 crescendo、diminuendo 或 pedal
     part: int
     staff: str
@@ -38,7 +39,7 @@ def timed(part):
                 now -= int(el.findtext("duration"))
             elif el.tag == "forward" or el.tag == "note" and el.find("chord") is None and el.find("grace") is None:
                 now += int(el.findtext("duration") or 0)
-            elif el.tag == "direction":
+            elif el.tag in ("direction", "harmony"):
                 ends = any(x.get("type") in ("stop", "discontinue") for x in el.findall("direction-type/*"))
                 found.append((m, Fraction(now + int(float(el.findtext("offset") or 0)), unit), not ends, el))
     return sorted(found, key=lambda x: x[:3])
@@ -49,6 +50,9 @@ def _scan(document, p):
     found, opened = [], {}
     for m, beat, _, direction in _timed(document, p):
         staff, at = direction.findtext("staff") or "1", (m, beat)
+        if direction.tag == "harmony":
+            found.append((Mark("chord", text_of(direction), p, staff, at), [direction]))
+            continue
         if words_of(direction):
             found.append((Mark("words", words_of(direction), p, staff, at), [direction]))
         for item in direction.findall("direction-type/*"):
@@ -122,9 +126,9 @@ def place(document, p, staff, at, direction):
     def order(x):
         return int(float(x.findtext("offset") or 0)), not any(y.get("type") in ("stop", "discontinue") for y in x.findall("direction-type/*"))
     spot = -spot                             # 同一处的几个记号按时间先后排，排版和 MuseScore 都是按写的先后来配对的
-    while spot and measure[spot - 1].tag == "direction":
+    while spot and measure[spot - 1].tag in ("direction", "harmony"):
         spot -= 1
-    while spot < len(measure) and measure[spot].tag == "direction" and order(measure[spot]) <= order(direction):
+    while spot < len(measure) and measure[spot].tag in ("direction", "harmony") and order(measure[spot]) <= order(direction):
         spot += 1
     measure.insert(spot, direction)
     return direction

@@ -72,7 +72,7 @@ class MidiTest(unittest.TestCase):
     def test_words(self):
         _, soprano, *_ = parse(midi.write(self.score))
         words = [m[3:].decode("utf-8") for _, m in soprano if m[:2] == b"\xff\x05"]
-        self.assertEqual(words[:3], [n.lyric for n in self.score.lines[0].notes if n.lyric][:3])
+        self.assertEqual(words[:3], ["Eve-", "ning", "wind"])        # 一个单词还没唱完的，后面有减号
 
     def test_a_short_first_bar(self):
         self.score.meters = [(0, 1, (3, 4)), (1, 3, (3, 4)), (4, 1.5, (3, 4))]

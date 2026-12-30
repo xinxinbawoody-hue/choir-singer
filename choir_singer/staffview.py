@@ -15,19 +15,21 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import fonts, ghost, heading, pedal, pickup, repeats
-from .bars import Bars, copy_bars, delete_bars, names as names_in, paste_bars
-from .document import FLAGS, STEPS, VALUES, EditError, pitch_of, staff_of, syllables, word_down
-from .drawing import Drawing, copied, paint, picture_of, width_of
+from . import chords, clefs, fonts, ghost, heading, layers, measures, pedal, pickup, repeats
+from .bars import Bars, copy_bars, names as names_in, paste_bars
+from .document import FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
+from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
 from .engraving import GAP, SCALE
+from .form import Form
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength, set_words,
-                    strength, stretch, tempo_word)
+                    strength, stretch, tempo_word,
+                    _span as marks_span)
 from .piano import pressed
 from .pieces import SPACE, shift
 from .popup import ToolWindow, close as close_popup
 from .score import HANZI
-from .signdialog import ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_words
+from .signdialog import INTERVALS, ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_words
 from .system import CTRL, Picture, alone, density, own_clicks, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, NOTES, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
@@ -59,6 +61,7 @@ class StaffView:
         self.block = self.cell = None      # 选中的是整个小节：哪一块地方，见 bars；从哪一格选起：(第几条谱, 第几小节)
         self.printing = None, None           # 正在排、准备导出的那一次，和排好后做什么
         self.writing = False                 # 正在用鼠标写音
+        self.layer = 0                       # 写在这行谱的第几个声部：0 是第一个，1 是第二个
         self.placing = False                 # 要写文字，正等着点一个音
         self.panel = None                    # 开着的“记号”面板
         self.headed = {}                     # 画好的标题和作者
@@ -112,6 +115,8 @@ class StaffView:
         self._explain(self.write_button, t("先选长短，再在五线谱上点，点哪里就写在哪里"), "N").pack(side="left", padx=(8, 0))
         self.mark_button = self.app._button(tools, t("记号"), self.open_marks, width=60)
         self._explain(self.mark_button, t("给选中的音加 p、f、渐强渐弱、踏板线、连音线、断音、三连音、装饰音……"), "").pack(side="left", padx=(8, 0))
+        self.layer_button = self.app._button(tools, t("声部 {k}", k=1), self.switch_layer, width=68)
+        self._explain(self.layer_button, t("同一行谱上写两个声部：第 1 个符干朝上，第 2 个朝下，各写各的长短"), "V")
         self.force_name = self.app._label(tools, t("力度"), 12, color=SOFT)
         self.force_name.pack(side="left", padx=(14, 0))
         self.force = ctk.CTkEntry(tools, width=58, height=32, corner_radius=8, border_width=1, border_color=EDGE, fg_color=CARD,
@@ -197,13 +202,14 @@ class StaffView:
             "<Return>": self.toggle_break, "<Escape>": self._escape,
         }.items():
             c.bind(keys, lambda e, action=action: (action(), "break")[1])
-        for letter, action in {"l": self.write_words, "c": self.copy, "x": self.cut, "v": self.paste, "t": self.edit_words}.items():
+        for letter, action in {"l": self.write_words, "c": self.copy, "x": self.cut, "v": self.paste, "t": self.edit_words, "k": self.edit_chord}.items():
             for key in letter, letter.upper():               # 大写的是开着大写锁定
                 c.bind(f"<{CTRL}-{key}>", lambda e, action=action: (action(), "break")[1])
         for key in "v", "V":
             c.bind(f"<{CTRL}-Shift-{key}>", lambda e: (self.paste_lyrics(), "break")[1])
+        c.bind(f"<{CTRL}-Return>", lambda e: (self.toggle_page(), "break")[1])
         c.bind("<period>", alone(self.toggle_dot))
-        for letter, action in {"t": self.tie, "s": self.slur, "x": self.flip, "n": self.toggle_writing}.items():
+        for letter, action in {"t": self.tie, "s": self.slur, "x": self.flip, "n": self.toggle_writing, "r": self.repeat, "j": self.respell, "v": self.switch_layer}.items():
             c.bind(f"<Key-{letter}>", alone(action))
             c.bind(f"<Key-{letter.upper()}>", alone(action))
         for key in "s", "S":
@@ -247,7 +253,32 @@ class StaffView:
         self.canvas.configure(cursor="")
         self.write_button.configure(fg_color=ACCENT if self.writing else QUIET, hover_color=PRESSED if self.writing else QUIET_PRESSED,
                                     text_color=ON_ACCENT if self.writing else INK)
+        if self.writing:
+            self.layer = 0
+            self.layer_button.pack(side="left", padx=(8, 0), after=self.write_button)
+            self._show_layer()
+        else:
+            self.layer_button.pack_forget()
         self.app.tell(t("在五线谱上点一下就写一个音，点在原有的音上面或下面就加成和弦。上面换的长短只管下一个音，按 Esc 结束") if self.writing else self.app._hint())
+
+    def _show_layer(self):
+        on = self.layer == 1
+        self.layer_button.configure(text=t("声部 {k}", k=self.layer + 1), fg_color=ACCENT if on else QUIET, hover_color=PRESSED if on else QUIET_PRESSED,
+                                    text_color=ON_ACCENT if on else INK)
+
+    def switch_layer(self):
+        """写音的时候：换到这行谱的另一个声部接着写。没在写音：把选中的音换到另一个声部。"""
+        if self.writing:
+            self.layer = 1 - self.layer
+            self.typing = False
+            self.canvas.delete("ghost")
+            self._show_layer()
+            self.app.tell(t("现在写的是同一行谱的第二个声部，符干朝下，原来的音不动。再按 V 回到第一个") if self.layer else t("现在写的是第一个声部"))
+        elif self.selected:
+            self.typing, names = False, list(self.selected)
+            self._edit(names, lambda d: layers.swap(d, names), sound=False)
+        else:
+            self.app.tell(t("请先点选一个音符"))
 
     def _staff_at(self, i, row, y):
         """画面里这个高度最近的五线谱：(第几个声部, 声部里第几条, 上边, 下边)。"""
@@ -315,9 +346,11 @@ class StaffView:
         at_x = lambda at: _x_of(points, at)
         # 可以写的位置：每一拍（写短音时是每半拍、四分之一拍），还有原来有音的地方
         unit, step = document.divisions(p, m), min(VALUES[self.value], Fraction(1))
-        events = document.events(measure, voice)
+        first = document.events(measure, voice)
+        voice = layers.second(document, p, m, number, make=False) if self.layer else voice
+        events = document.events(measure, voice) if voice else []
         inside = lambda at: any(e.tuplet and e.start < at * unit < e.end for e in events)
-        length = min(points[-1][0], Fraction(events[-1].end, unit)) if events else 0
+        length = min(points[-1][0], Fraction(first[-1].end, unit)) if first else 0
         grid = {k * step for k in range(int(length / step) + 1) if k * step < length and not inside(k * step)}
         grid |= {Fraction(e.start, unit) for e in events}
         at = min(grid, key=lambda at: abs(at_x(at) - x), default=None)
@@ -339,15 +372,17 @@ class StaffView:
         if target:
             *_, x, y, top, bottom = target
             _, i, row = self._spot_at(event)
-            self._ghost((i, row), x, y, top, bottom)
+            document, (p, m, number) = self.app.document, target[:3]
+            shared = self.layer or len(layers.voices(document, p, m, number)) > 1        # 两个声部的符干一上一下
+            self._ghost((i, row), x, y, top, bottom, bool(self.layer) if shared else None)
 
-    def _ghost(self, place, x, y, top, bottom):
+    def _ghost(self, place, x, y, top, bottom, down=None):
         """选了哪种音符，就在 (x, y) 画一个浅蓝色的那种音符。"""
         c, g, n, color = self.canvas, self.gap, density(), blend(shade(ACCENT), shade(CARD), .35)
         if place not in self.rows:
             return
         f = g / SPACE                        # 音符按自己的单位画，原点在 (x, 最上面一条线)
-        made = [replace(p, color=color) for p in ghost.note(0, round((y - top) / g * 2) * SPACE / 2, (0, 4 * SPACE), self.value, self.dots)]
+        made = [replace(p, color=color) for p in ghost.note(0, round((y - top) / g * 2) * SPACE / 2, (0, 4 * SPACE), self.value, self.dots, 0, down)]
         spots = [v for p in made for v in (p.numbers[1], p.numbers[3] if p.shape == "line" else p.numbers[1])]
         left, high, right, low = round(x - .6 * g), round(top + min(spots) * f - 1.2 * g), round(x + 3.6 * g), round(top + max(spots) * f + 1.2 * g)
         page, (drawing, begin) = self.pages[place[0]], self.rows[place]
@@ -376,7 +411,8 @@ class StaffView:
             return
         p, m, staff, at, place = target[:5]
         value, dots = self.value, self.dots
-        if self._edit([None, True], lambda d: d.write_at(p, m, staff, at, place, value, dots)):
+        write = layers.write if self.layer else Document.write_at
+        if self._edit([None, True], lambda d: write(d, p, m, staff, at, place, value, dots)):
             self.value, self.dots, self.typing = value, dots, True
             self._describe_length()
 
@@ -436,6 +472,10 @@ class StaffView:
         if found and found[0].kind == "words":
             self._unpick()
             self.canvas.after_idle(lambda: self.edit_words(found[0]))
+            return
+        if found and found[0].kind == "chord":
+            self._unpick()
+            self.canvas.after_idle(lambda: self.edit_chord(found[0]))
             return
         if found and found[0].kind == "rehearsal":
             self._unpick()
@@ -858,7 +898,7 @@ class StaffView:
             self.delete_picked()
             return
         names, block, corner = list(self.selected), self.block, self.cell
-        if self._edit(names, lambda d: delete_bars(d, block) if block else d.delete(names), sound=False) and block:
+        if self._edit(names, lambda d: layers.delete(d, names, block), sound=False) and block:
             self.select(names_in(self.app.document, block), block=block)
             self.cell = corner
 
@@ -945,6 +985,7 @@ class StaffView:
                      (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
                      (t("延长记号"), self.fermata), (t("琶音（和弦）"), self.roll), (t("翻转符干"), self.flip)], 3,
                     t("唱法和连音，加在选中的音上；已经有了就去掉"), plain=True)
+        box.grid_of([(str(k), lambda k=k: self.triplet(k)) for k in (2, 3, 4, 5, 6, 7)], 6, t("连音：把选中的音平分成几个。附点音符能分成 2、4、5、7 个，别的能分成 3、5、6、7 个"))
         box.grid_of([(t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
                      (t("上波音"), sign("inverted-mordent")), (t("下波音"), sign("mordent")), (t("回音"), sign("turn"))], 3,
                     t("装饰音。倚音加在选中的音前面，点它可以改音高，按 Delete 删掉"), plain=True)
@@ -998,10 +1039,94 @@ class StaffView:
         if self._edit(list(self.selected), lambda d, names=list(self.selected): d.add_grace(names, short)):
             self.app.tell(t("加好了，现在选中的就是倚音：按 ↑ ↓ 改音高，按 → 回到主音"))
 
-    def triplet(self):
+    def triplet(self, count=3):
         name = self._one()
-        if self._edit([name], lambda d: d.triplet(name), sound=False):
-            self.app.tell(t("分好了。后面两格是休止符，用方向键 → 选中，再按音名键写音"))
+        if self._edit([name], lambda d: d.triplet(name, count), sound=False) and self.app.document.event(self._one())[3].tuplet:
+            self.app.tell(t("分好了。后面几格是休止符，用方向键 → 选中，再按音名键写音"))
+
+    def respell(self):
+        self._edit(list(self.selected), lambda d, names=list(self.selected): d.respell(names), sound=False)
+
+    def repeat(self):
+        """把选中的一段紧接着再写一遍。选着整个小节，就在后面再写一遍这几个小节。"""
+        self.typing = False
+        names, block, found = list(self.selected), self.block, []
+
+        def again(document):
+            if not block:
+                return document.repeat(names)
+            found.append(paste_bars(document, block[0], block[3] + 1, copy_bars(document, block)))
+            return names_in(document, found[0])
+        if self._edit(names, again, sound=False) and found:
+            a, b, first, last = found[0]
+            self.select_bars((a, first), (b, last))
+
+    def transpose(self):
+        """选中的音移高或移低一个音程。"""
+        self.close_entry()
+        names, block = list(self.selected), self.block
+        if not names:
+            self.app.tell(t("请先点选一个音符"))
+            return
+        form = Form(self.app, t("选中的音移高或移低"))
+        form.menu("", [t("移高"), t("移低")], 0, 110)
+        far = form.menu("", [t(x) for x in INTERVALS], 2, 200)
+        form.tick(t("只用调里的音（按音阶走，不加临时记号）"))
+        found = form.ask(t("移调"))
+        if found:
+            sign, steps = -1 if found[0] else 1, (1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7)[far()]
+            how = dict(steps=sign * steps) if found[2] else dict(interval=(sign * steps, sign * (far() + 1)))
+            if self._edit(names, lambda d: d.move([n for n in names if d.notes[n].find("pitch") is not None], **how)) and block:
+                self.select_bars((block[0], block[2]), (block[1], block[3]))
+        self.canvas.focus_set()
+
+    def change_clef(self):
+        self.close_entry()
+        document, name = self.app.document, self._one()
+        if not name:
+            self.app.tell(t("请先点选要换谱号的那一行里的一个音或者小节"))
+            return
+        name = self.selected[0]
+        p, m = document.place[name]
+        staff = staff_of(document.notes[name])
+        found = clefs.ask(self.app, document, p, staff, m)
+        if found and self._edit([name], lambda d: clefs.set_clef(d, p, staff, *found) or [name], sound=False, quick=False):
+            self.app.tell(t("谱号换好了，不对的话按 Ctrl+Z 撤回"))
+        self.canvas.focus_set()
+
+    def insert_measures(self):
+        """插入几个空小节：选中的小节前面、后面，或者谱子最后。"""
+        self.close_entry()
+        document, last = self.app.document, len(self.app.document.parts[0].findall("measure")) - 1
+        first, end = (self.block[2:] if self.block else (document.place[self._one()][1],) * 2) if self._one() else (None, None)
+        form = Form(self.app, t("插入小节"))
+        many = form.entry(t("加几个"), "4", 70)
+        places = [t("第 {number} 小节前面", number=self._number(first)), t("第 {number} 小节后面", number=self._number(end))] if self._one() else []
+        form.menu(t("加在"), [*places, t("谱子最后")], 0 if places else 0, 200)
+        form.checks.append(lambda: "" if many().isdigit() and 1 <= int(many()) <= measures.MOST else t("小节数要在 1 到 {most} 之间", most=measures.MOST))
+        found = form.ask(t("插入"))
+        if found:
+            count, where = int(found[0]), found[1] if places else 2
+            at = document.measure(0, (first, end, last)[where]).find("note").get("id")
+            if self._edit([True], lambda d: measures.insert(d, at, count, where == 0), sound=False):
+                self.app.tell(t("加了 {count} 个空小节，不对的话按 Ctrl+Z 撤回", count=count))
+        self.canvas.focus_set()
+
+    def change_line(self):
+        """换选中的小节右边的小节线。"""
+        self.close_entry()
+        document, names = self.app.document, list(self.selected)
+        if not names:
+            self.app.tell(t("请先点选一个音符或休止符"))
+            return
+        m, kinds = max(document.place[n][1] for n in names), list(measures.LINES)
+        form = Form(self.app, t("小节线"))
+        now = measures.line_at(document, m)
+        form.menu(t("第 {number} 小节右边画", number=self._number(m)), [t(x) for x in kinds], next((i for i, x in enumerate(measures.LINES.values()) if x == now), 0), 200)
+        found = form.ask()
+        if found:
+            self._edit(names, lambda d: measures.set_line(d, names, measures.LINES[kinds[found[0]]]), sound=False)
+        self.canvas.focus_set()
 
     def toggle_extend(self):
         """给选中的音唱的那个字加上或去掉延长线。"""
@@ -1365,6 +1490,14 @@ class StaffView:
                            anchor={"start": "w", "middle": "center", "end": "e"}[side])
         self.headed = drawn                  # 没变的下次不用再画
 
+    def toggle_page(self):
+        """选中的小节后面换到下一页，或者取消。"""
+        name = self._one()
+        if self._edit([name], lambda d: d.toggle_break(name, True), sound=False):
+            m = self.app.document.place[name][1] + 1
+            self.app.tell(t("第 {number} 小节从新的一页开始。同样再点一次就取消", number=self._number(m)) if m in self.app.document.xml.pages()
+                          else t("第 {number} 小节前面的换页取消了", number=self._number(m)))
+
     def toggle_break(self):
         """选中的小节后面换到下一行，或者取消。"""
         name = self._one()
@@ -1380,10 +1513,11 @@ class StaffView:
         """自己加的换行，在行尾画一个小记号。"""
         c, g = self.canvas, self.gap
         c.delete("break")
+        leaves = self.app.document.xml.pages() if self.breaks else ()
         for page in self.pages if self.breaks else ():
             for bars, system in zip(page.bars, page.systems):
                 if bars and bars[-1] + 1 in self.breaks:
-                    c.create_text(system.right + .3 * g, page.top + system.top - 1.6 * g, text="↵", anchor="e", fill=shade(ACCENT),
+                    c.create_text(system.right + .3 * g, page.top + system.top - 1.6 * g, text="⇊" if bars[-1] + 1 in leaves else "↵", anchor="e", fill=shade(ACCENT),
                                   font=(FONT, -round(2.2 * g)), tags="break")
 
     def draw_pedal(self):
@@ -1495,6 +1629,28 @@ class StaffView:
         if text is not None and text != (mark.text if mark else ""):
             self._edit([True] if mark else names, lambda d: set_words(d, mark, text) if mark else add_words(d, names, text), sound=False)
         self.canvas.focus_set()
+
+    def edit_chord(self, mark=None):
+        """改谱子上的一个和弦，或者在选中的音上面写新的。"""
+        self.close_entry()
+        names, document = list(self.selected), self.app.document
+        if not mark and not names:
+            self.app.tell(t("请先点选一个音符或休止符，和弦写在它上面"))
+            return
+        if not mark:                         # 选中的音上面已经有了，就是改它
+            p, staff, at, _ = marks_span(document, names)
+            mark = next((m for m in self._marks(p) if m.kind == "chord" and m.start == at and m.staff == staff), None)
+        text = chords.ask(self.app, mark.text if mark else "")
+        if text is not None and text != (mark.text if mark else ""):
+            self._edit(names or [True], lambda d: chords.set_chord(d, names, text, mark), sound=False)
+        self.canvas.focus_set()
+
+    def guess_chords(self):
+        if self._edit([True], lambda d: chords.write_all(d) or self.selected, sound=False) is not None:
+            self.app.tell(t("和弦写好了，点一下可以改。不想要就按 Ctrl+Z 撤回"))
+
+    def clear_chords(self):
+        self._edit([True], lambda d: chords.clear(d) or self.selected, sound=False)
 
     def _place_words(self, on):
         """没选中音就要写文字：等用户点一个音。"""
@@ -2142,6 +2298,8 @@ class StaffView:
             self.canvas.after_cancel(self.zooming)
         self.zooming = None
         self._rescale(glide.at, glide.anchor)
+        if self.canvas.find_withtag("playhead"):
+            self.move_to(self.app.live_time())
         glide.close()
 
     def _items(self):
@@ -2149,7 +2307,7 @@ class StaffView:
         c, found = self.canvas, list(self.heads)
         for item in c.find_all():
             kind, tags = c.type(item), c.gettags(item)
-            if kind not in ("polygon", "line", "oval", "text") or {"sheet", "ghost", "glide"} & set(tags):
+            if kind not in ("polygon", "line", "oval", "text") or {"sheet", "ghost", "glide", "playhead"} & set(tags):
                 continue
             spots = c.coords(item)
             fill = c.itemcget(item, "fill")
@@ -2307,6 +2465,8 @@ class StaffView:
 
     def move_to(self, seconds, follow=False):
         """移动播放光标；follow 时画面跟着翻。只有播放的时候才画出来。"""
+        if self.glide:                       # 正在缩放：动画自己画光标，停下来再摆好
+            return
         place = self._place_at(seconds)
         c = self.canvas
         if not self.app.sounding or not place or not self.pages[place[0]]:
@@ -2405,11 +2565,29 @@ class Glide:
             sheets.append((*(round(v * n) for v in (x0 * k - left, y0 * k + down, x1 * k - left, y1 * k + down)), tint, tint))
         picture = paint((wide * n, high * n), shade(PAGE), sheets, rows, view.app.fonts,
                         (self.over, -left * n, (tops[i] - top - view.pages[i].top * k) * n, k * n), self.room)
+        self._playhead(left, top, tops, k)
         if self.photo is None:
             self.photo = Picture(picture, c)
             c.create_image(c.canvasx(0), c.canvasy(0), image=self.photo, anchor="nw", tags="glide")
         else:
             self.photo.paste(picture)
+
+    def _playhead(self, left, top, tops, k):
+        """播放光标每一帧都画在声音唱到的地方，不会停在开始缩放的时候。"""
+        view, n = self.view, self.n
+        place = view._place_at(view.app.live_time()) if view.app.sounding else None
+        if not place or not view.pages[place[0]]:
+            return
+        p, r, x = place
+        g, system = GAP * self.begun, view.pages[p].systems[r]
+        begin = tops[p] - top
+        y0, y1 = (max(round((begin + y * k) * n), 0) for y in (system.top - 1.5 * g, system.bottom + 1.5 * g))
+        middle, half = ((x + .5 * g) * k - left) * n, view.s * n
+        for column in range(max(int(middle - half) - 1, 0), min(int(middle + half) + 2, self.room.shape[1])):
+            cover = min(column + 1, middle + half) - max(column, middle - half)          # 盖住这一列的多少：慢慢走的时候才不会一格一格地跳
+            if cover > 0:
+                spot = self.room[y0:y1, column, :3]
+                spot[:] = spot * (1 - cover) + np.array(_rgb(shade(ACCENT))) * cover
 
     def close(self):
         self.view.canvas.delete("glide")
