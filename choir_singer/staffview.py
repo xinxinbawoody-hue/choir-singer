@@ -209,7 +209,7 @@ class StaffView:
             "<Return>": self.toggle_break, "<Escape>": self._escape,
         }.items():
             c.bind(keys, lambda e, action=action: (action(), "break")[1])
-        for letter, action in {"l": self.write_words, "c": self.copy, "x": self.cut, "v": self.paste, "t": self.edit_words, "k": self.edit_chord}.items():
+        for letter, action in {"l": self.write_words, "c": self.copy, "x": self.cut, "v": self.paste, "t": self.edit_words, "k": self.edit_chord, "a": self.select_all}.items():
             for key in letter, letter.upper():               # 大写的是开着大写锁定
                 c.bind(f"<{CTRL}-{key}>", lambda e, action=action: (action(), "break")[1])
         for key in "v", "V":
@@ -568,6 +568,11 @@ class StaffView:
         block = min(a, b), max(a, b), min(m, n), max(m, n)
         self.select(names_in(self.app.document, block), block=block)
         self.cell = corner
+
+    def select_all(self):
+        """选中整份谱子。"""
+        self.close_entry()
+        self.select_bars((0, 0), (len(self.app.document.table()) - 1, len(self.app.document.parts[0].findall("measure")) - 1))
 
     def _tints(self, left, top):
         """选中的小节在画布上占哪些地方，左上角算 (left, top)：[(左, 上, 右, 下)]。"""

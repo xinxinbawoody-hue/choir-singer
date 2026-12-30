@@ -62,12 +62,15 @@ def mend(document):
     if not any(True for tag in KINDS for _ in document.root.iter(tag)):
         return
     for part in document.parts:
-        voices = {}
-        for note in part.iter("note"):
-            if note.find("grace") is None and note.find("notations") is not None and (_items(note, "start") or _items(note, "stop")):
-                voices.setdefault(voice_of(note), []).append(note)
-        for voice in voices:
-            _mend(document, [e for measure in part.findall("measure") for e in document.events(measure, voice)])
+        measures, voices = part.findall("measure"), {}
+        for m, measure in enumerate(measures):
+            if next(measure.iter("slide"), None) is None and next(measure.iter("glissando"), None) is None:
+                continue
+            for note in measure.findall("note"):
+                if note.find("notations") is not None and note.find("grace") is None and (_items(note, "start") or _items(note, "stop")):
+                    voices.setdefault(voice_of(note), set()).update((m - 1, m, m + 1))
+        for voice, near in voices.items():   # 只看有滑音的小节和它们旁边的，谱子长也不慢
+            _mend(document, [e for m in sorted(near) if 0 <= m < len(measures) for e in document.events(measures[m], voice)])
 
 
 def _mend(document, events):

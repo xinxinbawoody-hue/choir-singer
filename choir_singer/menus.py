@@ -131,7 +131,7 @@ def _contents(app):
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
                 (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste),
                 (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics), (t("粘贴成两倍长"), "", lambda: staff.paste_scaled(2)), (t("粘贴成一半长"), "", lambda: staff.paste_scaled(.5)),
-                (t("在后面再写一遍"), "R", staff.repeat), None,
+                (t("在后面再写一遍"), "R", staff.repeat), (t("全选"), "Ctrl+A", staff.select_all), None,
                 (t("删除选中的音或记号"), "Delete", staff.delete)]) + [
                     None, (t("复制整首歌词（文字）"), "", staff.copy_all_words), (t("查找和替换歌词…"), "Ctrl+F", app.find_words if editing else None), (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar)]),
             (t("音符"), only(editing, [
@@ -150,7 +150,7 @@ def _contents(app):
                 (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words), None,
                 (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), (t("听着谱子自动写和弦"), "", staff.guess_chords),
                 (t("去掉所有和弦"), "", staff.clear_chords), None,
-                (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])),
+                (t("自动写换气记号（太长的句子）"), "", app.auto_breaths), (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])),
             (t("谱子"), only(editing, [
                 (t("标题和作者…"), "", staff.edit_heading), (t("声部（改名、加、删、换顺序）…"), "", app.rename_part), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),

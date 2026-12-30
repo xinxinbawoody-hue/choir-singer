@@ -436,6 +436,11 @@ ENGLISH = {
     "整首歌词已经复制成文字，到别的软件里粘贴就行": "All lyrics were copied as text. Paste them into any program",
     "跟着拍子点我": "Tap the beat",
     "不知道是多少：心里唱着，一拍点一下，点四五下就算出来了": "Not sure? Sing in your head and click once per beat, four or five times",
+    "全选": "Select all",
+    "自动写换气记号（太长的句子）": "Add breath marks to long phrases",
+    "没有要加的换气记号：每一句都不长，或者已经有地方换气了": "No breath marks needed: the phrases are short or already have a place to breathe",
+    "加了 {count} 个换气记号，唱的时候会在那里换气。不满意就按 Ctrl+Z 撤回，或者选中那个音再点“记号”里的“换气”":
+        "Added {count} breath marks. The voices breathe there. Press Ctrl+Z to undo, or select a note and click Breath in Marks",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
