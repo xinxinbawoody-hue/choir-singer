@@ -105,7 +105,9 @@ def show(app):
     buttons.grid(row=3, column=0, columnspan=3, sticky="e", pady=(12, 0))
     for text, command in ((t("上一处"), lambda: go(-1)), (t("下一处"), lambda: go(1)), (t("换这一处"), lambda: change(False)), (t("全部换"), lambda: change(True))):
         app._button(buttons, text, command, width=84).pack(side="left", padx=(8, 0))
-    words.bind("<KeyRelease>", lambda e: e.keysym not in ("Return", "Shift_L", "Shift_R", "Escape") and (now.__setitem__(0, -1), go(0)))
+    typed = ctk.StringVar(box)               # 看字变没变，不看按键：用输入法打中文时，按键和字对不上
+    words.configure(textvariable=typed)
+    typed.trace_add("write", lambda *_: (now.__setitem__(0, -1), go(0)))
     words.bind("<Return>", lambda e: go(-1 if e.state & 1 else 1))
     new.bind("<Return>", lambda e: change(False))
     box.bind("<Escape>", lambda e: box.destroy())

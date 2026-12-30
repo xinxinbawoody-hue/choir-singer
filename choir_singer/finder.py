@@ -68,7 +68,8 @@ def show(app):
     box.geometry(f"+{app.winfo_rootx() + max((app.winfo_width() - round(520 * app._get_window_scaling())) // 2, 20)}+{app.winfo_rooty() + 80}")
     page = ctk.CTkFrame(box, fg_color="transparent")
     page.pack(padx=18, pady=16)
-    field = ctk.CTkEntry(page, width=480, height=38, corner_radius=8, border_width=1, font=app._font(14), fg_color=CARD, border_color=EDGE, text_color=INK)
+    typed = ctk.StringVar(box)
+    field = ctk.CTkEntry(page, textvariable=typed, width=480, height=38, corner_radius=8, border_width=1, font=app._font(14), fg_color=CARD, border_color=EDGE, text_color=INK)
     field.pack()
     said = app._label(page, t("打几个字，例如：移调、踏板、breath"), 12, color=SOFT)
     said.pack(anchor="w", pady=(8, 4))
@@ -93,9 +94,7 @@ def show(app):
             name.configure(text=item[1] if item else "", text_color=(ON_ACCENT if on else SOFT if item[3] is None else INK) if item else INK)
             place.configure(text="   ".join(x for x in (item[2], item[0]) if x) if item else "", text_color=ON_ACCENT if on else SOFT)
 
-    def look(event=None):
-        if event is not None and event.keysym in ("Up", "Down", "Return", "Escape"):
-            return
+    def look(*_):
         state.update(found=search(items, field.get())[:SHOWN], at=0)
         said.configure(text=t("没有找到，换个说法试试") if field.get().strip() and not state["found"] else t("打几个字，例如：移调、踏板、breath") if not state["found"] else
                        t("回车就用，上下方向键换一个。灰色的现在不能用"))
@@ -124,7 +123,7 @@ def show(app):
         app.focus_force()
         app.after(60, action)
 
-    field.bind("<KeyRelease>", look)
+    typed.trace_add("write", look)           # 看字变没变，不看按键：用输入法打中文时，按键和字对不上
     field.bind("<Up>", lambda e: move(-1))
     field.bind("<Down>", lambda e: move(1))
     field.bind("<Return>", lambda e: use())

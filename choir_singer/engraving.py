@@ -654,6 +654,37 @@ def _plain_signs(found):
     return found
 
 
+def _wrapped(root):
+    """不在任何组里的一行谱声部，外面套上看不见的组：不套的话，空着的时候 Verovio 也不肯收起来。"""
+    found = root.find("part-list")
+    if found is None:
+        return root
+    # 钢琴不套：套了组，左边的花括号就没有了
+    grand = {p.get("id") for p in root.findall("part") if any(x.text.strip() != "1" for x in p.iter("staves"))}
+
+    def wrap(first, last, number):
+        start = ET.Element("part-group", number=number, type="start")
+        ET.SubElement(start, "group-symbol").text = "none"
+        found.insert(last + 1, ET.Element("part-group", number=number, type="stop"))
+        found.insert(first, start)
+    depth, runs, tops = 0, [], 0
+    for i, x in enumerate(found):
+        if x.tag == "part-group":
+            tops += depth == 0 and x.get("type") == "start"
+            depth += 1 if x.get("type") == "start" else -1
+        elif depth == 0 and x.get("id") in grand:
+            tops += 1
+        elif depth == 0 and runs and runs[-1][1] == i - 1:
+            runs[-1][1] = i
+        elif depth == 0:
+            runs.append([i, i])
+    for first, last in reversed(runs):
+        wrap(first, last, "98")
+    if tops + len(runs) == 1 and not grand:  # 全在一个组里的时候，最外面这一层不算
+        wrap(0, len(found) - 1, "99")
+    return root
+
+
 class Sheet:
     """排版进程里记着的一页：每行谱的 SVG 和位置。"""
 
@@ -736,7 +767,7 @@ def _work(asked, done):
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "joined")} | options)
+            multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "joined", "hidden")} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
@@ -776,9 +807,12 @@ def _work(asked, done):
         top, moved = heading.staff_top(root, (margin / TOP, options["heading"]), look[4][1] * SCALE / 100), words_down(root)
         count, below = _room(top, margin) if top else (0, 0)
         tidy(root)
+        if options.get("hidden"):
+            _wrapped(root)
         if options.get("joined"):
             longrests.join(root)
-        load(_make_room(root, count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below)
+        load(_make_room(root, count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below,
+             condense="auto" if options.get("hidden") else "none")
         pages, sheets = [], {}
         for i in range(tools.getPageCount()):
             if stop():

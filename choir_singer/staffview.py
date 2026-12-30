@@ -2158,9 +2158,9 @@ class StaffView:
         if not quick or self.whole > self.layout:            # 正在排的整份已经旧了，也要重排
             self.engrave_soon()
 
-    def print_out(self, done, joined=False):
-        """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
-        look = (self.look[0] + (("joined", joined),), "#000000", "#FFFFFF", *self.look[3:])
+    def print_out(self, done, joined=False, hidden=False):
+        """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
+        look = (self.look[0] + (("joined", joined), ("hidden", hidden)), "#000000", "#FFFFFF", *self.look[3:])
         self.printing = self.engraver.ask_print(self.app.document.xml, look), done
 
     def _printed(self, pages):
