@@ -1,4 +1,5 @@
 """读谱：把 MuseScore 的乐谱整理成一条条可以唱的旋律线。"""
+import math
 import os
 import re
 import shutil
@@ -8,7 +9,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cache, cached_property
@@ -123,6 +124,7 @@ class Score:
     tempos: list = field(default_factory=lambda: [(0.0, 90.0)])   # [(第几拍, 每分钟几拍)]
     meters: list = field(default_factory=list)                    # 每个小节 (第几拍开始, 几拍长, 谱上的拍号或 None)
     hides: bool = False                                           # 谱子里写明了哪些小节没有印某个声部
+    straight: list | None = None                                  # 不算摇摆的速度，导出 MIDI 时用
 
     def beat(self, seconds):
         """第几秒是第几拍。"""
@@ -493,6 +495,8 @@ def read_tree(root, known=None):
     marks = _bend(marks, sorted({at: what for at, what in sorted(((at, what) for at, what in tempos if isinstance(what, Bend)), key=lambda x: x[1].kind != "end")}.items()), [at for at, _ in bars],
                   max((at + length for at, length, _ in meters), default=0))
     marks = _hold(marks, [(at, at + what.length) for at, what in tempos if isinstance(what, Hold) and what.length])
+    straight = marks
+    marks = _swing(marks, [(at, what) for at, what in tempos if isinstance(what, Swing)], meters, [at for found in times.values() for at in found])
     to_sec = _tempo_map(marks)
     for line in lines:
         if line.piano:                       # 没写踏板：先不踩，用户打开时按和声换踏板
@@ -513,7 +517,7 @@ def read_tree(root, known=None):
         line.use_auto(False)
         line.away = [(to_sec(a), to_sec(b)) for a, b in line.away]
     return Score(lines, warnings, [(to_sec(t), number) for t, number in bars],
-                 {name: [to_sec(t) for t in starts] for name, starts in times.items()}, marks, meters, hides)
+                 {name: [to_sec(t) for t in starts] for name, starts in times.items()}, marks, meters, hides, straight)
 
 
 def _gone(key, printed):
@@ -708,6 +712,26 @@ def bend_of(direction):
 
 
 @dataclass(frozen=True)
+class Swing:
+    """从这里起八分音符一长一短：first 是一拍里前一个占几成。写着 straight 就是 .5，回到平均的。"""
+    first: float
+
+
+def swing_of(direction):
+    """这个记号写的是 Swing、Light swing、摇摆或者 Straight 吗？"""
+    exact = direction.find("sound/swing")
+    if exact is not None:
+        first, second = (float(exact.findtext(x) or 0) for x in ("first", "second"))
+        return Swing(first / (first + second) if exact.find("straight") is None and first and second else .5)
+    words = words_of(direction).lower()
+    if re.search(r"\bstraight|\b(no|not|without) swing|^(平直|不摇摆|不搖擺)", words):
+        return Swing(.5)
+    if re.search(r"\bswing|\bshuffle\b|^(轻|輕)?(摇摆|搖擺)", words):
+        return Swing(.6 if re.search(r"light|轻|輕", words) else 2 / 3)
+    return None
+
+
+@dataclass(frozen=True)
 class Hold:
     """延长记号：这么多拍要拉长。和速度记号记在一起。"""
     length: float
@@ -830,6 +854,8 @@ def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, 
             for w in el.findall("direction-type/wedge"):
                 wedges.setdefault(staff, []).append((at, w.get("type")))
             words = words_of(el)
+            if swing := swing_of(el):
+                tempos.append((at, swing))
             if bend := bend_of(el):
                 tempos.append((at, bend))
             for kind, rule in SWELLS:
@@ -1063,6 +1089,36 @@ def _hold(marks, holds):
         marks = sorted([(at, bpm / slower if a < at < b else bpm) for at, bpm in marks if abs(at - a) > 1e-6 and abs(at - b) > 1e-6]
                        + [(a, before / slower), (b, after)])
     return marks
+
+
+def _swing(marks, swings, meters, starts):
+    """摇摆的地方，一拍的前半慢、后半快，一拍还是那么长。几个声部、节拍器和播放线都用同一份速度，所以不会散开。
+
+    只管四分音符一拍的拍号；一拍里有三连音、十六分音符的，照原样。starts 是谱上所有的音和休止符从哪里开始。
+    """
+    turns = sorted(dict(swings).items())
+    if not any(x.first != .5 for _, x in turns):
+        return marks
+    starts, places, now, first = sorted(starts), {}, 0, .5
+    for at, length, sign in meters:
+        for k in range(math.floor(length + 1e-6)):
+            beat = at + k
+            while now < len(turns) and turns[now][0] <= beat + 1e-6:
+                first, now = turns[now][1].first, now + 1
+            inside = starts[bisect_right(starts, beat + 1e-3):bisect_left(starts, beat + 1 - 1e-3)]
+            if first != .5 and (sign or (4, 4))[1] in (2, 4) and all(abs(x - beat - .5) < 1e-3 for x in inside):
+                places[beat] = first
+    edges, bpm = [at for at, _ in marks], [bpm for _, bpm in marks]
+    points = sorted({*edges, *(beat + k / 2 for beat in places for k in range(3))})
+    points = [t for k, t in enumerate(points) if not k or t - points[k - 1] > 1e-6]
+    begins, made = sorted(places), []
+    for t in points:
+        now = bpm[max(bisect_right(edges, t + 1e-6) - 1, 0)]
+        beat = begins[max(bisect_right(begins, t + 1e-6) - 1, 0)] if begins else t - 9
+        if beat - 1e-6 <= t < beat + 1 - 1e-6:
+            now *= .5 / places[beat] if t < beat + .5 - 1e-6 else .5 / (1 - places[beat])
+        made.append((t, now))
+    return made
 
 
 def _tempo_map(marks):

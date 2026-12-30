@@ -59,6 +59,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Tuplets of other sizes are under Marks. The Notes menu transposes a selection by an interval and respells accidentals (`J`); `R` repeats the selection. The Score menu inserts bars, changes barlines and starts new pages.
 - `Ctrl` + `K` writes chord symbols such as C or Am7, and the app can also guess them from the notes. `Ctrl` + `F` finds and replaces lyrics.
 - Score → Add a piano reduction (for rehearsals) puts all voices on two piano staves for rehearsal.
+- Swing: click Swing in Marks. From there eighth notes are played long-short until Straight. Voices, piano and metronome swing together; beats with triplets or sixteenths stay as written.
 - With a MIDI keyboard, turn on Notes → Enter notes with a MIDI keyboard, choose a length and a rest, then play. Keys held together make a chord.
 - Octave lines (8va, 8vb) are in Marks: select some notes, then click. The sound stays the same with far fewer ledger lines.
 - Write chords on one staff, then choose Notes → Split chords across parts; the highest notes go to the top staff.

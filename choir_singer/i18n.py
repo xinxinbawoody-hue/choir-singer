@@ -104,8 +104,8 @@ ENGLISH = {
     "文字，写在选中的音上面，例如 dolce、More intense": "Text above the selected note, such as dolce or More intense",
     "写文字（表情、速度）…": "Add text (expression, tempo)…",
     "谱子上的文字": "Text on the score",
-    "例如 dolce、More intense、渐弱。写 rit.、accel.、a tempo、cresc.、dim. 或者 Andante 这样的速度，唱的时候会照着做；别的字只显示在谱子上。":
-        "For example dolce or More intense. The singers follow rit., accel., a tempo, cresc., dim. and tempo words such as Andante; other text is only shown.",
+    "例如 dolce、More intense、渐弱。写 rit.、accel.、a tempo、cresc.、dim.、Swing 或者 Andante 这样的速度，唱的时候会照着做；别的字只显示在谱子上。":
+        "For example dolce or More intense. The singers follow rit., accel., a tempo, cresc., dim., Swing and tempo words such as Andante; other text is only shown.",
     "去掉这些字": "Remove this text",
     "停止演唱": "Stop singing",
     "“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。":
@@ -400,6 +400,9 @@ ENGLISH = {
     "{names} 正被别的软件用着，关掉那个软件再试": "{names} is in use by another program. Close that program and try again",
     "没有找到 MIDI 键盘。插上以后会自动接上": "No MIDI keyboard found. It will connect when you plug it in",
     "MIDI 键盘断开了": "The MIDI keyboard was disconnected",
+    "摇摆 Swing": "Swing",
+    "轻一点 Light swing": "Light swing",
+    "回到平均 Straight": "Straight",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

@@ -7,9 +7,10 @@ from fractions import Fraction
 from .document import EditError, staff_of
 from .harmony import text_of
 from .i18n import Text
-from .score import TEMPO_WORDS, Rough, bend_of, tempo_of, words_of
+from .score import TEMPO_WORDS, Rough, bend_of, swing_of, tempo_of, words_of
 
 DYNAMICS = ["pp", "p", "mp", "mf", "f", "ff"]
+SWINGS = ["Swing", "Light swing", "Straight"]
 MORE_DYNAMICS = ["ppp", "fff", "fp", "sf", "sfz"]
 OCTAVES = {("down", "8"): "8va", ("up", "8"): "8vb", ("down", "15"): "15ma", ("up", "15"): "15mb"}     # down 是写得比声音低
 
@@ -338,12 +339,12 @@ def add_words(document, names, text):
 
 
 def tempo_word(document, names, text):
-    """从选中的第一个音起写 rit.、accel. 或 a tempo，写在最上面那条谱的上面。那里已经写着一样的就去掉。"""
+    """从选中的第一个音起写 rit.、accel.、a tempo 或 Swing，写在最上面那条谱的上面。那里已经写着一样的就去掉。"""
     at = _span(document, names)[2]
-    same = False
+    same, kind = False, swing_of if text in SWINGS else bend_of
     for p in range(len(document.parts)):
         for m, beat, _, direction in _timed(document, p):
-            if (m, beat) == at and bend_of(direction):
+            if (m, beat) == at and kind(direction):
                 same = same or words_of(direction) == text
                 _remove(document, p, [direction])
     if not same:

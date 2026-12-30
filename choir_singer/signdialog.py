@@ -405,7 +405,7 @@ def ask_words(app, now=None):
     words = ctk.CTkEntry(page, width=420, height=34, corner_radius=8, border_width=1, font=app._font(), fg_color=CARD,
                          border_color=EDGE, text_color=INK, textvariable=typed)
     words.pack(fill="x", pady=(0, 10))
-    app._label(page, t("例如 dolce、More intense、渐弱。写 rit.、accel.、a tempo、cresc.、dim. 或者 Andante 这样的速度，唱的时候会照着做；别的字只显示在谱子上。"),
+    app._label(page, t("例如 dolce、More intense、渐弱。写 rit.、accel.、a tempo、cresc.、dim.、Swing 或者 Andante 这样的速度，唱的时候会照着做；别的字只显示在谱子上。"),
                12, color=SOFT, wraplength=420, justify="left").pack(anchor="w")
 
     def finish(text):
