@@ -5,6 +5,8 @@
 import base64
 import io
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import customtkinter as ctk
@@ -101,9 +103,13 @@ def write(path, title, views, table, score, fonts, found, length, master, progre
     """存成网页。found 是 parts 给的。views 是排好的谱子：{"all": 总谱, 第几个声部: 只有这个声部的}。first 是打开时先选好哪个声部。"""
     stems, listed = [(name, bool(piano), track) for _, _, piano, rows in found for name, track in rows], []
     refs, sounds = {}, []
-    for k, (name, piano, track) in enumerate(stems):
-        progress(k / (len(stems) + 1))
-        data, sides = sound(track, length, master, cancelled)
+    with ThreadPoolExecutor(max(min((os.cpu_count() or 2) // 2, 4), 1)) as hands:           # 几条线一起压缩，快很多
+        waiting = [hands.submit(sound, track, length, master, cancelled) for *_, track in stems]
+        made = []
+        for k, one in enumerate(waiting):
+            progress(k / (len(stems) + 1))
+            made.append(one.result())
+    for (name, piano, track), (data, sides) in zip(stems, made):
         notes = [] if piano else [[round(float(n.start), 3), round(float(n.end), 3), n.midi, refs.setdefault(n.ref, len(refs)), n.lyric or ""] for n in track.line.notes if not n.spoken]
         sounds.append(dict(name=name, piano=piano, sides=sides, notes=notes, sound=base64.b64encode(data).decode()))
     at = 0
