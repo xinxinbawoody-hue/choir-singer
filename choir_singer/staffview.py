@@ -16,7 +16,7 @@ from PIL import Image
 
 from . import chords, clefs, explode, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, settings, singalong
 from .bars import Bars, copy_bars, names as names_in, paste_bars
-from .document import FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
+from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
 from .engraving import GAP, SCALE
 from .form import Form
@@ -892,6 +892,21 @@ class StaffView:
             names = list(self.selected)
             self._edit(names, lambda d: d.name_pitch(names, letter))
 
+    def play_key(self, midi, together=False):
+        """弹了 MIDI 键盘的一个键：和按音名一样写上去。together 是还按着前一个键：加成和弦。"""
+        name = self._one()
+        if self.entry or name is None or self.app.document.is_grace(name):
+            return
+        if together and self.typing and self.app.document.notes[name].find("pitch") is not None:
+            if self._edit([name], lambda d: d.add_key(name, midi)):
+                self.typing = True
+        elif not self.typing and self.app.document.notes[name].find("pitch") is not None:
+            now = midi_of(self.app.document.notes[name])
+            if midi != now:
+                self.move(semitones=midi - now)
+        else:
+            self.write(midi)
+
     def add_above(self, letter):
         name = self._one()
         self._edit([name], lambda d: d.add_above(name, letter))
@@ -987,7 +1002,8 @@ class StaffView:
         box.grid_of([(t("高八度 8va"), line("8va")), (t("低八度 8vb"), line("8vb"))], 3,
                     t("八度记号：声音不变，谱子上写低（或写高）一个八度，不用加那么多线。点它可以拖长短，按 Delete 删掉"), plain=True)
         word = lambda text: lambda: self._edit(list(self.selected), lambda d, names=names(): tempo_word(d, names, text))
-        box.grid_of([(t("渐慢 rit."), word("rit.")), (t("渐快 accel."), word("accel.")), (t("回原速 a tempo"), word("a tempo"))], 3,
+        box.grid_of([(t("渐慢 rit."), word("rit.")), (t("渐快 accel."), word("accel.")), (t("回原速 a tempo"), word("a tempo")),
+                     (t("摇摆 Swing"), word("Swing")), (t("轻一点 Light swing"), word("Light swing")), (t("回到平均 Straight"), word("Straight"))], 3,
                     t("速度变化，从选中的第一个音开始；再点一次就去掉"), plain=True)
         box.grid_of([(t("排练记号 A、B、C1…"), lambda: self.change_sign("rehearsal"))], 1, plain=True)
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")

@@ -1,4 +1,6 @@
 """把谱子存成 MIDI，给 DAW 或者别的钢琴软件用。速度、拍号、踏板、歌词和每个音的力度都带上。"""
+from dataclasses import replace
+
 from .piano import performed, pressed, touch
 from .score import DRUMS, level_at, velocity
 
@@ -87,6 +89,8 @@ def _part(score, name, lines, channel):
 
 def write(score, lines=None):
     """返回 MIDI 文件的内容。lines 是要写进去的线，不写就是全部。"""
+    if score.straight:                       # 摇摆写成音的位置，不写成忽快忽慢的速度
+        score = replace(score, tempos=score.straight)
     parts = {}
     for line in score.lines if lines is None else lines:
         parts.setdefault(line.key.split(" ")[0], []).append(line)

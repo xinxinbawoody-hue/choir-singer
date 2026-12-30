@@ -57,6 +57,46 @@ class Choices:
             high += draw(high, wide, *rest)[1]
         self.board.configure(width=wide, height=high)
 
+    def fold(self, limit):
+        """太高了，屏幕上放不下：分成几栏。菜单在分隔线那里分开。"""
+        if self.board is None or int(self.board.cget("height")) <= limit:
+            return
+        blocks = []
+        for draw, *rest in self.blocks:
+            if draw == self._draw_rows:
+                group = []
+                for item in rest[0] + [None]:
+                    if item is None:
+                        if group:
+                            blocks.append((draw, group))
+                        group = []
+                    else:
+                        group.append(item)
+            else:
+                blocks.append((draw, *rest))
+        sizes = [draw(0, 0, *rest) for draw, *rest in blocks]
+        total = sum(high for _, high in sizes)
+        for count in range(2, len(blocks) + 1):              # 几栏差不多高
+            goal, columns = total / count, [[]]
+            for block, size in zip(blocks, sizes):
+                now = sum(high for _, (_, high) in columns[-1])
+                if columns[-1] and len(columns) < count and now + size[1] / 2 > goal:
+                    columns.append([])
+                columns[-1].append((block, size))
+            if max(sum(high for _, (_, high) in column) for column in columns) <= limit:
+                break
+        self.board.delete("all")
+        self.spots, self.lit, left, low = [], None, 0, 0
+        for column in columns:
+            wide, y, seen, had = max(need for _, (need, _) in column), 0, set(self.board.find_all()), len(self.spots)
+            for (draw, *rest), _ in column:
+                y += draw(y, wide, *rest)[1]
+            for item in set(self.board.find_all()) - seen:
+                self.board.move(item, left, 0)
+            self.spots[had:] = [((a + left, b, c + left, d), *more) for (a, b, c, d), *more in self.spots[had:]]
+            left, low = left + wide, max(low, y)
+        self.board.configure(width=left, height=low)
+
     def _draw_words(self, top, wide, words, room):
         px, c = lambda n: round(n * self.s), self.board
         text = c.create_text(px(16), top + px(9), text=words, font=self.font(12), fill=shade(INK), anchor="nw", width=px(room))
@@ -167,6 +207,7 @@ class Popup(Choices, tk.Toplevel):
 
     def show(self, x, y):
         """x 和 y 是屏幕上的位置；靠边放不下就往里挪。"""
+        self.fold(self.app.winfo_height() - 12)
         self.update_idletasks()
         app = self.app
         x = max(min(x, app.winfo_rootx() + app.winfo_width() - self.winfo_reqwidth() - 4), app.winfo_rootx() + 4)
@@ -224,6 +265,8 @@ class ToolWindow(tk.Toplevel):
 
     def show(self, right, top, height=None):
         """放在上次拖到的地方；没拖过就让右上角在主窗口里的 (right, top)。"""
+        if not self.tall:
+            self.inside.fold(self.winfo_screenheight() - round(110 * self.inside.s))         # 留出标题栏和任务栏
         self.update_idletasks()
         app, wide, high = self.app, self.winfo_reqwidth(), height or self.winfo_reqheight()
         spot = places.get(self.name)
