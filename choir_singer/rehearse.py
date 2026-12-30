@@ -42,7 +42,8 @@ def refresh(app):
     level = settings.get("others")
     level = level if isinstance(level, (int, float)) and 0 <= level <= 1 else SOFTER
     for row in app.rows:
-        row.back = 1 if mine(app, row) else level
+        own, others = (1, level) if app.work.hush is None else (app.work.hush, 1)           # 跟唱打分：自己唱，别的声部照常
+        row.back = own if mine(app, row) else others
         row.apply()
 
 
@@ -154,6 +155,7 @@ class Panel(Dialog):
         buttons.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(14, 0))
         app._button(buttons, t("播放或暂停"), app.toggle, main=True, width=120).pack(side="right")
         app._button(buttons, t("结束排练"), self._leave, width=100).pack(side="right", padx=10)
+        app._button(buttons, t("跟唱打分"), app.open_singalong, width=100).pack(side="left", padx=(0, 10))
         self.bind("<Escape>", lambda e: close(app) or self.destroy())
         self.bind("<space>", lambda e: (app.toggle(), "break")[1])
         self.refresh()

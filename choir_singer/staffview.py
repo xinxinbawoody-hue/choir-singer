@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, settings
+from . import chords, clefs, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, settings, singalong
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -81,6 +81,7 @@ class StaffView:
         self.among = None                    # 按下的是选中的好几个音里的哪一个
         self.picked = self.pull = None       # 选中的记号：(记号, 第几页, 画面上的位置)；正在拖它的哪一头
         self.hinted = None, {}               # 上次查的发音提示
+        self.sung = {}                       # 跟唱打分：音 -> 唱得怎么样
         self.mine = set()                    # 合唱排练时自己是谱子里哪几个声部
         self.shown_width, self.following = 0, True
         self.sideways = bool(settings.get("sideways"))      # 纸从左往右摆，像翻书一样
@@ -1526,6 +1527,30 @@ class StaffView:
                     c.create_text(system.right + .3 * g, page.top + system.top - 1.6 * g, text="⇊" if bars[-1] + 1 in leaves else "↵", anchor="e", fill=shade(ACCENT),
                                   font=(FONT, -round(2.2 * g)), tags="break")
 
+    def show_sung(self, results):
+        """跟唱的结果画在谱子上。空的就是擦掉。"""
+        self.sung = {r.note.ref: r.kind for r in results}
+        self._draw_sung()
+
+    def _draw_sung(self):
+        """五线谱上面一排记号：绿点是准，▲ 偏高，▼ 偏低，红叉是唱成了别的音，空心的圈是没唱到。"""
+        c, g = self.canvas, self.gap
+        c.delete("sung")
+        for page in self.pages if self.sung else ():
+            for name in self.sung.keys() & page.spots.keys():
+                x, y, r = page.spots[name]
+                staff = self._staff_of(page, r, y)
+                x, y, kind = page.left + x + .6 * g, page.top + min(staff[0] if staff else y, y - .6 * g) - 1.7 * g, self.sung[name]
+                color, w = shade(singalong.COLORS[kind]), .55 * g
+                if kind in ("high", "low"):
+                    up = 1 if kind == "high" else -1
+                    c.create_polygon(x - w, y + .8 * w * up, x + w, y + .8 * w * up, x, y - .9 * w * up, fill=color, outline="", tags="sung")
+                elif kind == "wrong":
+                    for way in 1, -1:
+                        c.create_line(x - .8 * w, y - .8 * w * way, x + .8 * w, y + .8 * w * way, fill=color, width=max(.28 * g, 1.5), tags="sung")
+                else:
+                    c.create_oval(x - .7 * w, y - .7 * w, x + .7 * w, y + .7 * w, fill=color if kind == "right" else "", outline=color, width=1.5 * self.s, tags="sung")
+
     def draw_pedal(self):
         """自动踏板不写在谱子里，用彩色的虚线画在钢琴下面，和谱子自己的踏板线分得清。"""
         c, g, color = self.canvas, self.gap, shade(ACCENT)
@@ -2369,6 +2394,7 @@ class StaffView:
             self._draw_heading()
             self._draw_breaks()
             self.draw_pedal()
+            self._draw_sung()
             self._mark(self.drag[1] if self.drag else 0)
         self.move_to(self.app.timeline.position)
 
@@ -2643,6 +2669,7 @@ class StaffView:
         if self.pages:
             self._trace()
             self.draw_pedal()
+            self._draw_sung()
 
     def _trace(self):
         """每个时刻光标应该在哪里。"""

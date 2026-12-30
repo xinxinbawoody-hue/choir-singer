@@ -21,8 +21,8 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, check, draft, exporting, extract, find, fonts, heading, i18n, jianpu, link, menus, midi, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
-               session, settings, spacing, teams, video, voices, vowel)
+from . import (about, advanced, backup, blank, check, draft, exporting, extract, find, fonts, harmonize, heading, i18n, jianpu, link, menus, midi, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
+               session, settings, singalong, spacing, teams, video, voices, vowel)
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
@@ -1909,6 +1909,24 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         self.tell(t("简谱存好了：{name}，一共 {count} 页", name=names[0], count=len(pages)))
 
+    def harmonize(self):
+        """从旋律写出女低、男高、男低，得到四部合唱的草稿。"""
+        if not self.score or self.blocked:
+            return
+        self.staff.close_entry()
+        self._settle()
+        if not harmonize.singers(self.document):
+            self.tell(t("先在一个声部里写好旋律，再来配和声"))
+            return
+        chosen = harmonize.ask(self)
+        if not chosen:
+            return
+        low = harmonize.too_low(self.document, chosen[0])
+        if self.edit(lambda d: harmonize.write(d, *chosen), quick=False) is None:
+            return
+        self.tell(t("女低、男高、男低写好了，是一份草稿，可以接着改；按 Ctrl+Z 撤回")
+                  + (t("。旋律有点低，下面的声部挤在一起：把旋律移高几个音再配，会好听一些") if low else ""))
+
     def reduce(self):
         """把合唱并成一个钢琴声部，加在最下面，排练的时候弹。"""
         if not self.score or self.blocked:
@@ -2112,6 +2130,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """合唱排练：选自己的声部、放慢、循环。"""
         if self.score and not self.blocked:
             rehearse.show(self)
+
+    def open_singalong(self):
+        """跟唱打分。"""
+        if self.score and not self.blocked:
+            if singalong.choices(self):
+                singalong.show(self)
+            else:
+                self.tell(t("这份谱子没有人声"))
 
     def rehearse(self, keys):
         """自己唱 keys 这几行：谱子上突出，播放时别的轻一些。空的就是结束排练。"""

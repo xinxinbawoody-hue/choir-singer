@@ -560,6 +560,30 @@ class WindowTest(unittest.TestCase):
             app.export_numbers()
             self.assertTrue((Path(folder) / "a.pdf").stat().st_size > 1000)
 
+    def test_sing_along(self):
+        """假装麦克风里唱得低了 0.6 个半音：谱子上看得见，分数算得出来。"""
+        app = self.app
+        with mock.patch("choir_singer.pitch.microphones", return_value=[(3, "Mic")]), mock.patch("choir_singer.pitch.Ear.open"), \
+                mock.patch.object(app.player, "_do", lambda job: job()), mock.patch.object(app.player, "play", lambda lead=None: setattr(app.player, "playing", True)):
+            app.open_singalong()
+            panel = app.singalong
+            self.addCleanup(lambda: panel.winfo_exists() and panel.destroy())
+            self.wait(lambda: False, .3)
+            panel.start()
+            own = panel.row
+            self.assertEqual((own.back, {row.back for row in app.rows if row is not own}), (0, {1}))
+            for note in own.line.notes[:12]:
+                panel.ear.frames += [(at + panel.late, note.midi - .6, 0) for at in np.arange(note.start, note.end, .023)]
+            self.assertTrue(self.wait(lambda: app.staff.canvas.find_withtag("sung")))
+            panel.stop()
+        self.assertEqual({r.kind for r in panel.results}, {"low"})
+        self.assertGreaterEqual(len(panel.results), 11)
+        self.assertFalse(app.player.playing)
+        self.assertEqual({row.back for row in app.rows}, {1})
+        panel.destroy()
+        self.wait(lambda: False, .1)
+        self.assertFalse(app.staff.canvas.find_withtag("sung"))
+
 
 if __name__ == "__main__":
     unittest.main()

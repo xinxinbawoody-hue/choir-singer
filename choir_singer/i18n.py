@@ -351,6 +351,37 @@ ENGLISH = {
     "点一个音，就从那里开始放；改谱子请回到五线谱，这里会跟着变": "Click a note to play from there. Edit in the staff view, and this page follows",
     "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 导出简谱”存成 PDF 或图片。":
         "Choose Numbers at the top left to see the voices in numbered notation (jianpu), without the piano. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores. Click a note to play from there, and hold Ctrl with the wheel to zoom. Edit in the staff view and this page follows. Export → Export numbered notation saves a PDF or pictures.",
+    "跟唱打分": "Sing along", "跟唱打分（用麦克风）…": "Sing along and get a score (microphone)…",
+    "这份谱子没有人声": "This score has no voices",
+    "我唱": "I sing", "麦克风": "Microphone", "电脑默认的": "System default", "我的声部也小声放出来": "Also play my part softly",
+    "请戴耳机，不然麦克风会把伴奏也听进去。唱高或唱低一个八度都可以。声音只用来听音高，不会录下来，也不会上传。":
+        "Wear headphones, or the microphone hears the accompaniment too. Singing an octave higher or lower is fine. The sound is only used to find the pitch. It is not recorded or uploaded.",
+    "开始跟唱": "Start", "从头开始": "From the beginning", "停下来看分数": "Stop and score", "正在听……": "Listening…",
+    "麦克风没有声音。请看看它插好没有，电脑的隐私设置里有没有允许使用麦克风。":
+        "No sound from the microphone. Check that it is plugged in and that the computer's privacy settings allow using it.",
+    "准": "In tune", "偏高": "Sharp", "偏低": "Flat", "唱成了别的音": "Wrong note", "没唱到": "Not sung",
+    "要唱 {name}": "Sing {name}", "你唱 {name}": "You: {name}",
+    "还没有听到能打分的音。跟着放出来的声音唱久一点再停。": "No notes to score yet. Sing along a little longer before you stop.",
+    "{score} 分（一共 {count} 个音）": "{score} points ({count} notes)",
+    "整体偏高 {cents} 音分（100 音分是一个半音）": "Sharp overall by {cents} cents (100 cents are a semitone)",
+    "整体偏低 {cents} 音分（100 音分是一个半音）": "Flat overall by {cents} cents (100 cents are a semitone)",
+    "先练这几个地方（点一下就翻过去）：": "Practise these first (click to go there):",
+    "“播放 → 跟唱打分”：戴上耳机，选自己的声部，跟着别的声部唱。谱子上绿点是准，▲ 是偏高，▼ 是偏低，叉是唱成了别的音，空心的圈是没唱到。停下来就有分数，还会列出最该练的几小节。声音只用来听音高，不录下来，也不上传。":
+        "Play → Sing along: put on headphones, choose your part and sing with the others. On the score a green dot is in tune, ▲ is sharp, ▼ is flat, a cross is a wrong note and an empty circle was not sung. Stop to get a score and the bars to practise first. The sound is only used to find the pitch. It is not recorded or uploaded.",
+    "自动配和声": "Harmonize", "自动配和声（从旋律写成四部）…": "Harmonize a melody (four parts)…",
+    "旋律在": "Melody in", "别的声部": "Other parts", "写出来": "Write",
+    "和旋律一起唱歌词（四部合唱）": "Sing the words with the melody (chorale)", "唱长音铺在下面（呜——）": "Hold long notes underneath (ooh)",
+    "把用到的和弦也写在谱子上": "Also write the chords on the score",
+    "写出女低、男高、男低，旋律不动。空着的声部直接写进去，已经写了东西的声部不会改。谱子上有和弦记号就照着和弦写，想要什么和弦，先写上再来配。这是一份草稿，写完再自己改；不满意按 Ctrl+Z 撤回。":
+        "Writes alto, tenor and bass and leaves the melody alone. Empty parts are filled in, and parts that already have notes are not changed. If the score has chord symbols they are followed, so write the chords you want first. The result is a draft to edit. Ctrl+Z undoes it.",
+    "这个声部还没有音，先写好旋律再配和声": "This part has no notes yet. Write the melody first",
+    "先在一个声部里写好旋律，再来配和声": "Write a melody in one part first, then harmonize it",
+    "女低、男高、男低写好了，是一份草稿，可以接着改；按 Ctrl+Z 撤回": "Alto, tenor and bass are written. This is a draft to work on. Ctrl+Z undoes it",
+    "。旋律有点低，下面的声部挤在一起：把旋律移高几个音再配，会好听一些": ". The melody is rather low, so the parts below are crowded. Move it up a few notes and try again for a better result",
+    "“谱子 → 自动配和声”：先在一个声部里写好旋律，选一下，就会写出女低、男高、男低。可以和旋律一起唱歌词，也可以唱长音铺在下面。":
+        "Score → Harmonize a melody: write a melody in one part, choose it, and alto, tenor and bass are written for you. They can sing the words with the melody or hold long notes underneath.",
+    "谱子上有和弦记号（Ctrl+K）就照着和弦写；没有的话，和弦是从旋律猜的，可能和你想的不一样：把和弦记号改好，撤回，再配一次就照新的写。它写的是一份规矩的草稿，出彩的地方还要自己改。":
+        "Chord symbols on the score (Ctrl+K) are followed. Without them the chords are guessed from the melody and may differ from what you have in mind: write the chords you want and harmonize again. The result is a correct but plain draft. The special moments are up to you.",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
