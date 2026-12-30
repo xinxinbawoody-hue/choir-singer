@@ -38,10 +38,12 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Several scores can be open at once, one tab each. Drop files onto the window or press `Ctrl` + `O`. `Ctrl` + `Tab` goes to the next tab and `Ctrl` + `W` closes one. While a score plays you can switch to another tab: the sound goes on, and ► marks the tab that is playing. Space stops it; press it again to play the score you are looking at. You can edit one score while another is being sung, and copy notes from one to another.
 - Click a note to select it. Drag it, or press `↑` `↓` to move it by a semitone (with `Ctrl` by an octave), or press `A` to `G`.
 - `3` to `7` set the length, `.` adds a dot, `T` ties, `S` slurs, `X` flips the stem and `Delete` deletes, as in MuseScore.
+- Slurs and ties can be moved with the mouse: click one, then drag it whole, drag an end, or drag the dot on top to bend it. X flips it to the other side, a double-click puts it back, Delete removes it.
 - To write notes, press `N`, choose a length and click on the staff. Click above or below an existing note to make a chord.
 - `Shift` + click selects a range and `Ctrl` + click adds or removes one note. `Shift` + click on another staff selects the passage on every staff in between. `Ctrl` + `C`, `X`, `V` copy, cut and paste, with ties and slurs. `Shift` + `S` adds staccato.
 - Click a lyric to change it, or double-click a note to write one. Space goes to the next note, `-` continues the word on the next note and `_` at the end adds an extender line. The down arrow goes to the next verse.
 - Paste a whole passage of lyrics on a note and it is spread over the following notes, one syllable each. English words are split into syllables by themselves (`evening` becomes `eve-ning`; a tick in the Lyrics menu turns this off), and words you hyphenated stay as they are; more hyphens hold a syllable longer (`ah--`).
+- Notes without lyrics are guessed: they join in when another part sings doo, and borrow the words of a part with the same rhythm. Guessed words are small and slanted; they are only sung, the score is unchanged. Write your own to replace them, switch them off with Lyrics → Guess words for notes without lyrics, or keep them with Write the guessed words into the score.
 - Lyrics → Copy all lyrics as text writes the words out line by line, once for parts that sing the same. When changing the tempo you can also click a button along with the beat in your head.
 - Lyrics move away from stems by themselves. Drag a word up or down to move the whole line; select a few notes first to move only theirs. To add punctuation, click a word and type it.
 - Same words in several parts: copy the notes that have them, select the other staves and press `Ctrl` + `Shift` + `V` to paste only the lyrics.
@@ -75,6 +77,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - The transpose window works out the key that is easiest for all voices to reach.
 - Sight-singing: View → Show solfège under the notes writes movable-do syllables under every voice, in PDFs too.
 - When a score has many parts, View → Show only some parts puts the others away; Rehearse can show only
+- In scores that also have SA or TB staves, staves that are empty for a whole line are hidden; View → Hide empty staves switches this. To hide a part yourself, right-click one of its notes; View → Show only some parts brings it back.
   your part and the piano. The parts put away are still sung and exported.
 - View → Courtesy accidentals writes a bracketed reminder where a note changed in the bar before goes back.
   Notes → Join or break the beam groups the selected eighth notes; again to separate them.

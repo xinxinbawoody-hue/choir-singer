@@ -8,6 +8,7 @@ section 是一个大声部，比如 Tenor 1 和 Tenor 2：平时各唱各的，�
 import re
 
 import customtkinter as ctk
+import numpy as np
 
 from .check import RANGES
 from .i18n import t
@@ -156,7 +157,7 @@ def share(rows, score):
                 gone = [any(a <= (bars[i] + bars[i + 1]) / 2 < b for a, b in line.away) for line in (row.line, *parts[mine])]
                 # 自己不在：没有声音，跟着后面的走
                 levels.append(None if i in away[mine] or gone[0] else sizes[i][row.team] / max(1, gone[1:].count(False)))
-            row.share = _curve(bars[:-1], levels)
+            row.share = _one_voice(_curve(bars[:-1], levels), row.line, parts[mine])
         for row in rows:
             row.apply()
 
@@ -174,6 +175,21 @@ def _curve(bars, levels):
     for at, before, now in zip(bars[1:], filled, filled[1:]):
         if before != now:
             points += [(max(at - .2, points[-1][0]), before), (max(at - .06, points[-1][0] + .001), now)]
+    return points
+
+
+def _one_voice(points, line, others):
+    """写着 Solo 的地方，同一个声部的几条线唱的是同样的音：只留第一条，不然就成了两个人。"""
+    for start, end in line.solos:
+        sung = lambda x: [(round(n.start, 3), n.midi) for n in x.notes if start - .001 <= n.start < end]
+        same = [x for x in others if (start, end) in x.solos and sung(x) == sung(line)]
+        if not any(x is line for x in same):
+            same.append(line)
+        if len(same) < 2:
+            continue
+        level, at = float(same[0] is line), lambda t: float(np.interp(t, *zip(*points)))
+        a, b = max(start - .2, .001), end + .2
+        points = [p for p in points if p[0] < a - .06] + [(a - .06, at(a - .06)), (a, level), (b, level), (b + .06, at(b + .06))] + [p for p in points if p[0] > b + .06]
     return points
 
 

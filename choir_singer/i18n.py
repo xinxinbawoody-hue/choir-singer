@@ -567,6 +567,16 @@ ENGLISH = {
     "收起空着的谱表": "Hide empty staves", "所有谱表都画出来了": "All staves are shown", "把“{name}”从谱子上收起来": "Hide “{name}” from the score",
     "每一行里整条都空着的谱表收起来了，第一行还是全的。要往空的谱表里写音，再点一次“视图 → 收起空着的谱表”":
         "Staves that are empty for a whole line are hidden; the first line still shows them all. To write in an empty staff, choose View → Hide empty staves again",
+    "没写歌词的音自动猜（doo，或者借别的声部的词）": "Guess words for notes without lyrics (doo, or another part's words)", "把猜的歌词写进谱子": "Write the guessed words into the score",
+    "没有猜的歌词：每个要唱的音都写着歌词": "Nothing is guessed: every sung note has its words", "写进谱子了：{count} 个字。不想要就撤回": "Written into the score: {count} words. Undo to take them back",
+    "猜了 {count} 个音的歌词，斜着的小字就是。谱子本身没有改": "Guessed the words of {count} notes, shown small and slanted. The score itself is unchanged",
+    "不猜了：没有歌词的音，接着唱前一个字": "No more guessing: notes without lyrics carry on the word before",
+    "{count} 个音的歌词是猜的": "words of {count} notes are guessed",
+    "有 {count} 个音没写歌词，唱的是猜的：接着唱 doo，或者借同样节奏的声部的词，在谱子上是斜着的小字。写上歌词就用你写的；全部不要，点“歌词 → 没写歌词的音自动猜”":
+        "{count} notes have no lyrics, so their words are guessed: carrying on with doo, or borrowed from a part with the same rhythm. They are small and slanted on the score. What you write replaces them; to turn them all off, use Lyrics → Guess words for notes without lyrics",
+    "没写歌词的音，软件会猜：别的声部在唱 doo 就跟着唱 doo，节奏一样的声部写着词就借过来。猜的字是斜的小字，只是唱，不改谱子。写上歌词就用你写的；全部不要，点“歌词 → 没写歌词的音自动猜”；想留下来改，点“把猜的歌词写进谱子”。": "Notes without lyrics are guessed: they join in when another part sings doo, and borrow the words of a part with the same rhythm. Guessed words are small and slanted; they are only sung, the score is unchanged. Write your own to replace them, switch them off with Lyrics → Guess words for notes without lyrics, or keep them with Write the guessed words into the score.",
+    "连音线和延音线也能用鼠标挪：点一下线，拖中间整条动，拖两头的点只动一头，拖弧顶的点改弯度。按 X 翻到另一边，双击放回自动的位置，按 Delete 删掉。": "Slurs and ties can be moved with the mouse: click one, then drag it whole, drag an end, or drag the dot on top to bend it. X flips it to the other side, a double-click puts it back, Delete removes it.",
+    "SA、TB 另外写在一行的谱子，每一行里整条都空着的谱表会自己收起来，“视图 → 收起空着的谱表”可以开关。要自己收起一个声部，在它的音上点右键；要再打开，点“视图 → 只看几个声部”。": "In scores that also have SA or TB staves, staves that are empty for a whole line are hidden; View → Hide empty staves switches this. To hide a part yourself, right-click one of its notes; View → Show only some parts brings it back.",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

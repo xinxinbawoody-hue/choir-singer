@@ -1,9 +1,12 @@
 """只看几个声部。"""
 import copy
 import unittest
+import xml.etree.ElementTree as ET
+from types import SimpleNamespace
 
 from choir_singer import showing
 from choir_singer.document import Document
+from choir_singer.engraving import _end_lines
 from choir_singer.score import load_tree
 
 
@@ -26,6 +29,19 @@ class ShowingTest(unittest.TestCase):
         showing.keep(self.root, set(self.names))
         showing.keep(self.root, {"nobody"})
         self.assertEqual(len(self.root.findall("part")), len(self.names))
+
+    def test_empty_staves(self):
+        """SA、TB 另外写在一行的谱子，空着的谱表自己收起来；普通的四部谱不收，除非用户选了。"""
+        app = lambda names, choice=0: SimpleNamespace(work=SimpleNamespace(hide_choice=choice), document=SimpleNamespace(parts=names, title=lambda p: names[p]))
+        apart, plain = ["Soprano", "Alto", "Tenor", "Bass", "SA", "TB"], ["Soprano", "Alto", "Tenor", "Bass", "Piano"]
+        self.assertEqual([showing.condensed(app(x, k)) for x in (apart, plain) for k in (0, 1, 2)], [True, False, True, False, False, True])
+
+    def test_lyric_lines_end_at_a_rest(self):
+        note = lambda more: f"<note>{more}</note>"
+        word = "<pitch/><lyric number='1'><text>day</text><extend/></lyric>"
+        part = ET.fromstring("<part><measure>" + note(word) + note("<pitch/>") + note("<rest/>") + note("<pitch/>") + note(word) + note("<rest/>") + "</measure></part>")
+        _end_lines(part)
+        self.assertEqual([[x.get("type") for x in n.iter("extend")] for n in part.iter("note")], [[None], ["stop"], [], [], [], []])
 
 
 if __name__ == "__main__":

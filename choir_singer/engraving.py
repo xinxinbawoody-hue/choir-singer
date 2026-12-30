@@ -726,6 +726,7 @@ def _more_words(root, options):
         showing.keep(root, options["unseen"])
     if options.get("courtesy"):
         courtesy.add(root)
+    hints.put_guesses(root, options.get("guesses"))
     hints.put(root, options.get("hints"))
     hints.put(root, options.get("solfege"), alone=True)
 
@@ -813,7 +814,7 @@ def _work(asked, done):
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            svgAdditionalAttribute=["tie@startid", "tie@endid", "slur@startid", "slur@endid", "staff@n"], multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "solfege", "joined", "hidden", "unseen", "courtesy", "clip")} | options)
+            svgAdditionalAttribute=["tie@startid", "tie@endid", "slur@startid", "slur@endid", "staff@n"], multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "guesses", "solfege", "joined", "hidden", "unseen", "courtesy", "clip")} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 

@@ -15,7 +15,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, showing, repeats, scaled, settings, singalong, snippet, solfege, syllab, wordsheet
+from . import chords, clefs, explode, fonts, ghost, glides, guess, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, showing, repeats, scaled, settings, singalong, snippet, solfege, syllab, wordsheet
 from .bow import Bow
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
@@ -2262,16 +2262,42 @@ class StaffView:
     def look(self):
         gone = showing.unseen(self.app)
         unseen = frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p in gone) if gone else None
-        return self.app.spacing.options + (("hints", self.hints()), ("solfege", self.sung_names()), ("unseen", unseen), ("hidden", showing.condensed(self.app)), ("courtesy", self.app.courtesy)), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
+        return self.app.spacing.options + (("hints", self.hints()), ("guesses", self.guesses()), ("solfege", self.sung_names()), ("unseen", unseen), ("hidden", showing.condensed(self.app)), ("courtesy", self.app.courtesy)), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
 
     def hints(self):
         """歌词下面要写的发音提示：{音: 怎么读}，没打开就是空的。改了谱子才重新查。"""
         if not self.app.hinting or not self.app.score:
             return {}
-        key = self.app.document, self.app.document.version, self.app.latin_way
+        key = id(self.app.score), self.app.latin_way     # 旋律重新读过才重新查
         if self.hinted[0] != key:
-            self.hinted = key, hints.of_score(self.app.score, self.app.latin_way)
+            self.hinted = key, hints.of_score(self.app.score, self.app.latin_way), self.app.score
         return self.hinted[1]
+
+    def guesses(self):
+        """谱上没写歌词、软件猜着唱的字：{音: 唱什么}。"""
+        return guess.of_score(self.app.score) if self.app.score else {}
+
+    def keep_guesses(self):
+        """把猜的歌词真的写进谱子，以后就和自己写的一样，可以改，也可以撤回。"""
+        self.close_entry()
+        self.app._settle()
+        found = {}
+        for line in self.app.score.lines:
+            for n in line.notes:
+                if n.guessed and n.lyric and n.ref not in found:
+                    found[n.ref] = n.lyric, n.joined
+        if not found:
+            self.app.tell(t("没有猜的歌词：每个要唱的音都写着歌词"))
+            return
+
+        names = [next(iter(found))]
+
+        def write(document):
+            for name, (word, joined) in found.items():
+                document.set_lyric(name, word, joined)
+            return names
+        if self._edit(names, write, sound=False):
+            self.app.tell(t("写进谱子了：{count} 个字。不想要就撤回", count=len(found)))
 
     def sung_names(self):
         """音符下面要写的唱名：{音: do}，没打开就是空的。"""
@@ -2385,9 +2411,9 @@ class StaffView:
             self.engrave_soon()
 
     def print_out(self, done, joined=False, hidden=False, clip=None, units=None, only=None):
-        """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印，units 是换一种大小的纸，only 是只排哪几个声部。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
+        """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印，猜的歌词也不印，units 是换一种大小的纸，only 是只排哪几个声部。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
         unseen = None if only is None else frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p not in only)
-        look = (self.look[0] + (("joined", joined), ("hidden", hidden), ("unseen", unseen), ("clip", clip)), "#000000", "#FFFFFF", self.look[3], units or self.look[4])
+        look = (tuple(x for x in self.look[0] if x[0] != "guesses") + (("joined", joined), ("hidden", hidden), ("unseen", unseen), ("clip", clip)), "#000000", "#FFFFFF", self.look[3], units or self.look[4])
         self.printing = self.engraver.ask_print(self.app.document.xml, look), done
 
     def _printed(self, pages):

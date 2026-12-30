@@ -332,7 +332,7 @@ class CheckTest(unittest.TestCase):
             self.assertEqual(self.found("Soprano", *long), [])
 
     def test_missing_words_and_wrong_bars(self):
-        bars = [note("C5", 4, "la"), note(None, 1) + note("D5", 3), note("C5", 5, "la"), note("C5", 4, "la")]
+        bars = [note("C5", 4, "home"), note(None, 1) + note("D5", 3), note("C5", 5, "la"), note("C5", 4, "la")]
         self.assertEqual(self.found("Soprano", *bars), [("2", "休止以后的第一个音没有歌词"), ("3", "这一小节比拍号长，多了 1 拍")])
 
 

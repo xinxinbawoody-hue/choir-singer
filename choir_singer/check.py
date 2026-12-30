@@ -5,6 +5,7 @@ from bisect import bisect_right
 
 import customtkinter as ctk
 
+from . import guess
 from .document import midi_of, pitch_name
 from .i18n import t
 from .popup import Dialog
@@ -97,7 +98,7 @@ def problems(score, document):
                 beyond.setdefault((name, n.midi > limits[1], limits), {}).setdefault(n.ref, n)      # 反复的地方只算一次
             if before is None or n.start - before.end > .12 or pause(before):
                 phrase = n.start
-            if (before is None or n.start - before.end > .3) and not n.lyric and line.key.split(" ")[0] in sung:
+            if (before is None or n.start - before.end > .3) and (not n.lyric or n.guessed and n.lyric in guess.LAST) and line.key.split(" ")[0] in sung:
                 add(n.start, name, t("休止以后的第一个音没有歌词"), n.ref)
             if (after is None or after.start - n.end > .12 or pause(n)) and n.end - phrase > BREATH:
                 first = next(x for x in line.notes if x.start >= phrase)
