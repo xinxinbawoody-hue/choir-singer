@@ -77,7 +77,7 @@ def has_latin(lines):
 MASS = set("""agnus alleluia amen angelicus aeternam ave benedicta benedictus caeli christe christum coeli corpus cum dei deo deum deus domine domini
     dominum dominus dona ecce eis eius eleison est et excelsis filius gloria gratia hosanna iesu jesu kyrie laudamus laudate lux maria mater
     miserere mortis mundi nobis noster nostra omnes ora pacem panis pater patris peccata perpetua plena pro quam qui quia regina requiem
-    salve sancta sancti sancto sanctus sicut spiritu spiritus sunt te tecum terra tibi tollis tu tua tuum verum virgo vobis""".split())
+    salve sancta sancti sancto sanctus sicut spiritu spiritus sunt te tecum kyrieleis terra tibi tollis tu tua tuum verum virgo vobis""".split())
 PINYIN = re.compile(r"([bpmfdtnlgkhjqxryw]|[zcs]h?)?([aeo]|ai|an|ang|ao|ei|eng?|er|ia?|iang?|iao|ie|ing?|iong|iu|ong|ou|u[aeio]?|uai|uang?|un|[vü]e?)")
 
 
@@ -186,7 +186,9 @@ def _foreign(word, count, latin, bank):
         return languages.fitted(["~r" if flap and p == "r" else p for p in church(word)], bank)
     sounds = []
     for piece in re.split(r"[\s,;:.!?]+", word):
-        if piece.strip("-–—_"):
+        if _letters(piece) in MASS:          # 德文的歌里也有 Kyrie eleison
+            sounds += church(piece)
+        elif piece.strip("-–—_"):
             sounds += (languages.german if latin == "german" else languages.italian)(piece)
     beats = sum(p in OPEN or p in languages.VOWELS for p in sounds)
     for i in range(len(sounds) - 2, -1, -1):             # 一个音上的 mai、cielo：两个元音连着滑过去
