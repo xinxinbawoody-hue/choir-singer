@@ -78,6 +78,8 @@ HELP = (
     ("底栏", ("“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。",)),
     ("合唱排练", (
         "点工具栏右边的“排练”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡，播放时也变轻。别的声部多响可以拖着调。",
+        "“导出 → 练习包”：每个声部一个 MP3 和一个 PDF，自己的声部突出，一次全部存好，可以直接发给合唱团。",
+        "“导出 → 练习视频”：谱子跟着歌声往下走，存成 MP4，可以是完整的合唱，也可以突出一个声部。",
         "同一个小窗口里可以放慢（音高不变）、循环选中的几小节、播放以前给起音（从低到高，选了自己的声部就只给自己的）、打节拍、横着翻页。这些都不改谱子，也不进导出的音频。",)),
     ("翻页", (
         "“视图 → 横着一页一页翻”（F8）：纸从左往右摆，一次看见整页，窗口够宽就并排放两页。播放到下一页会自己翻过去；自己翻用 PageUp、PageDown 或滚轮。再选一次就回到从上往下。",)),
@@ -92,10 +94,12 @@ def exports(app):
     """所有能导出的东西。“文件”菜单和右下角的“导出”按钮用的是同一份。"""
     ready = any(row.recipe for row in app.rows)
     items = [(t("导出音频…") if ready else t("导出音频…（要先演唱）"), "Ctrl+E", app.export_audio if ready and not app.working else None),
+             (t("导出练习包（每个声部的 MP3 和 PDF）…"), "", None if app.working else app.export_pack),
+             (t("停止做视频"), "", app.stop_export) if app.working and not app.work.singing else (t("导出练习视频（MP4）…"), "", None if app.working else app.export_video),
              (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("导出图片（PNG）…"), "", app.export_png),
              (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), (t("导出 MIDI（全部声部）…"), "", app.export_midi),
              *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
-    return [(name, key, None if app.blocked else action) for name, key, action in items]
+    return [(name, key, action if action == app.stop_export or not app.blocked else None) for name, key, action in items]
 
 
 def _contents(app):

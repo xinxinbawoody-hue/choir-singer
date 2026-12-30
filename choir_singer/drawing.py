@@ -119,8 +119,7 @@ def paint(size, back, sheets, rows, fonts, over=None, room=None, veils=()):
         canvas.scale(scale, scale)
         canvas.drawPicture(drawing.picture(fonts))
         canvas.restore()
-    for left, top, right, bottom, color, part in veils:      # 合唱排练时，别的声部上面蒙一层半透明的纸色
-        canvas.drawRect(skia.Rect(left, top, right, bottom), skia.Paint(Color=skia.ColorSetA(skia.Color(*_rgb(color)), round(255 * part))))
+    _strips(canvas, veils)                   # 合唱排练时，别的声部上面蒙一层半透明的纸色
     if over:
         canvas.translate(*over[1:3])
         canvas.scale(over[3], over[3])
@@ -164,22 +163,32 @@ def copied(items, fonts):
     return recorder.finishRecordingAsPicture()
 
 
-def save_pdf(path, pages, size, heads, fonts, title="", author=""):
+def _strips(canvas, strips):
+    """一条一条的颜色：[(左, 上, 右, 下, 颜色, 多浓)]。"""
+    for left, top, right, bottom, color, part in strips:
+        canvas.drawRect(skia.Rect(left, top, right, bottom), skia.Paint(Color=skia.ColorSetA(skia.Color(*_rgb(color)), round(255 * part))))
+
+
+def save_pdf(path, pages, size, heads, fonts, title="", author="", marked=()):
     """存成 PDF。放大不会糊，字可以选中。
 
     pages 是每一页的 (Page, [(Drawing, 往下移多少)])。size 是纸的宽和高，单位是七十二分之一英寸。
     heads 是写在第一页上的字：[(x, 中间的 y, 多大, start、middle 或 end, 文字, 粗不粗, 用的字体)]。
+    marked 是每一页 (音符下面垫的颜色, 上面蒙的颜色)，见 _strips。
     """
     stream = skia.DynamicMemoryWStream()
     document = skia.PDF.MakeDocument(stream, skia.PDF.Metadata(dict(Title=title, Author=author, Creator="Choir Singer")))
     for i, (page, rows) in enumerate(pages):
         canvas = document.beginPage(*size)
         canvas.scale(size[0] / page.width, size[0] / page.width)
+        under, over = marked[i] if marked else ((), ())
+        _strips(canvas, under)
         for drawing, down in rows:
             canvas.save()
             canvas.translate(0, down)
             canvas.drawPicture(drawing.picture(fonts, False))
             canvas.restore()
+        _strips(canvas, over)
         for x, y, high, anchor, words, bold, own in heads if i == 0 else ():
             _write(canvas, skia.Paint(AntiAlias=True, Color=skia.ColorBLACK), x, y + .34 * high, anchor, _split(words, high, own, bold), own)
         document.endPage()
@@ -187,17 +196,20 @@ def save_pdf(path, pages, size, heads, fonts, title="", author=""):
     Path(path).write_bytes(bytes(stream.detachAsData()))
 
 
+def texts(heads):
+    """标题和作者那几行字，记成一张 skia.Picture。heads 同 save_pdf。"""
+    recorder = skia.PictureRecorder()
+    canvas = recorder.beginRecording(skia.Rect(-1e6, -1e6, 1e6, 1e6))
+    for x, y, high, anchor, words, bold, own in heads:
+        _write(canvas, skia.Paint(AntiAlias=True, Color=skia.ColorBLACK), x, y + .34 * high, anchor, _split(words, high, own, bold), own)
+    return recorder.finishRecordingAsPicture()
+
+
 def page_pictures(pages, heads, fonts, scale=2):
     """每一页画成一张图片。pages 和 heads 同 save_pdf。scale 是比屏幕上大多少，A4 的两倍是每英寸 250 点左右。"""
     for i, (page, rows) in enumerate(pages):
         size = round(page.width * scale), round(page.height * scale)
-        over = None
-        if i == 0 and heads:
-            recorder = skia.PictureRecorder()
-            canvas = recorder.beginRecording(skia.Rect(0, 0, page.width, page.height))
-            for x, y, high, anchor, words, bold, own in heads:
-                _write(canvas, skia.Paint(AntiAlias=True, Color=skia.ColorBLACK), x, y + .34 * high, anchor, _split(words, high, own, bold), own)
-            over = recorder.finishRecordingAsPicture(), 0, 0, scale
+        over = (texts(heads), 0, 0, scale) if i == 0 and heads else None
         yield paint(size, "#FFFFFF", [], [(drawing, 0, down * scale, scale) for drawing, down in rows], fonts, over)
 
 

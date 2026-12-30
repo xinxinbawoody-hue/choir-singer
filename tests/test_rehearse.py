@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 
 from choir_singer import rehearse
-from choir_singer.engraving import System
+from choir_singer.engraving import Page, System
 from choir_singer.mixer import SR, Mixer
 
 
@@ -43,11 +43,12 @@ class RehearseTest(unittest.TestCase):
 
     def test_bands_keep_the_lyrics_with_their_part(self):
         system = System(100, 300, 0, 500, [(100, 140), (200, 240), (260, 300)])
-        spots, words = {"a": (0, 120, 0), "b": (0, 220, 0)}, {"a": (0, 170)}
-        (first,), (second,) = (rehearse.bands(system, [0, 1, 1], {p}, spots, words, 0, 10) for p in (0, 1))
+        page = Page(500, 400, {"a": (0, 80, 0), "b": (0, 220, 0)}, words={"a": (0, 170)}, systems=[system])
+        (first,), (second,) = (rehearse.bands(page, 0, [0, 1, 1], {p}, 10) for p in (0, 1))
         self.assertTrue(first[1] == second[0] and 170 < first[1] < 200)
-        self.assertEqual(second[1], 340)
-        self.assertEqual(rehearse.bands(system, [0, 1], {0}, spots, words, 0, 10), [])
+        self.assertEqual((first[0], second[1]), rehearse.reach(page, 0, 10))
+        self.assertEqual((first[0], second[1]), (70, 340))
+        self.assertEqual(rehearse.bands(page, 0, [0, 1], {0}, 10), [])
 
 
 if __name__ == "__main__":

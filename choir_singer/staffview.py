@@ -2,7 +2,6 @@
 import time
 import tkinter as tk
 import unicodedata
-from bisect import bisect_right
 from dataclasses import replace
 from fractions import Fraction
 from functools import lru_cache
@@ -15,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, fonts, ghost, heading, layers, measures, pedal, pickup, rehearse, repeats, settings
+from . import chords, clefs, fonts, ghost, heading, layers, measures, pedal, pickup, playhead, rehearse, repeats, settings
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -1597,10 +1596,10 @@ class StaffView:
         for i, page in enumerate(self.pages):
             if not self.glide and not self._in_sight(i):
                 continue
-            for r, system in enumerate(page.systems):
-                found = rehearse.bands(system, table, self.mine, page.spots, page.words, r, g)
+            for r in range(len(page.systems)):
+                found = rehearse.bands(page, r, table, self.mine, g)
                 if found:
-                    yield i, page.left + 1, page.left + page.width - 1, system.top - 3 * g, system.bottom + 4 * g, found
+                    yield i, page.left + 1, page.left + page.width - 1, *rehearse.reach(page, r, g), found
 
     def _bright(self, left, top, n=1):
         """自己的声部下面垫一条浅浅的颜色，给 paint 用。"""
@@ -2638,28 +2637,11 @@ class StaffView:
     def _trace(self):
         """每个时刻光标应该在哪里。"""
         self.mine = rehearse.parts(self.app)
-        times, first = self.app.score.times, {}
-        for i, page in enumerate(self.pages):
-            for name, (x, _, r) in page.spots.items():
-                for at in times.get(name, ()):
-                    key = round(at, 3), i, r
-                    first[key] = min(x, first.get(key, x))
-        self.path = []
-        for (at, i, r), x in sorted(first.items()):
-            if self.path and self.path[-1][0] == at:
-                continue
-            self.path.append((at, i, r, x))
+        self.path = playhead.trace(self.pages, self.app.score.times)
         self.starts = [p[0] for p in self.path]
 
     def _place_at(self, seconds):
-        k = bisect_right(self.starts, seconds + 1e-3) - 1
-        if k < 0:
-            return self.path[0][1:] if self.path else None
-        at, i, r, x = self.path[k]
-        after = self.path[k + 1] if k + 1 < len(self.path) else None
-        end, until = (after[3], after[0]) if after and after[1:3] == (i, r) and after[3] > x else (
-            self.pages[i].systems[r].right, after[0] if after else self.app.score.end)
-        return i, r, x + (end - x) * min(max((seconds - at) / max(until - at, .01), 0), 1)
+        return playhead.place_at(self.path, self.starts, self.pages, self.app.score.end, seconds)
 
     def _time_at(self, i, r, x):
         """点在一行谱的 x 位置，是第几秒。"""

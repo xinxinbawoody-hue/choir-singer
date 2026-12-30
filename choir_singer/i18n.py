@@ -319,6 +319,24 @@ ENGLISH = {
         "Click Rehearse at the right of the toolbar and choose your part, for example Bass. It gets a light blue band in the score; the other parts fade and are quieter during playback. A slider sets how loud they are.",
     "同一个小窗口里可以放慢（音高不变）、循环选中的几小节、播放以前给起音（从低到高，选了自己的声部就只给自己的）、打节拍、横着翻页。这些都不改谱子，也不进导出的音频。":
         "The same window slows playback down without changing the pitch, loops the selected bars, gives the starting notes (low to high, or only yours once you chose a part), turns on the metronome and lays the pages side by side. None of this changes the score or the exported audio.",
+    "比上面的{name}还高（{own} 和 {other}），两个声部交叉了": "higher than the {name} above it ({own} against {other}): the parts cross",
+    "导出练习包（每个声部的 MP3 和 PDF）…": "Export practice pack (MP3 and PDF for every part)…", "练习包": "Practice pack", "总混音 MP3": "Full mix MP3", "总混音": "Full_mix",
+    "每个声部一个 MP3（自己的声部响，别的轻）和一个 PDF（自己的声部突出，别的变淡），放在同一个文件夹里，可以直接发给大家。":
+        "An MP3 for every part (that part loud, the others soft) and a PDF (that part stands out, the others faded), all in one folder, ready to send to the choir.",
+    "还没唱好的声部只有 PDF，没有 MP3：{names}。想要 MP3，先点“开始演唱”。": "Parts that have not been sung yet get a PDF but no MP3: {names}. Click Sing first if you want the MP3s.",
+    "把练习包放在哪个文件夹里": "Where to put the practice pack", "“{name}”文件夹已经有了，里面同名的文件会换成新的，继续吗？": "The folder “{name}” already exists. Files with the same names will be replaced. Continue?",
+    "选文件夹并导出": "Choose folder and export", "正在导出练习包……": "Exporting the practice pack…",
+    "“导出 → 练习包”：每个声部一个 MP3 和一个 PDF，自己的声部突出，一次全部存好，可以直接发给合唱团。":
+        "Export → Practice pack saves an MP3 and a PDF for every part in one go, each with that part standing out, ready to send to the choir.",
+    "导出练习视频（MP4）…": "Export practice video (MP4)…", "停止做视频": "Stop making the video", "练习视频": "Practice video", "导出视频": "Export video", "完整的合唱": "The full choir",
+    "正在做视频……": "Making the video…", "正在下载 FFmpeg……": "Downloading FFmpeg…", "ffmpeg 没有存成视频": "ffmpeg could not write the video",
+    "练唱：{name}（自己的声部突出）": "Practice: {name} (this part stands out)", "下载的文件不完整，请再试一次。": "The downloaded file is incomplete. Please try again.",
+    "谱子跟着歌声走，光标指着唱到的地方，存成 MP4，可以发到群里或者传到网上。": "The score moves along with the singing and a line shows the current place. Saved as an MP4 you can send or upload.",
+    "还有声部没唱好，视频里那些地方是简单音色。想要真唱，先点“开始演唱”。": "Some parts have not been sung yet and will use a simple sound. Click Sing first to get real singing.",
+    "第一次要下载压缩视频用的 FFmpeg，约 {size} MB。它是免费的开源软件（GPL），从 Python 的官方软件库 pypi.org 下载，只放在本软件的文件夹里。":
+        "The first time, FFmpeg has to be downloaded to compress the video, about {size} MB. It is free open-source software (GPL), comes from pypi.org, the official Python package site, and stays in this program's own folder.",
+    "这台电脑上没有 FFmpeg，请先自己安装。": "FFmpeg is not on this computer. Please install it first.",
+    "“导出 → 练习视频”：谱子跟着歌声往下走，存成 MP4，可以是完整的合唱，也可以突出一个声部。": "Export → Practice video saves an MP4 in which the score follows the singing, for the full choir or with one part standing out.",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

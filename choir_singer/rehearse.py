@@ -46,15 +46,24 @@ def refresh(app):
         row.apply()
 
 
-def bands(system, table, chosen, spots, words, r, g):
-    """自己的声部在这一行谱上占哪些高度：[(上, 下)]。spots 和 words 是这一页的，g 是两条线之间的距离。"""
+def reach(page, r, g):
+    """第 r 行谱的音符和挂在下面的记号，从多高到多低。最上面的速度和排练号不算：那是大家都要看的。"""
+    system = page.systems[r]
+    notes = [y for _, y, k in page.spots.values() if k == r]
+    hung = [y for n, (_, y) in page.words.items() if n in page.spots and page.spots[n][2] == r] + [m[6] for m in page.marks if m[1] == r]
+    return min(notes + [system.top - .5 * g]) - g, max(notes + hung + [system.bottom + 3 * g]) + g
+
+
+def bands(page, r, table, chosen, g):
+    """自己的声部在这一行谱上占哪些高度：[(上, 下)]。g 是两条线之间的距离。"""
+    system, spots, words, (high, low) = page.systems[r], page.spots, page.words, reach(page, r, g)
     if len(system.staves) != len(table):     # 有的行没有印出来，对不上
         return []
-    edges = [system.top - 3 * g]
-    for (_, low), (high, _) in zip(system.staves, system.staves[1:]):
-        hung = [y for n, (_, y) in words.items() if n in spots and spots[n][2] == r and low < y < high]
-        edges.append(min(max(hung, default=low) + 1.1 * g if hung else (low + high) / 2, high - .8 * g))
-    edges.append(system.bottom + 4 * g)
+    edges = [high]
+    for (_, under), (over, _) in zip(system.staves, system.staves[1:]):
+        hung = [y for n, (_, y) in words.items() if n in spots and spots[n][2] == r and under < y < over]
+        edges.append(min(max(hung) + 1.1 * g if hung else (under + over) / 2, over - .8 * g))
+    edges.append(low)
     found = []
     for k, part in enumerate(table):
         if part in chosen:

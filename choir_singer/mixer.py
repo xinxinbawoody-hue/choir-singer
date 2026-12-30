@@ -223,7 +223,7 @@ class Mixer:
             out += (self._sum(self.audible(leaving), start, count, gain) - out) * np.linspace(1, 0, count, dtype=np.float32)[:, None]
         return out * self.master
 
-    def _practice(self, how, start, count):
+    def part(self, how, start, count):
         tracks = [track for track in self.tracks if not track.muted or how.mine(track)]
         return self._sum(tracks, start, count, how.gain) * how.master
 
@@ -238,7 +238,7 @@ class Mixer:
                 mine, rest = mine + power, rest + float((self._sum(others, at, SR, how.gain) ** 2).mean())
         if rest:
             how.soft = min(1, (mine / rest) ** .5 / 2)
-        peak = max((float(np.abs(self._practice(how, at, SR)).max()) for at in range(0, self.length, SR)), default=0)
+        peak = max((float(np.abs(self.part(how, at, SR)).max()) for at in range(0, self.length, SR)), default=0)
         how.master = .89 / peak if peak else 1
 
     @staticmethod
@@ -272,7 +272,7 @@ class Mixer:
             if isinstance(track, Practice):
                 self.balance(track)
             _write(path, (lambda at: self.block(at, SR)) if track is None else
-                   (lambda at, track=track: self._practice(track, at, SR)) if isinstance(track, Practice) else
+                   (lambda at, track=track: self.part(track, at, SR)) if isinstance(track, Practice) else
                    (lambda at, track=track: track.block(at, SR) * self.master), length)
 
 

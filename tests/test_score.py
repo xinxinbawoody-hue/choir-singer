@@ -301,6 +301,16 @@ class CheckTest(unittest.TestCase):
         self.assertEqual([x for x in self.found("Bass", high, note("D5", 4, "la"), fine, note(None, 4), fine, fine, high) if "太高" in x[1]],
                          [("1–2", "2 个音太高了，最高到 D5，一般唱到 E4"), ("7", "C5 太高了，一般唱到 E4")])
 
+    def test_crossed_parts(self):
+        def found(high, low):
+            body = lambda pitch: ('<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' + note(pitch, 4, "la") + "</measure>")
+            document = Document(ET.fromstring('<score-partwise><part-list><score-part id="P"><part-name>Soprano</part-name></score-part><score-part id="Q"><part-name>Alto</part-name>'
+                                              f'</score-part></part-list><part id="P">{body(high)}</part><part id="Q">{body(low)}</part></score-partwise>'))
+            return [(name, words) for _, _, name, words, _ in check.problems(read_tree(document.root), document)]
+        self.assertEqual(found("C5", "A4"), [])
+        self.assertEqual(found("A4", "A4"), [])
+        self.assertEqual(found("G4", "A4"), [("Alto", "比上面的Soprano还高（A4 和 G4），两个声部交叉了")])
+
     def test_men_written_in_a_plain_treble_clef(self):
         def document(name, clef, step):
             return Document(ET.fromstring(f'''<score-partwise><part-list><score-part id="P"><part-name>{name}</part-name></score-part></part-list>
