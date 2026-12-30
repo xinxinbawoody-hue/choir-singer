@@ -341,6 +341,16 @@ ENGLISH = {
     "不再写拼音和音标": "Pronunciation is hidden",
     "想知道一个字怎么读：“视图 → 歌词下面写怎么读”，汉字下面写拼音，英文和拉丁文写国际音标，导出的 PDF 里也有。":
         "To see how the words are pronounced, choose View → Pronunciation under the lyrics: pinyin for Chinese, IPA for English and Latin. It is printed in the PDF too.",
+    "简谱": "Numbers",
+    "导出简谱（PDF 或图片）…": "Export numbered notation (PDF or pictures)…",
+    "导出简谱": "Export numbered notation",
+    "简谱没有存成。如果同名的文件正开着，请先关掉它再试。": "The numbered notation was not saved. If a file with the same name is open, close it and try again.",
+    "简谱存好了：{name}，一共 {count} 页": "Numbered notation saved: {name}, {count} pages",
+    "这份谱子没有人声，没有简谱可以看": "This score has no voices, so there is no numbered notation to show",
+    "男声实际低八度": "Men sound an octave lower",
+    "点一个音，就从那里开始放；改谱子请回到五线谱，这里会跟着变": "Click a note to play from there. Edit in the staff view, and this page follows",
+    "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 导出简谱”存成 PDF 或图片。":
+        "Choose Numbers at the top left to see the voices in numbered notation (jianpu), without the piano. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores. Click a note to play from there, and hold Ctrl with the wheel to zoom. Edit in the staff view and this page follows. Export → Export numbered notation saves a PDF or pictures.",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

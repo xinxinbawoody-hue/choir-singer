@@ -537,6 +537,29 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(staff._veils(0, 0))
         self.assertEqual(len(rehearse.first_notes(app, 0)), len({n.line.notes[0].midi for n in app.rows if not n.line.piano}))
 
+    def test_numbered_notation(self):
+        app, view = self.app, self.app.numbers
+        app.show_view("numbers")
+        self.addCleanup(app.show_view, "staff")
+        self.assertTrue(self.wait(lambda: view.photo and view.canvas.winfo_width() > 100))
+        self.wait(lambda: False, .2)
+        at, *place = view.path[len(view.path) // 2]
+        x, top, _ = view._box(place)
+        view.scroll(top - 40)
+        x, top, low = view._box(place)
+        self.click(view.canvas, x + 1, (top + low) / 2)
+        self.assertAlmostEqual(app.timeline.position, at, 2)
+        self.assertTrue(view.canvas.find_withtag("playhead"))
+        old = view.pages
+        app.staff.selected = [next(n for n in self.notes if app.document.notes[n].find("pitch") is not None)]
+        app.staff.move(semitones=1)
+        self.assertTrue(self.wait(lambda: view.pages is not old))
+        app.undo(-1)
+        self.wait(lambda: False, .2)
+        with tempfile.TemporaryDirectory() as folder, mock.patch("choir_singer.app.filedialog.asksaveasfilename", return_value=f"{folder}/a.pdf"):
+            app.export_numbers()
+            self.assertTrue((Path(folder) / "a.pdf").stat().st_size > 1000)
+
 
 if __name__ == "__main__":
     unittest.main()
