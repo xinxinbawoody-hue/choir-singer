@@ -60,7 +60,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - `Ctrl` + `K` writes chord symbols such as C or Am7, and the app can also guess them from the notes. `Ctrl` + `F` finds and replaces lyrics.
 - Score → Add a piano reduction (for rehearsals) puts all voices on two piano staves for rehearsal.
 - Octave lines (8va, 8vb) are in Marks: select some notes, then click. The sound stays the same with far fewer ledger lines.
-- Write chords on one staff, then choose Note → Split chords across parts; the highest notes go to the top staff.
+- Write chords on one staff, then choose Notes → Split chords across parts; the highest notes go to the top staff.
 - Score → Harmonize a melody writes alto, tenor and bass under a melody, either with the same words or as long held notes. Chord symbols on the score are followed; without them the chords are guessed from the melody. The result is a draft to edit.
 
 Changes are played at once with a simple sound. A second or two after you stop writing, the piano and the voices (once downloaded) are rendered in the background, starting where you are writing, and each finished phrase replaces the simple sound. You can turn this off in the Play menu. You can also play and go on editing while **Sing** is working; what you changed is sung last. Lyric size, the space between words, verses, notes and staves are set in View → Spacing and Lyric Size. Click the title to choose its font, the font of the credits, and whether “Words”, “Music” and “Arr.” are written in Chinese, in English or not at all.
