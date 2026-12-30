@@ -552,7 +552,14 @@ class Document:
             for i, item in enumerate(ET.fromstring(wanted.head + f"</{self.root.tag}>")):
                 self.root.insert(i, item)
             self.head = wanted.head
-        for part, (_, old), (_, new) in zip(self.parts, now.parts, wanted.parts):
+        have, before = {part.get("id"): part for part in self.root.findall("part")}, dict(now.parts)
+        for part in have.values():
+            self.root.remove(part)
+        for name, new in wanted.parts:       # 声部也可能多了、少了、换了先后
+            part, old = have.get(name), before.get(name, ())
+            if part is None:
+                part = ET.Element("part", id=name)
+            self.root.append(part)
             measures = part.findall("measure")
             bars = [measures[i] if i < len(old) and old[i] == text else ET.fromstring(text) for i, text in enumerate(new)]
             for measure in measures:

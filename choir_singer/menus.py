@@ -46,6 +46,8 @@ HELP = (
         "钢琴的“踏板”打开后画出来的蓝色虚线也能改：点它，拖两头的圆点或者按 Delete，整条踏板就写进谱子，由你接着改。",
         "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。")),
     ("小节、拍号、调号和速度", ("都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。",)),
+    ("声部", (
+        "点谱子左边的名字，或者“谱子 → 声部”：可以改名、加一个声部、删掉一个、按箭头换先后。",)),
     ("排练记号", ("谱子上带方框的 A、B、C1：点它就能改字或者去掉；要加新的，先点那个小节里的音，再用“谱子 → 排练记号”，或者按 Ctrl+M。",)),
     ("反复", ("“谱子”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。",)),
     ("标题、作者和换行", (
@@ -109,7 +111,7 @@ def _contents(app):
                 (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words),
                 (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])),
             (t("谱子"), only(editing, [
-                (t("标题和作者…"), "", staff.edit_heading), (t("改声部名称…"), "", app.rename_part), None,
+                (t("标题和作者…"), "", staff.edit_heading), (t("声部（改名、加、删、换顺序）…"), "", app.rename_part), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
                 (t("换速度…"), "", lambda: staff.change_sign("tempo")), (t("弱起和不完全小节…"), "", staff.edit_pickup),
                 (t("排练记号（A、B、C1）…"), "" if MAC else "Ctrl+M", lambda: staff.change_sign("rehearsal")),

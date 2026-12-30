@@ -21,7 +21,7 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, partnames, pedal, piano, popup, spacing,
+from . import (about, advanced, backup, blank, check, draft, exporting, extract, fonts, heading, i18n, link, menus, midi, paper, partnames, parts, pedal, piano, popup, spacing,
                session, settings, teams, voices)
 from .cache import Cache
 from .clicks import Clicks, count_in
@@ -468,13 +468,21 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._settle()
         name = self.staff.selected[-1] if self.staff.selected else None
         found = partnames.ask(self, self.document, p if p is not None else self.document.place[name][0] if name in self.document.place else 0)
+        if not found:
+            return self.staff.canvas.focus_set()
+        renamed, wanted = found
+        moved = wanted != list(range(len(self.document.parts)))
 
         def change(document):
-            for p, name in found.items():
+            for p, name in renamed.items():
                 document.rename(p, name)
-            return list(self.staff.selected)
-        if found and self.edit(change, quick=False) is not None:
-            self.tell(t("声部名字改好了，不对的话按 Ctrl+Z 撤回"))
+            if moved:
+                parts.arrange(document, wanted)
+            return [n for n in self.staff.selected if n in document.notes]
+        if moved:
+            self.staff.select([])
+        if self.edit(change, quick=False) is not None:
+            self.tell(t("声部改好了，不对的话按 Ctrl+Z 撤回"))
         self.staff.canvas.focus_set()
 
     def _switch_view(self, name):
