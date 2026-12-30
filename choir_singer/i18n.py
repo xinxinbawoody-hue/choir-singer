@@ -124,7 +124,7 @@ ENGLISH = {
     "空着时去唱“{name}”": "Joins “{name}” when empty",
     "同一批人，分开时平分：{names}。": "Same people, shared out when divided: {names}. ",
     "只印一行时一起唱：{names}。": "Together when only one staff is printed: {names}. ",
-    "不对的话，在“谱子 → 分开又合起来的声部”里改": "To change this, choose Score → Parts that divide and join",
+    "不对的话，在“工具 → 分开又合起来的声部”里改": "To change this, choose Tools → Parts that divide and join",
     "撤回": "Undo",
     "最近打开": "Recent",
     "重新读谱": "Reload score",
@@ -265,7 +265,7 @@ ENGLISH = {
     "普通": "Normal", "双线（一段结束）": "Double (end of a section)", "终止线（全曲结束）": "Final (end of the piece)", "虚线": "Dashed", "点线": "Dotted", "不画": "Hidden",
     "这里是反复记号，请先用“谱子”菜单里的“反复、结尾和 D.C.…”去掉它": "There is a repeat sign here. Remove it first with “Repeats, endings and D.C.…” in the “Score” menu",
     "点一个音，按 Ctrl+K，写上 C、F#m7、Bbmaj7、G/B 这样的和弦，它就写在谱子上面。点写好的和弦可以改，空着就是去掉。": "Click a note, press Ctrl+K and type a chord such as C, F#m7, Bbmaj7 or G/B. It is written above the staff. Click a chord to change it; leave it empty to remove it.",
-    "“音符 → 听着谱子自动写和弦”会把整份谱子的和弦都标出来，有不对的点一下就能改。": "“Notes → Work out the chords” labels the chords of the whole score. Click any that are wrong to change them.",
+    "“工具 → 听着谱子自动写和弦”会把整份谱子的和弦都标出来，有不对的点一下就能改。": "“Tools → Work out the chords” labels the chords of the whole score. Click any that are wrong to change them.",
     "和弦记号": "Chord symbols", "和弦记号（C、Am7）…": "Chord symbol (C, Am7)…", "听着谱子自动写和弦": "Work out the chords", "去掉所有和弦": "Remove all chord symbols",
     "和弦": "Chord", "空着就是去掉。": " Leave it empty to remove it.", "谱子上写成：{text}": "On the score: {text}",
     "例如 C、Am、F#m7、Bbmaj7、Dsus4、G/B、C7b9。升号写 #，降号写 b。只写在谱子上，不会响。": "For example C, Am, F#m7, Bbmaj7, Dsus4, G/B, C7b9. Type # for sharp and b for flat. Chords are only written, not played.",
@@ -282,7 +282,7 @@ ENGLISH = {
     "钢琴缩谱": "Piano reduction", "加一行钢琴缩谱（排练时弹）": "Add a piano reduction (for rehearsals)", "谱子里没有人声，没有可以缩的": "There are no voices to reduce",
     "钢琴缩谱加在最下面了，现在是静音的，想听就点掉它的 M。要单独印，用“抽出声部，做成分谱”": "The piano reduction is at the bottom. It is muted; click its M to hear it. To print it alone, use “Extract parts”",
     "。有 {count} 个小节节奏太复杂，只写了一部分音": ". In {count} bars the rhythm is too complex, so some notes were left out",
-    "“谱子 → 加一行钢琴缩谱”把合唱的所有声部并成两行钢琴谱，加在最下面，给排练弹琴的人看。改了合唱以后再点一次，就重新写一遍。": "“Score → Add a piano reduction” puts all choir parts on two piano staves at the bottom, for the rehearsal pianist. After changing the choir, choose it again to rewrite it.",
+    "“工具 → 加一行钢琴缩谱”把合唱的所有声部并成两行钢琴谱，加在最下面，给排练弹琴的人看。改了合唱以后再点一次，就重新写一遍。": "“Tools → Add a piano reduction” puts all choir parts on two piano staves at the bottom, for the rehearsal pianist. After changing the choir, choose it again to rewrite it.",
     "查找和替换歌词…": "Find and replace lyrics…",
     "查找歌词": "Find lyrics",
     "找": "Find",
@@ -381,8 +381,8 @@ ENGLISH = {
     "先在一个声部里写好旋律，再来配和声": "Write a melody in one part first, then harmonize it",
     "女低、男高、男低写好了，是一份草稿，可以接着改；按 Ctrl+Z 撤回": "Alto, tenor and bass are written. This is a draft to work on. Ctrl+Z undoes it",
     "。旋律有点低，下面的声部挤在一起：把旋律移高几个音再配，会好听一些": ". The melody is rather low, so the parts below are crowded. Move it up a few notes and try again for a better result",
-    "“谱子 → 自动配和声”：先在一个声部里写好旋律，选一下，就会写出女低、男高、男低。可以和旋律一起唱歌词，也可以唱长音铺在下面。":
-        "Score → Harmonize a melody: write a melody in one part, choose it, and alto, tenor and bass are written for you. They can sing the words with the melody or hold long notes underneath.",
+    "“工具 → 自动配和声”：先在一个声部里写好旋律，选一下，就会写出女低、男高、男低。可以和旋律一起唱歌词，也可以唱长音铺在下面。":
+        "Tools → Harmonize a melody: write a melody in one part, choose it, and alto, tenor and bass are written for you. They can sing the words with the melody or hold long notes underneath.",
     "谱子上有和弦记号（Ctrl+K）就照着和弦写；没有的话，和弦是从旋律猜的，可能和你想的不一样：把和弦记号改好，撤回，再配一次就照新的写。它写的是一份规矩的草稿，出彩的地方还要自己改。":
         "Chord symbols on the score (Ctrl+K) are followed. Without them the chords are guessed from the melody and may differ from what you have in mind: write the chords you want and harmonize again. The result is a correct but plain draft. The special moments are up to you.",
     "每个声部再加一份简谱 PDF": "Also a PDF in numbered notation for each part",
@@ -414,8 +414,8 @@ ENGLISH = {
     "粘贴英文歌词时自动分音节": "Split English words into syllables when pasting",
     "粘贴英文歌词时，会按音节分开": "Pasted English words are split into syllables",
     "粘贴英文歌词时，一个单词写在一个音上": "Each pasted English word goes on one note",
-    "英文单词按音节分开写上了，一个音唱一节。不对的话按 Ctrl+Z 撤回，在“音符”菜单里可以关掉分音节":
-        "English words were split into syllables, one for each note. Press Ctrl+Z to undo. Splitting can be turned off in the Notes menu",
+    "英文单词按音节分开写上了，一个音唱一节。不对的话按 Ctrl+Z 撤回，在“歌词”菜单里可以关掉分音节":
+        "English words were split into syllables, one for each note. Press Ctrl+Z to undo. Splitting can be turned off in the Lyrics menu",
     "滑音": "Slide",
     "滑音要从一个音滑到后面一个不一样高的音": "A slide goes from a note to the next note at a different pitch",
     "写上 ooh、ah、mm…（伴唱）": "Write ooh, ah, mm… (backing)",
@@ -529,6 +529,10 @@ ENGLISH = {
     "循环": "Repeat",
     "有的声部声音还没准备好，请过几秒再导出": "Some parts are still being prepared. Please export again in a few seconds",
     "给我起音": "My first note",
+    "工具": "Tools",
+    "声音和练唱": "Sound and practice",
+    "印出来或者发图片": "Print and pictures",
+    "给别的软件": "For other programs",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
@@ -826,8 +830,8 @@ ENGLISH = {
     "播放以前会先数一小节": "Playback now starts with one bar of count-in",
     "不再数预备拍": "No more count-in",
     "抽出声部，做成分谱…": "Extract parts into a new score…",
-    "写好以后，“谱子 → 检查谱子”会找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。":
-        "When you are done, Score → Check the score finds notes out of range, phrases with no place to breathe, missing lyrics and bars of the wrong length.",
+    "写好以后，“工具 → 检查谱子”会找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。":
+        "When you are done, Tools → Check the score finds notes out of range, phrases with no place to breathe, missing lyrics and bars of the wrong length.",
     "“抽出声部，做成分谱”会把勾选的声部单独做成一份新谱子，可以印给一个声部的人看。":
         "“Extract parts into a new score” makes a separate score of the parts you tick, ready to print for one section.",
     "抽出声部": "Extract parts",
@@ -1028,8 +1032,8 @@ ENGLISH = {
         "Use File → Open, the + at the far right, or drop one or more scores onto the window. Each gets a tab: click it to switch, × to close, Ctrl+Tab for the next one.",
     "标签上的 • 是有改动没保存。一份谱子在演唱时，可以去看、去改另一份；一份里复制的音可以贴到另一份。":
         "A • on a tab means unsaved changes. While one score is being sung you can look at and edit another. Notes copied in one score can be pasted into another.",
-    "让软件自己加踏板线：“音符”菜单里的“自动加踏板”，或者先选中钢琴的一段再点“记号”里的那个。它按和声换踏板，加完可以像自己画的一样改，不满意就撤回。":
-        "Let the app add pedal lines: “Add pedal automatically” in the Notes menu, or select part of the piano first and use the one in Marks. It changes the pedal with the harmony. Edit the lines like your own, or undo.",
+    "让软件自己加踏板线：“工具”菜单里的“自动加踏板”，或者先选中钢琴的一段再点“记号”里的那个。它按和声换踏板，加完可以像自己画的一样改，不满意就撤回。":
+        "Let the app add pedal lines: “Add pedal automatically” in the Tools menu, or select part of the piano first and use the one in Marks. It changes the pedal with the harmony. Edit the lines like your own, or undo.",
     "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。":
         "Unsaved changes are backed up automatically. If the app closes unexpectedly, it offers to restore them next time.",
     "没有写速度，按每分钟 90 拍唱":
