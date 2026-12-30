@@ -1334,6 +1334,8 @@ class Document:
             if note is None:
                 note = self._add_along(here, letter, alter, octave)
             elif not here.tuplet and here.length != length:
+                for n in here.notes:
+                    self._untie(n, "start")
                 self._write(p, m, voice, at, length, here.notes)
         elif here.tuplet:
             note = here.notes[0]
