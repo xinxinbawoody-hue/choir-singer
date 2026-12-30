@@ -465,6 +465,7 @@ ENGLISH = {
     "没有找到，换个说法试试": "Nothing found. Try another word",
     "回车就用，上下方向键换一个。灰色的现在不能用": "Press Enter to use it, or the arrow keys to pick another. Gray ones cannot be used now",
     "这个现在不能用：可能要先打开谱子、切到五线谱，或者等演唱完": "This cannot be used now. Open a score, switch to the Score view, or wait until the singing is done",
+    "导出 PDF 和图片时，一行里整条都空着的谱表不印": "Leave out empty staves in PDFs and pictures",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

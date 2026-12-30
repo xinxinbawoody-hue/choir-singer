@@ -6,7 +6,7 @@ import customtkinter as ctk
 from . import settings
 from .i18n import t
 from .popup import Dialog
-from .theme import CARD, EDGE, INK, PICKED, QUIET, QUIET_PRESSED, SOFT
+from .theme import ACCENT, CARD, EDGE, INK, PICKED, PRESSED, QUIET, QUIET_PRESSED, SOFT
 
 PAPERS = {                                   # 竖着放时的宽和高（毫米）
     "A4": (210, 297), "A3": (297, 420), "A5": (148, 210), "B4": (250, 353), "B5": (176, 250),
@@ -132,8 +132,12 @@ def ask(app, change):
     label(3, "谱子大小")
     app._menu(page, [f"{n}%" for n in SIZES], SIZES.index(now[0].size), 110, lambda i: put(size=SIZES[i])).grid(
         row=3, column=1, sticky="w", pady=6)
+    empty = ctk.BooleanVar(value=settings.get("hide_empty") is True)
+    ctk.CTkCheckBox(page, text=t("导出 PDF 和图片时，一行里整条都空着的谱表不印"), variable=empty, command=lambda: settings.put("hide_empty", empty.get()), font=app._font(),
+                    text_color=INK, fg_color=ACCENT, hover_color=PRESSED, border_color=SOFT, border_width=2, checkbox_width=20, checkbox_height=20, corner_radius=5).grid(
+        row=4, column=0, columnspan=2, sticky="w", pady=(10, 0))
     app._label(page, t("改了以后，后面的谱子会马上重新排。导出的 PDF 和看到的一样。"), 12, color=SOFT).grid(
-        row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        row=5, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
     def export():
         typed()
@@ -145,7 +149,7 @@ def ask(app, change):
         box.destroy()
 
     buttons = ctk.CTkFrame(page, fg_color="transparent")
-    buttons.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(16, 0))
+    buttons.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(16, 0))
     app._button(buttons, t("导出 PDF…"), export, main=True, width=130).pack(side="right")
     app._button(buttons, t("好"), done, width=90).pack(side="right", padx=10)
     box.bind("<Escape>", lambda e: done())

@@ -701,6 +701,24 @@ class WindowTest(unittest.TestCase):
             self.wait(lambda: False, .3)
             self.assertTrue(all(x.read_bytes().startswith(b"%PDF") for x in home.iterdir()))
 
+    def test_empty_staves_left_out(self):
+        """女高音整行休止：勾了以后 PDF 里那一行不印，窗口里和不勾的时候照旧。"""
+        app, staff = self.app, self.app.staff
+        self.wait(lambda: not staff.busy)
+        names = [n.get("id") for n in app.document.parts[0].iter("note") if n.find("rest") is None]
+        staff.select(names)
+        app.edit(lambda d: d.delete(names))
+        self.wait(lambda: not staff.busy)
+        counted = {}
+        for hidden in (False, True):
+            staff.print_out(lambda pages, hidden=hidden: counted.update({hidden: [len(s.staves) for page, _ in pages for s in page.systems]}), hidden=hidden)
+            self.assertTrue(self.wait(lambda: hidden in counted, 20))
+        self.assertEqual(set(counted[False]), {6})
+        self.assertEqual(set(counted[True][1:]), {5})
+        self.assertEqual({len(s.staves) for page in staff.pages for s in page.systems}, {6})
+        app.undo(-1)
+        self.assertTrue(self.wait(lambda: not staff.busy))
+
     def test_find_a_command(self):
         """找功能：中英文都找得到，名字最像的在前面，现在不能用的不会真的去做。"""
         from choir_singer import finder
