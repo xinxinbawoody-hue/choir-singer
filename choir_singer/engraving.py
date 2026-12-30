@@ -52,6 +52,7 @@ class System:
     staves: list = field(default_factory=list)           # 每一条五线谱的 (上边, 下边)
     measures: list = field(default_factory=list)         # 每一小节的 (左边, 右边)
     hems: list = field(default_factory=list)             # 每一条五线谱下面的歌词，最低的一行在多高；没有歌词就是五线谱的下边
+    rows: list = field(default_factory=list)             # 每一条五线谱是排的谱子里的第几条；空着没画的不在里面
     which: list | None = None                            # 有的谱表空着没印时，印出来的是第几条
 
 
@@ -128,7 +129,7 @@ class Page:
         self.curves = [c for c in self.curves if c[1] != r] + [(k, r, a, b + down, c, d + down, e, f + down) for k, _, a, b, c, d, e, f in new.curves]
         self.hollow = {n for n in self.hollow if n in self.spots} - set(new.spots) | new.hollow
         old.staves, old.hems = [(a + down, b + down) for a, b in fresh.staves], [y + down for y in fresh.hems]
-        old.bottom, old.measures = fresh.bottom + down, fresh.measures
+        old.bottom, old.measures, old.rows = fresh.bottom + down, fresh.measures, fresh.rows
         return down
 
 
@@ -157,6 +158,7 @@ def tidy(root):
     _short_names(root)
     for part in root.findall("part"):
         _closing_words(part)
+        _end_lines(part)
         _own_line(part)
     for measure in root.iter("measure"):
         for item in measure.findall("print"):
@@ -243,6 +245,25 @@ def _own_line(part):
                 for lyric in words:
                     lyric.set("number", str(number(lyric) + down))
             down += deep
+
+
+def _end_lines(part):
+    """歌词延长线到休止符为止。后面的音没写歌词的话，Verovio 会一直画下去，画好几页。"""
+    lines = {}                               # (谱, 声部) -> (写着延长线的歌词, 它唱到的最后一个音)
+    for note in part.iter("note"):
+        key = note.findtext("staff") or "1", note.findtext("voice") or "1"
+        if note.find("rest") is not None:
+            for word, first, last in lines.pop(key, ()):
+                if last is first:            # 就这一个音，后面没有要唱的了
+                    word.remove(word.find("extend"))
+                elif last.find("lyric") is None:
+                    ET.SubElement(ET.SubElement(last, "lyric", number=word.get("number") or "1"), "extend", type="stop")
+        elif note.find("chord") is None and note.find("grace") is None:
+            words = note.findall("lyric")
+            if words:
+                lines[key] = [(word, note, note) for word in words if word.find("extend") is not None and word.find("extend").get("type") != "stop"]
+            else:
+                lines[key] = [(word, first, note) for word, first, _ in lines.get(key, ())]
 
 
 def _closing_words(part):
@@ -461,7 +482,7 @@ def read_svg(text, moved={}, size=1):
         page.downs |= verses
         page.downs.setdefault(None, []).extend(spanning)
         spanning = iter(spanning)
-        xs, ys, staves, measures, sung = [], [], set(), [], []
+        xs, ys, staves, measures, sung = [], [], {}, [], []
         for g in system.iter(SVG + "g"):
             kind, name = g.get("class", "").split()[:1], g.get("id")
             if kind == ["measure"]:
@@ -476,7 +497,7 @@ def read_svg(text, moved={}, size=1):
                 if len(ys) > before:
                     if measures:
                         measures[-1] += xs[before:]
-                    staves.add((round(min(ys[before:]), 1), round(max(ys[before:]), 1)))
+                    staves[round(min(ys[before:]), 1), round(max(ys[before:]), 1)] = int(g.get("data-n") or 0) - 1
             elif kind in (["note"], ["rest"], ["mRest"]):
                 head = next((h for h in g.iter(SVG + "g") if h.get("class", "").split()[:1] == ["notehead"]), g)
                 spot = first_glyph(head)
@@ -542,10 +563,11 @@ def read_svg(text, moved={}, size=1):
             if words is not None and words.get("x") and not "".join(words.itertext()).strip().startswith(hints.SIGN) and first:
                 page.words[first] = at(words.get("x"), float(words.get("y")) + notes.get(first, 0))
         if xs:
+            rows = [k for _, k in sorted(staves.items())]
             staves = sorted(staves)
             ends = [a for a, _ in staves[1:]] + [float("inf")]
             page.systems.append(System(min(ys), max(ys), min(xs), max(xs), staves, [(min(x), max(x)) for x in measures if x],
-                                       [max([y for y in sung if low < y < end], default=low) for (_, low), end in zip(staves, ends)]))
+                                       [max([y for y in sung if low < y < end], default=low) for (_, low), end in zip(staves, ends)], rows))
         else:
             page.systems.append(System(0, 0, 0, 0))
     return page
@@ -791,7 +813,7 @@ def _work(asked, done):
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            svgAdditionalAttribute=["tie@startid", "tie@endid", "slur@startid", "slur@endid"], multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "solfege", "joined", "hidden", "unseen", "courtesy", "clip")} | options)
+            svgAdditionalAttribute=["tie@startid", "tie@endid", "slur@startid", "slur@endid", "staff@n"], multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "solfege", "joined", "hidden", "unseen", "courtesy", "clip")} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
@@ -802,6 +824,8 @@ def _work(asked, done):
         root = xml.tree()
         _more_words(root, dict(look[0]))
         moved, lines, root = words_down(root), curves.read(root), tidy(root)
+        if dict(look[0]).get("hidden"):
+            _wrapped(root)
         (i, r), before, own = place, None, 1 if first else 0         # 前面垫了一行
         breaks = "line"                      # 排出来和整份谱子一样宽
         if last + 1 >= max(len(bars) for _, bars in xml.parts):      # 最后一行多宽，要看前面完整的一行
@@ -810,7 +834,7 @@ def _work(asked, done):
                 before, own, breaks = (above, 2, "line") if above else (0, own, "smart")
             else:
                 breaks = "encoded"
-        load(excerpt(root, first, last, before), look, breaks=breaks, breaksSmartSb=0, pageHeight=12000, adjustPageHeight=True, pageMarginTop=400)
+        load(excerpt(root, first, last, before), look, breaks=breaks, breaksSmartSb=0, condense="auto" if dict(look[0]).get("hidden") else "none", pageHeight=12000, adjustPageHeight=True, pageMarginTop=400)
         sheet = Sheet(tools.renderToSVG(1), look, moved, lines)
         new = sheet.page
         new.systems, new.marks = [new.systems[own]], [(m[0], 0, *m[2:]) for m in new.marks if m[1] == own]

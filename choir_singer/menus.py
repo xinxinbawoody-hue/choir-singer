@@ -198,6 +198,7 @@ def _contents(app):
                 (tick(app.staff.sideways, t("横着一页一页翻（像翻书）")), "F8", lambda: app.staff.set_sideways(not app.staff.sideways) if app.view == "staff" else None),
                 (t("看见整页") if app.staff.sideways else t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
                 (tick(bool(app.score and showing.unseen(app)), t("只看几个声部…")), "", app.choose_parts if editing and len(app.document.parts) > 1 else None),
+                (tick(bool(app.score and showing.condensed(app)), t("收起空着的谱表")), "", app.toggle_empty if editing and len(app.document.parts) > 1 else None),
                 (tick(app.hinting, t("歌词下面写怎么读（拼音、音标）")), "", app.toggle_hints if editing else None),
                 (tick(app.courtesy, t("提醒升降号（上一小节变过的音加括号）")), "", app.toggle_courtesy if editing else None),
                 (tick(app.naming, t("音符下面写唱名（do re mi）")), "", app.toggle_names if editing else None),
@@ -234,6 +235,9 @@ def beside(app):
         return usable([(t("全选"), "Ctrl+A", staff.select_all)])
     playing = [(t("从这里播放"), "", app.play_from_here if app.mixer.tracks and not app.blocked else None),
                (("✓" if app.looping else "") + t("循环选中的一段"), "", app.toggle_loop)]
+    part = app.document.place[one][0]
+    hide = [(t("把“{name}”从谱子上收起来", name=app.document.title(part)), "", lambda: app.hide_part(part))] if len(showing.unseen(app)) + 1 < len(app.document.parts) else []
+    playing += [None] + usable(hide + [(t("只看几个声部…"), "", app.choose_parts)]) if hide else []
     clip = usable([(t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste if app.clip else None),
                    (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics if app.clip else None), (t("在后面再写一遍"), "R", staff.repeat),
                    (t("把选中的小节复制成图片"), "", staff.copy_picture), (t("删除"), "Delete", staff.delete), None])

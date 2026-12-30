@@ -851,6 +851,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if gone is not None and gone != showing.unseen(self):
             self.staff.show_parts(gone)
 
+    def toggle_empty(self):
+        """一行谱里整条都空着的谱表，收起来还是画出来。"""
+        hide = not showing.condensed(self)
+        self.work.hide_choice = 2 if hide else 1
+        self._remember()
+        self.staff.close_entry()
+        self.staff.engrave_soon()
+        self.tell(t("每一行里整条都空着的谱表收起来了，第一行还是全的。要往空的谱表里写音，再点一次“视图 → 收起空着的谱表”") if hide else t("所有谱表都画出来了"))
+
+    def hide_part(self, p):
+        """把第 p 个声部从五线谱上收起来。"""
+        self.staff.show_parts(showing.unseen(self) | {p})
+
     def toggle_alone(self):
         """排练时只看自己的声部和钢琴。"""
         if not self.work.mine:
@@ -1382,6 +1395,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.result = self.export_choice = None
         self._use_rows(score, {})
         choices, self.lost = session.restore(path, self.rows, self.score, saved)
+        self.work.hide_choice = choices["hide"] if choices.get("hide") in (1, 2) else 0
         for name, table in (("quality", QUALITY), ("latin", LATIN), ("tuning", TUNING)):
             if isinstance(choices.get(name), int) and 0 <= choices[name] < len(table):
                 setattr(self, name + "_choice", choices[name])
@@ -2049,7 +2063,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 messagebox.showerror(t("合唱谱演唱"), t("PDF 没有存成。如果同名的 PDF 正开着，请先关掉它再试。") + f"\n\n{e}")
                 return
             done(path, len(pages))
-        self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True)
+        self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True or showing.condensed(self))
         self.staff.engrave_soon()            # 只改过几行时别处没有重排，这里一起排新，两边就完全一样
 
     def export_png(self):
@@ -2076,7 +2090,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 return
             self.exported(names, t("一共 {count} 页", count=len(pages)))
         self.tell(t("正在导出图片……"))
-        self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True)
+        self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True or showing.condensed(self))
         self.staff.engrave_soon()
 
     def export_numbers(self, pictures=False):

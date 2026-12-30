@@ -34,6 +34,11 @@ def _tokens(name):
     return found if ranks == sorted(ranks) else []               # 吉他的 TAB 谱不是 T、A、B
 
 
+def parts_of(name):
+    """声部名字里写着几个声部。"""
+    return _tokens(name)
+
+
 def members(name):
     """这一行是哪几个声部一起用的，不是就是空的。"""
     found = _tokens(name)

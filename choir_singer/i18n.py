@@ -564,6 +564,9 @@ ENGLISH = {
     "选中了连线：拖线挪位置，拖中间的圆点改弧度，X 翻到另一边，双击放回原位，Delete 去掉":
         "Curve selected: drag it to move, drag the middle dot to bend it, X flips it, double-click puts it back, Delete removes it",
     "翻到另一边": "Flip to the other side", "放回自动的位置": "Back to the automatic position", "双击": "Double-click", "删除这条线": "Delete this curve",
+    "收起空着的谱表": "Hide empty staves", "所有谱表都画出来了": "All staves are shown", "把“{name}”从谱子上收起来": "Hide “{name}” from the score",
+    "每一行里整条都空着的谱表收起来了，第一行还是全的。要往空的谱表里写音，再点一次“视图 → 收起空着的谱表”":
+        "Staves that are empty for a whole line are hidden; the first line still shows them all. To write in an empty staff, choose View → Hide empty staves again",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

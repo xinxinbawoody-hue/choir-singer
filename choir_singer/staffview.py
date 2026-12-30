@@ -297,10 +297,13 @@ class StaffView:
         else:
             self.app.tell(t("请先点选一个音符"))
 
-    def table(self):
-        """画出来的每一条五线谱，从上到下：[(第几个声部, 声部里第几条)]。收起来的声部不算。"""
+    def table(self, system=None):
+        """画出来的每一条五线谱，从上到下：[(第几个声部, 声部里第几条)]。收起来的声部不算。给了 system 就是这一行谱里的，空着没画的也不算。"""
         gone = showing.unseen(self.app)
-        return [x for x in self.app.document.table() if x[0] not in gone]
+        found = [x for x in self.app.document.table() if x[0] not in gone]
+        if system is None or len(system.rows) >= len(found) or any(k >= len(found) for k in system.rows):
+            return found
+        return [found[k] for k in system.rows]
 
     def show_parts(self, gone):
         """收起第几个声部。空的就是全部打开。"""
@@ -316,7 +319,7 @@ class StaffView:
 
     def _staff_at(self, i, row, y):
         """画面里这个高度最近的五线谱：(第几个声部, 声部里第几条, 上边, 下边)。"""
-        staves, table = self.pages[i].systems[row].staves, self.table()
+        staves, table = self.pages[i].systems[row].staves, self.table(self.pages[i].systems[row])
         if len(table) != len(staves):
             return None
         return min(((*x, *s) for x, s in zip(table, staves)), key=lambda s: abs((s[2] + s[3]) / 2 - y))
@@ -656,16 +659,14 @@ class StaffView:
         found = []
         if self.block:
             a, b, first, last = self.block
-            whole, seen = self.app.document.table(), self.table()
-            if whole[a] not in seen or whole[b] not in seen:
-                return []
-            a, b = seen.index(whole[a]), seen.index(whole[b])
+            chosen = self.app.document.table()[a:b + 1]
             for page in self.pages:
                 for system, bars in zip(page.systems, page.bars):
                     here = [place for m, place in zip(bars, system.measures) if first <= m <= last]
-                    if here and len(bars) == len(system.measures) and b < len(system.staves):
-                        found.append((here[0][0] - left, page.top + system.staves[a][0] - self.gap - top,
-                                      here[-1][1] - left, page.top + system.staves[b][1] + self.gap - top))
+                    seen = [k for k, x in enumerate(self.table(system)) if x in chosen] if here else ()
+                    if seen and len(bars) == len(system.measures) and seen[-1] < len(system.staves):
+                        found.append((here[0][0] - left, page.top + system.staves[seen[0]][0] - self.gap - top,
+                                      here[-1][1] - left, page.top + system.staves[seen[-1]][1] + self.gap - top))
         return found
 
     def _empty_at(self, event, i, row):
@@ -1459,7 +1460,7 @@ class StaffView:
 
     def _staff_above(self, i, row, y):
         """y 上面最近的五线谱。"""
-        staves, table = self.pages[i].systems[row].staves, self.table()
+        staves, table = self.pages[i].systems[row].staves, self.table(self.pages[i].systems[row])
         found = [(*x, *s) for x, s in zip(table, staves) if s[1] < y]
         return found[-1] if found and len(table) == len(staves) else None
 
@@ -1468,7 +1469,7 @@ class StaffView:
         kind, row, said, x0, y0, x1, y1 = drawn
         page, document = self.pages[i], self.app.document
         staves, bars = page.systems[row].staves, page.bars[row]
-        table = self.table()
+        table = self.table(page.systems[row])
         if not bars or len(table) != len(staves):
             return None
         best = []
@@ -1856,9 +1857,8 @@ class StaffView:
         """这一行谱上，第 part 个声部下面空着的地方有多高。"""
         page, g = self.pages[i], self.gap
         system = page.systems[r]
-        table = [p for p, _ in self.table()]
-        k = len(table) - 1 - table[::-1].index(part)
-        k = k if len(table) == len(system.staves) else len(system.staves) - 1
+        table = [p for p, _ in self.table(system)]
+        k = len(table) - 1 - table[::-1].index(part) if part in table and len(table) == len(system.staves) else len(system.staves) - 1
         bottom = system.staves[k][1]
         below = system.staves[k + 1][0] if k + 1 < len(system.staves) else None
         things = [y + .5 * g for x, y, row in page.spots.values() if row == r] + [m[6] for m in page.marks if m[1] == r and m[0] != "extend"]
@@ -1876,12 +1876,12 @@ class StaffView:
         """自己的声部在画布上占哪里：[(第几页, 左, 右, 这一行谱的上边, 下边, [(上, 下)])]，没在排练是空的。"""
         if not self.mine or not self.app.score:
             return
-        g, table = self.gap, [p for p, _ in self.table()]
+        g = self.gap
         for i, page in enumerate(self.pages):
             if not self.glide and not self._in_sight(i):
                 continue
             for r in range(len(page.systems)):
-                found = rehearse.bands(page, r, table, self.mine, g)
+                found = rehearse.bands(page, r, [p for p, _ in self.table(page.systems[r])], self.mine, g)
                 if found:
                     yield i, page.left + 1, page.left + page.width - 1, *rehearse.reach(page, r, g), found
 
@@ -2262,7 +2262,7 @@ class StaffView:
     def look(self):
         gone = showing.unseen(self.app)
         unseen = frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p in gone) if gone else None
-        return self.app.spacing.options + (("hints", self.hints()), ("solfege", self.sung_names()), ("unseen", unseen), ("courtesy", self.app.courtesy)), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
+        return self.app.spacing.options + (("hints", self.hints()), ("solfege", self.sung_names()), ("unseen", unseen), ("hidden", showing.condensed(self.app)), ("courtesy", self.app.courtesy)), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
 
     def hints(self):
         """歌词下面要写的发音提示：{音: 怎么读}，没打开就是空的。改了谱子才重新查。"""
@@ -2650,6 +2650,9 @@ class StaffView:
         if {placed[n][1] for n in new.spots if n in placed} - set(page.bars[r]):         # 挤进了旁边一行的小节：要整份重排
             self.engrave_soon()
             return
+        if new.systems[0].rows != page.systems[r].rows:      # 有的谱表变空了，或者不空了：各行的高度都要变
+            self.engrave_soon()
+            return
         page.replace(r, new.resize(page.scale).slide(page.left))
         self.beats = {}
         self._find_picked()
@@ -2958,7 +2961,11 @@ class StaffView:
     def _reveal(self, name):
         self._land()
         i = self._page_of(name)
-        if i is None:
+        if i is None:                        # 在空着没画的谱表里：翻到那一小节
+            bar = self.app.document.place[name][1] if name in self.app.document.place else None
+            found = next(((k, r) for k, page in enumerate(self.pages) for r, bars in enumerate(page.bars) if bar in bars), None)
+            if found:
+                self._go_to_system(*found)
             return
         x, _, row = self.pages[i].spots[name]
         if not self._visible(name):
