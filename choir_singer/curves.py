@@ -117,20 +117,34 @@ def find(svg):
     return found
 
 
-def move(document, key, shift, flip=False):
-    """用户拖过一条线。key 是 (tie 或 slur, 开头的音, 结尾的音)，shift 是这一次又挪了多少，None 是放回自动的位置。flip 是翻到另一边。"""
+def _line(document, key):
     kind, start, end = key[:3]
     part = document.parts[document.place[start][0]]
-    line = next((x for x in pairs(part) if x[0] == kind and x[1].get("id") == start and x[3].get("id") == end), None)
-    if line is None:
-        raise KeyError(key)
+    return next(x for x in pairs(part) if x[0] == kind and x[1].get("id") == start and x[3].get("id") == end)
+
+
+def flip(document, key, up):
+    """翻到音的上面（up）或下面。"""
+    line = _line(document, key)
+    line[2].attrib.pop("placement", None)
+    line[2].set("orientation", "over" if up else "under")
+    if (line[2].get("id") or "").startswith(MINE):
+        move(document, key, None)            # 原来挪的是照着另一边挪的
+    return list(key[1:3])
+
+
+def move(document, key, shift):
+    """用户拖过一条线。key 是 (tie 或 slur, 开头的音, 结尾的音)，shift 是这一次又挪了多少，None 是放回自动的位置。"""
+    kind, start, end = key[:3]
+    line = _line(document, key)
     a, b = line[2], line[4]
     before = *_shift(a)[:2], *_shift(b)[:2], _shift(a)[2]
     now = [0] * 5 if shift is None else [round(x + y, 1) for x, y in zip(before, shift)]
     for item, values in (a, (now[0], now[1], now[4])), (b, (now[2], now[3], 0)):
-        for name in ("default-x", "default-y", *FIELDS, "bezier-x", "bezier-y", *(["id"] if (item.get("id") or "").startswith(MINE) else [])):
+        for name in ("default-x", "default-y", *FIELDS, "bezier-x", *(["id"] if (item.get("id") or "").startswith(MINE) else [])):
             item.attrib.pop(name, None)
         if any(now):
+            # id 整份谱子里不能重复
             item.set("id", f"{MINE}-{kind}-{item.get('type')}-{line[1 if item is a else 3].get('id')}" + ("-" + item.get("number") if item.get("number") else ""))
             for name, value in zip(FIELDS, values):
                 if value:

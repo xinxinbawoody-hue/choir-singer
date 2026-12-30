@@ -152,7 +152,7 @@ def _contents(app):
                 (t("写音"), "N", staff.toggle_writing),
                 (tick(bool(app.midi_keys.system), t("用 MIDI 键盘写音")), "", app.toggle_midi), None,
                 (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie),
-                (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("符尾连起来或断开"), "", staff.join_beams), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
+                (t("翻转符干或连线（朝上或朝下）"), "X", staff.flip), (t("符尾连起来或断开"), "", staff.join_beams), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
                 (t("移高或移低一个音程…"), "", staff.transpose), (t("换一种写法（♯ 和 ♭）"), "J", staff.respell),
                 (t("换到同一行谱的另一个声部"), "V", staff.switch_layer), None,
                 (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks),
@@ -228,6 +228,8 @@ def beside(app):
     usable = lambda items: [(x[0], x[1], x[2] if editing else None) if x else x for x in items]
     if staff.picked:
         return usable([(t("删除这个记号"), "Delete", staff.delete)])
+    if staff.bow.key:
+        return usable([(t("翻到另一边"), "X", staff.flip), (t("放回自动的位置"), t("双击"), staff.bow.reset), (t("删除这条线"), "Delete", staff.delete)])
     if not one:
         return usable([(t("全选"), "Ctrl+A", staff.select_all)])
     playing = [(t("从这里播放"), "", app.play_from_here if app.mixer.tracks and not app.blocked else None),

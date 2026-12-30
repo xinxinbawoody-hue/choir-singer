@@ -16,6 +16,7 @@ import resvg_py
 from PIL import Image
 
 from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, showing, repeats, scaled, settings, singalong, snippet, solfege, syllab, wordsheet
+from .bow import Bow
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -81,6 +82,7 @@ class StaffView:
         self.word = None                     # 按住了歌词：((音, 第几段), 按在多高的地方, 一起挪哪些音的歌词, 往下拖了几格)
         self.among = None                    # 按下的是选中的好几个音里的哪一个
         self.picked = self.pull = None       # 选中的记号：(记号, 第几页, 画面上的位置)；正在拖它的哪一头
+        self.bow = Bow(self)                 # 选中的延音线或连音线
         self.named = None, {}                # 上次算的唱名
         self.hinted = None, {}               # 上次查的发音提示
         self.sung = {}                       # 跟唱打分：音 -> 唱得怎么样
@@ -252,6 +254,8 @@ class StaffView:
             return
         if self.picked:
             self._unpick()
+        elif self.bow.key:
+            self._unbow()
         elif self.placing:
             self._place_words(False)
         elif self.writing:
@@ -395,7 +399,7 @@ class StaffView:
         c.delete("ghost")
         if not self.writing:
             picked = self._end_at(event)
-            c.configure(cursor="crosshair" if self.placing else "sb_h_double_arrow" if picked else "hand2" if self._mark_at(event) or "title" in c.gettags("current") else "xterm" if self._word_at(event) else "")
+            c.configure(cursor="crosshair" if self.placing else "sb_h_double_arrow" if picked else "hand2" if self.bow.at(event) or self._mark_at(event) or "title" in c.gettags("current") else "xterm" if self._word_at(event) else "")
             return
         target = None if self.app.blocked else self._target(event)
         if target:
@@ -490,7 +494,12 @@ class StaffView:
         if "title" in self.canvas.gettags("current"):
             self.canvas.after_idle(self.edit_heading)
             return
+        if self.bow.key and self.bow.press(event):               # 选中的线，圆点常常压在音符上
+            return
         name, *_ = self._spot_at(event)
+        if not name and self.bow.press(event):
+            return
+        self._unbow()
         part = None if name else self._name_at(event)
         if part is not None:
             self._unpick()
@@ -550,9 +559,15 @@ class StaffView:
             self._place_words(False)
         self.typing = False
         name, i, row = self._spot_at(event)
-        found = None if name else self._mark_at(event)
-        word = None if name or found else self._word_at(event)
-        cell = self._cell_at(event, i, row) if row is not None and not (name or found or word) else None
+        bow = None if name else self.bow.at(event)
+        self._unbow()
+        if bow:
+            self.select([])
+            self._unpick()
+            self.bow.pick(bow[0])
+        found = None if name or bow else self._mark_at(event)
+        word = None if name or found or bow else self._word_at(event)
+        cell = self._cell_at(event, i, row) if row is not None and not (name or found or word or bow) else None
         name = name or word and word[0]
         if found:
             self._pick(*found)
@@ -560,6 +575,8 @@ class StaffView:
         elif name:
             if name not in self.selected:
                 self.select([name])
+        elif bow:
+            pass
         elif cell:
             a, b, first, last = self.block or (0, -1, 0, -1)
             if not (a <= cell[0] <= b and first <= cell[1] <= last):
@@ -664,6 +681,9 @@ class StaffView:
 
     def _drag_note(self, event):
         """上下拖动音符。松开鼠标才真的改。"""
+        if self.bow.grab:
+            self.bow.drag(event)
+            return
         if self.pull:
             self._pull_to(event)
             return
@@ -678,6 +698,9 @@ class StaffView:
             self._mark(steps)
 
     def _release(self, event):
+        if self.bow.grab:
+            self.bow.release()
+            return
         if self.pull:
             self._let_go()
             return
@@ -693,6 +716,10 @@ class StaffView:
             self.select([among])
 
     def _double(self, event):
+        if self.bow.key and self.bow.at(event) and not self.app.blocked:
+            self.bow.grab = None
+            self.bow.reset()
+            return
         name = None if self.writing or self.entry else self._spot_at(event)[0]
         if name and self.app.document.notes[name].find("pitch") is not None:
             self.drag = None
@@ -714,6 +741,7 @@ class StaffView:
         self.block = block
         if names:
             self._unpick()
+            self.bow.clear()
         self.selected = [n for n in names if n in notes]
         gone = showing.unseen(self.app)
         if gone and self.selected:
@@ -830,6 +858,7 @@ class StaffView:
             for box in boxes:
                 self._patch(place, box, chosen)
         self._mark_picked()
+        self.bow.draw()
         c.tag_raise("mark")
         c.tag_raise("fresh")
         c.tag_raise("playhead")
@@ -1038,6 +1067,9 @@ class StaffView:
         if self.picked:
             self.delete_picked()
             return
+        if self.bow.key:
+            self.bow.delete()
+            return
         names, block, corner = list(self.selected), self.block, self.cell
         if self._edit(names, lambda d: layers.delete(d, names, block), sound=False) and block:
             self.select(names_in(self.app.document, block), block=block)
@@ -1227,6 +1259,9 @@ class StaffView:
         return getattr(window, "name", "marks")
 
     def flip(self):
+        if self.bow.key:
+            self.bow.flip()
+            return
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.flip(names), sound=False)
 
     def join_beams(self):
@@ -1517,6 +1552,10 @@ class StaffView:
         window, self.choice = self.choice, None
         if window is not None and window.winfo_exists():
             window.destroy()
+
+    def _unbow(self):
+        if self.bow.clear():
+            self._mark()
 
     def _unpick(self):
         if self.picked:
