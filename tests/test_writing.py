@@ -5,6 +5,7 @@ from fractions import Fraction
 
 from choir_singer import blank
 from choir_singer.document import VALUES, Document, EditError, pitch_of
+from choir_singer.signatures import set_time
 
 
 class WritingTest(unittest.TestCase):
@@ -77,6 +78,20 @@ class WritingTest(unittest.TestCase):
                 events = [event for *_, event in self.events(d)]
                 for event, following in zip(events, events[1:]):
                     self.assertEqual(self.ties(event, "start"), self.ties(following, "stop"))
+
+    def test_new_time_signature_in_the_middle(self):
+        """只换中间几小节的拍号：后面补了休止符，过小节线的长音两头都不再连着。"""
+        d = self.new((4, 4), 8)
+        at, tied = d.measure(0, 0).find("note").get("id"), lambda: {t.get("type") for n in d.notes.values() for t in n.findall("tie")}
+        for letter in "CDEFG":
+            made, = d.change(d.write_note, at, letter, "whole", 1)
+            at = d.after(made)[1]
+        self.assertEqual(tied(), {"start", "stop"})
+        d.change(lambda: set_time(d, d.measure(0, 1).find("note").get("id"), 3, 4, 4))
+        for name, note in d.notes.items():
+            for kind, step, other in ("start", 1, "stop"), ("stop", -1, "start"):
+                if any(t.get("type") == kind for t in note.findall("tie")):
+                    self.assertIn(pitch_of(note), self.ties(d.event(d.around(name, step))[3], other))
 
 
 if __name__ == "__main__":
