@@ -72,8 +72,10 @@ def _bar(voices, rests, count):
                     given[k][at] = _split(chord, 2)[1 if lane[k] else 0]
     for mine in given:                       # 歌词只写给了一个声部
         if mine and not any(n["lyric"] for chord in mine.values() for n in chord):
+            given_words = {at: word for _, chords in reversed(voices) for at, chord in chords.items() if (word := next((n for n in chord if n["lyric"]), None))}
+            in_order = dict(zip(sorted(mine), (given_words[at] for at in sorted(given_words)))) if len(mine) == len(given_words) else given_words       # 节奏不同、字数一样：按顺序
             for at, chord in mine.items():
-                words = next((n for _, chords in voices for n in chords.get(at, ()) if n["lyric"]), None)
+                words = in_order.get(at)
                 if words:
                     mine[at] = [n | {k: words[k] for k in ("lyric", "joined", "unfinished")} for n in chord]
     return given
