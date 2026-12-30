@@ -4,7 +4,7 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from . import about, i18n, settings, spacing
+from . import about, compare, i18n, settings, spacing
 from .i18n import t
 from .popup import Dialog, Popup, close
 from .headers import has_pedal
@@ -131,9 +131,9 @@ def _contents(app):
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
                 (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste),
                 (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics), (t("粘贴成两倍长"), "", lambda: staff.paste_scaled(2)), (t("粘贴成一半长"), "", lambda: staff.paste_scaled(.5)),
-                (t("在后面再写一遍"), "R", staff.repeat), None,
+                (t("在后面再写一遍"), "R", staff.repeat), (t("全选"), "Ctrl+A", staff.select_all), None,
                 (t("删除选中的音或记号"), "Delete", staff.delete)]) + [
-                    None, (t("查找和替换歌词…"), "Ctrl+F", app.find_words if editing else None), (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar)]),
+                    None, (t("复制整首歌词（文字）"), "", staff.copy_all_words), (t("查找和替换歌词…"), "Ctrl+F", app.find_words if editing else None), (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar)]),
             (t("音符"), only(editing, [
                 (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
                 (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),
@@ -150,7 +150,7 @@ def _contents(app):
                 (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words), None,
                 (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), (t("听着谱子自动写和弦"), "", staff.guess_chords),
                 (t("去掉所有和弦"), "", staff.clear_chords), None,
-                (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])),
+                (t("自动写换气记号（太长的句子）"), "", app.auto_breaths), (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])),
             (t("谱子"), only(editing, [
                 (t("标题和作者…"), "", staff.edit_heading), (t("声部（改名、加、删、换顺序）…"), "", app.rename_part), None,
                 (t("换拍号…"), "", lambda: staff.change_sign("time")), (t("换调号…"), "", lambda: staff.change_sign("key")),
@@ -161,7 +161,7 @@ def _contents(app):
                 (t("在后面加一个小节"), "", staff.add_measure), (t("插入几个小节…"), "", staff.insert_measures), (t("删掉这个小节"), "", staff.delete_measure), (t("小节线（双线、终止线、虚线）…"), "", staff.change_line),
                 (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break),
                 (t("在这个小节后面换页（再点一次取消）"), t("Ctrl+回车"), staff.toggle_page), None]) + only(free, [
-                    (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check),
+                    (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check), (t("和另一个版本比较（改了哪里）…"), "", lambda: compare.choose(app)),
                     (t("分开又合起来的声部（人数怎么分）…"), "", app.choose_teams if idle and len(app.document.parts) > 1 else None),
                     (t("抽出声部，做成分谱…"), "", app.extract if idle and len(app.document.parts) > 1 else None),
                     (t("自动配和声（从旋律写成四部）…"), "", app.harmonize if idle else None),
@@ -199,7 +199,7 @@ def _contents(app):
                 (tick(app.pitching, t("播放以前给起音")), "", app.toggle_pitching),
                 (tick(app.counting, t("播放以前先数一小节")), "", app.toggle_counting), None, t("放慢练习"),
                 *((tick(round(app.player.speed * 100) == k, f"{k}%"), "", lambda k=k: app.set_speed(k)) for k in (100, 90, 80, 70, 60, 50))]))]
-    return found + [(t("帮助"), [(t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]
+    return found + [(t("帮助"), [(t("找功能…"), "Ctrl+Shift+F", app.find_feature), (t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]
 
 
 def build(app, parent):

@@ -22,7 +22,7 @@ KNOWN = {word: sounds.split() for word, sounds in {
     "hinab": "hh ih n aa p", "herab": "hh eh ~r aa p", "hinauf": "hh ih n aw f", "herauf": "hh eh ~r aw f", "daheim": "d aa hh ay m", "woher": "v ~o hh ~e ~r", "wohin": "v ~o hh ih n", "dahin": "d aa hh ih n", "ohne": "~o n ax",
     "werden": "v ~e ~r d ax n", "ewig": "~e v ih ~ich", "mondnacht": "m ~o n t n aa ~ch t", "gibt": "g iy p t", "gebt": "g ~e p t", "lebt": "l ~e p t", "lob": "l ~o p", "lobt": "l ~o p t", "liebt": "l iy p t", "habt": "hh aa p t", "sagt": "z aa k t", "tön": "t ~ö n", "schön": "sh ~ö n", "grün": "g ~r ~ü n", "für": "f ~ü ~r", "tür": "t ~ü ~r", "all": "aa l",
 }.items()}
-PREFIXES = "ge be ver er ent zer emp an auf aus ein ab zu un um über unter vor hin her durch miss frühlings himmels morgen abend wald nacht".split()
+PREFIXES = "ge be ver er ent hoch wohl all heraus herein hinein hervor zer emp an auf aus ein ab zu un um über unter vor hin her durch miss frühlings himmels morgen abend wald nacht".split()
 ENDS = "e en er el em es et est end ens ern eln ers els ert elt erst ende enden ene enen ener enes ete eten eter etes ere eren erer eres este esten ester estes erne ernen erte erten elte elten".split()
 VOWEL = "aeiouyäöü"
 
@@ -39,11 +39,12 @@ def _one(word, k):
 def german(word):
     """一个德文词怎么读。"""
     word = re.sub("[^a-zäöüß]", "", unicodedata.normalize("NFC", word.lower()))
+    word = re.sub("ae(?!u|l$)", "ä", word)   # 老写法：Aengste
     if word in KNOWN:
         return list(KNOWN[word])
     cut = next((len(p) for p in sorted(PREFIXES, key=len, reverse=True) if word.startswith(p) and re.search(f"[{VOWEL}]", word[len(p):])
                 and (len(p) > 2 or not re.match(f"[{VOWEL}]", word[len(p)])) and len(word) - len(p) > 2 and re.match(rf"([{VOWEL}]|[^{VOWEL}]+[{VOWEL}])", word[len(p):])
-                and not (p in ("ge", "be", "er", "un", "an", "um", "ab", "zu", "her", "hin") and re.match("(ben|gen|ten|hen|te|be|de|den|der|n|r|t|d|h|he|ht|hst|hend|hest)$", word[len(p):]))), 0)
+                and not (p in ("ge", "be", "er", "un", "an", "um", "ab", "zu", "her", "hin", "aus") and re.match("(n[gkdt]|(ben|gen|ten|hen|te|be|de|den|der|n|r|t|d|h|he|ht|hst|hend|hest|ser|sen|ter|tern)$)", word[len(p):]))), 0)
     sounds, i = [], 0
     last = max((m.start() for m in re.finditer(rf"[{VOWEL}]+", word)), default=0)
     first = next((m.start() for m in re.finditer(rf"[{VOWEL}]+", word[cut:])), 0) + cut
@@ -63,7 +64,7 @@ def german(word):
         elif m := re.match("aa|ee|oo", rest):
             size, sound = 2, {"a": "aa", "e": "~e", "o": "~o"}[rest[0]]
         elif rest[0] == "e":
-            weak = i == 1 and cut == 2 and word[:2] in ("ge", "be") or i > first and (rest in ENDS or re.match("e(lein|risch|rung|rin|lig|rig|gen|r[^aeiouyäöür])", rest))
+            weak = i == 1 and cut == 2 and word[:2] in ("ge", "be") or cut and i == cut + 1 and re.match(f"[gb]e[^{VOWEL}]+[{VOWEL}]", word[cut:]) and rest not in ENDS and not re.match("ge[bghn]|be[bt]e", word[cut:]) or i > first and (rest in ENDS or re.match("e(lein|risch|rung|rin|lig|rig|gen|(?!ll|rr|r$|l$)[lr][^aeiouyäöü])", rest))
             sound = "ax" if weak else "~e" if _one(word, i) and i >= cut else "eh"
         elif rest[0] in VOWEL:
             long = _one(word, i)
@@ -80,7 +81,7 @@ def german(word):
             size, sound = 2, "k" if i == 0 and after(2) in tuple("aoulr") else "~ch" if before in tuple("aou") else "~ich"
         elif re.match("t(?=heit|haft|haus|hal[lt])", rest):
             sound = "t"
-        elif m := re.match("(tz|zz|z|ts(?!ch))|(tsch)|(ck|kk)|(ph|ff)|(th|dt|tt)|(ss|ß)|(qu)|(nk)|(ng)(?![aouäöü])", rest):
+        elif m := re.match("(tz|zz|z|ts(?!ch))|(tsch)|(ck|kk)|(ph|ff)|(th|dt|tt)|(ss|ß)|(qu)|(nk)|(ng)(?![aouäöü])", rest) if not (rest.startswith("n") and i + 1 == cut) else None:
             size = len(m[0]) - (m[0] == "nk") * 0
             sound = ("t s", "ch", "k", "f", "t", "s", "k v", "ng k", "ng")[m.lastindex - 1]
         elif rest[0] == "h":

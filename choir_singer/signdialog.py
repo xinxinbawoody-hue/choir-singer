@@ -1,5 +1,6 @@
 """换调号、拍号和速度的窗口：换成什么、从第几小节开始、到哪里为止。"""
 import re
+import time
 
 import customtkinter as ctk
 
@@ -261,6 +262,24 @@ def ask_tempo(app, document, chosen, first):
     app._label(row, t("小节开始，每分钟")).pack(side="left", padx=6)
     speed = entry(row, f"{tempo_at(document, (start, 0)):g}", 70)
     app._label(row, t("拍（四分音符算一拍）")).pack(side="left", padx=6)
+    taps = []
+
+    def tap():
+        """跟着心里的拍子点，按最近几下的间隔算速度。"""
+        now = time.monotonic()
+        if taps and now - taps[-1] > 3:
+            taps.clear()
+        taps.append(now)
+        del taps[:-9]
+        if len(taps) > 2:
+            speed.delete(0, "end")
+            speed.insert(0, f"{min(max(60 * (len(taps) - 1) / (taps[-1] - taps[0]), 20), 400):.0f}")
+            show()
+
+    beat = ctk.CTkFrame(page, fg_color="transparent")
+    beat.pack(fill="x", pady=(0, 10))
+    app._button(beat, t("跟着拍子点我"), tap, width=130).pack(side="left")
+    app._label(beat, t("不知道是多少：心里唱着，一拍点一下，点四五下就算出来了"), 12, color=SOFT).pack(side="left", padx=10)
     app._label(page, t("一直管到下一个写着速度的地方。"), 12, color=SOFT).pack(anchor="w")
     problem = app._label(page, size=12, color=SOFT)
     problem.pack(anchor="w")

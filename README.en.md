@@ -42,6 +42,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - `Shift` + click selects a range and `Ctrl` + click adds or removes one note. `Shift` + click on another staff selects the passage on every staff in between. `Ctrl` + `C`, `X`, `V` copy, cut and paste, with ties and slurs. `Shift` + `S` adds staccato.
 - Click a lyric to change it, or double-click a note to write one. Space goes to the next note, `-` continues the word on the next note and `_` at the end adds an extender line. The down arrow goes to the next verse.
 - Paste a whole passage of lyrics on a note and it is spread over the following notes, one syllable each. English words are split into syllables by themselves (`evening` becomes `eve-ning`; a tick in the Notes menu turns this off), and words you hyphenated stay as they are; more hyphens hold a syllable longer (`ah--`).
+- Edit → Copy all lyrics as text writes the words out line by line, once for parts that sing the same. When changing the tempo you can also click a button along with the beat in your head.
 - Lyrics move away from stems by themselves. Drag a word up or down to move the whole line; select a few notes first to move only theirs. To add punctuation, click a word and type it.
 - Same words in several parts: copy the notes that have them, select the other staves and press `Ctrl` + `Shift` + `V` to paste only the lyrics.
 - If a word is sung with the wrong sound, add an equals sign and the right one: a word that sounds the same (`read=red`), or pinyin for a Chinese character (`地=de`). The score does not show that part.
@@ -65,6 +66,9 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Octave lines (8va, 8vb) are in Marks: select some notes, then click. The sound stays the same with far fewer ledger lines.
 - Slides: select a note and click Slide in Marks. A line is drawn to the next note and the voices glide up or down to it (on the piano it is drawn only).
 - Backing parts: select a passage and choose Notes → Write ooh, ah, mm… to sing it on one breath, again in every bar, or again on every note. `mm` is hummed with closed lips.
+- Notes → Add breath marks to long phrases puts them after punctuation and long notes, and the voices really breathe there. `Ctrl` + `A` selects the whole score.
+- Can't find a command? Press `Ctrl` + `Shift` + `F`, type a few letters and press Enter.
+- Score → Compare with another version lists the bars whose notes, words or dynamics changed. Click one to go there.
 - Write chords on one staff, then choose Notes → Split chords across parts; the highest notes go to the top staff.
 - Score → Harmonize a melody writes alto, tenor and bass under a melody, either with the same words or as long held notes. Chord symbols on the score are followed; without them the chords are guessed from the melody. The result is a draft to edit.
 

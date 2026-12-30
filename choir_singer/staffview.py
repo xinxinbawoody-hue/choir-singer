@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, syllab
+from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, syllab, wordsheet
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -209,7 +209,7 @@ class StaffView:
             "<Return>": self.toggle_break, "<Escape>": self._escape,
         }.items():
             c.bind(keys, lambda e, action=action: (action(), "break")[1])
-        for letter, action in {"l": self.write_words, "c": self.copy, "x": self.cut, "v": self.paste, "t": self.edit_words, "k": self.edit_chord}.items():
+        for letter, action in {"l": self.write_words, "c": self.copy, "x": self.cut, "v": self.paste, "t": self.edit_words, "k": self.edit_chord, "a": self.select_all}.items():
             for key in letter, letter.upper():               # 大写的是开着大写锁定
                 c.bind(f"<{CTRL}-{key}>", lambda e, action=action: (action(), "break")[1])
         for key in "v", "V":
@@ -568,6 +568,11 @@ class StaffView:
         block = min(a, b), max(a, b), min(m, n), max(m, n)
         self.select(names_in(self.app.document, block), block=block)
         self.cell = corner
+
+    def select_all(self):
+        """选中整份谱子。"""
+        self.close_entry()
+        self.select_bars((0, 0), (len(self.app.document.table()) - 1, len(self.app.document.parts[0].findall("measure")) - 1))
 
     def _tints(self, left, top):
         """选中的小节在画布上占哪些地方，左上角算 (left, top)：[(左, 上, 右, 下)]。"""
@@ -1951,6 +1956,17 @@ class StaffView:
             self._fill_words(name, cut, verse, cut != text)
         else:
             self.app.tell(t("请先点选一个音符"))
+
+    def copy_all_words(self):
+        """整首的歌词抄成文字，放进剪贴板。"""
+        self.close_entry()
+        text = wordsheet.text(self.app.document)
+        if not text:
+            self.app.tell(t("这份谱子没有歌词"))
+            return
+        self.app.clipboard_clear()
+        self.app.clipboard_append(text)
+        self.app.tell(t("整首歌词已经复制成文字，到别的软件里粘贴就行"))
 
     def hum(self):
         """选中的一段写上 ooh、ah、mm。"""
