@@ -22,7 +22,7 @@ from .engraving import GAP, SCALE
 from .form import Form
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, octaves_at, set_dynamic, set_strength, set_words, share,
-                    strength, stretch, tempo_word,
+                    strength, stretch, tempo_word, crew_word,
                     _span as marks_span)
 from .piano import pressed
 from .pieces import SPACE, shift
@@ -1101,6 +1101,9 @@ class StaffView:
         box.grid_of([(t("渐慢 rit."), word("rit.")), (t("渐快 accel."), word("accel.")), (t("回原速 a tempo"), word("a tempo")),
                      (t("摇摆 Swing"), word("Swing")), (t("轻一点 Light swing"), word("Light swing")), (t("回到平均 Straight"), word("Straight"))], 3,
                     t("速度变化，从选中的第一个音开始；再点一次就去掉"), plain=True)
+        crew = lambda text: lambda: self._edit(list(self.selected), lambda d, names=names(): crew_word(d, names, text), sound=False)
+        box.grid_of([(t("一个人唱 Solo"), crew("Solo")), (t("大家一起唱 Tutti"), crew("Tutti"))], 3,
+                    t("几个人唱，从选中的第一个音开始；选中一段再点 Solo，后面会接着写 Tutti。再点一次就去掉"), plain=True)
         box.grid_of([(t("排练记号 A、B、C1…"), lambda: self.change_sign("rehearsal"))], 1, plain=True)
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
@@ -1152,6 +1155,10 @@ class StaffView:
 
     def flip(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.flip(names), sound=False)
+
+    def join_beams(self):
+        """符尾连起来或者断开。"""
+        self._edit(list(self.selected), lambda d, names=list(self.selected): d.join_beams(names), sound=False)
 
     def slur(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.slur(names), sound=False)
@@ -2139,7 +2146,7 @@ class StaffView:
     def look(self):
         gone = showing.unseen(self.app)
         unseen = frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p in gone) if gone else None
-        return self.app.spacing.options + (("hints", self.hints()), ("solfege", self.sung_names()), ("unseen", unseen)), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
+        return self.app.spacing.options + (("hints", self.hints()), ("solfege", self.sung_names()), ("unseen", unseen), ("courtesy", self.app.courtesy)), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
 
     def hints(self):
         """歌词下面要写的发音提示：{音: 怎么读}，没打开就是空的。改了谱子才重新查。"""
@@ -2243,6 +2250,8 @@ class StaffView:
         document = self.app.document
         if bars == set():
             return
+        if bars and self.app.courtesy:       # 后面一小节的提醒升降号跟着变
+            bars = bars | {m + 1 for m in bars if m + 1 < len(document.parts[0].findall("measure"))}
         if bars and any("<wedge" in part[m] or "<pedal" in part[m] or "<octave-shift" in part[m] for _, part in document.xml.parts for m in bars if m < len(part)):
             bars = set(range(min(bars), max(bars) + 1))      # 线拉长了，中间经过的几行也要画
         places = [((i, r), here) for i, page in enumerate(self.pages) for r, here in enumerate(page.bars) if bars and here and bars & set(here)]

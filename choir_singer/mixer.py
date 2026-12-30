@@ -18,6 +18,15 @@ PEOPLE = 4                                   # 一条线有这么多人时，音
 FULL = 40                                    # 人声平常听起来有多响，单位和 _even 里算的一样
 
 
+EASE = .06                                   # 一个人唱和大家唱之间，用多少秒换过去
+
+
+def alone_at(solos, now):
+    """now 这些时刻是不是只有一个人在唱：1 是，0 不是，交界的地方在音开始以前一点点换过去。"""
+    points = [(at, level) for a, b in solos for at, level in ((a - .1 - EASE, 0.0), (a - .1, 1.0), (b, 1.0), (b + EASE, 0.0))]
+    return np.interp(now, *zip(*sorted(points))).astype(np.float32) if points else np.zeros(len(now), np.float32)
+
+
 class Track:
     """一个声部合成好的声音。"""
 
@@ -75,6 +84,8 @@ class Track:
         # 人声各唱各的，不会整齐地叠在一起：人数翻倍，音量大约只增加 3 分贝
         crowd = 1 if self.line.piano else (self.people / PEOPLE) ** .5
         gain = np.full(len(part), scale * self.volume * crowd, np.float32)
+        if self.line.solos and crowd != 1:   # 写着 Solo 的地方只有一个人唱，和这个声部有几个人无关
+            gain /= 1 + (crowd - 1) * alone_at(self.line.solos, (start + np.arange(len(part))) / SR)
         if not self.line.piano:              # 钢琴的强弱已经弹在声音里了
             times, levels = zip(*self.line.loudness)
             now = (start + np.arange(len(part))) / SR

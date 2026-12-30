@@ -109,6 +109,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.rehearsal = None                # 开着的“合唱排练”窗口
         self.midi_keys = midikeys.Keys()
         self.hinting = settings.get("hints") is True             # 歌词下面写怎么读
+        self.courtesy = settings.get("courtesy") is True        # 提醒升降号
         self.naming = settings.get("solfege") is True           # 音符下面写唱名
         self.pitching = settings.get("pitching") is True         # 播放以前给起音
         self.was_playing = False
@@ -751,6 +752,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """停手一会儿再写文件：连着改很多音时，不要每个音都写一次。"""
         if self.keep_wait:
             self.after_cancel(self.keep_wait)
+        self._crowds()
         self.keep_wait = self.after(800, self._write_settings)
 
     def _write_settings(self):
@@ -824,6 +826,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.close_entry()
         self.staff.engrave_soon()
         self.tell(t("音符下面写上了唱名：大调的主音是 do，小调的主音是 la") if self.naming else t("不再写唱名"))
+
+    def toggle_courtesy(self):
+        """要不要用括号提醒上一小节变过的音。"""
+        self.courtesy = not self.courtesy
+        settings.put("courtesy", self.courtesy)
+        self.staff.close_entry()
+        self.staff.engrave_soon()
+        self.tell(t("上一小节升过或降过的音，这一小节还原时，会用括号写上提醒") if self.courtesy else t("不再写提醒升降号"))
 
     def choose_parts(self):
         """五线谱上只看几个声部。"""
@@ -1641,7 +1651,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _recipe(self, row):
         """这一行该用什么声音和效果。只重新合成和这个对不上的。"""
         singers, steps, real = list(QUALITY.values())[self.quality_choice]
-        return (row.voice,) if row.line.piano else (row.voice, singers, steps, real, list(LATIN.values())[self.latin_choice], self._steady)
+        return (row.voice,) if row.line.piano else (row.voice, singers, steps, real, list(LATIN.values())[self.latin_choice], self._steady,
+                                                        *(["one"] if row.people == 1 and singers > 1 else []))
+
+    def _crowds(self):
+        """一个声部从几个人变成一个人，或者反过来：后台换成一个人的声音。唱过的句子都记着，不用重新唱。"""
+        found = [row for row in self.rows if row.recipe and not row.line.piano and row.recipe != self._recipe(row) and row.recipe[:6] == self._recipe(row)[:6]]
+        for row in found:
+            row.recipe = None
+        if found and not self.working:
+            self._sing_soon()
 
     @property
     def _steady(self):
@@ -1684,7 +1703,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _sing_live(self):
         self.live_wait = None
-        known = lambda row: row.base and row.base.recipe and row.base.recipe == self._recipe(row)
+        known = lambda row: row.base and row.base.recipe and row.base.recipe[:6] == self._recipe(row)[:6]
         rows = [row for row in self.rows if row.voice and not row.recipe and (known(row) or self.eager and self.work.eager and self._at_hand(row))]
         if self.working or not rows:
             return
@@ -1696,7 +1715,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         stop = self.live = threading.Event()
         stop.running = True
-        jobs = [Job(row.line, sound_file(row.voice, row.line) if row.line.piano else row.voice, row.pan, row.seat) for row in rows]
+        jobs = [Job(row.line, sound_file(row.voice, row.line) if row.line.piano else row.voice, row.pan, row.seat, row.people == 1) for row in rows]
         lines, recipes = [snapshot(row.line) if row.line.piano else row.line for row in rows], [self._recipe(row) for row in rows]
         singers, steps, real = list(QUALITY.values())[self.quality_choice]
         latin, seconds, steady = list(LATIN.values())[self.latin_choice], self.score.end, self._steady
@@ -2083,7 +2102,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         singing = lambda part, fraction: self.messages.put(("singing", (rows[part], fraction)))
         seconds = self.score.end             # 唱的时候可以接着改谱子，所以唱的是现在这一份
         lines = [snapshot(row.line) if row.line.piano else row.line for row in rows]
-        given = [(row.voice, row.pan, row.seat) for row in rows]
+        given = [(row.voice, row.pan, row.seat, row.people == 1) for row in rows]
 
         def work():
             for k in missing:
@@ -2092,7 +2111,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                                stop.is_set)
             countdown = Countdown()
             singing_progress = lambda fraction, text: progress(fraction, text + countdown.left(fraction))
-            jobs = [Job(line, sound_file(voice, line) if line.piano else voice, pan, seat) for line, (voice, pan, seat) in zip(lines, given)]
+            jobs = [Job(line, sound_file(voice, line) if line.piano else voice, pan, seat, alone) for line, (voice, pan, seat, alone) in zip(lines, given)]
             finished = lambda part, track: self.messages.put(("part", (rows[part], lines[part], track, recipes[part])))
             piece = lambda part, *sung: self.messages.put(("piece", (rows[part], lines[part], *sung)))
             give_way()

@@ -51,6 +51,7 @@ class Note:
     strength: float | None = None              # 钢琴：谱子里给这个音单独写的按键力度（1 到 127）
     hand: str = field(default="1", compare=False)                  # 钢琴：写在第几行谱上，也就是哪只手
     push: float | None = field(default=None, compare=False)        # 人声：单独写的力度。只影响音量，不用重新唱
+    solo: bool = False                         # 谱上写着 Solo：只有一个人唱
 
 
 @dataclass
@@ -74,6 +75,8 @@ class Line:
     style: Style = Style()                                        # 钢琴：真人感和踏板的高级选项
     grid: list = field(default_factory=list)                      # 钢琴：每个小节 (开始的秒数, 第几拍开始, 几拍长)
     away: list = field(default_factory=list)                      # 谱上没有印这一行的时间段 (开始, 结束)：人去唱同一批的别的行了
+
+    solos: list = field(default_factory=list)                     # 只有一个人唱的时间段 (开始, 结束)
 
     @property
     def whole(self):
@@ -483,7 +486,9 @@ def read_tree(root, known=None):
             for i in range(size):          # 同一声部里的和弦，从高到低拆成几条线
                 which = f" {staff}-{voice}" + (f"-{i + 1}" if size > 1 else "") if len(voices) > 1 or size > 1 else ""
                 split += 1
-                lines.append(Line(name + (f" {split}" if which else ""), _pick_line(chords, i),
+                notes = _pick_line(chords, i)
+                _solos(notes, dyn.get((staff, "crew"), []), [at for at, _ in starts] + [clock])
+                lines.append(Line(name + (f" {split}" if which else ""), notes,
                                   _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which,
                                   away=_gone((staff, voice), printed)))
         _share_lyrics(lines[before:], [at for at, _ in starts])
@@ -512,6 +517,7 @@ def read_tree(root, known=None):
             line.notes = [piece for n in line.notes for piece in _split_hanzi(n)]
         for n in line.notes:
             n.start, n.end = to_sec(n.start), to_sec(n.end)
+        line.solos = _runs(line.notes)
         line.loudness = [(to_sec(t), v) for t, v in line.loudness]
         line.written = list(line.loudness)
         line.own, line.auto = ([(to_sec(a), to_sec(b)) for a, b in spans] for spans in (line.own, line.auto))
@@ -601,7 +607,7 @@ def _read_piano(name, voices, dyn, wedges, pedal, end):
     if down is not None:
         spans.append((down, end))
     merge = lambda table: sorted({x for marks in table.values() for x in marks})
-    return Line(name, sorted(notes, key=lambda n: (n.start, n.midi)), _loudness(merge(dyn), merge(wedges)), True, spans)
+    return Line(name, sorted(notes, key=lambda n: (n.start, n.midi)), _loudness(merge({k: v for k, v in dyn.items() if isinstance(k, str)}), merge(wedges)), True, spans)
 
 
 def _struck(chords):
@@ -855,6 +861,8 @@ def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, 
             for w in el.findall("direction-type/wedge"):
                 wedges.setdefault(staff, []).append((at, w.get("type")))
             words = words_of(el)
+            if crew := crew_of(words):       # 和强弱记号记在一起，不过另放一格
+                dyn.setdefault((staff, "crew"), []).append((at, crew))
             if swing := swing_of(el):
                 tempos.append((at, swing))
             if bend := bend_of(el):
@@ -949,6 +957,45 @@ def _pick_line(chords, i):
     return notes
 
 
+ALONE = re.compile(r"^\W*(\d+\.? ?)?((soprano|alto|tenor|bass|baritone|[satb])\.? ?\d?\.? )?(solo\b(?! (piano|violin|guitar|organ))|solista|(one|single) (voice|singer))|^\W*(女声|男声|女高音?|女低音?|男高音?|男低音?)?(独唱|獨唱|领唱|領唱|一个人|单人)", re.I)
+TOGETHER = re.compile(r"\b(tutti|everyone|everybody|unis|unison|choir|chorus|coro|gli altri)\b|^\W*(all|soli|div|divisi)\b\W*$|full (choir|section)|齐唱|齊唱|合唱|全体|全體|所有人|一起唱", re.I)
+
+
+def crew_of(words):
+    """谱上写的字是不是说几个人唱：“solo”是一个人，“all”是大家一起；都不是就是 None。"""
+    return "all" if TOGETHER.search(words) else "solo" if ALONE.search(words) else None
+
+
+def _solos(notes, marks, bars):
+    """给一个人唱的音做上记号。写着 Tutti 就到那里为止；后面没写 Tutti，就到下一次整小节的休息为止。时间的单位是拍。"""
+    marks = sorted(marks)
+    for k, (begin, crew) in enumerate(marks):
+        if crew != "solo":
+            continue
+        end = marks[k + 1][0] if k + 1 < len(marks) else None
+        for i, n in enumerate(notes):
+            if n.start < begin - 1e-6:
+                continue
+            if end is not None and n.start >= end - 1e-6:
+                break
+            if end is None and i and notes[i - 1].start >= begin - 1e-6 and any(
+                    notes[i - 1].end <= a + 1e-6 and b <= n.start + 1e-6 for a, b in zip(bars, bars[1:])):
+                break
+            n.solo = True
+
+
+def _runs(notes):
+    """一个人唱的音连成一段一段的：[(开始, 结束)]。"""
+    found, going = [], False
+    for n in notes:
+        if n.solo and going:
+            found[-1] = found[-1][0], n.end
+        elif n.solo:
+            found.append((n.start, n.end))
+        going = n.solo
+    return found
+
+
 def _split_hanzi(note):
     """一个音符上写了好几个汉字时，平分这个音符。"""
     chars = HANZI.findall(note.lyric or "")
@@ -956,7 +1003,7 @@ def _split_hanzi(note):
         return [note]
     step = (note.end - note.start) / len(chars)
     return [Note(note.start + k * step, note.start + (k + 1) * step, note.midi, c, False,
-                 note.breath and k == len(chars) - 1, glide=note.glide and k == len(chars) - 1, ref=note.ref, push=note.push) for k, c in enumerate(chars)]
+                 note.breath and k == len(chars) - 1, glide=note.glide and k == len(chars) - 1, ref=note.ref, push=note.push, solo=note.solo) for k, c in enumerate(chars)]
 
 
 def _written_swells(marks, wedges):

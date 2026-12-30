@@ -190,6 +190,16 @@ class WindowTest(unittest.TestCase):
         rows = [row for row in app.rows if row.voice]
         self.assertEqual([bool(row.recipe) for row in rows], [app._part_of(row) != app.document.place[name][0] for row in rows])       # 只有改过的那一行要补唱
         self.assertTrue(all(row.track for row in rows))
+        # 一个声部改成一个人：后台换成一个人的声音，别的声部不动
+        only = next(row for row in rows if row.recipe and not row.line.piano)
+        seen, only.people = [], 1
+        with mock.patch.multiple("choir_singer.app", render=lambda jobs, *rest, **more: (seen.extend(jobs), render(jobs, *rest, **more)), sound_file=lambda *a: "x"):
+            app._keep_settings()
+            self.assertIsNone(only.recipe)
+            self.assertTrue(self.wait(lambda: only.recipe, 10))
+            self.assertEqual({job.alone for job in seen if job.line is only.line}, {True})
+            self.assertEqual({job.alone for job in seen if job.line is not only.line} - {False}, set())
+            app._stop_live()
 
     def test_staccato_button(self):
         staff, name = self.app.staff, self.notes[1]
