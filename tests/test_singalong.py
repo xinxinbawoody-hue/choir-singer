@@ -56,6 +56,12 @@ class SingAlongTest(unittest.TestCase):
             self.assertEqual({r.kind for r in results}, {"right"})
             self.assertGreaterEqual(total(results), 97)
 
+    def test_a_quiet_microphone(self):
+        """笔记本的麦克风常常录得很轻，也要听得见。"""
+        frames = heard(voice(TUNE, .1) * .05)
+        self.assertEqual({r.kind for r in judge(NOTES, frames, lateness(NOTES, frames))}, {"right"})
+        self.assertEqual({r.kind for r in judge(NOTES, heard(np.random.default_rng(2).normal(0, .02, 8 * SR).astype(np.float32)))}, {"missed"})
+
     def test_sharp_flat_wrong_and_missed(self):
         self.assertEqual(set(self.kinds([m + .6 for m in TUNE])), {"high"})
         flat = self.results([m - .6 for m in TUNE])
