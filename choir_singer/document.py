@@ -636,6 +636,8 @@ class Document:
             raise
         self._index()
         self._mend(chosen)
+        from . import glides
+        glides.mend(self)
         self.version = next(self.numbers)
         self._keep()
         return chosen

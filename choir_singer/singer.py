@@ -149,6 +149,7 @@ class Bank:
             first[np.cumsum([0] + [len(g[1]) for g in groups[:-1]])[1:-1]] = True
             first[np.array(gliding, int) + 1] = True
             pitch = tune(pitch, [(frame(n.start), frame(n.end), n.midi + shift) for n in notes], np.repeat(first, durations), steady)
+        pitch = glide(pitch, [(frame(n.start), frame(n.end), n.midi + shift, n.glide) for n in notes])
 
         check()                              # 唱到一半不要了，就在这里停下
         extra = {}                           # 气声、浊音或张力，看声库有哪几种
@@ -191,6 +192,24 @@ def tune(pitch, notes, vowel, amount):
         # 辅音那里音高会往下掉，掉得太多，快的音听起来就是飘的：比前后的音都低半个多音，就收回来
         around = [m for m in (midi, beside, notes[i - 1][2] if i else None) if m is not None]
         pitch[a:b] += amount * (np.clip(pitch[a:b], min(around) - .6, max(around) + .6) - pitch[a:b])
+    return pitch
+
+
+def glide(pitch, notes):
+    """谱上画了滑音的地方：在音的后半段慢慢滑到下一个音。notes 是 [(从第几帧, 到第几帧, 音高, 滑不滑)]。"""
+    pitch, ms = np.array(pitch, float), .001 / FRAME
+    smooth = lambda x: x * x * (3 - 2 * x)
+    for (a, b, midi, slides), (_, _, target, _) in zip(notes, notes[1:]):
+        if not slides or b - a < 60 * ms:
+            continue
+        size = int(min((b - a) * .7, 900 * ms))
+        x = np.arange(size) / size
+        blend = np.clip(x * size / (60 * ms), 0, 1)
+        pitch[b - size:b] = (1 - blend) * pitch[b - size:b] + blend * (midi + (target - midi) * smooth(x))
+        after = int(80 * ms)                 # 模型自己以为还没到，会从低的地方再滑一次
+        here = slice(b, min(b + after, len(pitch)))
+        blend = np.arange(here.stop - here.start) / after
+        pitch[here] = (1 - blend) * target + blend * pitch[here]
     return pitch
 
 

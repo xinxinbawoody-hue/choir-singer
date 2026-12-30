@@ -416,6 +416,8 @@ ENGLISH = {
     "粘贴英文歌词时，一个单词写在一个音上": "Each pasted English word goes on one note",
     "英文单词按音节分开写上了，一个音唱一节。不对的话按 Ctrl+Z 撤回，在“音符”菜单里可以关掉分音节":
         "English words were split into syllables, one for each note. Press Ctrl+Z to undo. Splitting can be turned off in the Notes menu",
+    "滑音": "Slide",
+    "滑音要从一个音滑到后面一个不一样高的音": "A slide goes from a note to the next note at a different pitch",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

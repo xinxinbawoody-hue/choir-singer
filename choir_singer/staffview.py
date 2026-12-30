@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, syllab
+from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, syllab
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -1018,7 +1018,8 @@ class StaffView:
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
                      (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
-                     (t("延长记号"), self.fermata), (t("琶音（和弦）"), self.roll), (t("翻转符干"), self.flip)], 3,
+                     (t("延长记号"), self.fermata), (t("琶音（和弦）"), self.roll), (t("翻转符干"), self.flip),
+                     (t("滑音"), self.write_glide)], 3,
                     t("唱法和连音，加在选中的音上；已经有了就去掉"), plain=True)
         box.grid_of([(str(k), lambda k=k: self.triplet(k)) for k in (2, 3, 4, 5, 6, 7)], 6, t("连音：把选中的音平分成几个。附点音符能分成 2、4、5、7 个，别的能分成 3、5、6、7 个"))
         box.grid_of([(t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
@@ -1060,6 +1061,10 @@ class StaffView:
 
     def slur(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.slur(names), sound=False)
+
+    def write_glide(self):
+        """选中的音滑到后面一个音。"""
+        self._edit(list(self.selected), lambda d, names=list(self.selected): glides.toggle(d, names))
 
     def fermata(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.fermata(names))

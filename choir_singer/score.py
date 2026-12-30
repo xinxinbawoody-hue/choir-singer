@@ -44,6 +44,7 @@ class Note:
     joined: bool = False       # 英文：和前一个音节属于同一个单词
     breath: bool = False       # 音符后面有换气记号
     accent: bool = False
+    glide: bool = False        # 滑到后面一个音
     staccato: bool = field(default=False, compare=False)          # 断音；结束时间已经算进去了
     stressed: bool = field(default=False, compare=False)          # 人声里的重音：只影响音量，不用重新唱
     ref: str | None = field(default=None, compare=False)           # 在 MusicXML 里的编号
@@ -892,6 +893,7 @@ def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, 
             if el.find("notations/fermata") is not None:
                 tempos.append((start, Hold(length)))
             signs |= own | {x.tag for x in el.findall("notations/articulations/*")}
+            slides = any(x.get("type") == "start" for tag in ("slide", "glissando") for x in el.findall("notations/" + tag))
             if el.get("id"):
                 times.setdefault(el.get("id"), []).append(start)
             pitch, drum = el.find("pitch"), el.get("drum")
@@ -900,7 +902,7 @@ def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, 
                 chords = voices.setdefault(voice_key(el), {})
                 add = lambda at, end, midi, **more: chords.setdefault(at, []).append(dict(
                     dict(id=el.get("id"), end=end, midi=midi, lyric=None, joined=False, unfinished=False, tie=False, breath=False,
-                         staccato=False, accent=False, strength=_strength(el), roll=None, tremolo=None), **more))
+                         staccato=False, accent=False, glide=False, strength=_strength(el), roll=None, tremolo=None), **more))
                 words = dict(lyric=lyric, joined=joined, unfinished=unfinished)
                 size = _grace_length(graces, length) if graces else 0
                 main = start + size * len(graces)
@@ -920,7 +922,7 @@ def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, 
                     add(main + at, start + length if last else main + pieces[k + 1][0], key + moved,
                         tie=not own if k else not graces and any(t.get("type") == "stop" for t in el.findall("tie")),
                         breath=last and bool(signs & {"breath-mark", "caesura"}), staccato=len(pieces) == 1 and bool(signs & STACCATO),
-                        accent=not k and bool(signs & ACCENT), tremolo=tremolo if len(pieces) == 1 and not graces else None, **words)
+                        accent=not k and bool(signs & ACCENT), glide=last and slides, tremolo=tremolo if len(pieces) == 1 and not graces else None, **words)
                     words = {}
                 if roll and len(pieces) == 1 and not graces:
                     for n in chords[start]:
@@ -935,12 +937,12 @@ def _pick_line(chords, i):
         sung = next((c for c in chord if c["lyric"]), n)
         last = notes[-1] if notes else None
         if n["tie"] and last and last.midi == n["midi"] and abs(last.end - start) < 1e-6:
-            last.end, last.breath = n["end"], n["breath"]
+            last.end, last.breath, last.glide = n["end"], n["breath"], n["glide"]
         else:
             if last:
                 last.end = min(last.end, start)
             # 打谱时常有多余的连字符，比如 more. 后面的 We're 标成了“词尾”：前一个词已经写完就不连
-            notes.append(Note(start, n["end"], n["midi"], sung["lyric"], sung["joined"] and unfinished, n["breath"], ref=n["id"],
+            notes.append(Note(start, n["end"], n["midi"], sung["lyric"], sung["joined"] and unfinished, n["breath"], glide=n["glide"], ref=n["id"],
                               push=n["strength"], stressed=n["accent"], staccato=n["staccato"]))
             if sung["lyric"]:
                 unfinished = sung["unfinished"]
@@ -954,7 +956,7 @@ def _split_hanzi(note):
         return [note]
     step = (note.end - note.start) / len(chars)
     return [Note(note.start + k * step, note.start + (k + 1) * step, note.midi, c, False,
-                 note.breath and k == len(chars) - 1, ref=note.ref, push=note.push) for k, c in enumerate(chars)]
+                 note.breath and k == len(chars) - 1, glide=note.glide and k == len(chars) - 1, ref=note.ref, push=note.push) for k, c in enumerate(chars)]
 
 
 def _written_swells(marks, wedges):
