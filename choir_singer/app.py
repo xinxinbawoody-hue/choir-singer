@@ -52,7 +52,7 @@ from .timeline import ROW, RULER, Timeline
 SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显示时再翻译
 # 每条线叠几层声音、声音细节计算几步、其中几层是真的分别唱的（最费时间）
 QUALITY = {"清晰（像一个人）": (1, 10, 1), "标准": (2, 10, 1), "厚实（像大合唱）": (3, 10, 1), "精细（慢一倍以上）": (2, 20, 2)}
-LATIN = {"英文": "english", "汉语拼音": "pinyin", "拉丁文": "latin"}
+LATIN = {"英文": "english", "汉语拼音": "pinyin", "拉丁文": "latin", "德文": "german", "意大利文": "italian"}
 TUNING = {"自然": 0, "更准": .8}             # 音准往谱上的音靠多少
 VIEWS = {"staff": "五线谱", "numbers": "简谱", "tracks": "音轨"}
 BACKUP = 15                                  # 隔多少秒看一次要不要备份
@@ -765,7 +765,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     @property
     def latin_way(self):
-        """字母歌词按什么读：english、pinyin 或 latin。"""
+        """字母歌词按什么读：english、pinyin、latin、german 或 italian。"""
         return list(LATIN.values())[self.latin_choice]
 
     def toggle_midi(self):

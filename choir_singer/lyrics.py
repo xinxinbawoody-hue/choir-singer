@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
+from . import languages
 from .reading import read
 from .score import HANZI
 
@@ -74,7 +75,7 @@ PINYIN = re.compile(r"([bpmfdtnlgkhjqxryw]|[zcs]h?)?([aeo]|ai|an|ang|ao|ei|eng?|
 
 
 def guess_reading(lines):
-    """第一次打开时，猜字母歌词该怎么读："english"、"pinyin" 还是 "latin"。没有把握就是英文。"""
+    """第一次打开时，猜字母歌词该怎么读："english"、"pinyin"、"latin"、"german" 还是 "italian"。没有把握就是英文。"""
     words, pieces = set(), set()
     for line in lines:
         if not line.piano:
@@ -86,7 +87,7 @@ def guess_reading(lines):
         return "latin"
     if len(pieces) >= 8 and sum(bool(PINYIN.fullmatch(piece)) for piece in pieces) > .95 * len(pieces):
         return "pinyin"
-    return "english"
+    return languages.guess(words, english_words()) or "english"
 
 
 def _sentences(notes):
@@ -125,7 +126,7 @@ def _around(notes, i, j):
 def to_sounds(notes, bank, latin="english"):
     """给每个音符配上 Sound；None 表示延续上一个音。返回 (列表, 不认识的词)。
 
-    latin：拉丁字母按 "english"（英文单词）、"pinyin"（拼音）还是 "latin"（教会拉丁文）来读。
+    latin：拉丁字母按 "english"（英文单词）、"pinyin"（拼音）、"latin"（教会拉丁文）、"german" 还是 "italian" 来读。
     """
     sounds, unknown = [None] * len(notes), []
     notes, given = _given(notes)
@@ -161,7 +162,7 @@ def to_sounds(notes, bank, latin="english"):
                     where.append(j)
                 j += 1
             parts = [notes[k].lyric for k in where]
-            for k, sound in zip(where, _spread(church("".join(parts)), len(parts), bank) if latin == "latin" else
+            for k, sound in zip(where, _spread(_foreign("".join(parts), len(parts), latin, bank), len(parts), bank) if latin != "english" else
                                 _syllables(parts, stutters, bank, unknown, _around(notes, i, j))):
                 sounds[k] = sound
             i = j
@@ -169,6 +170,23 @@ def to_sounds(notes, bank, latin="english"):
     for word in unknown:
         listed.setdefault(_letters(word) or word, word if HANZI.search(word) else word.strip(" ,.;:!?…\"“”()-_"))
     return sounds, list(listed.values())
+
+
+def _foreign(word, count, latin, bank):
+    """拉丁文、德文、意大利文的一个词怎么读，分给 count 个音。"""
+    if latin == "latin":
+        flap = "dx" in getattr(bank, "tokens", {}).get("dur", ())        # TIGER 弹一下舌头的 r 更像拉丁文；绮萱用平常的更清楚
+        return languages.fitted(["~r" if flap and p == "r" else p for p in church(word)], bank)
+    sounds = []
+    for piece in re.split(r"[\s,;:.!?]+", word):
+        if piece.strip("-–—_"):
+            sounds += (languages.german if latin == "german" else languages.italian)(piece)
+    beats = sum(p in OPEN or p in languages.VOWELS for p in sounds)
+    for i in range(len(sounds) - 2, -1, -1):             # 一个音上的 mai、cielo：两个元音连着滑过去
+        both = {("aa", "iy"): "ay", ("aa", "uw"): "aw", ("eh", "iy"): "ey", ("ao", "iy"): "oy"}.get(tuple(sounds[i:i + 2]))
+        if beats > count and both:
+            sounds[i:i + 2], beats = [both], beats - 1
+    return languages.fitted(sounds, bank)
 
 
 def _mended(notes):

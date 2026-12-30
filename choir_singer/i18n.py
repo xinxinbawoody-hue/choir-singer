@@ -429,6 +429,8 @@ ENGLISH = {
     "写上": "Write",
     "选中的地方没有音": "There are no notes in the selection",
     "先选中一段音（点第一个，再按住 Shift 点最后一个）": "First select a passage: click the first note, then Shift-click the last",
+    "德文": "German",
+    "意大利文": "Italian",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

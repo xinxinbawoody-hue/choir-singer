@@ -6,11 +6,12 @@ from .score import HANZI
 SIGN = "\u2060"                              # 看不见的字，放在提示的最前面：排版以后靠它认出来，好画得小一些
 IPA = dict(zip("aa ae ah ax ao aw ay b ch d dh dx eh er ey f g hh ih iy jh k l m n ng ow oy p r s sh t th uh uw v w y z zh cl q".split(),
                "ɑ æ ʌ ə ɔ aʊ aɪ b tʃ d ð ɾ ɛ ɝ eɪ f ɡ h ɪ i dʒ k l m n ŋ oʊ ɔɪ p r s ʃ t θ ʊ u v w j z ʒ   ".split(" ")))
+IPA |= {"~ü": "y", "~ö": "ø", "~e": "e", "~o": "o", "~ch": "x", "~ich": "ç", "~r": "r"}
 
 
 class _Plain:
     """不用声库也能查读音：音素就用词典里的名字，汉字的“音素”就是整个拼音。"""
-    vowels = set("aa ae ah ax ao aw ay eh er ey ih iy ow oy uh uw".split())
+    vowels = set("aa ae ah ax ao aw ay eh er ey ih iy ow oy uh uw ~ü ~ö ~e ~o".split())
     glides, english = (), {}
 
     class chinese:
