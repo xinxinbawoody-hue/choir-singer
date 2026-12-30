@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, syllab
+from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, syllab, wordsheet
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -1951,6 +1951,17 @@ class StaffView:
             self._fill_words(name, cut, verse, cut != text)
         else:
             self.app.tell(t("请先点选一个音符"))
+
+    def copy_all_words(self):
+        """整首的歌词抄成文字，放进剪贴板。"""
+        self.close_entry()
+        text = wordsheet.text(self.app.document)
+        if not text:
+            self.app.tell(t("这份谱子没有歌词"))
+            return
+        self.app.clipboard_clear()
+        self.app.clipboard_append(text)
+        self.app.tell(t("整首歌词已经复制成文字，到别的软件里粘贴就行"))
 
     def hum(self):
         """选中的一段写上 ooh、ah、mm。"""
