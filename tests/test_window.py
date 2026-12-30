@@ -12,7 +12,7 @@ from unittest import mock
 import numpy as np
 from PIL import ImageGrab
 
-from choir_singer import ghost, i18n, piano, popup, settings, staffview
+from choir_singer import ghost, i18n, piano, popup, rehearse, settings, staffview
 from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
@@ -492,6 +492,50 @@ class WindowTest(unittest.TestCase):
             staff.value, staff.dots = "quarter", 0
         self.assertEqual(drawn, [("eighth", 0), ("half", 1)])
         self.assertFalse(canvas.find_withtag("ghost"))
+
+    def test_pages_side_by_side(self):
+        """横着一页一页翻：点得准，播放到下一页会翻过去，换回来和原来一样。"""
+        app, staff = self.app, self.app.staff
+        self.wait(lambda: not staff.zooming, 5)
+        before = {n: spot for page in staff.pages for n, spot in page.spots.items()}
+        staff.set_sideways(True)
+        try:
+            self.wait(lambda: not staff.zooming, 5)
+            self.assertEqual([page.left > 0 for page in staff.pages], [k > 0 for k in range(len(staff.pages))])
+            page = staff.pages[0]
+            self.assertLessEqual(page.height, staff.canvas.winfo_height())
+            for name, (x, y, _) in list(page.spots.items())[:20]:
+                event = SimpleNamespace(x=round(x + 3 - staff.canvas.canvasx(0)), y=round(y + page.top - staff.canvas.canvasy(0)))
+                self.assertIn(name, app.document.notes)
+                self.assertEqual(staff._spot_at(event)[1], 0)
+            if len(staff.pages) > 1:
+                staff._look_at(x=staff.pages[1].left)
+                staff.following = True
+                staff._look_at(x=staff.pages[1].left + staff.pages[1].width / 2)
+                with mock.patch.object(type(app), "sounding", True):
+                    staff.move_to(0, follow=True)
+                    self.assertTrue(self.wait(lambda: staff.turning is None and staff._beside(0), 5))
+        finally:
+            staff.set_sideways(False)
+            self.wait(lambda: not staff.zooming, 5)
+            staff.canvas.delete("playhead")
+        for page in staff.pages:
+            for name, spot in page.spots.items():
+                self.assertAlmostEqual(spot[0], before[name][0], delta=.5)
+
+    def test_rehearsal(self):
+        """选了自己的声部：别的变轻、变淡，自己的不变；结束以后都恢复。"""
+        app, staff = self.app, self.app.staff
+        name, keys = rehearse.choices(app)[-1]
+        app.rehearse(keys)
+        self.assertEqual({row.back for row in app.rows if row.line.key in keys}, {1})
+        self.assertEqual({row.back for row in app.rows if row.line.key not in keys}, {rehearse.SOFTER})
+        self.assertTrue(staff._veils(0, 0) and staff._bright(0, 0))
+        self.assertEqual(len(rehearse.first_notes(app, 0)), 1)
+        app.rehearse(())
+        self.assertEqual({row.back for row in app.rows}, {1})
+        self.assertFalse(staff._veils(0, 0))
+        self.assertEqual(len(rehearse.first_notes(app, 0)), len({n.line.notes[0].midi for n in app.rows if not n.line.piano}))
 
 
 if __name__ == "__main__":

@@ -65,19 +65,31 @@ class Page:
     systems: list = field(default_factory=list)
     bars: list = field(default_factory=list)             # 每一行有哪些小节，由界面填
     top: float = 0                                       # 在整份谱子里从哪里开始
+    left: float = 0                                      # 横着摆的时候，纸的左边在哪里。上面所有的 x 都已经加上它了
     scale: float = 1                                     # 现在放大了多少
 
     def resize(self, scale):
         """连同里面所有位置一起放大或缩小到 scale 倍。"""
         f, self.scale = scale / self.scale, scale
         by = lambda values: tuple(v * f for v in values)
-        self.width, self.height, self.top = by((self.width, self.height, self.top))
+        self.width, self.height, self.top, self.left = by((self.width, self.height, self.top, self.left))
         self.spots = {n: (x * f, y * f, row) for n, (x, y, row) in self.spots.items()}
         self.words = {n: by(spot) for n, spot in self.words.items()}
         self.marks = [(*m[:3], *by(m[3:])) for m in self.marks]
         for s in self.systems:
             s.top, s.bottom, s.left, s.right = by((s.top, s.bottom, s.left, s.right))
             s.staves, s.measures = [by(x) for x in s.staves], [by(x) for x in s.measures]
+        return self
+
+    def slide(self, left):
+        """整张纸连同里面所有东西左右挪，左边到 left。"""
+        d, self.left = left - self.left, left
+        if d:
+            self.spots = {n: (x + d, y, row) for n, (x, y, row) in self.spots.items()}
+            self.words = {n: (x + d, y) for n, (x, y) in self.words.items()}
+            self.marks = [(*m[:3], m[3] + d, m[4], m[5] + d, m[6]) for m in self.marks]
+            for s in self.systems:
+                s.left, s.right, s.measures = s.left + d, s.right + d, [(a + d, b + d) for a, b in s.measures]
         return self
 
     def spread(self, last):

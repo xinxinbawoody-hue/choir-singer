@@ -101,7 +101,7 @@ class Drawing:
         return self.ready[1]
 
 
-def paint(size, back, sheets, rows, fonts, over=None, room=None):
+def paint(size, back, sheets, rows, fonts, over=None, room=None, veils=()):
     """画一块画面，返回 PIL 的图片。
 
     size 是宽和高。sheets 是看得见的纸：[(左, 上, 右, 下, 纸色, 边的颜色)]。rows 是 [(Drawing, 这一行的原点在画面里的 x、y, 放大多少)]。
@@ -119,6 +119,8 @@ def paint(size, back, sheets, rows, fonts, over=None, room=None):
         canvas.scale(scale, scale)
         canvas.drawPicture(drawing.picture(fonts))
         canvas.restore()
+    for left, top, right, bottom, color, part in veils:      # 合唱排练时，别的声部上面蒙一层半透明的纸色
+        canvas.drawRect(skia.Rect(left, top, right, bottom), skia.Paint(Color=skia.ColorSetA(skia.Color(*_rgb(color)), round(255 * part))))
     if over:
         canvas.translate(*over[1:3])
         canvas.scale(over[3], over[3])

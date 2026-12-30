@@ -47,7 +47,7 @@ class ClickTest(unittest.TestCase):
         self.assertEqual(len(lead) % BLOCK, 0)
         self.assertTrue(0 <= len(lead) - 2 * SR < BLOCK)
         song = np.full((SR, 2), .25, np.float32)
-        player = Player(SimpleNamespace(length=SR, master=1, block=lambda at, count: song[at:at + count].copy()))
+        player = Player(SimpleNamespace(length=SR, master=1, block=lambda at, count, *_: song[at:at + count].copy()))
         player._do = lambda job: None
         player.play(lead)
         player.playing = True
@@ -63,7 +63,7 @@ class SlowTest(unittest.TestCase):
         now = np.arange(3 * SR) / SR
         song = np.repeat((.3 * np.sin(2 * np.pi * 220 * now) + .2 * np.sin(2 * np.pi * 331 * now))[:, None], 2, 1).astype(np.float32)
 
-        def block(at, count):
+        def block(at, count, *_):
             out = np.zeros((count, 2), np.float32)
             part = song[at:at + count]
             out[:len(part)] = part

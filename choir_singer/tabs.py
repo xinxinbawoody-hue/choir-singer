@@ -32,6 +32,7 @@ class Work:
         self.news = None                     # 去看别的谱子时，这一份唱完了或者出错了：回来时要说的话
         self.eager = False                   # 改过谱子了：停手的时候在后台唱，不用等用户点“开始演唱”
         self.looping = False
+        self.mine = ()                       # 合唱排练时自己是哪几行，见 rehearse
         self.widgets = None                  # 收起来的界面
         self.position, self.zoom, self.view = 0, 1, None     # 离开时播放到哪里、音轨放大多少、五线谱的样子
 

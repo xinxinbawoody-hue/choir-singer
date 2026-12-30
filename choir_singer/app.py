@@ -21,7 +21,7 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, check, draft, exporting, extract, find, fonts, heading, i18n, link, menus, midi, paper, partnames, parts, pedal, piano, popup, reduce,
+from . import (about, advanced, backup, blank, check, draft, exporting, extract, find, fonts, heading, i18n, link, menus, midi, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
                session, settings, spacing, teams, voices, vowel)
 from .cache import Cache
 from .clicks import Clicks, count_in
@@ -104,6 +104,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.player, self.on_air = Player(self.mixer), self.work           # on_air：player 里放的是哪一份谱子，不一定是正在看的
         self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
+        self.rehearsal = None                # 开着的“合唱排练”窗口
+        self.pitching = settings.get("pitching") is True         # 播放以前给起音
         self.was_playing = False
         self._build()
         self.drop_target_register(DND_FILES)
@@ -127,6 +129,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             except tk.TclError:              # 最后一个只有 Linux 有
                 pass
         self.bind("<F1>", lambda e: self.show_help())
+        self.bind("<F8>", lambda e: (self.score and self.view == "staff" and self.staff.set_sideways(not self.staff.sideways), "break")[1])
         self.bind("<F9>", lambda e: (self.toggle_shown("bottom"), "break")[1])
         self.bind("<F10>", lambda e: (self.toggle_side(), "break")[1])
         self.bind("<Home>", lambda e: isinstance(self.focus_widget(), tk.Entry) or self.play_from_start())
@@ -980,6 +983,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _park(self):
         """离开现在这一份：改动都读好、记好。正在播放的话接着放。"""
         popup.close(self)
+        if self.rehearsal and self.rehearsal.winfo_exists():
+            self.rehearsal.destroy()
         if self.checking:                    # 里面说的是这一份谱子
             self.checking.destroy()
             self.checking = None
@@ -1309,6 +1314,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 rows[i] = old[name]
         self._split_rows(rows, old)
         self.score, self.rows = score, rows
+        rehearse.refresh(self)
 
     def _split_rows(self, rows, old):
         """一个声部多了或少了一条线（比如写了和弦）：新的行沿用原来的声音和设置，唱过的不用从头再唱。"""
@@ -1932,7 +1938,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.looping:
             self._set_loop()
         self.player.clicks = Clicks(self.score) if self.clicking else None
-        self.player.play(count_in(self.score, self._start_at(), BLOCK, self.player.speed) if self.counting else None)
+        self.player.play(self._lead())
+
+    def _lead(self):
+        """开始以前先响的：给起音、数一小节。都不要就是 None。"""
+        begin, found = self._start_at(), []
+        if self.pitching:
+            keys = next((self._keys(row) for row in self.rows if row.line.piano), None)
+            found.append(rehearse.pitches(rehearse.first_notes(self, begin), BLOCK, keys))
+        if self.counting:
+            found.append(count_in(self.score, begin, BLOCK, self.player.speed))
+        return np.concatenate(found) if found else None
 
     def _start_at(self):
         """按下播放会从第几秒开始。"""
@@ -1962,6 +1978,24 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.counting = not self.counting
         settings.put("count_in", self.counting)
         self.tell(t("播放以前会先数一小节") if self.counting else t("不再数预备拍"))
+
+    def toggle_pitching(self):
+        """播放以前先给每个声部的第一个音。"""
+        self.pitching = not self.pitching
+        settings.put("pitching", self.pitching)
+        self.tell(t("播放以前会先给每个声部的第一个音") if self.pitching else t("不再给起音"))
+
+    def open_rehearsal(self):
+        """合唱排练：选自己的声部、放慢、循环。"""
+        if self.score and not self.blocked:
+            rehearse.show(self)
+
+    def rehearse(self, keys):
+        """自己唱 keys 这几行：谱子上突出，播放时别的轻一些。空的就是结束排练。"""
+        self.work.mine = tuple(keys)
+        rehearse.refresh(self)
+        self.staff.show_mine()
+        self.tell(t("自己的声部突出来了，别的声部轻一些") if keys else t("所有声部恢复原样"))
 
     def find_playhead(self):
         """翻到播放到的地方。"""
@@ -2694,6 +2728,7 @@ class Row:
     def __init__(self, line, color):
         self.line, self.color, self.original = line, color, list(line.loudness)
         self.volume, self.muted, self.solo, self.hushed, self.locked = 1.0, False, False, False, False
+        self.back = 1.0                      # 合唱排练时放多响，见 rehearse
         self.people = 4                      # 这一批一共几个人。只影响音量，不用重新唱
         self.team = self.section = teams.own(line)           # 和哪些行是同一批人、同一个大声部
         self.share = [(0.0, 1.0)]            # 每个时刻占这一批人的几分之几，由 teams.share 算
@@ -2764,7 +2799,7 @@ class Row:
         self.fill()
         if self.track:
             self.track.volume, self.track.people, self.track.share = self.volume, self.people, self.share
-            self.track.muted, self.track.solo, self.track.reverb = self.muted, self.solo, self.reverb
+            self.track.muted, self.track.solo, self.track.reverb, self.track.back = self.muted, self.solo, self.reverb, self.back
 
     def set_people(self, people):
         self.people = people

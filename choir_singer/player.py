@@ -256,7 +256,7 @@ class Player:
         return out
 
     def _sound(self, at, count):
-        out = self.mixer.block(at, count)
+        out = self.mixer.block(at, count, True)
         peak = float(np.abs(out).max())
         if peak > .98:                       # 播放时把音量或力度调大了：总音量跟着降，不破音
             self.mixer.master *= .98 / peak
