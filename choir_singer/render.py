@@ -16,7 +16,8 @@ from . import piano
 from .cache import Cache
 from .i18n import t
 from .lyrics import to_sounds
-from .mixer import Track
+from .mixer import Track, alone_at
+from .score import _runs
 from .singer import SR, Bank, split_phrases
 from .system import give_way
 from .voices import VOICES
@@ -127,6 +128,7 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
     def phrase(index, k):
         """一句的声音，几个人叠好了：(从第几个采样开始, 声音)。"""
         job, notes, text, waves = jobs[index], plans[index][k][0], t("正在唱：{part}", part=jobs[index].line.name), []
+        solos = _runs(notes)
         for person in range(singers):
             ahead, wave = wait(work[keys[index][k], person % real], text)
             at = notes[0].start + ahead
@@ -139,6 +141,9 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
                 wave = found[1] if found else _double(wave, who, notes, at, new_timbre=job.voice != "chiaki")
                 if not found:
                     cache.put(known, 0, wave)
+            if solos and singers > 1:        # 写着 Solo：只留第一个人，和几个人叠起来差不多响
+                only = alone_at(solos, at + np.arange(len(wave)) / SR)
+                wave = wave * (1 + (SOLO * singers ** .5 - 1) * only if not person else 1 - only)
             waves.append((int(at * SR), wave))
         begin = min(at for at, _ in waves)
         dry = np.zeros(max(at + len(wave) for at, wave in waves) - begin, np.float32)
@@ -221,6 +226,7 @@ def _sing(bank, job, phrase, person, steps, key, cache, cancelled, steady=0):
     return ahead, wave
 
 
+SOLO = .85                                   # 一个人领唱时比大家一起唱轻多少（倍）
 DOUBLE = 1                                   # _double 的算法改了就加一，以前记住的不再用
 HOP = 441                                    # 每 10 毫秒量一次音高
 

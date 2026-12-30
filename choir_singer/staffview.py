@@ -22,7 +22,7 @@ from .engraving import GAP, SCALE
 from .form import Form
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, octaves_at, set_dynamic, set_strength, set_words, share,
-                    strength, stretch, tempo_word,
+                    strength, stretch, tempo_word, crew_word,
                     _span as marks_span)
 from .piano import pressed
 from .pieces import SPACE, shift
@@ -1101,6 +1101,9 @@ class StaffView:
         box.grid_of([(t("渐慢 rit."), word("rit.")), (t("渐快 accel."), word("accel.")), (t("回原速 a tempo"), word("a tempo")),
                      (t("摇摆 Swing"), word("Swing")), (t("轻一点 Light swing"), word("Light swing")), (t("回到平均 Straight"), word("Straight"))], 3,
                     t("速度变化，从选中的第一个音开始；再点一次就去掉"), plain=True)
+        crew = lambda text: lambda: self._edit(list(self.selected), lambda d, names=names(): crew_word(d, names, text), sound=False)
+        box.grid_of([(t("一个人唱 Solo"), crew("Solo")), (t("大家一起唱 Tutti"), crew("Tutti"))], 3,
+                    t("几个人唱，从选中的第一个音开始；选中一段再点 Solo，后面会接着写 Tutti。再点一次就去掉"), plain=True)
         box.grid_of([(t("排练记号 A、B、C1…"), lambda: self.change_sign("rehearsal"))], 1, plain=True)
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),

@@ -8,7 +8,7 @@ from fractions import Fraction
 from .document import EditError, staff_of
 from .harmony import text_of
 from .i18n import Text
-from .score import TEMPO_WORDS, Rough, bend_of, swing_of, tempo_of, words_of
+from .score import TEMPO_WORDS, Rough, bend_of, crew_of, swing_of, tempo_of, words_of
 
 DYNAMICS = ["pp", "p", "mp", "mf", "f", "ff"]
 SWINGS = ["Swing", "Light swing", "Straight"]
@@ -384,6 +384,29 @@ def tempo_word(document, names, text):
         item = ET.Element("words", {"font-style": "italic", "font-weight": "bold"})
         item.text = text
         _put(document, 0, "1", at, item, "above")
+    return names
+
+
+def crew_word(document, names, text):
+    """从选中的第一个音起写 Solo 或 Tutti，写在自己那条谱的上面；已经写着一样的就去掉。选了一段写 Solo，后面就接着写上 Tutti。"""
+    p, staff, start, end = _span(document, names)
+    if end[1] >= document._long(p, end[0]):
+        end = end[0] + 1, Fraction(0)
+    after = text == "Solo" and len({document.event(n)[1:3] + (document.event(n)[3].start,) for n in names if n in document.notes}) > 1 \
+        and document.measure(p, end[0]) is not None
+    same, held = False, False
+    for m, beat, _, direction in _timed(document, p):
+        if (direction.findtext("staff") or "1") == staff and direction.tag == "direction" and crew_of(words_of(direction)):
+            if (m, beat) == start:
+                same = same or words_of(direction) == text
+                _remove(document, p, [direction])
+            elif (m, beat) == end:
+                held = True
+    for at, words in ((start, text), (end, "Tutti")) if after and not held else ((start, text),):
+        if not same:
+            item = ET.Element("words", {"font-weight": "bold"})
+            item.text = words
+            _put(document, p, staff, at, item, "above")
     return names
 
 

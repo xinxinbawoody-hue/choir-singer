@@ -107,8 +107,8 @@ ENGLISH = {
     "文字，写在选中的音上面，例如 dolce、More intense": "Text above the selected note, such as dolce or More intense",
     "写文字（表情、速度）…": "Add text (expression, tempo)…",
     "谱子上的文字": "Text on the score",
-    "例如 dolce、More intense、渐弱。写 rit.、accel.、a tempo、cresc.、dim.、Swing 或者 Andante 这样的速度，唱的时候会照着做；别的字只显示在谱子上。":
-        "For example dolce or More intense. The singers follow rit., accel., a tempo, cresc., dim., Swing and tempo words such as Andante; other text is only shown.",
+    "例如 dolce、More intense、渐弱。写 rit.、accel.、a tempo、cresc.、dim.、Swing、Solo、Tutti 或者 Andante 这样的速度，唱的时候会照着做；别的字只显示在谱子上。":
+        "For example dolce or More intense. The singers follow rit., accel., a tempo, cresc., dim., Swing, Solo, Tutti and tempo words such as Andante; other text is only shown.",
     "去掉这些字": "Remove this text",
     "停止演唱": "Stop singing",
     "“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。":
@@ -495,6 +495,10 @@ ENGLISH = {
     "提醒升降号（上一小节变过的音加括号）": "Courtesy accidentals (in brackets, after a changed note)",
     "上一小节升过或降过的音，这一小节还原时，会用括号写上提醒": "When a note was sharpened or flattened in the bar before, a reminder in brackets is written where it goes back",
     "不再写提醒升降号": "Courtesy accidentals are hidden",
+    "一个人唱 Solo": "One singer: Solo",
+    "大家一起唱 Tutti": "Everybody: Tutti",
+    "几个人唱，从选中的第一个音开始；选中一段再点 Solo，后面会接着写 Tutti。再点一次就去掉":
+        "How many sing, from the first selected note. With several notes selected, Solo also writes Tutti after them. Click again to remove it",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
