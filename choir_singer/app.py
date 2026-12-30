@@ -109,6 +109,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.rehearsal = None                # 开着的“合唱排练”窗口
         self.midi_keys = midikeys.Keys()
         self.hinting = settings.get("hints") is True             # 歌词下面写怎么读
+        self.courtesy = settings.get("courtesy") is True        # 提醒升降号
         self.naming = settings.get("solfege") is True           # 音符下面写唱名
         self.pitching = settings.get("pitching") is True         # 播放以前给起音
         self.was_playing = False
@@ -824,6 +825,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.close_entry()
         self.staff.engrave_soon()
         self.tell(t("音符下面写上了唱名：大调的主音是 do，小调的主音是 la") if self.naming else t("不再写唱名"))
+
+    def toggle_courtesy(self):
+        """要不要用括号提醒上一小节变过的音。"""
+        self.courtesy = not self.courtesy
+        settings.put("courtesy", self.courtesy)
+        self.staff.close_entry()
+        self.staff.engrave_soon()
+        self.tell(t("上一小节升过或降过的音，这一小节还原时，会用括号写上提醒") if self.courtesy else t("不再写提醒升降号"))
 
     def choose_parts(self):
         """五线谱上只看几个声部。"""

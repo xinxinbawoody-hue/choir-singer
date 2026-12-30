@@ -142,7 +142,7 @@ def _contents(app):
                 (tick(bool(app.midi_keys.system), t("用 MIDI 键盘写音")), "", app.toggle_midi),
                 (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), None,
                 (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie),
-                (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
+                (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("符尾连起来或断开"), "", staff.join_beams), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
                 (t("移高或移低一个音程…"), "", staff.transpose), (t("换一种写法（♯ 和 ♭）"), "J", staff.respell),
                 (t("换到同一行谱的另一个声部"), "V", staff.switch_layer),
                 (t("把和弦拆给几个声部"), "", staff.explode), None,
@@ -182,6 +182,7 @@ def _contents(app):
                 (t("看见整页") if app.staff.sideways else t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
                 (tick(bool(app.score and showing.unseen(app)), t("只看几个声部…")), "", app.choose_parts if editing and len(app.document.parts) > 1 else None),
                 (tick(app.hinting, t("歌词下面写怎么读（拼音、音标）")), "", app.toggle_hints if editing else None),
+                (tick(app.courtesy, t("提醒升降号（上一小节变过的音加括号）")), "", app.toggle_courtesy if editing else None),
                 (tick(app.naming, t("音符下面写唱名（do re mi）")), "", app.toggle_names if editing else None),
                 (t("谱子上的字体…"), "", app.choose_fonts if editing else None), (t("间距和字号（字间距、行距）…"), "", (lambda: spacing.show(app)) if editing else None), None, t("外观"),
                 *((tick(app.look == look, t(name)), "", lambda look=look: app.choose_look(look)) for look, name in LOOKS)]),
@@ -226,7 +227,7 @@ def beside(app):
     return clip + usable([
         (t("写歌词"), "Ctrl+L", staff.write_words), (t("力度记号、踏板线、断音、装饰音…"), "", staff.show_marks), (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words),
         (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), None,
-        (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
+        (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie), (t("符尾连起来或断开"), "", staff.join_beams), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
         (t("移高或移低一个音程…"), "", staff.transpose), (t("换一种写法（♯ 和 ♭）"), "J", staff.respell), None]) + playing
 
 

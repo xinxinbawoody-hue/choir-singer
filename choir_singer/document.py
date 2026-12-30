@@ -1065,16 +1065,66 @@ class Document:
                 groups.append([(event.notes[0], flags)])
                 last = beat
         for group in groups:
-            if len(group) < 2:
+            self._draw_beams(group)
+
+    def _draw_beams(self, group):
+        """把一组音 [(音, 有几条符尾)] 连起来。只有一个就不连。"""
+        if len(group) < 2:
+            return
+        for level in range(1, max(f for _, f in group) + 1):
+            has = [f >= level for _, f in group]
+            for i, (note, _) in enumerate(group):
+                if has[i]:
+                    left, right = i > 0 and has[i - 1], i + 1 < len(group) and has[i + 1]
+                    word = {(True, True): "continue", (False, True): "begin", (True, False): "end"}.get(
+                        (left, right), "backward hook" if i else "forward hook")
+                    put(note, "beam", word, number=str(level))
+
+    def join_beams(self, names):
+        """选中几个音：符尾连成一组；本来就是一组，就都分开。只选一个音：和前面的音断开，或者连上。"""
+        chosen = {}
+        for name in names:
+            if name in self.notes and not self.is_grace(name):
+                p, m, voice, event = self.event(name)
+                chosen.setdefault((p, m, voice), set()).add(event.start)
+        done = False
+        for (p, m, voice), starts in chosen.items():
+            events = self.events(self.measure(p, m), voice)
+            flags = [0 if e.rest else FLAGS.get(e.notes[0].findtext("type"), 0) for e in events]
+            joined = [e.notes[0].findtext("beam") in ("continue", "end") for e in events]            # 和前面那个连着吗
+            picked = [i for i, e in enumerate(events) if e.start in starts and flags[i]]
+            if not picked:
                 continue
-            for level in range(1, max(f for _, f in group) + 1):
-                has = [f >= level for _, f in group]
-                for i, (note, _) in enumerate(group):
-                    if has[i]:
-                        left, right = i > 0 and has[i - 1], i + 1 < len(group) and has[i + 1]
-                        word = {(True, True): "continue", (False, True): "begin", (True, False): "end"}.get(
-                            (left, right), "backward hook" if i else "forward hook")
-                        put(note, "beam", word, number=str(level))
+            first, last = picked[0], picked[-1]
+            if first == last:                # 只有一个：管的是它和前面那个之间
+                if not first or not flags[first - 1]:
+                    continue
+                joined[first] = not joined[first]
+            elif not all(flags[first:last + 1]):
+                continue
+            else:
+                together = all(joined[first + 1:last + 1]) and not joined[first] and not (last + 1 < len(events) and joined[last + 1])
+                joined[first:last + 1] = [False] + [not together] * (last - first)
+                if last + 1 < len(events):
+                    joined[last + 1] = False
+            groups = []
+            for i, event in enumerate(events):
+                for note in event.notes:
+                    drop(note, "beam")
+                if flags[i]:
+                    if joined[i] and i and flags[i - 1]:
+                        groups[-1].append((event.notes[0], flags[i]))
+                    else:
+                        groups.append([(event.notes[0], flags[i])])
+            for group in groups:
+                self._draw_beams(group)
+            for i in range(first, last + 1): # 连起来以后符干要朝一个方向
+                for note in events[i].notes:
+                    drop(note, "stem")
+            done = True
+        if not done:
+            raise EditError(Text("选中同一小节里挨着的八分音符或更短的音，中间不能有休止符"))
+        return names
 
     # ---------- 增删 ----------
     def delete(self, names):

@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape
 
 from . import heading
 from .document import _short, own_break, word_down
-from . import hints, longrests, showing
+from . import courtesy, hints, longrests, showing
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, OWN, edwin, single
 from .harmony import suffix
@@ -689,6 +689,8 @@ def _more_words(root, options):
     """不改谱子、只画出来的字：怎么读，和唱名。"""
     if options.get("unseen"):
         showing.keep(root, options["unseen"])
+    if options.get("courtesy"):
+        courtesy.add(root)
     hints.put(root, options.get("hints"))
     hints.put(root, options.get("solfege"), alone=True)
 
@@ -775,7 +777,7 @@ def _work(asked, done):
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "solfege", "joined", "hidden", "unseen")} | options)
+            multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "solfege", "joined", "hidden", "unseen", "courtesy")} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 

@@ -1153,6 +1153,10 @@ class StaffView:
     def flip(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.flip(names), sound=False)
 
+    def join_beams(self):
+        """符尾连起来或者断开。"""
+        self._edit(list(self.selected), lambda d, names=list(self.selected): d.join_beams(names), sound=False)
+
     def slur(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.slur(names), sound=False)
 
@@ -2139,7 +2143,7 @@ class StaffView:
     def look(self):
         gone = showing.unseen(self.app)
         unseen = frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p in gone) if gone else None
-        return self.app.spacing.options + (("hints", self.hints()), ("solfege", self.sung_names()), ("unseen", unseen)), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
+        return self.app.spacing.options + (("hints", self.hints()), ("solfege", self.sung_names()), ("unseen", unseen), ("courtesy", self.app.courtesy)), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
 
     def hints(self):
         """歌词下面要写的发音提示：{音: 怎么读}，没打开就是空的。改了谱子才重新查。"""
@@ -2243,6 +2247,8 @@ class StaffView:
         document = self.app.document
         if bars == set():
             return
+        if bars and self.app.courtesy:       # 后面一小节的提醒升降号跟着变
+            bars = bars | {m + 1 for m in bars if m + 1 < len(document.parts[0].findall("measure"))}
         if bars and any("<wedge" in part[m] or "<pedal" in part[m] or "<octave-shift" in part[m] for _, part in document.xml.parts for m in bars if m < len(part)):
             bars = set(range(min(bars), max(bars) + 1))      # 线拉长了，中间经过的几行也要画
         places = [((i, r), here) for i, page in enumerate(self.pages) for r, here in enumerate(page.bars) if bars and here and bars & set(here)]
