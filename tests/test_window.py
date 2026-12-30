@@ -96,6 +96,17 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(self.app.document.lyric(name)[0], "zoo")
         staff.close_entry(save=False)
 
+    def test_pasted_english_is_split(self):
+        for on, wanted in ((True, ["Eve", "ning", "wind"]), (False, ["Evening", "wind", "blows"])):
+            if not on:
+                self.app.staff.toggle_syllables()
+            self.app.staff.select([self.notes[0]])
+            self.app.clipboard_clear()
+            self.app.clipboard_append("Evening wind blows")
+            self.app.staff.paste_words()
+            self.assertEqual([self.app.document.lyric(n)[0] for n in self.notes[:3]], wanted)
+        self.app.staff.toggle_syllables()
+
     def word_at(self, name):
         """这个音的歌词在画面上的哪里。"""
         staff = self.app.staff

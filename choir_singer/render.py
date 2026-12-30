@@ -238,7 +238,7 @@ def _pitch(wave, notes, at):
         until = notes[i + 1].start if i + 1 < len(notes) else np.inf
         here = np.flatnonzero((times >= (note.start if i else -np.inf)) & (times < until))
         written[here] = note.midi
-        beside = [n.midi for n in notes[max(i - 1, 0):i + 1]]            # 刚换音时可能还在从前一个音滑过来
+        beside = [n.midi for n in notes[max(i - 1, 0):i + 1 + (note.glide and i + 1 < len(notes))]]            # 刚换音时可能还在从前一个音滑过来
         low, high = (440 * 2 ** ((m - 69) / 12) for m in (min(beside) - 1.5, max(beside) + 1.5))
         lags = np.arange(int(SR / high) - 1, int(SR / low) + 3)
         for block in np.array_split(here, len(here) // 512 + 1):
@@ -376,7 +376,8 @@ def _same(job, notes, sounds):
     begins = [n.start for n, s in zip(notes, sounds) if s] + [notes[-1].end]
     held = max(b - a for a, b in zip(begins, begins[1:])) > 2.5         # 以前长音的末尾会没有声音，记住的不能再用
     return (job.voice, low, tuple((exact(n.start), exact(n.end), n.midi) for n in notes),
-            tuple(s and (tuple(s.before), tuple(s.body)) for s in sounds), *(["held"] if held else []), exact(notes[-1].end))
+            tuple(s and (tuple(s.before), tuple(s.body)) for s in sounds), *(["held"] if held else []),
+            *([("glide", tuple(i for i, n in enumerate(notes) if n.glide))] if any(n.glide for n in notes[:-1]) else []), exact(notes[-1].end))
 
 
 def _add(track, wave, at):

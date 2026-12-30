@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong
+from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, syllab
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -766,7 +766,7 @@ class StaffView:
         chosen = self.app.edit(action, quick)
         if chosen is None:
             return None
-        self.select(chosen, show=True)
+        self.select(chosen, show=not (len(chosen) > 1 and any(self._page_of(n) is not None and self._visible(n) for n in chosen)))      # 改一长段时不跳到最后
         if sound and not self.app.player.playing:
             self.app.sound(chosen)
         return chosen
@@ -1018,7 +1018,8 @@ class StaffView:
         sign = lambda kind: lambda: self.articulate(kind, "ornaments")
         box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
                      (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
-                     (t("延长记号"), self.fermata), (t("琶音（和弦）"), self.roll), (t("翻转符干"), self.flip)], 3,
+                     (t("延长记号"), self.fermata), (t("琶音（和弦）"), self.roll), (t("翻转符干"), self.flip),
+                     (t("滑音"), self.write_glide)], 3,
                     t("唱法和连音，加在选中的音上；已经有了就去掉"), plain=True)
         box.grid_of([(str(k), lambda k=k: self.triplet(k)) for k in (2, 3, 4, 5, 6, 7)], 6, t("连音：把选中的音平分成几个。附点音符能分成 2、4、5、7 个，别的能分成 3、5、6、7 个"))
         box.grid_of([(t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
@@ -1060,6 +1061,10 @@ class StaffView:
 
     def slur(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.slur(names), sound=False)
+
+    def write_glide(self):
+        """选中的音滑到后面一个音。"""
+        self._edit(list(self.selected), lambda d, names=list(self.selected): glides.toggle(d, names))
 
     def fermata(self):
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.fermata(names))
@@ -1942,11 +1947,30 @@ class StaffView:
             self.app.tell(t("先复制一段歌词，再回来粘贴"))
         elif name:
             self.close_entry(save=False)
-            self._fill_words(name, text, verse)
+            cut = syllab.hyphened(text) if self.app.latin_way == "english" and settings.get("syllables") is not False else text
+            self._fill_words(name, cut, verse, cut != text)
         else:
             self.app.tell(t("请先点选一个音符"))
 
-    def _fill_words(self, name, text, verse):
+    def hum(self):
+        """选中的一段写上 ooh、ah、mm。"""
+        self.close_entry()
+        names, block = list(self.selected), self.block
+        if not names:
+            self.app.tell(t("先选中一段音（点第一个，再按住 Shift 点最后一个）"))
+            return
+        found = humming.ask(self.app)
+        if found and self._edit(names, lambda d: humming.fill(d, names, *found), sound=False) and block:
+            self.select_bars((block[0], block[2]), (block[1], block[3]))
+        self.canvas.focus_set()
+
+    def toggle_syllables(self):
+        """粘贴英文歌词时分不分音节。"""
+        on = settings.get("syllables") is False
+        settings.put("syllables", on)
+        self.app.tell(t("粘贴英文歌词时，会按音节分开") if on else t("粘贴英文歌词时，一个单词写在一个音上"))
+
+    def _fill_words(self, name, text, verse, cut=False):
         """依次写上，返回写到了哪个音。"""
         result = []
 
@@ -1959,6 +1983,7 @@ class StaffView:
             return None
         filled, left = result
         self.app.tell(t("歌词比音符多，还剩 {count} 个字没有地方放", count=left) if left else
+                      t("英文单词按音节分开写上了，一个音唱一节。不对的话按 Ctrl+Z 撤回，在“音符”菜单里可以关掉分音节") if cut else
                       t("给 {count} 个音写上了歌词，不对的话按 Ctrl+Z 撤回", count=len(filled)))
         return filled[-1]
 
