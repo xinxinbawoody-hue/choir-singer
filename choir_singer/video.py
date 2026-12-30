@@ -122,11 +122,18 @@ class Film:
             return None
         wide, high = self.size
         top, bottom = min(y - size for _, y, size, *_ in heads), max(y + size for _, y, size, *_ in heads)
-        middle, reach = self.sheets[0].width / 2, 1                              # 左右两边的作词、作曲也要整个在画面里
+        middle, spans = self.sheets[0].width / 2, []
         for x, _, size, anchor, words, _, own in heads:
             long = width_of(words, size, own)
             left = x - {"start": 0, "middle": long / 2, "end": long}[anchor]
-            reach = max(reach, middle - left, left + long - middle)
+            spans.append((left - middle, left + long - middle))
+        # 纸上写在左右两边的作词、作曲，画面上往中间靠一些，不然离标题太远；再保证最宽的也整个在画面里
+        aside = [(a, b) for a, b in spans if b < 0 or a > 0]
+        outer, inner = (max(max(-a, b) for a, b in aside), min(min(abs(a), abs(b)) for a, b in aside)) if aside else (0, 0)
+        pull = max(min(outer - .3 * 2 * middle, inner - 3 * max(size for _, _, size, *_ in heads[1:] or heads)), 0)
+        sides = [pull if b < 0 else -pull if a > 0 else 0 for a, b in spans]
+        heads = [(x + d, *rest) for (x, *rest), d in zip(heads, sides)]
+        reach = max(1, *(max(-a - d, b + d) for (a, b), d in zip(spans, sides)))
         scale = min(1.35 * wide / self.sheets[0].width, .8 * high / (bottom - top), .45 * wide / reach)
         return texts(heads), (wide - self.sheets[0].width * scale) / 2, (high - (top + bottom) * scale) / 2, scale
 

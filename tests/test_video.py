@@ -48,6 +48,15 @@ class FilmTest(unittest.TestCase):
         self.assertLess(f.frame(-3)[..., 0].min(), 100)
         self.assertGreater(f.camera(0), 100)
 
+    def test_credits_at_both_sides_are_whole(self):
+        """作词在纸的最左边、编曲在最右边：标题那一屏上都要整个看得见，左右两边留着空。"""
+        fonts = (None, None)
+        f = film([(200, 40, 20, "middle", "Wind", False, fonts), (12, 80, 14, "start", "Words by Someone", False, fonts), (388, 80, 14, "end", "Arranged by Someone Else", False, fonts)])
+        dark = np.nonzero((f.frame(-3)[..., 0] < 128).any(0))[0]
+        self.assertGreater(dark.min(), 6)
+        self.assertLess(dark.max(), 314)
+        self.assertLess(abs(dark.min() - (319 - dark.max())), 40)
+
     def test_one_part_stands_out(self):
         document = Fake(parts=[0, 1], staves=lambda p: 1)
         plain = film()
