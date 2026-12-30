@@ -561,6 +561,12 @@ ENGLISH = {
     "MP3 或 WAV": "MP3 or WAV",
     "要先演唱": "Sing it first",
     "给 MuseScore": "For MuseScore",
+    "选中了连线：拖线挪位置，拖中间的圆点改弧度，X 翻到另一边，双击放回原位，Delete 去掉":
+        "Curve selected: drag it to move, drag the middle dot to bend it, X flips it, double-click puts it back, Delete removes it",
+    "翻到另一边": "Flip to the other side", "放回自动的位置": "Back to the automatic position", "双击": "Double-click", "删除这条线": "Delete this curve",
+    "收起空着的谱表": "Hide empty staves", "所有谱表都画出来了": "All staves are shown", "把“{name}”从谱子上收起来": "Hide “{name}” from the score",
+    "每一行里整条都空着的谱表收起来了，第一行还是全的。要往空的谱表里写音，再点一次“视图 → 收起空着的谱表”":
+        "Staves that are empty for a whole line are hidden; the first line still shows them all. To write in an empty staff, choose View → Hide empty staves again",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
@@ -771,7 +777,7 @@ ENGLISH = {
     "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。一个一个往后写的时候，按 0 是休止符，按 T 把刚写的音接着延长。按 X 让符干朝上或者朝下。":
         "To change the length, click the note, then a note value in the toolbar, or press 3 to 7. While writing note after note, 0 is a rest and T holds the last note longer. X flips the stem up or down.",
     "翻转符干": "Flip stem",
-    "翻转符干（朝上或朝下）": "Flip stem (up or down)",
+    "翻转符干或连线（朝上或朝下）": "Flip stem or curve (up or down)",
     "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。": "Click any lyric to edit it. For a note without lyrics, double-click it, or select it and press Ctrl+L.",
     "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。": "Press Space or the right arrow for the next note, the left arrow for the previous one. To split a word over several notes, press the hyphen, as in fu-ture.",
     "一整段歌词可以先复制，再粘贴到第一个音上：一个音一个字地往后放。一个字要唱几个音，后面多写几个减号，例如 啊--。":
