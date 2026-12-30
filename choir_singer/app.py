@@ -21,7 +21,7 @@ import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import (about, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
-               sendout, session, settings, showing, singalong, spacing, teams, video, voices, vowel, webpage)
+               sendout, session, settings, showing, spacing, teams, video, voices, vowel, webpage)
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
@@ -2303,15 +2303,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.tell(t("播放以前会先给每个声部的第一个音") if self.pitching else t("不再给起音"))
 
     def open_rehearsal(self):
-        """合唱排练：选自己的声部、放慢、循环。"""
+        """合唱排练：选自己的声部、放慢、循环、跟唱打分。"""
         if self.score and not self.blocked:
-            rehearse.show(self)
-
-    def open_singalong(self):
-        """跟唱打分。"""
-        if self.score and not self.blocked:
-            if singalong.choices(self):
-                singalong.show(self)
+            if rehearse.choices(self):
+                rehearse.show(self)
             else:
                 self.tell(t("这份谱子没有人声"))
 

@@ -1,96 +1,207 @@
-"""跟唱打分：戴上耳机跟着唱自己的声部，谱子上马上看得见哪里偏高、偏低，唱完有分数。声音只用来听音高，不录下来，也不上传。"""
+"""跟唱打分的那一块，放在“合唱排练”窗口里：要唱的音一格一格走过来，自己唱的画成一条线，唱完有分数。
+
+声音只用来听音高，不录下来，也不上传。
+"""
 import tkinter as tk
+from bisect import bisect_right
+from functools import lru_cache
 
 import customtkinter as ctk
+import numpy as np
+import skia
 
 from . import pitch, settings
-from .document import pitch_name
+from .drawing import _image, _rgb
 from .i18n import t
-from .popup import Dialog, close
-from .theme import ACCENT, CARD, EDGE, FONT, INK, PRESSED, SOFT, shade
+from .system import Picture, density
+from .theme import ACCENT, CARD, EDGE, FONT, INK, PAGE, PRESSED, QUIET, SOFT, on_recolor, shade
 
 COLORS = {"right": ("#2E9E5B", "#54C784"), "high": ("#D9822B", "#F0A65A"), "low": ("#3B7DD8", "#79ACF2"), "wrong": ("#CF3F4F", "#F07A87"),
           "missed": ("#8A94A6", "#97A2B5")}
 NAMES = {"right": "准", "high": "偏高", "low": "偏低", "wrong": "唱成了别的音", "missed": "没唱到"}
-WIDE, HIGH = 330, 54                         # 指针那一条多大
+WIDE, HIGH = 400, 140                        # 画着音的那一块多大
+PACE, LINE = 72, .28                         # 一秒走多远；现在唱到的地方在左边几分之几
+FRAME = 40                                   # 隔几毫秒画一次
 
 
-def choices(app):
-    """能选哪些声部：[(名字, 唱哪一行)]。同时有几条线的声部要分开选，一个人只能唱一条。"""
-    return [(row.line.name, row.line.key) for row in app.rows if not row.line.piano and row.line.notes]
+# ---------- 画 ----------
+@lru_cache
+def _font(size, bold=False):
+    return skia.Font(skia.Typeface(FONT, skia.FontStyle.Bold() if bold else skia.FontStyle.Normal()), size)
 
 
-def show(app):
-    old = getattr(app, "singalong", None)
-    if old and old.winfo_exists():
-        old.lift()
-        old.focus_set()
-        return old
-    app.singalong = Panel(app)
-    return app.singalong
+def _ink(color, part=1.0, **more):
+    return skia.Paint(AntiAlias=True, Color=skia.ColorSetA(skia.Color(*_rgb(color)), round(255 * part)), **more)
 
 
-class Panel(Dialog):
-    def __init__(self, app):
-        super().__init__(app)
-        self.app, self.work, self.ear, self.results, self.late = app, app.work, None, [], settings.get("late")
+def _board(s):
+    """一块空的画面，坐标按 WIDE × HIGH 算。"""
+    k = s * density()
+    pixels = np.empty((round(HIGH * s) * density(), round(WIDE * s) * density(), 4), np.uint8)
+    canvas = skia.Surface(pixels, colorType=skia.kRGBA_8888_ColorType).getCanvas()
+    canvas.clear(skia.Color(*_rgb(shade(CARD))))
+    canvas.scale(k, k)
+    canvas.drawRoundRect(skia.Rect(0, 0, WIDE, HIGH), 8, 8, _ink(shade(PAGE)))
+    canvas.clipRRect(skia.RRect.MakeRectXY(skia.Rect(0, 0, WIDE, HIGH), 8, 8), True)
+    return pixels, canvas
+
+
+def _said(canvas, words, x, y, size, color, bold=False, middle=True):
+    font = _font(size, bold)
+    canvas.drawString(words, x - font.measureText(words) / 2 if middle else x, y, font, _ink(color))
+
+
+def view_of(notes, now, before=None):
+    """画面里看得见哪些音，和高低的范围 (中间, 多宽)。before 是上一次的范围：慢慢地移，不会一下跳过去。"""
+    seen = [n for n in notes if n.end > now - LINE * WIDE / PACE - 1 and n.start < now + (1 - LINE) * WIDE / PACE + 1]
+    if not seen:
+        return [], before
+    low, high = min(n.midi for n in seen), max(n.midi for n in seen)
+    want = (low + high) / 2, max(high - low, 7) + 5
+    return seen, tuple(a + (b - a) * .12 for a, b in zip(before, want)) if before else want
+
+
+def lane(s, notes, now, reach, kinds, frames=(), late=0.0):
+    """要唱的音和自己的声音。reach 是 view_of 给的范围，kinds 是 {音的 id: 唱得怎么样}。"""
+    pixels, c = _board(s)
+    if not notes and not reach:
+        _said(c, t("先在上面选你唱哪个声部"), WIDE / 2, HIGH / 2 + 5, 13, shade(SOFT))
+    if not reach:
+        return _image(pixels)
+    step = min((HIGH - 22) / reach[1], 15)
+    x, y = lambda at: LINE * WIDE + (at - now) * PACE, lambda midi: HIGH / 2 - 7 - (midi - reach[0]) * step
+    tall = max(min(1.1 * step, 14), 7)
+    for midi in range(int(reach[0] - reach[1]), int(reach[0] + reach[1]) + 1):
+        if midi % 12 in (0, 2, 4, 5, 7, 9, 11):
+            c.drawLine(0, y(midi), WIDE, y(midi), _ink(shade(EDGE), .55))
+    for n in notes:
+        kind, left = kinds.get(id(n)), x(n.start) + 1
+        wide = max(x(n.end) - left - 1, 4)
+        paint = _ink(shade(COLORS[kind]), .5) if kind else _ink(shade(ACCENT), .8 if n.start <= now < n.end else .35)
+        c.drawRoundRect(skia.Rect.MakeXYWH(left, y(n.midi) - tall / 2, wide, tall), tall / 2, tall / 2, paint)
+        if n.lyric:
+            _said(c, n.lyric, left + min(wide / 2, 24), y(n.midi) + tall / 2 + 13, 12, shade(INK))
+    c.drawLine(LINE * WIDE, 6, LINE * WIDE, HIGH - 6, _ink(shade(ACCENT), StrokeWidth=1.8))
+    before = None
+    for at, midi, _ in frames:
+        at -= late
+        if midi is None or at > now + .3:
+            before = None
+            continue
+        want = next((n for n in notes if n.start <= at < n.end), None)
+        near = want.midi if want else reach[0]
+        off = pitch.folded(midi - near)
+        spot = x(at), y(near + off)
+        if before and 0 < spot[0] - before[0] < PACE / 4:
+            c.drawLine(*before, *spot, _ink(shade(COLORS[kind_of(off) if want else "missed"]), StrokeWidth=3.2, StrokeCap=skia.Paint.kRound_Cap))
+        before = spot
+    if before:
+        c.drawCircle(*before, 4.5, _ink(shade(INK)))
+    return _image(pixels)
+
+
+def kind_of(off):
+    """差 off 个半音算什么。"""
+    return "right" if abs(off) <= pitch.RIGHT else "wrong" if abs(off) > pitch.WRONG else "high" if off > 0 else "low"
+
+
+def report(s, results):
+    """唱完了：左边一个圈里是分数，右边是准的、偏高偏低的各有多少。"""
+    pixels, c = _board(s)
+    score = pitch.total(results)
+    color = shade(COLORS["right" if score >= 80 else "high" if score >= 60 else "wrong"])
+    ring = skia.Rect.MakeXYWH(20, 22, 96, 96)
+    c.drawOval(ring, _ink(shade(EDGE), Style=skia.Paint.kStroke_Style, StrokeWidth=9))
+    c.drawArc(ring, -90, 3.6 * score, False, _ink(color, Style=skia.Paint.kStroke_Style, StrokeWidth=9, StrokeCap=skia.Paint.kRound_Cap))
+    _said(c, str(score), 68, 79, 30, shade(INK), True)
+    _said(c, t("分"), 68, 95, 11, shade(SOFT))
+    count = {kind: sum(r.kind == kind for r in results) for kind in pitch.KINDS}
+    count = {kind: n for kind, n in count.items() if n}
+    left, wide = 142, WIDE - 142 - 20
+    lean = pitch.lean(results)
+    said = abs(lean) >= 15
+    top = 22 if said else 32
+    c.save()
+    c.clipRRect(skia.RRect.MakeRectXY(skia.Rect.MakeXYWH(left, top, wide, 11), 5.5, 5.5), True)
+    at = left
+    for kind, n in count.items():
+        size = wide * n / len(results)
+        c.drawRect(skia.Rect.MakeXYWH(at, top, size - 1.5, 11), _ink(shade(COLORS[kind])))
+        at += size
+    c.restore()
+    for k, (kind, n) in enumerate(count.items()):
+        x, y = left + k % 2 * wide / 2, top + 34 + k // 2 * 21
+        c.drawCircle(x + 5, y - 4.5, 4.5, _ink(shade(COLORS[kind])))
+        _said(c, f"{t(NAMES[kind])} {n}", x + 16, y, 12.5, shade(INK), middle=False)
+    if said:
+        _said(c, (t("整体偏高 {cents} 音分", cents=lean) if lean > 0 else t("整体偏低 {cents} 音分", cents=-lean)), left, HIGH - 12, 12, shade(SOFT), middle=False)
+    return _image(pixels)
+
+
+# ---------- 界面 ----------
+class Scorer(ctk.CTkFrame):
+    """跟唱打分的那一块。panel 是它所在的排练窗口：唱哪一条线问它要。"""
+
+    def __init__(self, parent, app, panel):
+        super().__init__(parent, fg_color=CARD, corner_radius=12)
+        self.app, self.work, self.panel, self.ear, self.results = app, app.work, panel, None, []
+        self.late = settings.get("late")
         self.late = self.late if isinstance(self.late, float) and -.1 < self.late < .8 else pitch.LATE
-        self.seen, self.waiting, self.before = 0, 0, app.work.mine
-        self.gone, self.fifths = False, app.document.fifths()
-        self.title(t("跟唱打分"))
-        self.transient(app)
-        self.resizable(False, False)
-        self.geometry(f"+{app.winfo_rootx() + max(app.winfo_width() - 520, 40)}+{app.winfo_rooty() + 90}")
-        page = ctk.CTkFrame(self, fg_color="transparent")
-        page.pack(padx=26, pady=20)
-        self.found = choices(app)
-        mine = next((i for i, (_, key) in enumerate(self.found) if key in app.work.mine), 0)
-        self.who = app._menu(page, [name for name, _ in self.found], mine, 230, lambda i: self._pick(i))
-        self.pick = mine
-        app._label(page, t("我唱"), 14, True).grid(row=0, column=0, sticky="e", padx=(0, 12), pady=7)
-        self.who.grid(row=0, column=1, sticky="w")
-        self.microphones = [t("电脑默认的")] + [name for _, name in pitch.microphones()]
-        last = settings.get("microphone")
-        self.mic = last if last in self.microphones[1:] else None
-        app._label(page, t("麦克风")).grid(row=1, column=0, sticky="e", padx=(0, 12), pady=7)
-        app._menu(page, self.microphones, self.microphones.index(self.mic) if self.mic else 0, 230, self._listen_to).grid(row=1, column=1, sticky="w")
-        self.guide = ctk.CTkCheckBox(page, text=t("我的声部也小声放出来"), font=app._font(), text_color=INK, border_color=EDGE, fg_color=ACCENT,
-                                     hover_color=PRESSED, checkbox_width=20, checkbox_height=20, corner_radius=5, border_width=2, command=self._guide)
-        self.guide.grid(row=2, column=1, sticky="w", pady=5)
+        self.seen, self.tries, self.waiting, self.reach, self.drawn, self.gone, self.photo = 0, 1, 0, None, None, False, None
+        top = ctk.CTkFrame(self, fg_color="transparent")
+        top.pack(fill="x", padx=14, pady=(10, 8))
+        app._label(top, t("跟唱打分"), 14, True).pack(side="left")
+        self.names, self.mic = [t("电脑默认的")], settings.get("microphone")
+        self.mics = app._menu(top, self.names, 0, 200, self._listen_to)
+        self.mics.pack(side="right")
+        app._label(top, t("麦克风"), 12, color=SOFT).pack(side="right", padx=(0, 8))
+        self.s = ctk.ScalingTracker.get_window_scaling(self)
+        self.board = tk.Label(self, borderwidth=0, highlightthickness=0, background=shade(CARD))
+        self.board.pack(padx=14)
+        self.words = app._label(self, t("请戴耳机，不然麦克风会把伴奏也听进去。声音只用来听音高，不会录下来，也不会上传。"), 12, color=SOFT, wraplength=WIDE, justify="left")
+        self.words.pack(anchor="w", padx=14, pady=(8, 0))
+        self.places = ctk.CTkFrame(self, fg_color="transparent", width=1, height=1)
+        self.places.pack(anchor="w", padx=11)
+        line = ctk.CTkFrame(self, fg_color="transparent")
+        line.pack(fill="x", padx=14, pady=(10, 14))
+        self.button = app._button(line, t("开始跟唱"), self.toggle, main=True, width=130)
+        self.button.pack(side="left")
+        app._button(line, t("从头开始"), self.again, width=90).pack(side="left", padx=10)
+        self.guide = ctk.CTkCheckBox(line, text=t("小声放我的声部"), font=app._font(12), text_color=INK, border_color=EDGE, fg_color=ACCENT, hover_color=PRESSED,
+                                     checkbox_width=18, checkbox_height=18, corner_radius=5, border_width=2, command=self._guide)
+        self.guide.pack(side="right")
         if settings.get("guide"):
             self.guide.select()
-        k = ctk.ScalingTracker.get_window_scaling(self)
-        self.k = k
-        self.meter = tk.Canvas(page, width=round(WIDE * k), height=round(HIGH * k), highlightthickness=0, borderwidth=0, background=shade(CARD))
-        self.meter.grid(row=3, column=0, columnspan=2, pady=(10, 4))
-        self.score = app._label(page, "", 13, wraplength=360, justify="left")
-        self.score.grid(row=4, column=0, columnspan=2, sticky="w")
-        self.places = ctk.CTkFrame(page, fg_color="transparent", width=1, height=1)
-        self.places.grid(row=5, column=0, columnspan=2, sticky="w")
-        app._label(page, t("请戴耳机，不然麦克风会把伴奏也听进去。唱高或唱低一个八度都可以。声音只用来听音高，不会录下来，也不会上传。"), 12, color=SOFT,
-                   wraplength=360, justify="left").grid(row=6, column=0, columnspan=2, sticky="w", pady=(8, 0))
-        buttons = ctk.CTkFrame(page, fg_color="transparent")
-        buttons.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(14, 0))
-        self.button = app._button(buttons, t("开始跟唱"), self.toggle, main=True, width=120)
-        self.button.pack(side="right")
-        app._button(buttons, t("从头开始"), self.again, width=100).pack(side="right", padx=10)
-        self.bind("<Escape>", lambda e: close(app) or self.destroy())
-        self.bind("<space>", lambda e: (self.toggle(), "break")[1])
-        self.bind("<Destroy>", lambda e: e.widget is self and self._leave(), add="+")
-        self._draw()
+        on_recolor(self.board, self._recolor)
+        self._show()
+        self.heard = []                      # 找麦克风要一会儿：在后台找，界面不用等
+        app.player._do(lambda: self.heard.append(pitch.microphones()))
+        self.after(50, self._found)
+        self.after(FRAME, self._tick)
+
+    def _found(self):
+        if not self.heard:
+            self.after(100, self._found)
+            return
+        self.names = [t("电脑默认的")] + [name for _, name in self.heard[0]]
+        self.mic = self.mic if self.mic in self.names[1:] else None
+        self.mics.configure(values=self.names, command=lambda value: self._listen_to(self.names.index(value)))
+        self.mics.set(self.mic or self.names[0])
 
     @property
     def row(self):
-        key = self.found[self.pick][1]
-        return next((row for row in self.app.rows if row.line.key == key), None)
+        """唱的是哪一条线：一个人一次只能唱一条。"""
+        keys = self.work.mine
+        return next((row for row in self.app.rows if row.line.key in keys and not row.line.piano and row.line.notes), None) if self.app.work is self.work else None
 
-    def _pick(self, i):
-        self.stop()
-        self.pick = i
+    @property
+    def notes(self):
+        row = self.row
+        return [n for n in row.line.notes if not n.spoken] if row else []
 
     def _listen_to(self, i):
         self.stop()
-        self.mic = self.microphones[i] if i else None
+        self.mic = self.names[i] if i else None
         settings.put("microphone", self.mic)
 
     def _guide(self):
@@ -100,8 +211,8 @@ class Panel(Dialog):
 
     def _hush(self):
         """自己的声部不放，或者小声放；别的声部照常。"""
-        self.app.work.hush = .3 if self.guide.get() else 0.0
-        self.app.rehearse((self.found[self.pick][1],))
+        self.work.hush = .3 if self.guide.get() else 0.0
+        self.panel.level_out()
 
     # ---------- 开始和停下 ----------
     def toggle(self):
@@ -113,9 +224,20 @@ class Panel(Dialog):
         self.app._seek(0)
         self.start()
 
+    def clear(self):
+        """换了声部，或者要重新唱：上次的分数收起来。"""
+        self.results, self.drawn, self.reach = [], None, None
+        for old in self.places.winfo_children():
+            old.destroy()
+        self.places.configure(width=1, height=1)
+        self.app.staff.show_sung([])
+
     def start(self):
         app, player = self.app, self.app.player
-        if app.work is not self.work or not self.row or app.blocked or not app.mixer.tracks:
+        if app.work is not self.work or app.blocked or not app.mixer.tracks:
+            return
+        if not self.panel.one():
+            self.words.configure(text=t("先在上面选你唱哪个声部"))
             return
         if player.playing or player.starting:
             player.pause()
@@ -123,19 +245,16 @@ class Panel(Dialog):
         def now():
             """现在播放到第几秒、放多快；还没开始，或者在数拍子，就是 None。"""
             return (player.seconds, player.speed) if player.playing and not len(player.lead) else None
+        self.clear()
         self.ear = ear = pitch.Ear(now)
-        self.results, self.seen, self.waiting, self.before = [], 0, 0, self.work.mine
-        app.staff.show_sung([])
+        self.seen, self.tries, self.waiting = 0, 1, 0
         self._hush()
         if app.view != "staff":              # 记号画在五线谱上
             app.show_view("staff")
-        for old in self.places.winfo_children():
-            old.destroy()
-        self.score.configure(text=t("正在听……"))
+        self.words.configure(text=t("正在听……唱高或唱低一个八度都可以。"))
         self.button.configure(text=t("停下来看分数"))
         app.toggle()                         # 声卡先打开，再打开麦克风：都在播放的那个后台线程里，按顺序来
         player._do(lambda: ear.open(self.mic))
-        self._tick()
 
     def stop(self):
         ear, self.ear = self.ear, None
@@ -148,105 +267,113 @@ class Panel(Dialog):
             app.player.pause()
         self.work.hush = None
         if app.work is self.work:
-            app.rehearse(self.before)
-        else:
-            self.work.mine = self.before
+            self.panel.level_out()
         if self.gone:                        # 窗口已经关掉了：不用再写分数
             return
         self.button.configure(text=t("开始跟唱"))
-        row = self.row if app.work is self.work else None
-        if row:
-            late = pitch.lateness(row.line.notes, ear.frames)
-            if late is not None:             # 这次听出来晚多少，下次一开始就用。谱子上的时间放慢了，晚的也跟着变少
-                self.late = late / app.player.speed
-                settings.put("late", self.late)
-            self.results = pitch.judge(row.line.notes, ear.frames, self.late * app.player.speed)
+        self.results, frames, notes = [], list(ear.frames), self.notes
+        if notes:
+            self._late(notes, frames)
+            self.results = pitch.judge(notes, frames, self.late * app.player.speed)
             app.staff.show_sung(self.results)
-            self._report()
-        self._draw()
+        self._report()
 
-    def _leave(self):
+    def _late(self, notes, frames):
+        """听出来晚多少，下次一开始就用。谱子上的时间放慢了，晚的也跟着变少。"""
+        late = pitch.lateness(notes, frames)
+        if late is not None:
+            self.late = late / self.app.player.speed
+            settings.put("late", self.late)
+
+    def destroy(self):
         self.gone = True
         self.stop()
         if self.app.winfo_exists() and self.app.score and self.app.work is self.work:
             self.app.staff.show_sung([])
+        super().destroy()
 
     def _tick(self):
-        """每秒十次：移动指针，刚唱过的音画上记号。"""
-        ear = self.ear
-        if not ear or not self.winfo_exists():
+        if self.gone or not self.winfo_exists():
             return
+        if self.ear:
+            self._listen()
+        if not self.results or self.ear:     # 分数留在那里，直到下一次开始
+            self._show()
+        self.after(FRAME, self._tick)
+
+    def _listen(self):
+        """正在听：看看有没有出毛病，刚唱过的音画上记号。"""
+        ear, player = self.ear, self.app.player
         if self.app.work is not self.work or not self.row:       # 换到别的谱子去了，或者这个声部没有了
             self.stop()
             return
         if ear.trouble or ear.stalled:
             self.stop()
-            self.score.configure(text=t("麦克风没有声音。请看看它插好没有，电脑的隐私设置里有没有允许使用麦克风。"))
+            self.words.configure(text=t("麦克风没有声音。请看看它插好没有，电脑的隐私设置里有没有允许使用麦克风。"))
             return
-        player = self.app.player
         self.waiting += 1
-        if not player.playing and not player.starting and self.waiting > 5 or player.trouble:
+        if not player.playing and not player.starting and self.waiting > 500 / FRAME or player.trouble:
             self.stop()                      # 放完了，或者按了暂停
             return
-        self._draw()
         if len(ear.frames) - self.seen > 20:
-            self.seen = len(ear.frames)
+            self.seen, frames, notes = len(ear.frames), list(ear.frames), self.notes
+            if len(frames) > 100 * self.tries:               # 每台电脑、每副耳机晚多少都不一样：边唱边量
+                self.tries += 1
+                self._late(notes, frames)
             late = self.late * player.speed
-            done = ear.frames[-1][0] - late
-            notes = [n for n in self.row.line.notes if n.end < done]
-            self.results = pitch.judge(notes, list(ear.frames), late)
+            self.results = pitch.judge([n for n in notes if n.end < frames[-1][0] - late], frames, late)
             self.app.staff.show_sung(self.results)
-        self.after(100, self._tick)
 
     # ---------- 看得见的 ----------
-    def _draw(self):
-        """指针：中间是准，往左偏低，往右偏高。"""
-        c, k = self.meter, self.k
-        c.delete("all")
-        wide, high = WIDE * k, HIGH * k
-        middle, line, reach = wide / 2, high * .72, wide * .42
-        c.create_line(middle - reach, line, middle + reach, line, fill=shade(EDGE), width=2 * k)
-        c.create_line(middle - pitch.RIGHT * reach, line, middle + pitch.RIGHT * reach, line, fill=shade(COLORS["right"]), width=5 * k)
-        font = lambda size: (FONT, round(-size * k))
-        c.create_text(middle - reach, line - 14 * k, text=t("偏低"), fill=shade(SOFT), font=font(11))
-        c.create_text(middle + reach, line - 14 * k, text=t("偏高"), fill=shade(SOFT), font=font(11))
-        ear = self.ear
-        midi = ear.latest[0] if ear else None
-        want = None
-        if ear and self.row:
-            at = self.app.player.seconds - self.late * self.app.player.speed
-            want = next((n.midi for n in self.row.line.notes if n.start <= at < n.end and not n.spoken), None)
-        words = "  ".join(filter(None, [t("要唱 {name}", name=pitch_name(want, self.fifths)) if want is not None else "", t("你唱 {name}", name=pitch_name(round(midi), self.fifths)) if midi is not None else ""]))
-        c.create_text(middle, line - 24 * k, text=words, fill=shade(INK), font=font(14))
-        if midi is not None and want is not None:
-            off = pitch.folded(midi - want)
-            x = middle + max(-1, min(off, 1)) * reach
-            color = shade(COLORS["right" if abs(off) <= pitch.RIGHT else "wrong" if abs(off) > pitch.WRONG else "high" if off > 0 else "low"])
-            c.create_oval(x - 7 * k, line - 7 * k, x + 7 * k, line + 7 * k, fill=color, outline=shade(CARD), width=2 * k)
+    def _recolor(self):
+        self.board.configure(background=shade(CARD))
+        self.drawn = None
+        if self.results and not self.ear:
+            self._put(report(self.s, self.results))
+
+    def _show(self):
+        """现在的这一帧。没有在动就不用重画。"""
+        app = self.app
+        if app.work is not self.work or not app.score:
+            return
+        now, ear = app.live_time(), self.ear
+        notes = self.notes
+        seen, reach = view_of(notes, now, self.reach if app.sounding else None)
+        key = now, len(notes), app.document.version, bool(ear)
+        if key == self.drawn and not ear:
+            return
+        self.reach, self.drawn = reach, key
+        frames, late = (), self.late * app.player.speed
+        if ear:
+            frames = list(ear.frames)
+            frames = frames[bisect_right([at for at, *_ in frames[-260:]], now - 3) + max(len(frames) - 260, 0):]
+        self._put(lane(self.s, seen, now, reach, {id(r.note): r.kind for r in self.results}, frames, late))
+
+    def _put(self, picture):
+        if self.photo is None or self.photo.size != picture.size:
+            self.photo = Picture(picture, self.board)
+            self.board.configure(image=self.photo)
+        else:
+            self.photo.paste(picture)
 
     def _report(self):
         """唱完了：分数，和最该练的几个地方。"""
         results = self.results
         if not results:
-            self.score.configure(text=t("还没有听到能打分的音。跟着放出来的声音唱久一点再停。"))
+            self.words.configure(text=t("还没有听到能打分的音。跟着放出来的声音唱久一点再停。"))
+            self.drawn = None
             return
-        count = {kind: sum(r.kind == kind for r in results) for kind in pitch.KINDS}
-        words = t("{score} 分（一共 {count} 个音）", score=pitch.total(results), count=len(results)) + "\n" + "  ".join(
-            f"{t(NAMES[kind])} {n}" for kind, n in count.items() if n)
-        lean = pitch.lean(results)
-        if abs(lean) >= 15:
-            words += "\n" + (t("整体偏高 {cents} 音分（100 音分是一个半音）", cents=lean) if lean > 0 else t("整体偏低 {cents} 音分（100 音分是一个半音）", cents=-lean))
-        self.score.configure(text=words)
+        self._put(report(self.s, results))
         bars = {}                            # 每小节丢了多少分
         for r in results:
             if r.kind != "right":
                 bars.setdefault(self.app.document.place.get(r.note.ref, (0, -1))[1], []).append(r)
-        worst = sorted((m for m in bars if m >= 0), key=lambda m: -sum((1 - r.points) * min(r.note.end - r.note.start, 2) for r in bars[m]))[:5]
-        if worst:
-            self.app._label(self.places, t("先练这几个地方（点一下就翻过去）："), 12, color=SOFT).pack(anchor="w", pady=(6, 2))
-        for m in sorted(worst):
+        worst = sorted((m for m in bars if m >= 0), key=lambda m: -sum((1 - r.points) * min(r.note.end - r.note.start, 2) for r in bars[m]))[:4]
+        self.words.configure(text=t("先练这几个地方（点一下就翻过去）：") if worst else t("每个音都准！"))
+        for k, m in enumerate(sorted(worst)):
             kinds = [r.kind for r in bars[m]]
             most = max(set(kinds), key=kinds.count)
             note = bars[m][0].note
-            self.app._button(self.places, t("第 {number} 小节：{what}", number=self.app.score.bars[self.app._bar_at(note.start)][1], what=t(NAMES[most])),
-                             lambda note=note: self.app.go_to(note.start, note.ref), width=180).pack(anchor="w", pady=2)
+            ctk.CTkButton(self.places, text="●  " + t("第 {number} 小节：{what}", number=self.app.score.bars[self.app._bar_at(note.start)][1], what=t(NAMES[most])), height=30,
+                          width=194, corner_radius=8, anchor="w", fg_color=QUIET, hover_color=EDGE, text_color=COLORS[most], font=self.app._font(12),
+                          command=lambda note=note: self.app.go_to(note.start, note.ref)).grid(row=k // 2, column=k % 2, padx=3, pady=(6, 0))

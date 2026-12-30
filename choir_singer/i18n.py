@@ -311,15 +311,15 @@ ENGLISH = {
     "翻页": "Turning pages",
     "“视图 → 横着一页一页翻”（F8）：纸从左往右摆，一次看见整页，窗口够宽就并排放两页。播放到下一页会自己翻过去；自己翻用 PageUp、PageDown 或滚轮。再选一次就回到从上往下。":
         "View → Pages side by side (F8) lays the pages from left to right and shows whole pages, two at a time when the window is wide enough. They turn by themselves during playback; turn them yourself with Page Up, Page Down or the wheel. Choose it again to go back to one page below the other.",
-    "合唱排练": "Rehearsal", "合唱排练（选自己的声部）…": "Rehearsal (choose your part)…", "排练": "Rehearse", "我是": "I sing", "还没选": "Not chosen yet",
+    "合唱排练": "Rehearsal", "合唱排练和跟唱打分…": "Rehearse and sing along…", "排练": "Rehearse", "我是": "I sing", "还没选": "Not chosen yet",
     "别的声部多响": "Other parts", "放多快": "Speed", "播放以前给起音": "Give the starting notes", "结束排练": "End rehearsal",
     "播放以前会先给每个声部的第一个音": "Every part's first note will be given before playback", "不再给起音": "Starting notes are off",
     "自己的声部突出来了，别的声部轻一些": "Your part stands out and the others are quieter", "所有声部恢复原样": "All parts are back to normal",
     "合唱排练：选自己的声部，它会突出来，别的变淡变轻；还可以放慢、循环、给起音": "Rehearsal: choose your part and it stands out while the others fade; also slow down, loop and get the starting note",
     "要循环几小节：先在谱子上点第一个音，按住 Shift 点最后一个音，再勾上“循环”。这里的设置只影响看和听，不改谱子。":
         "To loop a few bars, click the first note in the score, Shift-click the last one, then tick the loop box. Nothing here changes the score, only what you see and hear.",
-    "点工具栏右边的“排练”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡，播放时也变轻。别的声部多响可以拖着调。":
-        "Click Rehearse at the right of the toolbar and choose your part, for example Bass. It gets a light blue band in the score; the other parts fade and are quieter during playback. A slider sets how loud they are.",
+    "点工具栏右边的“排练”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡。播放时可以突出自己的声部，只听自己的，或者不放自己的，自己来唱。":
+        "Click Rehearse at the right of the toolbar and choose your part, for example Bass. It gets a light blue band in the score; the other parts fade. Playback can make your part louder, play only your part, or leave it out so that you sing it yourself.",
     "同一个小窗口里可以放慢（音高不变）、循环选中的几小节、播放以前给起音（从低到高，选了自己的声部就只给自己的）、打节拍、横着翻页。这些都不改谱子，也不进导出的音频。":
         "The same window slows playback down without changing the pitch, loops the selected bars, gives the starting notes (low to high, or only yours once you chose a part), turns on the metronome and lays the pages side by side. None of this changes the score or the exported audio.",
     "比上面的{name}还高（{own} 和 {other}），两个声部交叉了": "higher than the {name} above it ({own} against {other}): the parts cross",
@@ -354,7 +354,7 @@ ENGLISH = {
     "点一个音，就从那里开始放；改谱子请回到五线谱，这里会跟着变": "Click a note to play from there. Edit in the staff view, and this page follows",
     "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 简谱 PDF”或“简谱图片”可以存下来。":
         "Choose Numbers at the top left to see the voices in numbered notation (jianpu), without the piano. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores. Click a note to play from there, and hold Ctrl with the wheel to zoom. Edit in the staff view and this page follows. Export → Numbers PDF or Numbers pictures saves it.",
-    "跟唱打分": "Sing along", "跟唱打分（用麦克风）…": "Sing along and get a score (microphone)…",
+    "跟唱打分": "Sing along", 
     "这份谱子没有人声": "This score has no voices",
     "我唱": "I sing", "麦克风": "Microphone", "电脑默认的": "System default", "我的声部也小声放出来": "Also play my part softly",
     "请戴耳机，不然麦克风会把伴奏也听进去。唱高或唱低一个八度都可以。声音只用来听音高，不会录下来，也不会上传。":
@@ -369,8 +369,11 @@ ENGLISH = {
     "整体偏高 {cents} 音分（100 音分是一个半音）": "Sharp overall by {cents} cents (100 cents are a semitone)",
     "整体偏低 {cents} 音分（100 音分是一个半音）": "Flat overall by {cents} cents (100 cents are a semitone)",
     "先练这几个地方（点一下就翻过去）：": "Practise these first (click to go there):",
-    "“播放 → 跟唱打分”：戴上耳机，选自己的声部，跟着别的声部唱。谱子上绿点是准，▲ 是偏高，▼ 是偏低，叉是唱成了别的音，空心的圈是没唱到。停下来就有分数，还会列出最该练的几小节。声音只用来听音高，不录下来，也不上传。":
-        "Play → Sing along: put on headphones, choose your part and sing with the others. On the score a green dot is in tune, ▲ is sharp, ▼ is flat, a cross is a wrong note and an empty circle was not sung. Stop to get a score and the bars to practise first. The sound is only used to find the pitch. It is not recorded or uploaded.",
+    "跟唱打分也在这个窗口里：戴上耳机，选自己的声部，点“开始跟唱”，跟着别的声部唱。要唱的音一格一格走过来，自己唱的画成一条线。谱子上绿点是准，▲ 是偏高，▼ 是偏低，叉是唱成了别的音，空心的圈是没唱到。停下来就有分数，还会列出最该练的几小节。声音只用来听音高，不录下来，也不上传。":
+        "Sing along is in the same window: put on headphones, choose your part, press Start and sing with the others. The notes to sing move towards you and your voice is drawn as a line. On the score a green dot is in tune, ▲ is sharp, ▼ is flat, a cross is a wrong note and an empty circle was not sung. Stop to get a score and the bars to practise first. The sound is only used to find the pitch. It is not recorded or uploaded.",
+    "先在上面选你唱哪个声部": "First choose your part above", "每个音都准！": "Every note was in tune!", "小声放我的声部": "Play my part softly", "我的声部": "My part",
+    "整体偏高 {cents} 音分": "Sharp overall by {cents} cents", "整体偏低 {cents} 音分": "Flat overall by {cents} cents",
+    "谱子上只看我的声部": "Show only my part", "横着一页一页翻": "Pages side by side",
     "自动配和声": "Harmonize", "自动配和声（从旋律写成四部）…": "Harmonize a melody (four parts)…",
     "旋律在": "Melody in", "别的声部": "Other parts", "写出来": "Write",
     "和旋律一起唱歌词（四部合唱）": "Sing the words with the melody (chorale)", "唱长音铺在下面（呜——）": "Hold long notes underneath (ooh)",

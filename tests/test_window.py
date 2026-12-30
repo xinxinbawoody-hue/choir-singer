@@ -688,28 +688,52 @@ class WindowTest(unittest.TestCase):
             self.assertTrue(self.wait(lambda: asked))
         self.assertEqual((asked, box.winfo_exists()), ([".png"], 0))
 
+    def test_only_my_part_is_silent(self):
+        """排练时：突出我的，只听我的，不放我的；没选声部时都照常。"""
+        app = self.app
+        keys = rehearse.choices(app)[1][1]
+        self.addCleanup(lambda: (settings.put("own", "mine"), app.rehearse(())))
+        heard = lambda: ({row.back for row in app.rows if row.line.key in keys}, {row.back for row in app.rows if row.line.key not in keys})
+        app.rehearse(keys)
+        for own, wanted in (("only", ({1}, {0})), ("without", ({0}, {1})), ("mine", ({1}, {rehearse.SOFTER}))):
+            settings.put("own", own)
+            rehearse.refresh(app)
+            self.assertEqual(heard(), wanted)
+        settings.put("own", "without")
+        app.rehearse(())
+        self.assertEqual({row.back for row in app.rows}, {1})
+
     def test_sing_along(self):
         """假装麦克风里唱得低了 0.6 个半音：谱子上看得见，分数算得出来。"""
         app = self.app
+        self.addCleanup(app.rehearse, ())
         with mock.patch("choir_singer.pitch.microphones", return_value=[(3, "Mic")]), mock.patch("choir_singer.pitch.Ear.open"), \
                 mock.patch.object(app.player, "_do", lambda job: job()), mock.patch.object(app.player, "play", lambda lead=None: setattr(app.player, "playing", True)):
-            app.open_singalong()
-            panel = app.singalong
+            app.rehearse(())
+            app.open_rehearsal()
+            panel, scorer = app.rehearsal, app.rehearsal.scorer
             self.addCleanup(lambda: panel.winfo_exists() and panel.destroy())
-            self.wait(lambda: False, .3)
-            panel.start()
-            own = panel.row
+            self.assertTrue(self.wait(lambda: "Mic" in scorer.names))
+            scorer.start()                   # 还没选声部
+            self.assertIsNone(scorer.ear)
+            panel._pick(1)
+            scorer.start()
+            own = scorer.row
             self.assertEqual((own.back, {row.back for row in app.rows if row is not own}), (0, {1}))
             for note in own.line.notes[:12]:
-                panel.ear.frames += [(at + panel.late, note.midi - .6, 0) for at in np.arange(note.start, note.end, .023)]
+                scorer.ear.frames += [(at + scorer.late, note.midi - .6, 0) for at in np.arange(note.start, note.end, .023)]
             self.assertTrue(self.wait(lambda: app.staff.canvas.find_withtag("sung")))
-            panel.stop()
+            self.picture(panel, "singing")
+            scorer.stop()
+        self.wait(lambda: False, .2)
         self.picture(panel, "sing_along")
-        self.assertEqual({r.kind for r in panel.results}, {"low"})
-        self.assertGreaterEqual(len(panel.results), 11)
+        self.assertEqual({r.kind for r in scorer.results}, {"low"})
+        self.assertGreaterEqual(len(scorer.results), 11)
+        self.assertTrue(scorer.places.winfo_children())
         self.assertFalse(app.player.playing)
+        self.assertEqual((own.back, {row.back for row in app.rows if row is not own}), (1, {rehearse.SOFTER}))
+        panel._leave()
         self.assertEqual({row.back for row in app.rows}, {1})
-        panel.destroy()
         self.wait(lambda: False, .1)
         self.assertFalse(app.staff.canvas.find_withtag("sung"))
 

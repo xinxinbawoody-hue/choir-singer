@@ -1,15 +1,19 @@
-"""合唱排练：选“我是男低音”，自己的声部在谱子上突出、听着清楚，别的声部变淡变轻。只影响看和听，不改谱子，也不进导出的音频。"""
+"""合唱排练：选“我是男低音”，自己的声部在谱子上突出，声音可以突出、只放自己的，或者不放自己的；同一个窗口里还能跟唱打分。
+
+只影响看和听，不改谱子，也不进导出的音频。
+"""
 import customtkinter as ctk
 import numpy as np
 
-from . import draft, piano, settings, showing
+from . import draft, piano, settings, showing, singalong
 from .i18n import t
 from .mixer import SR
 from .popup import Dialog, close
-from .theme import ACCENT, EDGE, INK, PRESSED, SOFT
+from .theme import ACCENT, EDGE, INK, PICKED, PRESSED, QUIET, QUIET_PRESSED, SOFT
 
 SOFTER = .35                                 # 别的声部先放多响
 SPEEDS = 50, 100
+WAYS = {"mine": "突出我的", "only": "只听我的", "without": "不放我的"}      # 自己的声部怎么放
 
 
 def choices(app):
@@ -37,13 +41,24 @@ def parts(app):
     return {app._part_of(row) for row in app.rows if row.line.key in app.work.mine} if app.work.mine else set()
 
 
+def way():
+    now = settings.get("own")
+    return now if now in WAYS else "mine"
+
+
+def level():
+    """突出自己的时候，别的声部多响。"""
+    now = settings.get("others")
+    return now if isinstance(now, (int, float)) and .05 <= now <= 1 else SOFTER
+
+
 def refresh(app):
-    """选的声部或者音量变了。"""
-    level = settings.get("others")
-    level = level if isinstance(level, (int, float)) and 0 <= level <= 1 else SOFTER
+    """选的声部、怎么放或者音量变了。"""
+    own, others = {"mine": (1, level()), "only": (1, 0), "without": (0, 1)}[way()]
+    if app.work.hush is not None:            # 跟唱打分：自己唱，别的声部照常
+        own, others = app.work.hush, 1
     for row in app.rows:
-        own, others = (1, level) if app.work.hush is None else (app.work.hush, 1)           # 跟唱打分：自己唱，别的声部照常
-        row.back = own if mine(app, row) else others
+        row.back = 1 if not app.work.mine else own if mine(app, row) else others
         row.apply()
 
 
@@ -128,47 +143,80 @@ class Panel(Dialog):
         self.title(t("合唱排练"))
         self.transient(app)
         self.resizable(False, False)
-        self.geometry(f"+{app.winfo_rootx() + max(app.winfo_width() - 560, 40)}+{app.winfo_rooty() + 90}")
         page = ctk.CTkFrame(self, fg_color="transparent")
-        page.pack(padx=26, pady=20)
+        page.pack(padx=20, pady=16)
         self.found = [(t("还没选"), ())] + choices(app)
+        app._label(page, t("我是"), 14, True).grid(row=0, column=0, sticky="e", padx=(0, 12), pady=(0, 6))
         now = next((i for i, (_, keys) in enumerate(self.found) if keys == app.work.mine), 0)
-        app._label(page, t("我是"), 14, True).grid(row=0, column=0, sticky="e", padx=(0, 12), pady=7)
-        self.who = app._menu(page, [name for name, _ in self.found], now, 230, lambda i: app.rehearse(self.found[i][1]))
-        self.who.grid(row=0, column=1, columnspan=2, sticky="w")
-        self.level = self._slider(page, 1, t("别的声部多响"), 0, 100, 20, self._others)
-        self.pace = self._slider(page, 2, t("放多快"), *SPEEDS, 10, self._speed)
+        self.who = app._menu(page, [name for name, _ in self.found], now, 300, lambda i: self._pick(i))
+        self.who.grid(row=0, column=1, columnspan=2, sticky="w", pady=(0, 6))
+        app._label(page, t("我的声部")).grid(row=1, column=0, sticky="e", padx=(0, 12), pady=5)
+        self.ways = ctk.CTkSegmentedButton(page, values=[t(x) for x in WAYS.values()], command=self._way, font=app._font(), height=32, corner_radius=8, fg_color=QUIET,
+                                           unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED, selected_color=PICKED, selected_hover_color=PICKED, text_color=INK)
+        self.ways.grid(row=1, column=1, columnspan=2, sticky="w", pady=5)
+        self.level = self._slider(page, 2, t("别的声部多响"), 10, 100, 18, self._others)
+        self.pace = self._slider(page, 3, t("放多快"), *SPEEDS, 10, self._speed)
+        self.scorer = singalong.Scorer(page, app, self)
+        self.scorer.grid(row=4, column=0, columnspan=3, pady=(10, 8))
+        ticks = ctk.CTkFrame(page, fg_color="transparent")
+        ticks.grid(row=5, column=0, columnspan=3, sticky="ew")
         self.ticks = []
         for k, (words, on, change) in enumerate((
-                (t("谱子上只看自己的声部和钢琴"), lambda: bool(showing.unseen(app)), app.toggle_alone),
+                (t("谱子上只看我的声部"), lambda: bool(showing.unseen(app)), app.toggle_alone),
                 (t("循环选中的一段"), lambda: app.looping, app.toggle_loop),
                 (t("播放以前给起音"), lambda: app.pitching, app.toggle_pitching),
                 (t("播放以前先数一小节"), lambda: app.counting, app.toggle_counting),
                 (t("节拍器"), lambda: app.clicking, app.toggle_clicks),
-                (t("横着一页一页翻（像翻书）"), lambda: app.staff.sideways, lambda: app.staff.set_sideways(not app.staff.sideways)))):
-            box = ctk.CTkCheckBox(page, text=words, font=app._font(), text_color=INK, border_color=EDGE, fg_color=ACCENT, hover_color=PRESSED,
+                (t("横着一页一页翻"), lambda: app.staff.sideways, lambda: app.staff.set_sideways(not app.staff.sideways)))):
+            box = ctk.CTkCheckBox(ticks, text=words, font=app._font(), text_color=INK, border_color=EDGE, fg_color=ACCENT, hover_color=PRESSED,
                                   checkbox_width=20, checkbox_height=20, corner_radius=5, border_width=2, command=lambda change=change: (change(), self.refresh()))
-            box.grid(row=3 + k, column=1, columnspan=2, sticky="w", pady=5)
+            box.grid(row=k // 2, column=k % 2, sticky="w", padx=(4, 18), pady=4)
             self.ticks.append((box, on))
-        app._label(page, t("要循环几小节：先在谱子上点第一个音，按住 Shift 点最后一个音，再勾上“循环”。这里的设置只影响看和听，不改谱子。"), 12, color=SOFT,
-                   wraplength=390, justify="left").grid(row=9, column=0, columnspan=3, sticky="w", pady=(10, 0))
         buttons = ctk.CTkFrame(page, fg_color="transparent")
-        buttons.grid(row=10, column=0, columnspan=3, sticky="ew", pady=(14, 0))
-        app._button(buttons, t("播放或暂停"), app.toggle, main=True, width=120).pack(side="right")
-        app._button(buttons, t("结束排练"), self._leave, width=100).pack(side="right", padx=10)
-        app._button(buttons, t("跟唱打分"), app.open_singalong, width=100).pack(side="left", padx=(0, 10))
+        buttons.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        app._button(buttons, t("播放或暂停"), app.toggle, width=120).pack(side="right")
+        app._button(buttons, t("结束排练"), self._leave, width=100).pack(side="left")
         self.bind("<Escape>", lambda e: close(app) or self.destroy())
         self.bind("<space>", lambda e: (app.toggle(), "break")[1])
         self.refresh()
+        self.update_idletasks()
+        room = app.winfo_screenheight() - self.winfo_reqheight() - 90          # 矮的屏幕也要看得到最下面的按钮
+        self.geometry(f"+{app.winfo_rootx() + max(app.winfo_width() - self.winfo_reqwidth() - 30, 20)}+{max(min(app.winfo_rooty() + 60, room), 0)}")
 
     def _slider(self, page, row, words, low, high, steps, command):
-        self.app._label(page, words).grid(row=row, column=0, sticky="e", padx=(0, 12), pady=7)
-        slider = ctk.CTkSlider(page, from_=low, to=high, number_of_steps=steps, width=230, height=16, progress_color=ACCENT, fg_color=EDGE,
+        self.app._label(page, words).grid(row=row, column=0, sticky="e", padx=(0, 12), pady=5)
+        slider = ctk.CTkSlider(page, from_=low, to=high, number_of_steps=steps, width=250, height=16, progress_color=ACCENT, fg_color=EDGE,
                                button_color=ACCENT, button_hover_color=PRESSED, command=command)
-        slider.grid(row=row, column=1)
-        number = self.app._label(page, "", 12, color=SOFT, width=48, anchor="e")
-        number.grid(row=row, column=2, padx=(8, 0))
+        slider.grid(row=row, column=1, sticky="w")
+        number = self.app._label(page, "", 12, color=SOFT, width=44, anchor="e")
+        number.grid(row=row, column=2, sticky="e")
         return slider, number
+
+    def _pick(self, i):
+        self.scorer.stop()
+        self.who.set(self.found[i][0])
+        self.app.rehearse(self.found[i][1])
+        self.scorer.clear()
+        self.refresh()
+
+    def one(self):
+        """跟唱以前：一个人只能唱一条线。选的声部分成几条线，就先选第一条。返回选好了没有。"""
+        keys = self.work.mine
+        if len(keys) > 1:
+            i = next(i for i, (_, own) in enumerate(self.found) if own == keys[:1])
+            self._pick(i)
+        return self.scorer.row is not None
+
+    def level_out(self):
+        """跟唱开始或者结束了。"""
+        refresh(self.app)
+        if self.winfo_exists() and not self.scorer.gone:
+            self.refresh()
+
+    def _way(self, words):
+        settings.put("own", next(key for key, x in WAYS.items() if t(x) == words))
+        refresh(self.app)
+        self.refresh()
 
     def _others(self, value):
         settings.put("others", round(value) / 100)
@@ -182,16 +230,22 @@ class Panel(Dialog):
         self.pace[1].configure(text=f"{value}%")
 
     def refresh(self):
-        level = settings.get("others")
-        level = round(100 * (level if isinstance(level, (int, float)) else SOFTER))
-        for (slider, number), value in ((self.level, level), (self.pace, round(self.app.player.speed * 100))):
+        singing, now = self.scorer.ear is not None, way()
+        self.ways.configure(state="disabled" if singing else "normal")
+        self.ways.set(t(WAYS["without" if singing else now]))
+        usable = not singing and now == "mine"               # 只有突出自己的时候，才用得着调别的声部
+        for (slider, number), value in ((self.level, round(100 * level())), (self.pace, round(self.app.player.speed * 100))):
+            slider.configure(state="normal")
             slider.set(value)
             number.configure(text=f"{value}%")
+        self.level[0].configure(state="normal" if usable else "disabled", progress_color=ACCENT if usable else EDGE, button_color=ACCENT if usable else EDGE)
+        self.level[1].configure(text=self.level[1].cget("text") if usable else "–")
         for box, on in self.ticks:
             box.select() if on() else box.deselect()
 
     def _leave(self):
         """什么都恢复原样。"""
+        self.scorer.stop()
         self.app.rehearse(())
         if self.app.player.speed != 1:
             self.app.set_speed(100)

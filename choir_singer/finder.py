@@ -22,7 +22,7 @@ ALSO = {"把选中的小节复制成图片": "截图 剪贴板 screenshot image 
         "颤音": "trill", "琶音（和弦）": "arpeggio",
         "整首移调（移高或移低）…": "transpose 升调 降调 变调", "分开又合起来的声部（人数怎么分）…": "divisi", "抽出声部，做成分谱…": "extract part 分谱", "移高或移低一个音程…": "transpose 八度 octave",
         "音频": "wav mp3 flac 保存音频", "打印…": "print pdf 打印机", "五线谱图片": "png 图片 picture", "简谱图片": "png jianpu", "简谱 PDF": "jianpu", "练习网页": "html 浏览器 web", "放大": "zoom", "缩小": "zoom", "自动配和声（从旋律写成四部）…": "satb harmonize", "加一行钢琴缩谱（排练时弹）": "reduction",
-        "反复、结尾和 D.C.…": "repeat volta coda segno 房子", "三连音（分成三个，或合回一个）": "tuplet triplet 连音", "合唱排练（选自己的声部）…": "practice 练习", "跟唱打分（用麦克风）…": "karaoke 录音 mic",
+        "反复、结尾和 D.C.…": "repeat volta coda segno 房子", "三连音（分成三个，或合回一个）": "tuplet triplet 连音", "合唱排练和跟唱打分…": "practice 练习 karaoke 录音 mic sing along score 音准",
         "外观": "dark 深色 黑色 theme", "弱起和不完全小节…": "pickup anacrusis", "插入几个小节…": "insert bar measure", "在后面加一个小节": "add bar measure", "声部（改名、加、删、换顺序）…": "part instrument staff 乐器"}
 
 
