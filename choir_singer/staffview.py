@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, settings, singalong
+from . import chords, clefs, explode, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, settings, singalong
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -1068,6 +1068,12 @@ class StaffView:
         if self._edit(names, again, sound=False) and found:
             a, b, first, last = found[0]
             self.select_bars((a, first), (b, last))
+
+    def explode(self):
+        """选中的和弦从高到低拆给几行人声。"""
+        self.typing = False
+        if self._edit(list(self.selected), lambda d, names=list(self.selected): explode.split(d, names), sound=False, quick=False):
+            self.app.tell(t("拆好了：最高的音在最上面一行。不对的话按 Ctrl+Z 撤回"))
 
     def transpose(self):
         """选中的音移高或移低一个音程。"""
