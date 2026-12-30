@@ -5,9 +5,14 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        var: [now, nogive, ms5, ms1, ms1period, nogive5, main, nogivemain, zero, nogive1p]
     timeout-minutes: 15
     env:
       PYTHONUTF8: "1"
+      VAR: ${{ matrix.var }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

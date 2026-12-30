@@ -30,11 +30,20 @@ def write(path, bars=126):
 if __name__ == "__main__":
     import multiprocessing; multiprocessing.freeze_support()
     write("perf.musicxml")
-    sys.setswitchinterval(.0001)
+    V = os.environ.get("VAR", "now"); print("variant", V)
+    import ctypes
+    from choir_singer import system
+    INTERVAL = {"now": .0001, "nogive": .0001, "ms5": .005, "ms1": .001, "ms1period": .001, "nogive5": .005, "main": .0001, "nogivemain": .0001, "zero": .000001, "nogive1p": .001}[V]
+    sys.setswitchinterval(INTERVAL)
+    if V.startswith("nogive"): system.give_way = lambda *a: None
+    if V in ("ms1period", "nogive1p"): ctypes.windll.winmm.timeBeginPeriod(1)
+    if V.endswith("main"):
+        k = ctypes.windll.kernel32; k.GetCurrentThread.restype = ctypes.c_void_p
+        k.SetThreadPriority.argtypes = [ctypes.c_void_p, ctypes.c_int]; k.SetThreadPriority(k.GetCurrentThread(), 2)
     from choir_singer.app import App
     from choir_singer import rehearse, menus
     from choir_singer.player import Player
-    app = App(); app.geometry("1500x900+0+0")
+    sys.setswitchinterval(INTERVAL); app = App(); sys.setswitchinterval(INTERVAL); app.geometry("1500x900+0+0")
     def wait(s):
         until = time.time() + s
         while time.time() < until:
@@ -58,14 +67,16 @@ if __name__ == "__main__":
         for view in ("tracks", "numbers", "staff"): timed("view " + view, lambda: app.show_view(view))
         timed("marks", app.staff.open_marks); app.staff.close_marks()
     round_("idle")
-    STOP = [False]
+    STOP = [False]; DONE = [0]; t0 = time.time()
     def burn():
         from choir_singer.system import give_way
         give_way(); x = np.random.rand(400_000).astype(np.float32)
         while not STOP[0]:
             stft(x, nperseg=2048); s = 0
             for k in range(20000): s += k * k
+            DONE[0] += 1
     for _ in range(4): threading.Thread(target=burn, daemon=True).start()
+    d0 = DONE[0]; t0 = time.time(); wait(4); print("background rounds/s idle ui", round((DONE[0] - d0) / (time.time() - t0), 1))
     round_("singing")
     began = time.time()
     Player.seconds = property(lambda self: (time.time() - began) % 200)
@@ -76,5 +87,5 @@ if __name__ == "__main__":
             app.mixer.block(at % 5_000_000, 1024); at += 1024; time.sleep(.01)
     threading.Thread(target=mix, daemon=True).start()
     round_("singing and playing")
-    wait(15); STOP[0] = True; app.speed.note("== only playing"); wait(15)
+    wait(1); STOP[0] = True; app.speed.note("== only playing"); wait(1)
     print("\n".join(app.speed.lines)); sys.stdout.flush(); os._exit(0)
