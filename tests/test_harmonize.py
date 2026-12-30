@@ -106,6 +106,17 @@ class HarmonizeTest(unittest.TestCase):
         self.assertEqual({x.text for x in document.parts[1].iter("text")}, {"呜"})
         document.score()
 
+    def test_rests_in_triplets(self):
+        """三连音里有休止符：别的声部也照着写成三连音。"""
+        document = tune(["C5", "D5", "E5", "C5"])
+        first = document.parts[0].find("measure/note").get("id")
+        document.change(lambda d: d.triplet(first, 3), document)      # 后面两格是休止符
+        document.change(lambda d: harmonize.write(d, 0), document)
+        for p in range(4):
+            events = document.events(document.measure(p, 0), "1")
+            self.assertEqual([(e.rest, bool(e.tuplet)) for e in events], [(False, True), (True, True), (True, True)] + [(False, False)] * 3)
+            self.assertEqual(sum(e.length for e in events), 4 * document.divisions(p, 0))
+
     def test_nothing_to_do(self):
         document = Document(make([("女高", HIGH)], bars=2))
         self.assertEqual(harmonize.singers(document), [])

@@ -9,7 +9,7 @@ from .i18n import Text
 from .marks import _remove, _scan, place
 from .score import tempo_of
 
-KINDS = "dynamics", "wedge", "pedal", "words", "chord"            # 跟着小节走的记号
+KINDS = "dynamics", "wedge", "pedal", "octave", "words", "chord"            # 跟着小节走的记号
 
 
 @dataclass

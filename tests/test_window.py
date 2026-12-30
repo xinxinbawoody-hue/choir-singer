@@ -16,7 +16,7 @@ from choir_singer import ghost, harmonize, i18n, piano, popup, rehearse, setting
 from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
-from choir_singer.marks import marks
+from choir_singer.marks import add_line, marks
 from choir_singer import pack
 from choir_singer.i18n import t
 from choir_singer.mixer import SR, Track
@@ -605,6 +605,38 @@ class WindowTest(unittest.TestCase):
         app.staff.selected = ["gone"]
         app.staff.repeat()
         self.assertIn(t("请先点选一个音符或休止符"), app.status.cget("text"))
+
+    def test_octave_line(self):
+        """8va：声音不变，画低一个八度；在线下面点着写，写出来的音也算上这个八度。"""
+        app, staff = self.app, self.app.staff
+        document, p = app.document, len(app.document.parts) - 1
+        names = [n.get("id") for n in document.measure(p, 1).findall("note") if n.findtext("staff") == "1"]
+        staff.select(names)
+        app.edit(lambda d: d.move(names, octaves=1), quick=False)            # 本来就高，才用得着 8va
+        self.wait(lambda: not staff.busy)
+        sounds = [midi_of(document.notes[n]) for n in names]
+
+        def place(name):
+            i = staff._page_of(name)
+            x, y, _ = staff.pages[i].spots[name]
+            canvas = staff.canvas
+            found = staff._target(SimpleNamespace(x=x + .6 * staff.gap - canvas.canvasx(0), y=y + staff.pages[i].top - canvas.canvasy(0)))
+            return found and found[3:5]
+        height = lambda name: staff.pages[staff._page_of(name)].spots[name][1] - staff.pages[staff._page_of(name)].top
+        before, high = [place(n) for n in names], height(names[0])
+        self.assertTrue(all(before))
+        staff.select(names)
+        app.edit(lambda d: add_line(d, names, "8va"))
+        self.assertTrue(self.wait(lambda: not staff.busy and any(m[0] == "octave" for m in staff.pages[0].marks)))
+        self.assertGreater(height(names[0]) - high, 3 * staff.gap)
+        self.assertEqual([place(n) for n in names], before)
+        self.assertEqual([midi_of(document.notes[n]) for n in names], sounds)
+        drawn = next(m for m in staff.pages[0].marks if m[0] == "octave")
+        mark = staff._written(0, drawn)
+        self.assertEqual((mark.kind, mark.text, mark.start), ("octave", "8va", (1, 0)))
+        app.undo(-1)
+        app.undo(-1)
+        self.assertTrue(self.wait(lambda: not staff.busy and not any(m[0] == "octave" for m in staff.pages[0].marks)))
 
     def test_practice_pack(self):
         """还没有演唱：每个声部一份五线谱 PDF，勾了简谱就再加一份。"""

@@ -368,19 +368,30 @@ def _line(document, p, q, k, lines, chosen, used, unit, vowel):
         for item in ends:
             measure.remove(item)
         length, key, beats, now = int(document._long(p, m) * own), document.key(q, m), [], 0
+        # 旋律的三连音里有休止符，就照着写，不然剩下的那一格写不出来
+        times = own // document.divisions(p, m)
+        thirds = [Beat(e.start * times, e.length * times, {}, e.notes[0]) for e in document.events(document.measure(p, m), document.voice_on(p, m, "1"))
+                  if not vowel and e.rest and e.tuplet]
+
+        def pause(begin, end):
+            for beat in [x for x in thirds if begin <= x.start and x.end <= end] + [None]:
+                until = beat.start if beat else end
+                if until > begin:
+                    beats.append(Beat(begin, until - begin, {}, ET.Element("note")))
+                if beat:
+                    beats.append(beat)
+                    begin = beat.end
         for i in inside:
             sound = lines[i]
             start, long = int(sound.start * own), int((sound.end - sound.at) * own)
-            if start > now:
-                beats.append(Beat(now, start - now, {}, ET.Element("note")))
+            pause(now, start)
             midi = chosen[i][k]
             beats.append(Beat(start, long, {midi: (_pitch(midi, used[i], key), False, False)}, sound.note if sound.note is not None else ET.Element("note")))
             now = start + long
         if not inside:
             _full(measure, length, "1", "1")
         else:
-            if now < length:
-                beats.append(Beat(now, length - now, {}, ET.Element("note")))
+            pause(now, length)
             _write(document, measure, beats, own, "1", "1", None)
             at = {event.start: event.notes[0] for event in document.events(measure, "1") if not event.rest}
             pairs += [(i, at[int(lines[i].start * own)]) for i in inside]

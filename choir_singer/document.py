@@ -191,7 +191,7 @@ class Snapshot:
 
         最后一行多宽要看上一行（见 engraving 的 system），所以多留 ROW 小节。"""
         near = first - (self.ROW if last + 1 >= max(len(bars) for _, bars in self.parts) else 1)
-        keep = lambda i, bar: bar if near <= i <= last or i < first and re.search("<(attributes|wedge|pedal)", bar) else "<measure />"
+        keep = lambda i, bar: bar if near <= i <= last or i < first and re.search("<(attributes|wedge|pedal|octave-shift)", bar) else "<measure />"
         return Snapshot(self.head, tuple((name, tuple(keep(i, bar) for i, bar in enumerate(bars[:last + 2]))) for name, bars in self.parts))
 
     def breaks(self):
@@ -1427,7 +1427,9 @@ class Document:
         for (p, m), notes in groups:
             now = next((n.findtext("stem") for n in notes if n.findtext("stem") in ("up", "down")), None)
             if now is None:                  # 没有写明，就是离中间那条线最远的音决定的
-                middle = self.clef(p, m, staff_of(notes[0])) + 4
+                from .marks import marks, octaves_at
+                place = m, Fraction(self.event(notes[0].get("id"))[3].start, self.divisions(p, m))
+                middle = self.clef(p, m, staff_of(notes[0])) + 4 + 7 * octaves_at(marks(self, p), staff_of(notes[0]), place)
                 far = [STEPS.index(step) + 7 * octave - middle for step, _, octave in map(pitch_of, notes)]
                 now = "up" if -min(far) > max(far) else "down"
             for note in notes:
@@ -1968,7 +1970,7 @@ class Document:
         for direction in old.findall("direction"):
             for item in direction.findall("direction-type/*"):
                 key = item.tag, item.get("number", "1")
-                if item.tag not in ("wedge", "pedal") or item.get("type") in ("change", "continue"):
+                if item.tag not in ("wedge", "pedal", "octave-shift") or item.get("type") in ("change", "continue"):
                     continue
                 if item.get("type") != "stop":
                     opened.setdefault(key, []).append((direction, item))

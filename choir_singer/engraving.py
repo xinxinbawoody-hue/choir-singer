@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape
 
 from . import heading
 from .document import _short, own_break, word_down
-from . import hints
+from . import hints, longrests
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, OWN, edwin, single
 from .harmony import suffix
@@ -26,7 +26,7 @@ from .spacing import TOP
 
 LINK = "{http://www.w3.org/1999/xlink}href"
 SVG = "{http://www.w3.org/2000/svg}"
-MARKS = {"dynam": "dynamics", "hairpin": "wedge", "pedal": "pedal", "reh": "rehearsal"}
+MARKS = {"dynam": "dynamics", "hairpin": "wedge", "pedal": "pedal", "octave": "octave", "reh": "rehearsal"}
 
 
 LOUD = {"E520": "p", "E521": "m", "E522": "f", "E523": "r", "E524": "s", "E525": "z", "E52A": "ppp", "E52B": "pp", "E52C": "mp", "E52D": "mf", "E52F": "ff",
@@ -163,6 +163,9 @@ def tidy(root):
                 item.attrib.pop(name, None)
             if item.tag == "pedal" and item.get("type") == "resume":
                 item.set("type", "start")
+            if item.tag == "direction":      # Verovio 只看号码，两只手的 8va 号码一样就会接错
+                for line in item.findall("direction-type/octave-shift"):
+                    line.set("number", item.findtext("staff") or "1")
             if item.tag == "harmony" and item.find("kind") is not None:      # 显示成和界面上说的一样
                 item.find("kind").set("text", suffix(item))
                 for degree in item.findall("degree"):
@@ -274,7 +277,7 @@ def _open_lines(measures):
     for measure in measures:
         for direction in measure.findall("direction"):
             for item in direction.findall("direction-type/*"):
-                if item.tag in ("wedge", "pedal"):
+                if item.tag in ("wedge", "pedal", "octave-shift"):
                     key = item.tag, direction.findtext("staff"), item.get("number")
                     opened.pop(key, None)
                     if item.get("type") not in ("stop", "discontinue", "continue"):
@@ -340,6 +343,11 @@ def excerpt(root, first, last, before=None):
             measures[last + 1].insert(0, ET.Element("print", {"new-system": "yes"}))
             for line in _open_lines(measures[:last + 2]):    # 还没画完的线，在后面那一小节里结束
                 line.find("direction-type/*").set("type", "stop")
+                if line.find("direction-type/octave-shift") is not None:         # 八度线停在前一个音上：那一小节要有音，不然停在这一行里
+                    note = ET.SubElement(measures[last + 1], "note")
+                    ET.SubElement(note, "rest", measure="yes")
+                    ET.SubElement(note, "duration").text = "1"
+                    ET.SubElement(note, "voice").text = ET.SubElement(note, "staff").text = line.findtext("staff") or "1"
                 measures[last + 1].append(line)
     return root
 
@@ -471,6 +479,8 @@ def read_svg(text, moved={}, size=1):
                         page.hollow.add(name)
             if kind and kind[0] in MARKS:
                 points = [at(*p.split(",")) for line in g.iter(SVG + "polyline") for p in line.get("points", "").split()]
+                if kind == ["octave"]:
+                    points += [at(*p.split()) for line in g.iter(SVG + "path") for p in re.split("[ML]", line.get("d", "")) if p.strip()]
                 for use in g.iter(SVG + "use"):
                     found = re.search(r"translate\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)", use.get("transform", ""))
                     if found:
@@ -726,7 +736,7 @@ def _work(asked, done):
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints")} | options)
+            multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "joined")} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
@@ -765,7 +775,10 @@ def _work(asked, done):
         margin = options["pageMarginTop"]
         top, moved = heading.staff_top(root, (margin / TOP, options["heading"]), look[4][1] * SCALE / 100), words_down(root)
         count, below = _room(top, margin) if top else (0, 0)
-        load(_make_room(tidy(root), count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below)
+        tidy(root)
+        if options.get("joined"):
+            longrests.join(root)
+        load(_make_room(root, count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below)
         pages, sheets = [], {}
         for i in range(tools.getPageCount()):
             if stop():
