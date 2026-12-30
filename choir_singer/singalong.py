@@ -36,6 +36,7 @@ class Panel(Dialog):
         self.app, self.work, self.ear, self.results, self.late = app, app.work, None, [], settings.get("late")
         self.late = self.late if isinstance(self.late, float) and -.1 < self.late < .8 else pitch.LATE
         self.seen, self.waiting, self.before = 0, 0, app.work.mine
+        self.gone = False
         self.title(t("跟唱打分"))
         self.transient(app)
         self.resizable(False, False)
@@ -150,6 +151,8 @@ class Panel(Dialog):
             app.rehearse(self.before)
         else:
             self.work.mine = self.before
+        if self.gone:                        # 窗口已经关掉了：不用再写分数
+            return
         self.button.configure(text=t("开始跟唱"))
         row = self.row if app.work is self.work else None
         if row:
@@ -163,6 +166,7 @@ class Panel(Dialog):
         self._draw()
 
     def _leave(self):
+        self.gone = True
         self.stop()
         if self.app.winfo_exists() and self.app.score and self.app.work is self.work:
             self.app.staff.show_sung([])

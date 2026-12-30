@@ -759,7 +759,8 @@ class StaffView:
     # ---------- 修改 ----------
     def _edit(self, names, action, sound=True, quick=True):
         """改谱子：action 收到可以修改的谱子，返回改完以后选中哪些音。"""
-        if not names or names == [None]:
+        notes = self.app.document.notes      # 传 True 的是不用选音符的改动
+        if not any(name is True or name in notes for name in names or ()):
             self.app.tell(t("请先点选一个音符或休止符"))
             return None
         chosen = self.app.edit(action, quick)
