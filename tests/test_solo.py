@@ -63,8 +63,9 @@ class SoloTest(unittest.TestCase):
                 return ns[0].start - .5, np.sin(np.arange(n) * .05).astype(np.float32)
             return SimpleNamespace(chinese={"a": ["a"]}, english={}, english_symbol=lambda p: p, vowels={"a"}, glides=set(), sing=sing)
         notes = [Note(i, i + 1, 60, "啊", solo=i in (2, 3)) for i in range(6)]
-        sound = lambda count: render([Job(Line("S", copy.deepcopy(notes)), "tiger")], 6, singers=count, load_bank=bank)[0][0]
+        sound = lambda count, alone=False: render([Job(Line("S", copy.deepcopy(notes)), "tiger", alone=alone)], 6, singers=count, load_bank=bank)[0][0]
         one, three = (x.sound[:, 0] * x.scale / x.balance for x in (sound(1), sound(3)))
+        np.testing.assert_array_equal(sound(3, True).sound, sound(1).sound)          # 整个声部只有一个人
         at = slice(int(2.5 * SR), int(3.5 * SR))             # 中间只剩第一个人：波形一样，只是响一点（开头的回声不算）
         self.assertGreater(np.corrcoef(one[at], three[at])[0, 1], .97)
         away = slice(int(4.5 * SR), int(5.5 * SR))

@@ -29,6 +29,7 @@ class Job:
     voice: str           # 声库 id；钢琴则是 SF2 文件的位置
     pan: float = 0.0     # 站位：-1 最左，1 最右
     seat: int = 0        # 同一个声部拆成几条线时，这是第几条
+    alone: bool = False  # 这个声部只有一个人
 
 
 class Cancelled(Exception):
@@ -129,7 +130,7 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
         """一句的声音，几个人叠好了：(从第几个采样开始, 声音)。"""
         job, notes, text, waves = jobs[index], plans[index][k][0], t("正在唱：{part}", part=jobs[index].line.name), []
         solos = _runs(notes)
-        for person in range(singers):
+        for person in range(1 if job.alone else singers):
             ahead, wave = wait(work[keys[index][k], person % real], text)
             at = notes[0].start + ahead
             # 两条线唱同一句时是同一段声音，不变化一下就会叠成很响的一个人
@@ -141,7 +142,7 @@ def render(jobs, seconds, singers=2, steps=10, real=1, latin="english", progress
                 wave = found[1] if found else _double(wave, who, notes, at, new_timbre=job.voice != "chiaki")
                 if not found:
                     cache.put(known, 0, wave)
-            if solos and singers > 1:        # 写着 Solo：只留第一个人，和几个人叠起来差不多响
+            if solos and singers > 1 and not job.alone:        # 写着 Solo：只留第一个人，和几个人叠起来差不多响
                 only = alone_at(solos, at + np.arange(len(wave)) / SR)
                 wave = wave * (1 + (SOLO * singers ** .5 - 1) * only if not person else 1 - only)
             waves.append((int(at * SR), wave))
