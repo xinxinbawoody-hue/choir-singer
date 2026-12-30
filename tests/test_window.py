@@ -679,12 +679,12 @@ class WindowTest(unittest.TestCase):
         box = app.sending
         self.wait(lambda: False, .4)
         self.picture(box, "export")
-        rows = [w for w in self.inside(box) if hasattr(w, "action")]
+        rows = box.board.rows
         self.assertEqual(len(rows), 12)
-        self.assertEqual([row.name for row in rows if not row.action], [t("音频")])          # 还没唱
-        row = next(row for row in rows if row.name == t("五线谱图片"))
+        self.assertEqual([name for _, name, action in rows if not action], [t("音频")])          # 还没唱
+        x, y = next(spot[:2] for spot, name, _ in rows if name == t("五线谱图片"))
         with mock.patch("choir_singer.app.filedialog.asksaveasfilename", side_effect=lambda **kw: asked.append(kw["defaultextension"]) or ""):
-            row._canvas.event_generate("<ButtonRelease-1>", x=5, y=5)
+            box.board.event_generate("<ButtonRelease-1>", x=x + 5, y=y + 5)
             self.assertTrue(self.wait(lambda: asked))
         self.assertEqual((asked, box.winfo_exists()), ([".png"], 0))
 

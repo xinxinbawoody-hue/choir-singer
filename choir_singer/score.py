@@ -15,7 +15,7 @@ from fractions import Fraction
 from functools import cache, cached_property
 from pathlib import Path
 
-from . import shared
+from . import guess, shared
 from .feel import Style
 from .i18n import Text
 
@@ -54,6 +54,7 @@ class Note:
     push: float | None = field(default=None, compare=False)        # 人声：单独写的力度。只影响音量，不用重新唱
     solo: bool = False                         # 谱上写着 Solo：只有一个人唱
     spoken: bool = False                       # 符头是 ×：念出来，不唱
+    guessed: bool = field(default=False, compare=False)            # 歌词不是谱上写的，是猜的，见 guess.py
 
 
 @dataclass
@@ -519,6 +520,8 @@ def read_tree(root, known=None):
     played = "、".join(line.name for line in lines if line.tool)
     if played:
         warnings.append(Text("乐器用 MuseScore 自带的声音弹：{names}" if band() else "乐器不唱，用钢琴的声音弹：{names}。要唱就写上歌词", names=played))
+    if guess.on:
+        guess.fill([line for line in lines if not line.piano], [at for at, _ in bars], root)
     _fill_missing_lyrics([line for line in lines if not line.piano], warnings)
     marks = _tempo_marks(sorted(((at, what) for at, what in tempos if isinstance(what, float)), key=lambda x: not isinstance(x[1], Rough)))
     marks = _bend(marks, sorted({at: what for at, what in sorted(((at, what) for at, what in tempos if isinstance(what, Bend)), key=lambda x: x[1].kind != "end")}.items()), [at for at, _ in bars],

@@ -4,7 +4,7 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from . import about, compare, i18n, settings, showing, spacing
+from . import about, compare, guess, i18n, settings, showing, spacing
 from .i18n import t
 from .popup import Dialog, Popup, close
 from .headers import has_pedal
@@ -34,11 +34,13 @@ HELP = (
         "要移一个音程，用“音符 → 移高或移低一个音程”。按 J 换写法，例如 C♯ 变成 D♭，音高不变。按 R 把选中的一段在后面再写一遍，选着整个小节也行。",
         "五连音、六连音这些：点“记号”，在“连音”那一行选平分成几个。",
         "连音线、断音、重音、换气、延长记号、三连音和装饰音都在“记号”里。再点一次就去掉；倚音要点它再按 Delete。",
+        "连音线和延音线也能用鼠标挪：点一下线，拖中间整条动，拖两头的点只动一头，拖弧顶的点改弯度。按 X 翻到另一边，双击放回自动的位置，按 Delete 删掉。",
         "写好以后，“工具 → 检查谱子”会找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。")),
     ("改歌词", (
         "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。",
         "按住歌词上下拖，那一行的歌词就一起挪；先按住 Shift 选中几个音，就只挪它们的。字后面加标点：点开就直接打。",
         "几个声部歌词一样：选中写好的那一段按 Ctrl+C，再选中别的行（可以一次选好几行），按 Ctrl+Shift+V 只粘贴歌词。",
+        "没写歌词的音，软件会猜：别的声部在唱 doo 就跟着唱 doo，节奏一样的声部写着词就借过来。猜的字是斜的小字，只是唱，不改谱子。写上歌词就用你写的；全部不要，点“歌词 → 没写歌词的音自动猜”；想留下来改，点“把猜的歌词写进谱子”。",
         "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。",
         "一整段歌词可以先复制，再粘贴到第一个音上：一个音一个字地往后放。一个字要唱几个音，后面多写几个减号，例如 啊--。",
         "反复的段落有第二段歌词：写歌词时按下箭头，就写第二段，再按写第三段，上箭头回到上一段。",
@@ -57,6 +59,7 @@ HELP = (
         "点一个音，按 Ctrl+K，写上 C、F#m7、Bbmaj7、G/B 这样的和弦，它就写在谱子上面。点写好的和弦可以改，空着就是去掉。",
         "“工具 → 听着谱子自动写和弦”会把整份谱子的和弦都标出来，有不对的点一下就能改。",)),
     ("声部", (
+        "SA、TB 另外写在一行的谱子，每一行里整条都空着的谱表会自己收起来，“视图 → 收起空着的谱表”可以开关。要自己收起一个声部，在它的音上点右键；要再打开，点“视图 → 只看几个声部”。",
         "点谱子左边的名字，或者“谱子 → 声部”：可以改名、加一个声部、删掉一个、按箭头换先后。",)),
     ("排练记号", ("谱子上带方框的 A、B、C1：点它就能改字或者去掉；要加新的，先点那个小节里的音，再用“谱子 → 排练记号”，或者按 Ctrl+M。",)),
     ("反复", ("“谱子”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。",)),
@@ -99,25 +102,25 @@ HELP = (
 
 
 def exports(app):
-    """所有能导出的东西，分好类：[(类别, [(名字, 是什么样的, 快捷键, 做什么；现在不行是 None)])]。右下角的“导出”和“找功能”用的是同一份。"""
+    """所有能导出的东西，分好类：[(类别, [(名字, 名字看不出来的才说一句, 快捷键, 做什么；现在不行是 None)])]。右下角的“导出”和“找功能”用的是同一份。"""
     ready, idle = any(row.recipe for row in app.rows), not app.working
     score = t("五线谱"), [
-        (t("五线谱 PDF"), t("和窗口里看到的一样，可以打印"), "Ctrl+P", app.export_pdf if idle else None),
-        (t("五线谱图片"), t("PNG，一页一张，可以直接发到聊天里"), "", app.export_png if idle else None),
-        (t("打印"), t("在看 PDF 的软件里选打印机"), "", app.print_score if idle else None)]
+        (t("五线谱 PDF"), "", "Ctrl+P", app.export_pdf if idle else None),
+        (t("五线谱图片"), t("PNG，一页一张"), "", app.export_png if idle else None),
+        (t("打印"), "", "", app.print_score if idle else None)]
     numbers = t("简谱"), [
-        (t("简谱 PDF"), t("人声排成简谱，可以打印"), "", app.export_numbers if idle else None),
-        (t("简谱图片"), t("PNG，一页一张，可以直接发到聊天里"), "", (lambda: app.export_numbers(True)) if idle else None)]
+        (t("简谱 PDF"), "", "", app.export_numbers if idle else None),
+        (t("简谱图片"), t("PNG，一页一张"), "", (lambda: app.export_numbers(True)) if idle else None)]
     practice = t("给团员练唱"), [
-        (t("练习网页"), t("一个文件，用浏览器打开就能练，还能打分"), "", app.export_web if idle else None),
-        (t("练习包"), t("每个声部一个 MP3 和一份 PDF"), "", app.export_pack if idle else None),
-        (t("练习视频"), t("谱子跟着歌声走，MP4"), "", app.export_video if idle else None)]
+        (t("练习网页"), t("用浏览器打开就能练"), "", app.export_web if idle else None),
+        (t("练习包"), t("每个声部的 MP3 和 PDF"), "", app.export_pack if idle else None),
+        (t("练习视频"), "MP4", "", app.export_video if idle else None)]
     sound = t("音频文件"), [
-        (t("音频"), t("MP3 或 WAV：总混音、单个声部、练唱音轨") if ready else t("要先演唱：点左下角的“开始演唱”"), "Ctrl+E", app.export_audio if ready and idle else None)]
+        (t("音频"), t("MP3 或 WAV") if ready else t("要先演唱"), "Ctrl+E", app.export_audio if ready and idle else None)]
     others = t("给别的软件"), [
-        ("MusicXML", t("给 MuseScore 这些打谱软件"), "", app.save_score),
-        (t("MIDI（全部声部）"), t("给 DAW，有速度、力度和歌词"), "", app.export_midi),
-        *([(t("MIDI（只有钢琴）"), t("给钢琴软件"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
+        ("MusicXML", t("给 MuseScore"), "", app.save_score),
+        (t("MIDI（全部声部）"), "", "", app.export_midi),
+        *([(t("MIDI（只有钢琴）"), "", "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
     groups = [numbers, score] if app.view == "numbers" else [score, numbers]                 # 正在看简谱：简谱在最前面
     return [(name, [(*x[:3], None if app.blocked else x[3]) for x in items]) for name, items in groups + [practice, sound, others]]
 
@@ -152,7 +155,7 @@ def _contents(app):
                 (t("写音"), "N", staff.toggle_writing),
                 (tick(bool(app.midi_keys.system), t("用 MIDI 键盘写音")), "", app.toggle_midi), None,
                 (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie),
-                (t("翻转符干（朝上或朝下）"), "X", staff.flip), (t("符尾连起来或断开"), "", staff.join_beams), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
+                (t("翻转符干或连线（朝上或朝下）"), "X", staff.flip), (t("符尾连起来或断开"), "", staff.join_beams), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
                 (t("移高或移低一个音程…"), "", staff.transpose), (t("换一种写法（♯ 和 ♭）"), "J", staff.respell),
                 (t("换到同一行谱的另一个声部"), "V", staff.switch_layer), None,
                 (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks),
@@ -163,6 +166,8 @@ def _contents(app):
                 (t("写歌词"), "Ctrl+L", staff.write_words), (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),
                 (tick(settings.get("syllables") is not False, t("粘贴英文歌词时自动分音节")), "", staff.toggle_syllables),
                 (t("写上 ooh、ah、mm…（伴唱）"), "", staff.hum), (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), None,
+                (tick(guess.on, t("没写歌词的音自动猜（doo，或者借别的声部的词）")), "", app.toggle_guess),
+                (t("把猜的歌词写进谱子"), "", staff.keep_guesses if staff.guesses() else None), None,
                 (t("查找和替换歌词…"), "Ctrl+F", app.find_words)]) + [(t("复制整首歌词（文字）"), "", staff.copy_all_words)]),
             (t("谱子"), only(editing, [
                 (t("标题和作者…"), "", staff.edit_heading), (t("声部（改名、加、删、换顺序）…"), "", app.rename_part), None,
@@ -198,6 +203,7 @@ def _contents(app):
                 (tick(app.staff.sideways, t("横着一页一页翻（像翻书）")), "F8", lambda: app.staff.set_sideways(not app.staff.sideways) if app.view == "staff" else None),
                 (t("看见整页") if app.staff.sideways else t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
                 (tick(bool(app.score and showing.unseen(app)), t("只看几个声部…")), "", app.choose_parts if editing and len(app.document.parts) > 1 else None),
+                (tick(bool(app.score and showing.condensed(app)), t("收起空着的谱表")), "", app.toggle_empty if editing and len(app.document.parts) > 1 else None),
                 (tick(app.hinting, t("歌词下面写怎么读（拼音、音标）")), "", app.toggle_hints if editing else None),
                 (tick(app.courtesy, t("提醒升降号（上一小节变过的音加括号）")), "", app.toggle_courtesy if editing else None),
                 (tick(app.naming, t("音符下面写唱名（do re mi）")), "", app.toggle_names if editing else None),
@@ -228,10 +234,15 @@ def beside(app):
     usable = lambda items: [(x[0], x[1], x[2] if editing else None) if x else x for x in items]
     if staff.picked:
         return usable([(t("删除这个记号"), "Delete", staff.delete)])
+    if staff.bow.key:
+        return usable([(t("翻到另一边"), "X", staff.flip), (t("放回自动的位置"), t("双击"), staff.bow.reset), (t("删除这条线"), "Delete", staff.delete)])
     if not one:
         return usable([(t("全选"), "Ctrl+A", staff.select_all)])
     playing = [(t("从这里播放"), "", app.play_from_here if app.mixer.tracks and not app.blocked else None),
                (("✓" if app.looping else "") + t("循环选中的一段"), "", app.toggle_loop)]
+    part = app.document.place[one][0]
+    hide = [(t("把“{name}”从谱子上收起来", name=app.document.title(part)), "", lambda: app.hide_part(part))] if len(showing.unseen(app)) + 1 < len(app.document.parts) else []
+    playing += [None] + usable(hide + [(t("只看几个声部…"), "", app.choose_parts)]) if hide else []
     clip = usable([(t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste if app.clip else None),
                    (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics if app.clip else None), (t("在后面再写一遍"), "R", staff.repeat),
                    (t("把选中的小节复制成图片"), "", staff.copy_picture), (t("删除"), "Delete", staff.delete), None])

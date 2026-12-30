@@ -90,6 +90,10 @@ class SharedTest(unittest.TestCase):
             s = score(SA=[up + back() + note("E4", 2, "a", 2) + gap])
             self.assertEqual([[x[2:] for x in sung(line)] for line in s.lines], [[(72, "a"), (74, "b")], [(64, "a"), (74, "b")]])
 
+    def test_other_rhythm_same_words(self):
+        s = score(SA=[note("C5", 3, "to") + note("B4", 1, "ge") + back() + note("C4", 1, voice=2) + note("D4", 3, voice=2)])
+        self.assertEqual([x[3] for x in sung(s.lines[1])], ["to", "ge"])
+
     def test_three_notes(self):
         s = score(SA=[note("C5", 4, "a") + note("A4", 4, chord=True) + note("F4", 4, chord=True), note("C5", 4, "b")])
         self.assertEqual([(line.name, line.whole, [x[2] for x in sung(line)]) for line in s.lines], [("S 1", "S", [72, 72]), ("S 2", "S", [69, 72]), ("A", "A", [65, 72])])

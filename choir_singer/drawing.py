@@ -474,7 +474,7 @@ def _collect(text, matrix, bold, italic, texts):
         def add(words):
             if words and not ("\n" in words and not words.strip()):      # 只是为了排得好看的空白
                 part = HINT if words.startswith(SIGN) else 1         # 发音提示写小一点
-                spots[-1][3].append((re.sub(r"\s+", " ", words.replace(ROOM, "").replace(SIGN, "")), part * size * matrix.getScaleX(), family, bold, italic))
+                spots[-1][3].append((re.sub(r"\s+", " ", words.replace(ROOM, "").replace(SIGN, "")), part * size * matrix.getScaleX(), family, bold, italic or words.startswith(SIGN * 2)))
         add(e.text)
         for child in e:
             walk(child, size, family, bold, italic)

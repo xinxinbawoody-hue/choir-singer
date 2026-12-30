@@ -24,6 +24,7 @@ class Work:
         self.new = False                     # 刚新建的，还没存过；path 只是给它起的名字
         self.stamp, self.changed = None, False       # 谱子文件的修改时间、是不是在别处改过了
         self.quality_choice, self.latin_choice, self.tuning_choice = 1, 0, 0
+        self.hide_choice = 0                 # 空着的谱表在屏幕上收不收起来：0 是看谱子，1 是不收，2 是收，见 showing
         self.backup, self.backed = Backup(), None    # 自动备份，和上次备份时的样子
         self.mixer = Mixer()
         self.stop = threading.Event()        # 让正在进行的演唱停下来
@@ -41,7 +42,7 @@ class Work:
     @property
     def choices(self):
         """演唱的几个选项，和每个声部的设置一起记住。"""
-        return dict(quality=self.quality_choice, latin=self.latin_choice, tuning=self.tuning_choice)
+        return dict(quality=self.quality_choice, latin=self.latin_choice, tuning=self.tuning_choice, hide=self.hide_choice)
 
     @property
     def name(self):

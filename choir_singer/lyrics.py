@@ -50,6 +50,9 @@ VOCAL = {piece: sound.split() for pieces, sound in (
     ("dum", "d ah m"), ("bum", "b ah m"), ("tum", "t ah m"), ("pum", "p ah m"), ("bom", "b aa m"), ("dom", "d aa m"), ("pom", "p aa m"), ("bam", "b ae m"), ("dun", "d ah n"),
     ("ding", "d ih ng"), ("dong", "d ao ng"), ("bop", "b aa p"), ("wop", "w aa p"), ("doot", "d uw t"), ("dn", "d ax n"), ("dm", "d ax m"), ("mm mmm", "m ax m")) for piece in pieces.split()}
 SURE = set("ooh oo oooh ooo oh ohh ah ahh aah uh la lah na nah sha doo hey yeah eah".split())            # 全是这些的，词典里碰巧有也不管
+# 字母的名字：L.A. 要一个字母一个字母地读
+NAMES = dict(zip("abcdefghijklmnopqrstuvwxyz", (x.split() for x in (
+    "ey,b iy,s iy,d iy,iy,eh f,jh iy,ey ch,ay,jh ey,k ey,eh l,eh m,eh n,ow,p iy,k y uw,aa r,eh s,t iy,y uw,v iy,d ah b ax l y uw,eh k s,w ay,z iy").split(","))))
 THINGS = "me us it them you him my your our his her their the this that these those every"
 # 看前后的词换一种读法：(词, 前面是这些词, 后面是这些词, 读音)，空着就是不看
 SENSES = [(word, set(before.split()), set(after.split()), sound.split()) for word, before, after, sound in (
@@ -337,7 +340,10 @@ def _hummed(parts, bank, unknown, around):
 def _word(word, count, bank, unknown, around=("", "")):
     """把一个英文单词分给 count 个音符。around 是前一个和后一个词，有些词要看它们才知道怎么读。"""
     if re.fullmatch("h?m{2,}|h?m", _letters(word)):         # 闭着嘴哼：没有元音，一直唱 m
-        return [Sound([], [bank.english_symbol("m")])] + [None] * (count - 1)
+        return [Sound([], [getattr(bank, "hum", None) or bank.english_symbol("m")])] + [None] * (count - 1)
+    bare = re.sub(r"[^A-Za-z.'’]", "", word)
+    if re.fullmatch(r"([A-Za-z]\.){2,}(['’]?s)?|([A-Za-z]\.)+[A-Za-z]", bare) or bare == "A." and len(around[0]) == 1:
+        return _spread([p for c in re.sub(r"['’]?s$", "", bare) if c != "." for p in NAMES[c.lower()]] + (["z"] if bare[-1] == "s" else []), count, bank)
     pieces = [x for x in re.split(r"[\s,;:.!?]+", word) if _letters(x)]
     if len(pieces) > 1 and count == 1:       # 一个音上写了两个词，例如 take,Death’s：连着唱
         return _spread([p for piece in pieces for p in _phonemes(piece, 1, bank, unknown, ("", ""))], 1, bank)

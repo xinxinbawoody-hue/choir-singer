@@ -34,6 +34,11 @@ def _tokens(name):
     return found if ranks == sorted(ranks) else []               # 吉他的 TAB 谱不是 T、A、B
 
 
+def parts_of(name):
+    """声部名字里写着几个声部。"""
+    return _tokens(name)
+
+
 def members(name):
     """这一行是哪几个声部一起用的，不是就是空的。"""
     found = _tokens(name)
@@ -72,8 +77,10 @@ def _bar(voices, rests, count):
                     given[k][at] = _split(chord, 2)[1 if lane[k] else 0]
     for mine in given:                       # 歌词只写给了一个声部
         if mine and not any(n["lyric"] for chord in mine.values() for n in chord):
+            given_words = {at: word for _, chords in reversed(voices) for at, chord in chords.items() if (word := next((n for n in chord if n["lyric"]), None))}
+            in_order = dict(zip(sorted(mine), (given_words[at] for at in sorted(given_words)))) if len(mine) == len(given_words) else given_words       # 节奏不同、字数一样：按顺序
             for at, chord in mine.items():
-                words = next((n for _, chords in voices for n in chords.get(at, ()) if n["lyric"]), None)
+                words = in_order.get(at)
                 if words:
                     mine[at] = [n | {k: words[k] for k in ("lyric", "joined", "unfinished")} for n in chord]
     return given

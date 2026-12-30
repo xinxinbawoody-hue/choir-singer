@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape
 
 from . import heading
 from .document import _short, own_break, word_down
-from . import courtesy, hints, longrests, showing, snippet
+from . import courtesy, curves, hints, longrests, showing, snippet
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, OWN, edwin, single
 from .harmony import suffix
@@ -52,6 +52,7 @@ class System:
     staves: list = field(default_factory=list)           # 每一条五线谱的 (上边, 下边)
     measures: list = field(default_factory=list)         # 每一小节的 (左边, 右边)
     hems: list = field(default_factory=list)             # 每一条五线谱下面的歌词，最低的一行在多高；没有歌词就是五线谱的下边
+    rows: list = field(default_factory=list)             # 每一条五线谱是排的谱子里的第几条；空着没画的不在里面
     which: list | None = None                            # 有的谱表空着没印时，印出来的是第几条
 
 
@@ -64,6 +65,7 @@ class Page:
     hollow: set = field(default_factory=set)             # 二分音符和全音符：符头是空心的
     words: dict = field(default_factory=dict)            # 编号 -> 歌词的 (x, y)
     marks: list = field(default_factory=list)            # 强弱、渐强渐弱和踏板：[(种类, 第几行谱, 这一行的第几小节（歌词延长线是哪个音，强弱是哪几个字母）, 左, 上, 右, 下)]
+    curves: list = field(default_factory=list)           # 延音线和连音线：[((tie 或 slur, 开头的音, 结尾的音, 哪一段), 第几行谱, 左 x, y, 中间 x, y, 右 x, y)]
     downs: dict = field(default_factory=dict)            # 编号 -> 它的歌词往下挪了多少（SVG 里的单位），从上一行接过来的延长线记在 None 里
     systems: list = field(default_factory=list)
     bars: list = field(default_factory=list)             # 每一行有哪些小节，由界面填
@@ -79,6 +81,7 @@ class Page:
         self.spots = {n: (x * f, y * f, row) for n, (x, y, row) in self.spots.items()}
         self.words = {n: by(spot) for n, spot in self.words.items()}
         self.marks = [(*m[:3], *by(m[3:])) for m in self.marks]
+        self.curves = [(*c[:2], *by(c[2:])) for c in self.curves]
         for s in self.systems:
             s.top, s.bottom, s.left, s.right = by((s.top, s.bottom, s.left, s.right))
             s.staves, s.measures, s.hems = [by(x) for x in s.staves], [by(x) for x in s.measures], list(by(s.hems))
@@ -91,6 +94,7 @@ class Page:
             self.spots = {n: (x + d, y, row) for n, (x, y, row) in self.spots.items()}
             self.words = {n: (x + d, y) for n, (x, y) in self.words.items()}
             self.marks = [(*m[:3], m[3] + d, m[4], m[5] + d, m[6]) for m in self.marks]
+            self.curves = [(k, r, a + d, b, c + d, e, f + d, g) for k, r, a, b, c, e, f, g in self.curves]
             for s in self.systems:
                 s.left, s.right, s.measures = s.left + d, s.right + d, [(a + d, b + d) for a, b in s.measures]
         return self
@@ -108,6 +112,7 @@ class Page:
         self.words = {n: (x, y + downs[self.spots[n][2]]) for n, (x, y) in self.words.items() if n in self.spots}
         self.spots = {n: (x, y + downs[r], r) for n, (x, y, r) in self.spots.items()}
         self.marks = [(k, r, m, a, b + downs[r], c, d + downs[r]) for k, r, m, a, b, c, d in self.marks]
+        self.curves = [(k, r, a, b + downs[r], c, d + downs[r], e, f + downs[r]) for k, r, a, b, c, d, e, f in self.curves]
         return downs
 
     def floor(self, r):
@@ -121,9 +126,10 @@ class Page:
         self.spots = {n: s for n, s in self.spots.items() if s[2] != r} | {n: (x, y + down, r) for n, (x, y, _) in new.spots.items()}
         self.words = {n: w for n, w in self.words.items() if n in self.spots} | {n: (x, y + down) for n, (x, y) in new.words.items()}
         self.marks = [m for m in self.marks if m[1] != r] + [(m[0], r, m[2], m[3], m[4] + down, m[5], m[6] + down) for m in new.marks]
+        self.curves = [c for c in self.curves if c[1] != r] + [(k, r, a, b + down, c, d + down, e, f + down) for k, _, a, b, c, d, e, f in new.curves]
         self.hollow = {n for n in self.hollow if n in self.spots} - set(new.spots) | new.hollow
         old.staves, old.hems = [(a + down, b + down) for a, b in fresh.staves], [y + down for y in fresh.hems]
-        old.bottom, old.measures = fresh.bottom + down, fresh.measures
+        old.bottom, old.measures, old.rows = fresh.bottom + down, fresh.measures, fresh.rows
         return down
 
 
@@ -148,9 +154,11 @@ def tidy(root):
                     measure.remove(item)
                 marked.add(mark)
     _even(root)
+    curves.loose(root)
     _short_names(root)
     for part in root.findall("part"):
         _closing_words(part)
+        _end_lines(part)
         _own_line(part)
     for measure in root.iter("measure"):
         for item in measure.findall("print"):
@@ -237,6 +245,25 @@ def _own_line(part):
                 for lyric in words:
                     lyric.set("number", str(number(lyric) + down))
             down += deep
+
+
+def _end_lines(part):
+    """歌词延长线到休止符为止。后面的音没写歌词的话，Verovio 会一直画下去，画好几页。"""
+    lines = {}                               # (谱, 声部) -> (写着延长线的歌词, 它唱到的最后一个音)
+    for note in part.iter("note"):
+        key = note.findtext("staff") or "1", note.findtext("voice") or "1"
+        if note.find("rest") is not None:
+            for word, first, last in lines.pop(key, ()):
+                if last is first:            # 就这一个音，后面没有要唱的了
+                    word.remove(word.find("extend"))
+                elif last.find("lyric") is None:
+                    ET.SubElement(ET.SubElement(last, "lyric", number=word.get("number") or "1"), "extend", type="stop")
+        elif note.find("chord") is None and note.find("grace") is None:
+            words = note.findall("lyric")
+            if words:
+                lines[key] = [(word, note, note) for word in words if word.find("extend") is not None and word.find("extend").get("type") != "stop"]
+            else:
+                lines[key] = [(word, first, note) for word, first, _ in lines.get(key, ())]
 
 
 def _closing_words(part):
@@ -435,7 +462,7 @@ def _shift_words(svg, verses, spanning):
 
 def read_svg(text, moved={}, size=1):
     """从排好的一页里找出音符、歌词和每行谱的位置。moved 是用户挪过的歌词，见 words_down。"""
-    root = ET.fromstring(text)
+    root, lines = ET.fromstring(text), curves.find(text)
     width, height = (int(float(root.get(k).removesuffix("px"))) for k in ("width", "height"))
     page, inner = Page(width, height), next(e for e in root.iter(SVG + "svg") if e.get("viewBox"))
     scale = width / float(inner.get("viewBox").split()[2])
@@ -455,7 +482,7 @@ def read_svg(text, moved={}, size=1):
         page.downs |= verses
         page.downs.setdefault(None, []).extend(spanning)
         spanning = iter(spanning)
-        xs, ys, staves, measures, sung = [], [], set(), [], []
+        xs, ys, staves, measures, sung = [], [], {}, [], []
         for g in system.iter(SVG + "g"):
             kind, name = g.get("class", "").split()[:1], g.get("id")
             if kind == ["measure"]:
@@ -470,7 +497,7 @@ def read_svg(text, moved={}, size=1):
                 if len(ys) > before:
                     if measures:
                         measures[-1] += xs[before:]
-                    staves.add((round(min(ys[before:]), 1), round(max(ys[before:]), 1)))
+                    staves[round(min(ys[before:]), 1), round(max(ys[before:]), 1)] = int(g.get("data-n") or 0) - 1
             elif kind in (["note"], ["rest"], ["mRest"]):
                 head = next((h for h in g.iter(SVG + "g") if h.get("class", "").split()[:1] == ["notehead"]), g)
                 spot = first_glyph(head)
@@ -478,6 +505,12 @@ def read_svg(text, moved={}, size=1):
                     page.spots[name] = (*spot, row)
                     if any(code in use.get(LINK, use.get("href", "")) for use in head.iter(SVG + "use") for code in ("E0A2", "E0A3")):
                         page.hollow.add(name)
+            if kind in (["tie"], ["slur"]):
+                key = kind[0], (g.get("data-startid") or "")[1:], (g.get("data-endid") or "")[1:]
+                for which in ("last",) if "spanning" in g.get("class") else ("whole", "first"):
+                    if (*key, which) in lines:
+                        a, b, c, d, e, f = lines[*key, which]
+                        page.curves.append(((*key, which), row, *at(a, b), *at(c, d), *at(e, f)))
             if kind and kind[0] in MARKS:
                 points = [at(*p.split(",")) for line in g.iter(SVG + "polyline") for p in line.get("points", "").split()]
                 if kind == ["octave"]:
@@ -530,10 +563,11 @@ def read_svg(text, moved={}, size=1):
             if words is not None and words.get("x") and not "".join(words.itertext()).strip().startswith(hints.SIGN) and first:
                 page.words[first] = at(words.get("x"), float(words.get("y")) + notes.get(first, 0))
         if xs:
+            rows = [k for _, k in sorted(staves.items())]
             staves = sorted(staves)
             ends = [a for a, _ in staves[1:]] + [float("inf")]
             page.systems.append(System(min(ys), max(ys), min(xs), max(xs), staves, [(min(x), max(x)) for x in measures if x],
-                                       [max([y for y in sung if low < y < end], default=low) for (_, low), end in zip(staves, ends)]))
+                                       [max([y for y in sung if low < y < end], default=low) for (_, low), end in zip(staves, ends)], rows))
         else:
             page.systems.append(System(0, 0, 0, 0))
     return page
@@ -692,6 +726,7 @@ def _more_words(root, options):
         showing.keep(root, options["unseen"])
     if options.get("courtesy"):
         courtesy.add(root)
+    hints.put_guesses(root, options.get("guesses"))
     hints.put(root, options.get("hints"))
     hints.put(root, options.get("solfege"), alone=True)
 
@@ -699,8 +734,9 @@ def _more_words(root, options):
 class Sheet:
     """排版进程里记着的一页：每行谱的 SVG 和位置。"""
 
-    def __init__(self, svg, look, moved={}):
+    def __init__(self, svg, look, moved={}, lines=({}, {})):
         self.look = look
+        svg = curves.shape(svg, lines)
         # 短得只剩一个点的歌词延长线，不如不画
         svg = re.sub(r'<rect x="\d+" y="\d+" height="22" width="(\d\d?|1[0-4]\d)" />', "", svg)
         svg = _wide_boxes(_part_pedals(svg))
@@ -778,7 +814,7 @@ def _work(asked, done):
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "solfege", "joined", "hidden", "unseen", "courtesy", "clip")} | options)
+            svgAdditionalAttribute=["tie@startid", "tie@endid", "slur@startid", "slur@endid", "staff@n"], multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "guesses", "solfege", "joined", "hidden", "unseen", "courtesy", "clip")} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
@@ -788,7 +824,9 @@ def _work(asked, done):
         began, (pages, sheets) = time.time(), layouts[layout]
         root = xml.tree()
         _more_words(root, dict(look[0]))
-        moved, root = words_down(root), tidy(root)
+        moved, lines, root = words_down(root), curves.read(root), tidy(root)
+        if dict(look[0]).get("hidden"):
+            _wrapped(root)
         (i, r), before, own = place, None, 1 if first else 0         # 前面垫了一行
         breaks = "line"                      # 排出来和整份谱子一样宽
         if last + 1 >= max(len(bars) for _, bars in xml.parts):      # 最后一行多宽，要看前面完整的一行
@@ -797,10 +835,11 @@ def _work(asked, done):
                 before, own, breaks = (above, 2, "line") if above else (0, own, "smart")
             else:
                 breaks = "encoded"
-        load(excerpt(root, first, last, before), look, breaks=breaks, breaksSmartSb=0, pageHeight=12000, adjustPageHeight=True, pageMarginTop=400)
-        sheet = Sheet(tools.renderToSVG(1), look, moved)
+        load(excerpt(root, first, last, before), look, breaks=breaks, breaksSmartSb=0, condense="auto" if dict(look[0]).get("hidden") else "none", pageHeight=12000, adjustPageHeight=True, pageMarginTop=400)
+        sheet = Sheet(tools.renderToSVG(1), look, moved, lines)
         new = sheet.page
         new.systems, new.marks = [new.systems[own]], [(m[0], 0, *m[2:]) for m in new.marks if m[1] == own]
+        new.curves = [(c[0], 0, *c[2:]) for c in new.curves if c[1] == own]
         new.spots = {name: (x, y, 0) for name, (x, y, row) in new.spots.items() if row == own}
         new.words = {name: spot for name, spot in new.words.items() if name in new.spots}
         down = pages[i].replace(r, new)
@@ -815,7 +854,7 @@ def _work(asked, done):
         options = dict(look[0])
         _more_words(root, options)
         margin = options["pageMarginTop"]
-        top, moved = heading.staff_top(root, (margin / TOP, options["heading"]), look[4][1] * SCALE / 100), words_down(root)
+        top, moved, lines = heading.staff_top(root, (margin / TOP, options["heading"]), look[4][1] * SCALE / 100), words_down(root), curves.read(root)
         if options.get("clip"):
             top = None
         count, below = _room(top, margin) if top else (0, 0)
@@ -833,7 +872,7 @@ def _work(asked, done):
             if stop():
                 return None
             svg = re.sub(r'<g [^>]*class="pgHead.*?</g>', "", tools.renderToSVG(i + 1), count=1, flags=re.S)
-            sheet = Sheet(svg, look, moved)
+            sheet = Sheet(svg, look, moved, lines)
             pages.append(sheet.page)
             sheets |= {(i, r): (sheet, r, down) for r, down in enumerate(sheet.page.spread(last=i + 1 == tools.getPageCount()))}
         return pages, sheets

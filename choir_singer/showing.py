@@ -2,7 +2,7 @@
 import copy
 from fractions import Fraction
 
-from . import extract
+from . import extract, shared
 from .marks import timed
 
 
@@ -69,6 +69,14 @@ def unseen(app):
         return set()
     found = {p for p, name in enumerate(ids(app.document)) if name in app.work.unseen}
     return found if len(found) < len(app.document.parts) else set()
+
+
+def condensed(app):
+    """一行谱里整条都空着的谱表收不收起来。没选过的话，SA、TB 另外写在一行的谱子才收：那种谱子总有一半是空的。"""
+    if app.work.hide_choice or not app.document:
+        return app.work.hide_choice == 2
+    titles = [app.document.title(p) for p in range(len(app.document.parts))]
+    return len(titles) > 2 and any(shared.members(title) for title in titles) and any(len(shared.parts_of(title)) == 1 for title in titles)
 
 
 def alone(app):

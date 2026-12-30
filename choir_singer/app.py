@@ -1,5 +1,6 @@
 """窗口界面。耗时的工作（下载、合成）放在后台线程，界面通过队列收消息，所以不会卡住。"""
 import copy
+import ctypes
 import gc
 import json
 import os
@@ -20,7 +21,7 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
+from . import (about, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, guess, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
                sendout, session, settings, showing, spacing, teams, video, voices, vowel, webpage)
 from .cache import Cache
 from .clicks import Clicks, count_in
@@ -108,6 +109,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.seeking = None                  # 开着的“找功能”窗口
         self.rehearsal = None                # 开着的“合唱排练”窗口
         self.midi_keys = midikeys.Keys()
+        guess.on = settings.get("guess") is not False            # 没写歌词的音，猜它唱什么
         self.hinting = settings.get("hints") is True             # 歌词下面写怎么读
         self.courtesy = settings.get("courtesy") is True        # 提醒升降号
         self.naming = settings.get("solfege") is True           # 音符下面写唱名
@@ -828,6 +830,21 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.engrave_soon()
         self.tell(t("歌词下面写上了拼音和音标，软件就是照着它唱的") if self.hinting else t("不再写拼音和音标"))
 
+    def toggle_guess(self):
+        """没写歌词的音要不要猜。换了以后重新读旋律，谱子本身不变。"""
+        self.staff.close_entry()
+        self._settle()
+        guess.on = not guess.on
+        settings.put("guess", guess.on)
+        try:
+            self._take_score(self.document.score())
+        except ScoreError as e:
+            self.tell(t(str(e)))
+            return
+        count = len(self.staff.guesses())
+        self.tell((t("猜了 {count} 个音的歌词，斜着的小字就是。谱子本身没有改", count=count) if count else t("没有猜的歌词：每个要唱的音都写着歌词"))
+                  if guess.on else t("不猜了：没有歌词的音，接着唱前一个字"))
+
     def toggle_names(self):
         """音符下面写不写唱名。"""
         self.naming = not self.naming
@@ -849,6 +866,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         gone = showing.ask(self)
         if gone is not None and gone != showing.unseen(self):
             self.staff.show_parts(gone)
+
+    def toggle_empty(self):
+        """一行谱里整条都空着的谱表，收起来还是画出来。"""
+        hide = not showing.condensed(self)
+        self.work.hide_choice = 2 if hide else 1
+        self._keep_settings()
+        self.staff.close_entry()
+        self.staff.engrave_soon()
+        self.tell(t("每一行里整条都空着的谱表收起来了，第一行还是全的。要往空的谱表里写音，再点一次“视图 → 收起空着的谱表”") if hide else t("所有谱表都画出来了"))
+
+    def hide_part(self, p):
+        """把第 p 个声部从五线谱上收起来。"""
+        self.staff.show_parts(showing.unseen(self) | {p})
 
     def toggle_alone(self):
         """排练时只看自己的声部和钢琴。"""
@@ -925,6 +955,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.unknown:
             texts.append(t("这些歌词不认识，读音是猜的：{words}。唱错了就在歌词后面写上读音，例如 read=red、地=de", words=", ".join(self.unknown[:20]) + ("……" if len(self.unknown) > 20 else "")))
             short.append(t("{count} 个词的读音是猜的", count=len(self.unknown)))
+        count = len(guess.of_score(self.score))
+        if count:
+            texts.append(t("有 {count} 个音没写歌词，唱的是猜的：接着唱 doo，或者借同样节奏的声部的词，在谱子上是斜着的小字。写上歌词就用你写的；全部不要，点“歌词 → 没写歌词的音自动猜”", count=count))
+            short.append(t("{count} 个音的歌词是猜的", count=count))
         same, near = teams.together(self.rows)
         if same or near:
             texts.append((t("同一批人，分开时平分：{names}。", names=same) if same else "") + (t("只印一行时一起唱：{names}。", names=near) if near else "")
@@ -1381,6 +1415,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.result = self.export_choice = None
         self._use_rows(score, {})
         choices, self.lost = session.restore(path, self.rows, self.score, saved)
+        self.work.hide_choice = choices["hide"] if choices.get("hide") in (1, 2) else 0
         for name, table in (("quality", QUALITY), ("latin", LATIN), ("tuning", TUNING)):
             if isinstance(choices.get(name), int) and 0 <= choices[name] < len(table):
                 setattr(self, name + "_choice", choices[name])
@@ -1532,6 +1567,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _take_score(self, score):
         """谱子改过了：换上新的旋律，声音先用改之前的，改过的地方换成简单音色。"""
+        drawn_words = self.staff.hints(), self.staff.guesses()
         shape, place, zoom = [(row, row.line.name) for row in self.rows], self.timeline.position, self.timeline.zoom
         drawn = [row for row in self.rows if row.edited]
         self._use_rows(score, dict(zip(keys(self.rows), self.rows)))
@@ -1553,6 +1589,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._refresh_mixer()
         self.timeline.move_to(min(place, score.end))
         self.staff.retime()
+        if drawn_words != (self.staff.hints(), self.staff.guesses()):        # 读音和猜的歌词要等旋律读好才知道
+            self.staff.engrave_soon()
         if self.clicking and self.on_air is self.work:
             self.player.set_clicks(Clicks(score))
         self._show_title()
@@ -2048,7 +2086,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 messagebox.showerror(t("合唱谱演唱"), t("PDF 没有存成。如果同名的 PDF 正开着，请先关掉它再试。") + f"\n\n{e}")
                 return
             done(path, len(pages))
-        self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True)
+        self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True or showing.condensed(self))
         self.staff.engrave_soon()            # 只改过几行时别处没有重排，这里一起排新，两边就完全一样
 
     def export_png(self):
@@ -2075,7 +2113,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 return
             self.exported(names, t("一共 {count} 页", count=len(pages)))
         self.tell(t("正在导出图片……"))
-        self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True)
+        self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True or showing.condensed(self))
         self.staff.engrave_soon()
 
     def export_numbers(self, pictures=False):
@@ -3390,7 +3428,13 @@ def smooth():
 
     Python 同一时间只有一个线程在跑，界面每画一笔都要等后台让出来，默认一次最多等 5 毫秒，画一屏就是几百毫秒。
     """
-    sys.setswitchinterval(.0001)
+    if sys.platform == "win32":
+        # 这里等的时间是按毫秒算的，不到 1 毫秒就变成一刻不停地抢：后台的线程排在后面，反而拿不到处理器来让，
+        # 边演唱边打开一个窗口要好几秒。Windows 平时 15 毫秒才醒一次，要请它 1 毫秒醒一次
+        ctypes.windll.winmm.timeBeginPeriod(1)
+        sys.setswitchinterval(.001)
+    else:
+        sys.setswitchinterval(.0001)
     gc.set_threshold(20000, 20, 50)          # 清理内存时界面会停一下，少清理几次
 
 

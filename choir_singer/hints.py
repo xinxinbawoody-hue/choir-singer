@@ -1,4 +1,6 @@
 """歌词下面的发音提示：汉字写带声调的拼音，英文和拉丁文写国际音标。软件怎么唱，就怎么写。只画在谱子上，不改谱子。"""
+import xml.etree.ElementTree as ET
+
 from .lyrics import _given, _letters, to_sounds
 from .reading import toned
 from .score import HANZI
@@ -75,6 +77,19 @@ def of_score(score, latin):
                 known[key] = of_line(line.notes, latin)
             found = known[key] | found
     return found
+
+
+def put_guesses(root, found):
+    """猜的歌词写在第一行歌词的位置上：前面两个看不见的字，画的时候就小一点、斜一点，看得出不是谱上写的。"""
+    chord = None                             # 和弦里的歌词写在第一个音上
+    for note in root.iterfind("part/measure/note") if found else ():
+        if note.find("chord") is None:
+            chord = note
+        word = found.get(note.get("id"))
+        if word and chord.find("lyric") is None:
+            new = ET.SubElement(chord, "lyric", number="1")
+            ET.SubElement(new, "syllabic").text = "single"
+            ET.SubElement(new, "text").text = SIGN * 2 + word.partition("=")[0]
 
 
 def put(root, found, alone=False):
