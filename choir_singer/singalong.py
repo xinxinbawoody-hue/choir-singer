@@ -3,7 +3,7 @@ import tkinter as tk
 
 import customtkinter as ctk
 
-from . import pitch, rehearse, settings
+from . import pitch, settings
 from .document import pitch_name
 from .i18n import t
 from .popup import Dialog, close

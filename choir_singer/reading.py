@@ -83,7 +83,7 @@ def tones(text):
     """每个汉字说话时是第几声，5 是轻声。text 里的空格是一句的结尾。两个三声连着，前一个变二声；“不”和“一”看后面的字变。"""
     marks = {"\u0304": 1, "\u0301": 2, "\u030c": 3, "\u0300": 4}
     found = [next((marks[c] for c in unicodedata.normalize("NFD", sound) if c in marks), 5) for sound in toned(text)]
-    chars, last, at = [], [], 0
+    chars, last = [], []
     for piece in text.split():
         chars += piece
         last += [False] * (len(piece) - 1) + [True]

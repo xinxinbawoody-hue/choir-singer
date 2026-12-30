@@ -26,7 +26,7 @@ from choir_singer.history import History
 from choir_singer.mixer import Mixer, Track
 from choir_singer.player import Player
 from choir_singer.render import Cancelled, Job, default_voice, positions, render
-from choir_singer.score import Line, Note, Score, load_tree, read_tree, seats
+from choir_singer.score import Line, Note, Score, read_tree, seats
 from choir_singer.singer import FRAME, LAYOUTS, SR, fit_durations, split_long, split_phrases, tune
 from choir_singer.timeline import clip, drag, grab
 from choir_singer.voices import VOICES, parse_dictionary

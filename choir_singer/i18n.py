@@ -454,7 +454,6 @@ ENGLISH = {
     "多了 {count} 个小节": "{count} added bar(s)",
     "这里以前还有 {count} 个小节": "{count} bar(s) removed here",
     "音": "Notes",
-    "歌词": "Words",
     "力度和记号": "Dynamics and marks",
     "不一样": " differ",
     "、": ", ",
