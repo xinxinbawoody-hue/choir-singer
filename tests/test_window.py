@@ -735,9 +735,6 @@ class WindowTest(unittest.TestCase):
             box = app.seeking
             field = next(w for w in box.winfo_children()[0].winfo_children() if hasattr(w, "insert"))
             field.insert(0, "bee")
-            field._entry.focus_force()
-            field._entry.update()
-            field._entry.event_generate("<KeyRelease-e>")
             self.wait(lambda: False, .2)
             rows = box.winfo_children()[0].winfo_children()[2:]
             click = lambda row: row.winfo_children()[-1]._label.event_generate("<Button-1>")
