@@ -1100,7 +1100,7 @@ class StaffView:
                 if not pages:
                     raise OSError(t("五线谱没有排出来"))
                 if len(pages) > 5:
-                    raise OSError(t("选得太长了，请用“导出图片”"))
+                    raise OSError(t("选得太长了，请用“导出 → 五线谱图片”"))
                 snippet.put(snippet.picture(pages, fonts))
             except OSError as e:
                 self.app.tell(t("图片没有复制成：{reason}", reason=e))
@@ -2243,6 +2243,9 @@ class StaffView:
         return self.named[1]
 
     def _resized(self, event):
+        if self.glide and self.zoom is not None:             # 正在缩放，滚动条出来或者收起来了：动画自己照新的大小接着画
+            self.shown_width = event.width
+            return
         if event.width != self.shown_width:
             first, self.shown_width = not self.shown_width, event.width
             if self.away:
@@ -2341,9 +2344,10 @@ class StaffView:
         if not quick or self.whole > self.layout:            # 正在排的整份已经旧了，也要重排
             self.engrave_soon()
 
-    def print_out(self, done, joined=False, hidden=False, clip=None, units=None):
-        """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印，units 是换一种大小的纸。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
-        look = (self.look[0] + (("joined", joined), ("hidden", hidden), ("unseen", None), ("clip", clip)), "#000000", "#FFFFFF", self.look[3], units or self.look[4])
+    def print_out(self, done, joined=False, hidden=False, clip=None, units=None, only=None):
+        """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印，units 是换一种大小的纸，only 是只排第几个声部。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
+        unseen = None if only is None else frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p != only)
+        look = (self.look[0] + (("joined", joined), ("hidden", hidden), ("unseen", unseen), ("clip", clip)), "#000000", "#FFFFFF", self.look[3], units or self.look[4])
         self.printing = self.engraver.ask_print(self.app.document.xml, look), done
 
     def _printed(self, pages):
@@ -2709,7 +2713,10 @@ class StaffView:
         if self.glide:                       # 还没停下来
             if at != self.glide.at:
                 self.glide.at = self.glide.move(at)
+            if not self.zooming:             # 万一断了，接着走
+                self.zooming = c.after(1, self._glide_on)
             return
+        self._stop_turning()
         if self.zooming:
             c.after_cancel(self.zooming)
         self.glide = Glide(self, at)
@@ -2718,8 +2725,13 @@ class StaffView:
     def _glide_on(self):
         glide = self.glide
         self.zooming = None
-        if self.app.staff is not self or not self.pages or not glide.step():
-            self._land()
+        going = False
+        try:
+            going = glide is not None and self.app.staff is self and bool(self.pages) and glide.step()
+        finally:                             # 画的时候出了错也要停好，不能把画到一半的样子留在那里
+            if not going:
+                self._land()
+        if not going:
             return
         self.zooming = self.canvas.after(max(1, round(1000 * (glide.last + FRAME - time.perf_counter()))), self._glide_on)
         self.canvas.update_idletasks()
@@ -2732,10 +2744,12 @@ class StaffView:
         if self.zooming:
             self.canvas.after_cancel(self.zooming)
         self.zooming = None
-        self._rescale(glide.at, glide.anchor)
-        if self.canvas.find_withtag("playhead"):
-            self.move_to(self.app.live_time())
-        glide.close()
+        try:
+            self._rescale(glide.at, glide.anchor)
+            if self.canvas.find_withtag("playhead"):
+                self.move_to(self.app.live_time())
+        finally:
+            glide.close()
 
     def _items(self):
         """画布上除了谱子以外的东西（标题、选中的蓝色、踏板线……），给 copied 用。"""
@@ -2763,6 +2777,9 @@ class StaffView:
 
     def _rescale(self, at, anchor=None):
         """缩放只是把同一张纸拿近或拿远：先把现有的图片拉大或缩小，清楚的随后就到。"""
+        if self.glide:                       # 动画还没走完就要按别的大小摆：由它停下来
+            self._land()
+            return
         self.zooming, c = None, self.canvas
         if self.app.staff is not self or not self.app.document:      # 刚刚换到别的谱子了，回来时会重新算大小
             self.scale = self.drawn
@@ -2882,6 +2899,7 @@ class StaffView:
         return page.left >= left - 2 and page.left + page.width <= right + 2
 
     def _reveal(self, name):
+        self._land()
         i = self._page_of(name)
         if i is None:
             return
@@ -2892,6 +2910,7 @@ class StaffView:
 
     def find_playhead(self):
         """回到光标：翻到播放到的地方，接着跟着它走。没在播放时光标是藏着的，亮一下给人看。"""
+        self._land()
         place = self._place_at(self.app.timeline.position) if self.pages else None
         if not place:
             return
@@ -2996,10 +3015,14 @@ class Glide:
         self.over = copied(view._items(), view.app.fonts)
         self.tops = [page.top for page in view.pages]
         self.lefts = [0] * len(view.pages)
-        self.n, c = density(), view.canvas
+        self.n, self.photo = density(), None
+        self.measure()
+
+    def measure(self):
+        """窗口现在多大。"""
+        c = self.view.canvas
         self.size = c.winfo_width(), c.winfo_height()
         self.room = np.empty((self.size[1] * self.n, self.size[0] * self.n, 4), np.uint8)
-        self.photo = None
 
     def layout(self):
         """现在这么大时，画面左上角在哪里、每一页从哪里开始。和 _stack、_look_at 摆出来的一样。"""
@@ -3033,7 +3056,9 @@ class Glide:
         """画下一帧。已经到了就返回 False。"""
         view, now = self.view, time.perf_counter()
         passed, self.last = min(now - self.last, .05), now
-        if self.size != (view.canvas.winfo_width(), view.canvas.winfo_height()) or len(self.tops) != len(view.pages) or view.drawn != self.begun:
+        if self.size != (view.canvas.winfo_width(), view.canvas.winfo_height()):
+            self.measure()
+        if len(self.tops) != len(view.pages) or view.drawn != self.begun:
             return False
         away = log(view.scale / self.scale)
         if abs(away) < .0006:
@@ -3069,11 +3094,13 @@ class Glide:
         picture = paint((wide * n, high * n), shade(PAGE), sheets, rows, view.app.fonts,
                         (self.over, (self.lefts[i] - left - view.pages[i].left * k) * n, (tops[i] - top - view.pages[i].top * k) * n, k * n), self.room, [(*placed(*box), color, part) for *box, color, part in view._veils(0, 0)])
         self._playhead(left, top, tops, k)
-        if self.photo is None:
+        if self.photo is None or self.photo.size != picture.size:
             self.photo = Picture(picture, c)
+            c.delete("glide")
             c.create_image(c.canvasx(0), c.canvasy(0), image=self.photo, anchor="nw", tags="glide")
         else:
             self.photo.paste(picture)
+            c.coords("glide", c.canvasx(0), c.canvasy(0))
 
     def _playhead(self, left, top, tops, k):
         """播放光标每一帧都画在声音唱到的地方，不会停在开始缩放的时候。"""

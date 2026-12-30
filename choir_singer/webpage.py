@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 
+import customtkinter as ctk
 import numpy as np
 import soundfile as sf
 from PIL import Image
@@ -18,26 +19,28 @@ from .engraving import GAP, SCALE
 from .i18n import t
 from .mixer import SR
 from .playhead import trace
+from .popup import Dialog
 from .system import put
+from .theme import SOFT
 
 RATE = 32000                                 # 网页里声音的采样率。手机内存小，这样已经听不太出差别
-SHEET = 150, 297                             # 排给网页看的纸有多大（毫米）。窄一点，手机上看得清
+SHEET, OWN = (150, 297), (120, 297)           # 排给网页看的纸有多大（毫米）：总谱的，只有一个声部的。窄一点，手机上看得清
 DOTS = 1500                                  # 每行谱的图片有多宽
 
 
 def parts(app):
-    """谱子里的每个声部：[(名字, 第几个声部, 是不是钢琴之类的, 这个声部的几条音轨)]。静音的也放进去，团员可以自己选。"""
+    """谱子里的每个声部：[(名字, 第几个声部, 是不是钢琴之类的, [(这条线的名字, 音轨)])]。一个声部分成几条线的，每条线单独有声音，团员可以只选自己的。静音的也放进去。"""
     found = {}
     for row in app.rows:
         if row.track:
             found.setdefault(app._part_of(row), []).append(row)
-    return [(app.document.title(p), p, rows[0].line.piano, [row.track for row in rows]) for p, rows in sorted(found.items())]
+    return [(app.document.title(p), p, rows[0].line.piano, [(row.line.name, row.track) for row in rows]) for p, rows in sorted(found.items())]
 
 
-def lines(pages, table, times, fonts):
-    """每一行谱：图片、光标走的路 [(秒, 横着在哪里)]、每个声部占哪些高度。位置都是图片的几分之几。
+def lines(pages, table, times, fonts, refs):
+    """每一行谱：图片、光标走的路 [(秒, 横着在哪里)]、每个声部占哪些高度、每个音在哪里。位置都是图片的几分之几。
 
-    table 是每行谱表属于第几个声部，times 是 {音: [什么时候响]}。"""
+    table 是每行谱表属于第几个声部，times 是 {音: [什么时候响]}，refs 是 {音: 号码}，网页里用号码。"""
     made, path, g = [], trace([page for page, _ in pages], times), GAP * SCALE
     for i, (page, rows) in enumerate(pages):
         k = DOTS / page.width
@@ -52,21 +55,21 @@ def lines(pages, table, times, fonts):
                 image=base64.b64encode(file.getvalue()).decode(), size=[DOTS, picture.shape[0]],
                 path=[[round(float(at), 3), round(float((x + .5 * g) / page.width), 4)] for at, a, b, x in path if (a, b) == (i, r)],
                 right=round(float(system.right / page.width), 4), staff=[share(system.top - 1.5 * g), share(system.bottom + 1.5 * g)],
+                heads={refs[name]: [round(float((x + .62 * g) / page.width), 4), share(y)] for name, (x, y, row) in page.spots.items() if row == r and name in refs},
                 bands={p: [[share(a), share(b)] for a, b in rehearse.bands(page, r, table, {p}, g)] for p in dict.fromkeys(table)}))
     return made
 
 
-def sound(tracks, length, master, cancelled=lambda: False):
-    """一个声部的声音，存成单声道的 MP3：(MP3, 左右各多响)。"""
+def sound(track, length, master, cancelled=lambda: False):
+    """一条旋律线的声音，存成单声道的 MP3：(MP3, 左右各多响)。"""
     file, power, tail = io.BytesIO(), np.zeros(2), np.zeros(0, np.float32)
     whole = []
     for at in range(0, length, SR):
         if cancelled():
             raise InterruptedError
         part = np.zeros((min(SR, length - at), 2), np.float32)
-        for track in tracks:
-            own = track.block(at, len(part))
-            part[:len(own)] += own
+        own = track.block(at, len(part))
+        part[:len(own)] += own
         power += (part.astype(float) ** 2).sum(0)
         whole.append(part.mean(1) * master)
     wave = resample_poly(np.concatenate(whole or [tail]), RATE // 100, SR // 100).astype(np.float32)
@@ -78,25 +81,42 @@ def sound(tracks, length, master, cancelled=lambda: False):
     return file.getvalue(), [round(float(side) * (peak / .9 if peak > 1e-4 else 1), 4) for side in sides]
 
 
+WORDS = dict(
+    choose="我唱", all="听合唱", mine="突出我的", only="只听我的", without="不放我的", play="播放", pause="暂停", speed="速度", loop="循环", bar="第 {a} 到 {b} 小节", crop="只看我的谱子",
+    pitch="给我起音", volumes="音量", loading="正在准备声音……", failed="声音打不开。请换一个浏览器试试，最好是 Chrome、Edge 或 Safari。",
+    hint="点谱子上的任何地方，就从那里开始唱。空格键是播放和暂停。", silent="iPhone 没有声音的话，看看侧面的静音开关。", divided="分声部的地方我唱", both="都要",
+    sing="跟唱打分", start="开始跟唱", stop="停下来看分数", again="从头开始", guide="我的声部也小声放出来", listening="正在听……唱高或唱低一个八度都可以。",
+    earphones="请戴耳机，不然麦克风会把伴奏也听进去。声音只用来听音高，不会录下来，也不会上传。", asking="请允许使用麦克风。",
+    denied="没有拿到麦克风。请在浏览器问的时候点“允许”，也看看麦克风插好没有。", nomic="这个浏览器不让网页用麦克风。请在电脑上用 Chrome 或 Edge 打开这个文件。",
+    nothing="还没有听到能打分的音。跟着放出来的声音唱久一点再停。", points="分", right="准", high="偏高", low="偏低", wrong="唱成了别的音", missed="没唱到",
+    sharp="整体偏高 {cents} 音分（100 音分是一个半音）", flat="整体偏低 {cents} 音分（100 音分是一个半音）", practise="先练这几个地方（点一下就翻过去）：", place="第 {number} 小节：{what}")
+
+
 def words():
-    """网页上的字。"""
-    return dict(
-        choose=t("我唱"), all=t("听合唱"), mine=t("突出我的"), only=t("只听我的"), without=t("不放我的"), play=t("播放"), pause=t("暂停"), speed=t("速度"),
-        loop=t("循环"), bar=t("第 {a} 到 {b} 小节", a="{a}", b="{b}"), crop=t("只看我的谱子"), pitch=t("给我起音"), volumes=t("音量"), loading=t("正在准备声音……"),
-        failed=t("声音打不开。请换一个浏览器试试，最好是 Chrome、Edge 或 Safari。"), hint=t("点谱子上的任何地方，就从那里开始唱。空格键是播放和暂停。"),
-        silent=t("iPhone 没有声音的话，看看侧面的静音开关。"))
+    """网页上的字，中文和英文的都放进去，团员自己换。"""
+    return dict(zh=WORDS, en={key: i18n.ENGLISH[said] for key, said in WORDS.items()})
 
 
-def write(path, title, pages, table, score, fonts, found, length, master, progress=lambda fraction: None, cancelled=lambda: False):
-    """存成网页。found 是 parts 给的。"""
-    made = []
-    for k, (name, p, piano, tracks) in enumerate(found):
-        progress(k / (len(found) + 1))
-        data, sides = sound(tracks, length, master, cancelled)
-        made.append(dict(name=name, part=p, piano=bool(piano), sides=sides, notes=[[[round(float(n.start), 2), n.midi] for n in track.line.notes if not n.spoken] for track in tracks],
-                         sound=base64.b64encode(data).decode()))
-    progress(len(found) / (len(found) + 1))
-    data = dict(title=title, rate=RATE, end=round(float(score.end), 3), parts=made, lines=lines(pages, table, score.times, fonts), words=words(),
+def write(path, title, views, table, score, fonts, found, length, master, progress=lambda fraction: None, cancelled=lambda: False, first=""):
+    """存成网页。found 是 parts 给的。views 是排好的谱子：{"all": 总谱, 第几个声部: 只有这个声部的}。first 是打开时先选好哪个声部。"""
+    stems, listed = [(name, bool(piano), track) for _, _, piano, rows in found for name, track in rows], []
+    refs, sounds = {}, []
+    for k, (name, piano, track) in enumerate(stems):
+        progress(k / (len(stems) + 1))
+        data, sides = sound(track, length, master, cancelled)
+        notes = [] if piano else [[round(float(n.start), 3), round(float(n.end), 3), n.midi, refs.setdefault(n.ref, len(refs)), n.lyric or ""] for n in track.line.notes if not n.spoken]
+        sounds.append(dict(name=name, piano=piano, sides=sides, notes=notes, sound=base64.b64encode(data).decode()))
+    at = 0
+    for name, p, piano, rows in found:
+        listed.append(dict(name=name, part=p, piano=bool(piano), sounds=list(range(at, at + len(rows)))))
+        at += len(rows)
+    progress(len(stems) / (len(stems) + 1))
+    drawn = {}
+    for name, pages in views.items():
+        if cancelled():
+            raise InterruptedError
+        drawn[name] = lines(pages, table if name == "all" else [p for p in table if p == name], score.times, fonts, refs)
+    data = dict(title=title, language=i18n.current, first=first, rate=RATE, end=round(float(score.end), 3), parts=listed, sounds=sounds, views=drawn, words=words(),
                 bars=[[round(float(at), 3), str(number)] for at, number in score.bars])
     page = (Path(__file__).parent / "data" / "practice.html").read_text("utf-8")
     escaped = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
@@ -106,3 +126,34 @@ def write(path, title, pages, table, score, fonts, found, length, master, progre
         put(half, path)
     finally:
         half.unlink(missing_ok=True)
+
+
+def ask(app, found):
+    """导出以前问一下：打开网页时先选好哪个声部。返回 write 要的 first；取消是 None。"""
+    box = Dialog(app)
+    box.title(t("练习网页"))
+    box.transient(app)
+    box.resizable(False, False)
+    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
+    page, answer, now = ctk.CTkFrame(box, fg_color="transparent"), [], [0]
+    page.pack(padx=26, pady=22)
+    picks = [(t("让团员自己选（发给所有人）"), "")]
+    for name, _, piano, rows in found:
+        if not piano:
+            picks.append((name, name))
+            if len(rows) > 1:
+                picks += [(f"    {words}", f"{name}\n{k}") for k, (words, _) in enumerate(rows)]
+    app._label(page, t("存成一个网页文件，所有声部都在里面。团员用浏览器打开，选自己的声部，跟着唱，还能打分。"), wraplength=400, justify="left").pack(anchor="w", pady=(0, 12))
+    app._label(page, t("打开的时候先选好"), 13, True).pack(anchor="w", pady=(0, 6))
+    app._menu(page, [words for words, _ in picks], 0, 400, lambda i: now.__setitem__(0, i)).pack(anchor="w", pady=(0, 10))
+    if any(row.voice and not row.recipe for row in app.rows):
+        app._label(page, t("还有声部没唱好，网页里那些地方是简单音色。想要真唱，先点“开始演唱”。"), 12, color=SOFT, wraplength=400, justify="left").pack(anchor="w", pady=(0, 8))
+    keys = ctk.CTkFrame(page, fg_color="transparent")
+    keys.pack(fill="x", pady=(6, 0))
+    app._button(keys, t("选文件夹并导出"), lambda: (answer.append(picks[now[0]][1]), box.destroy()), main=True, width=150).pack(side="right")
+    app._button(keys, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
+    box.bind("<Escape>", lambda e: box.destroy())
+    box.wait_visibility()
+    box.grab_set()
+    app.wait_window(box)
+    return answer[0] if answer else None

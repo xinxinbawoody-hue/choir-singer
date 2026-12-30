@@ -2,6 +2,7 @@
 import ctypes
 import itertools
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -470,3 +471,43 @@ def giving_way():
     before = _threads()
     yield
     give_way(_threads() - before - {thread.native_id for thread in threading.enumerate()})
+
+
+def open_path(path):
+    """用系统默认程序打开文件或文件夹。"""
+    if sys.platform == "win32":
+        os.startfile(path)
+    else:
+        subprocess.Popen(["open" if MAC else "xdg-open", str(path)])
+
+
+def reveal(path):
+    """打开文件所在的文件夹，并且选中它。"""
+    path = Path(path)
+    if not path.exists():
+        open_path(path.parent)
+    elif sys.platform == "win32":
+        subprocess.Popen(f'explorer /select,"{path}"')       # 逗号后面的引号要这样写，资源管理器才认得
+    elif MAC:
+        subprocess.Popen(["open", "-R", str(path)])
+    else:
+        open_path(path.parent)
+
+
+def sharp_icon(window, path):
+    """Windows：按屏幕放大了多少，给标题栏和任务栏正好那么大的图标。Tk 只给 16 和 32 的，系统再缩放就糊了。"""
+    try:
+        user = ctypes.WinDLL("user32")
+        user.LoadImageW.restype = ctypes.c_void_p
+        user.LoadImageW.argtypes = ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_int, ctypes.c_int, ctypes.c_uint
+        user.SendMessageW.argtypes = ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p
+        user.GetParent.restype, user.GetParent.argtypes = ctypes.c_void_p, (ctypes.c_void_p,)
+        user.GetDpiForWindow.argtypes = (ctypes.c_void_p,)
+        handle = user.GetParent(window.winfo_id())
+        scale = user.GetDpiForWindow(handle) / 96 or 1
+        for which, size in ((0, 16), (1, 24)):               # 标题栏的，任务栏的
+            icon = user.LoadImageW(None, str(path), 1, round(size * scale), round(size * scale), 0x10)
+            if icon:
+                user.SendMessageW(handle, 0x80, which, icon)
+    except (OSError, AttributeError, tk.TclError):           # 老的 Windows 没有这些：还是原来的图标
+        pass

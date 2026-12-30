@@ -18,7 +18,7 @@ class Numbers:
     def __init__(self, parent, app):
         self.app, self.frame = app, ctk.CTkFrame(parent, fg_color="transparent")
         self.pages, self.path, self.starts = [], [], []
-        self.key = self.photo = self.shown = None
+        self.key = self.photo = self.shown = self.waiting = None
         self.zoom, self.top, self.left, self.clicked, self.following = 1.0, 0.0, 0.0, False, True
         self.s = ctk.ScalingTracker.get_widget_scaling(parent)
         self.frame.rowconfigure(0, weight=1)
@@ -176,6 +176,16 @@ class Numbers:
             x, top, low = self._box(spot[1:])
             return max(top - event.y, event.y - low, 0), abs(x - event.x), abs(spot[0] - self.app.timeline.position)
         at = min(self.path, key=far)[0]
-        self.clicked = True
         self.app._seek(at, show=False)
+        self.flash()
+
+    def flash(self):
+        """没在播放的时候，光标只出来一下，让人看见会从哪里开始，然后就收起来。"""
+        if self.waiting:
+            self.canvas.after_cancel(self.waiting)
+        self.clicked, self.waiting = True, self.canvas.after(1200, self._hide)
+        self._mark()
+
+    def _hide(self):
+        self.clicked, self.waiting = False, None
         self._mark()

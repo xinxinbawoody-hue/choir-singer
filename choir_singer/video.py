@@ -20,7 +20,7 @@ import soundfile as sf
 
 from . import pack, rehearse
 from .download import DownloadError, fetch
-from .drawing import paint, texts
+from .drawing import paint, texts, width_of
 from .engraving import GAP, SCALE
 from .i18n import Text, t
 from .mixer import SR
@@ -122,7 +122,12 @@ class Film:
             return None
         wide, high = self.size
         top, bottom = min(y - size for _, y, size, *_ in heads), max(y + size for _, y, size, *_ in heads)
-        scale = min(1.35 * wide / self.sheets[0].width, .8 * high / (bottom - top))
+        middle, reach = self.sheets[0].width / 2, 1                              # 左右两边的作词、作曲也要整个在画面里
+        for x, _, size, anchor, words, _, own in heads:
+            long = width_of(words, size, own)
+            left = x - {"start": 0, "middle": long / 2, "end": long}[anchor]
+            reach = max(reach, middle - left, left + long - middle)
+        scale = min(1.35 * wide / self.sheets[0].width, .8 * high / (bottom - top), .45 * wide / reach)
         return texts(heads), (wide - self.sheets[0].width * scale) / 2, (high - (top + bottom) * scale) / 2, scale
 
     def _target(self, place):

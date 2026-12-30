@@ -278,7 +278,7 @@ ENGLISH = {
     "在这个小节后面换页（再点一次取消）": "Page break after this bar (again to remove)", "Ctrl+回车": "Ctrl+Enter",
     "导出图片": "Export pictures", "导出图片（PNG）…": "Export pictures (PNG)…", "图片": "Picture", "图片没有存成。": "The pictures were not saved.",
     "图片存好了：{name}，一共 {count} 页": "Pictures saved: {name}, {count} pages", "正在导出图片……": "Exporting pictures…",
-    "“文件 → 导出图片”是一页一张图片，可以直接发到聊天里。": "“File → Export pictures” makes one picture per page, ready to send in a chat.",
+    "“导出 → 五线谱图片”是一页一张图片，可以直接发到聊天里。": "“Export → Score pictures” makes one picture per page, ready to send in a chat.",
     "钢琴缩谱": "Piano reduction", "加一行钢琴缩谱（排练时弹）": "Add a piano reduction (for rehearsals)", "谱子里没有人声，没有可以缩的": "There are no voices to reduce",
     "钢琴缩谱加在最下面了，现在是静音的，想听就点掉它的 M。要单独印，用“抽出声部，做成分谱”": "The piano reduction is at the bottom. It is muted; click its M to hear it. To print it alone, use “Extract parts”",
     "。有 {count} 个小节节奏太复杂，只写了一部分音": ". In {count} bars the rhythm is too complex, so some notes were left out",
@@ -311,15 +311,15 @@ ENGLISH = {
     "翻页": "Turning pages",
     "“视图 → 横着一页一页翻”（F8）：纸从左往右摆，一次看见整页，窗口够宽就并排放两页。播放到下一页会自己翻过去；自己翻用 PageUp、PageDown 或滚轮。再选一次就回到从上往下。":
         "View → Pages side by side (F8) lays the pages from left to right and shows whole pages, two at a time when the window is wide enough. They turn by themselves during playback; turn them yourself with Page Up, Page Down or the wheel. Choose it again to go back to one page below the other.",
-    "合唱排练": "Rehearsal", "合唱排练（选自己的声部）…": "Rehearsal (choose your part)…", "排练": "Rehearse", "我是": "I sing", "还没选": "Not chosen yet",
+    "合唱排练": "Rehearsal", "合唱排练和跟唱打分…": "Rehearse and sing along…", "排练": "Rehearse", "我是": "I sing", "还没选": "Not chosen yet",
     "别的声部多响": "Other parts", "放多快": "Speed", "播放以前给起音": "Give the starting notes", "结束排练": "End rehearsal",
     "播放以前会先给每个声部的第一个音": "Every part's first note will be given before playback", "不再给起音": "Starting notes are off",
     "自己的声部突出来了，别的声部轻一些": "Your part stands out and the others are quieter", "所有声部恢复原样": "All parts are back to normal",
     "合唱排练：选自己的声部，它会突出来，别的变淡变轻；还可以放慢、循环、给起音": "Rehearsal: choose your part and it stands out while the others fade; also slow down, loop and get the starting note",
     "要循环几小节：先在谱子上点第一个音，按住 Shift 点最后一个音，再勾上“循环”。这里的设置只影响看和听，不改谱子。":
         "To loop a few bars, click the first note in the score, Shift-click the last one, then tick the loop box. Nothing here changes the score, only what you see and hear.",
-    "点工具栏右边的“排练”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡，播放时也变轻。别的声部多响可以拖着调。":
-        "Click Rehearse at the right of the toolbar and choose your part, for example Bass. It gets a light blue band in the score; the other parts fade and are quieter during playback. A slider sets how loud they are.",
+    "点工具栏右边的“排练”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡。播放时可以突出自己的声部，只听自己的，或者不放自己的，自己来唱。":
+        "Click Rehearse at the right of the toolbar and choose your part, for example Bass. It gets a light blue band in the score; the other parts fade. Playback can make your part louder, play only your part, or leave it out so that you sing it yourself.",
     "同一个小窗口里可以放慢（音高不变）、循环选中的几小节、播放以前给起音（从低到高，选了自己的声部就只给自己的）、打节拍、横着翻页。这些都不改谱子，也不进导出的音频。":
         "The same window slows playback down without changing the pitch, loops the selected bars, gives the starting notes (low to high, or only yours once you chose a part), turns on the metronome and lays the pages side by side. None of this changes the score or the exported audio.",
     "比上面的{name}还高（{own} 和 {other}），两个声部交叉了": "higher than the {name} above it ({own} against {other}): the parts cross",
@@ -352,9 +352,9 @@ ENGLISH = {
     "这份谱子没有人声，没有简谱可以看": "This score has no voices, so there is no numbered notation to show",
     "男声实际低八度": "Men sound an octave lower",
     "点一个音，就从那里开始放；改谱子请回到五线谱，这里会跟着变": "Click a note to play from there. Edit in the staff view, and this page follows",
-    "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 导出简谱”存成 PDF 或图片。":
-        "Choose Numbers at the top left to see the voices in numbered notation (jianpu), without the piano. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores. Click a note to play from there, and hold Ctrl with the wheel to zoom. Edit in the staff view and this page follows. Export → Export numbered notation saves a PDF or pictures.",
-    "跟唱打分": "Sing along", "跟唱打分（用麦克风）…": "Sing along and get a score (microphone)…",
+    "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 简谱 PDF”或“简谱图片”可以存下来。":
+        "Choose Numbers at the top left to see the voices in numbered notation (jianpu), without the piano. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores. Click a note to play from there, and hold Ctrl with the wheel to zoom. Edit in the staff view and this page follows. Export → Numbers PDF or Numbers pictures saves it.",
+    "跟唱打分": "Sing along", 
     "这份谱子没有人声": "This score has no voices",
     "我唱": "I sing", "麦克风": "Microphone", "电脑默认的": "System default", "我的声部也小声放出来": "Also play my part softly",
     "请戴耳机，不然麦克风会把伴奏也听进去。唱高或唱低一个八度都可以。声音只用来听音高，不会录下来，也不会上传。":
@@ -369,8 +369,11 @@ ENGLISH = {
     "整体偏高 {cents} 音分（100 音分是一个半音）": "Sharp overall by {cents} cents (100 cents are a semitone)",
     "整体偏低 {cents} 音分（100 音分是一个半音）": "Flat overall by {cents} cents (100 cents are a semitone)",
     "先练这几个地方（点一下就翻过去）：": "Practise these first (click to go there):",
-    "“播放 → 跟唱打分”：戴上耳机，选自己的声部，跟着别的声部唱。谱子上绿点是准，▲ 是偏高，▼ 是偏低，叉是唱成了别的音，空心的圈是没唱到。停下来就有分数，还会列出最该练的几小节。声音只用来听音高，不录下来，也不上传。":
-        "Play → Sing along: put on headphones, choose your part and sing with the others. On the score a green dot is in tune, ▲ is sharp, ▼ is flat, a cross is a wrong note and an empty circle was not sung. Stop to get a score and the bars to practise first. The sound is only used to find the pitch. It is not recorded or uploaded.",
+    "跟唱打分也在这个窗口里：戴上耳机，选自己的声部，点“开始跟唱”，跟着别的声部唱。要唱的音一格一格走过来，自己唱的画成一条线。谱子上绿点是准，▲ 是偏高，▼ 是偏低，叉是唱成了别的音，空心的圈是没唱到。停下来就有分数，还会列出最该练的几小节。声音只用来听音高，不录下来，也不上传。":
+        "Sing along is in the same window: put on headphones, choose your part, press Start and sing with the others. The notes to sing move towards you and your voice is drawn as a line. On the score a green dot is in tune, ▲ is sharp, ▼ is flat, a cross is a wrong note and an empty circle was not sung. Stop to get a score and the bars to practise first. The sound is only used to find the pitch. It is not recorded or uploaded.",
+    "先在上面选你唱哪个声部": "First choose your part above", "每个音都准！": "Every note was in tune!", "小声放我的声部": "Play my part softly", "我的声部": "My part",
+    "整体偏高 {cents} 音分": "Sharp overall by {cents} cents", "整体偏低 {cents} 音分": "Flat overall by {cents} cents",
+    "谱子上只看我的声部": "Show only my part", "横着一页一页翻": "Pages side by side",
     "自动配和声": "Harmonize", "自动配和声（从旋律写成四部）…": "Harmonize a melody (four parts)…",
     "旋律在": "Melody in", "别的声部": "Other parts", "写出来": "Write",
     "和旋律一起唱歌词（四部合唱）": "Sing the words with the melody (chorale)", "唱长音铺在下面（呜——）": "Hold long notes underneath (ooh)",
@@ -503,7 +506,7 @@ ENGLISH = {
     "谱子已经在看 PDF 的软件里打开了，一共 {count} 页，在那里按 {keys} 打印": "The score is open in your PDF viewer, {count} pages. Press {keys} there to print",
     "念白 ×": "Spoken ×",
     "把选中的小节复制成图片": "Copy the selected bars as a picture",
-    "选得太长了，请用“导出图片”": "the selection is too long. Use Export pictures instead",
+    "选得太长了，请用“导出 → 五线谱图片”": "the selection is too long. Use Export → Score pictures instead",
     "正在做图片……": "Making the picture…",
     "图片没有复制成：{reason}": "The picture could not be copied: {reason}",
     "复制成图片了，到聊天或文档里按 {keys} 贴上": "Copied as a picture. Press {keys} in a chat or a document to paste it",
@@ -532,6 +535,26 @@ ENGLISH = {
     "声音和练唱": "Sound and practice",
     "印出来或者发图片": "Print and pictures",
     "给别的软件": "For other programs",
+    "五线谱 PDF": "Score PDF", "和窗口里看到的一样，可以打印": "Looks like the pages in the window; print it if you like",
+    "五线谱图片": "Score pictures", "PNG，一页一张，可以直接发到聊天里": "PNG, one per page, ready for a chat", "打印": "Print", "在看 PDF 的软件里选打印机": "Pick the printer in your PDF viewer",
+    "简谱 PDF": "Numbers PDF", "人声排成简谱，可以打印": "The voices in numbered notation, ready to print", "简谱图片": "Numbers pictures",
+    "给团员练唱": "For your singers to practise", "音频文件": "Sound files", "一个文件，用浏览器打开就能练，还能打分": "One file that opens in a browser, with scoring",
+    "每个声部一个 MP3 和一份 PDF": "An MP3 and a PDF for every part", "谱子跟着歌声走，MP4": "The score follows the singing, MP4",
+    "音频": "Audio", "MP3 或 WAV：总混音、单个声部、练唱音轨": "MP3 or WAV: full mix, single parts, practice tracks", "要先演唱：点左下角的“开始演唱”": "Sing first: press Sing at the bottom left",
+    "给 MuseScore 这些打谱软件": "For MuseScore and other notation programs", "MIDI（全部声部）": "MIDI (all parts)", "给 DAW，有速度、力度和歌词": "For a DAW, with tempo, loudness and lyrics",
+    "MIDI（只有钢琴）": "MIDI (piano only)", "给钢琴软件": "For piano software", "导出…": "Export…",
+    "正在导出，做好了会告诉你。": "Exporting. You will be told when it is done.", "停止导出": "Stop exporting", "导出好了": "Exported", "导出好了，{about}": "Exported, {about}", "一共 {count} 页": "{count} pages",
+    "……一共 {count} 个文件": "… {count} files in all", "在这个文件夹里：": "In this folder:", "在文件夹里看": "Show in folder", "打开": "Open",
+    "它在文件夹里是浏览器的图标，双击就用浏览器打开。把这一个文件发给团员就行。": "In the folder it has the icon of your browser. Double-click it to open it in the browser. Send your singers this one file.",
+    "让团员自己选（发给所有人）": "Let the singers choose (one file for everybody)", "打开的时候先选好": "Already chosen when it opens",
+    "存成一个网页文件，所有声部都在里面。团员用浏览器打开，选自己的声部，跟着唱，还能打分。":
+        "Saves one web page file with every part in it. Singers open it in a browser, choose their part, sing along and get a score.",
+    "还有声部没唱好，网页里那些地方是简单音色。想要真唱，先点“开始演唱”。": "Some parts have not been sung yet and will be plain tones on the page. For real singing, press Sing first.",
+    "分声部的地方我唱": "Where my part divides, I sing", "都要": "Both", "正在听……唱高或唱低一个八度都可以。": "Listening… An octave higher or lower is fine.",
+    "请戴耳机，不然麦克风会把伴奏也听进去。声音只用来听音高，不会录下来，也不会上传。": "Please wear headphones, or the microphone hears the music too. The sound is only used to find the pitch. It is never recorded or uploaded.",
+    "请允许使用麦克风。": "Please allow the microphone.", "没有拿到麦克风。请在浏览器问的时候点“允许”，也看看麦克风插好没有。": "The microphone could not be used. Choose Allow when the browser asks, and check that it is plugged in.",
+    "这个浏览器不让网页用麦克风。请在电脑上用 Chrome 或 Edge 打开这个文件。": "This browser does not let the page use the microphone. Open the file in Chrome or Edge on a computer.",
+    "分": "points",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
@@ -883,8 +906,8 @@ ENGLISH = {
         "This score contains invalid data and cannot be read. Open it in MuseScore, export it as MusicXML again and retry.\n({reason})",
     "这个工程文件打不开，可能已经损坏。": "This project file cannot be opened. It may be damaged.",
     "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。": "Ctrl+S saves a project file (.choir) with the score, volumes, dynamics and singer counts, so you can carry on next time.",
-    "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”；要给 DAW 或者钢琴软件用，选“导出 MIDI”。":
-        "To open the score in MuseScore, use “Export MusicXML” in the File menu. For a DAW or piano software, choose “Export MIDI”.",
+    "要在 MuseScore 里打开，选“导出 → MusicXML”；要给 DAW 或者钢琴软件用，选“导出 → MIDI”。":
+        "To open the score in MuseScore, choose “Export → MusicXML”. For a DAW or piano software, choose “Export → MIDI”.",
     # 改谱子
     "请先点选一个音符": "Please select a note first",
     "请先点选一个音符或休止符": "Please select a note or rest first",
@@ -920,7 +943,7 @@ ENGLISH = {
     "纸张和 PDF": "Paper and PDF",
     "“谱子”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。":
         "Score → Page setup: choose the paper (A4, A3, Letter and so on, or your own size), portrait or landscape, and the staff size.",
-    "“导出 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。": "Export PDF (Ctrl+P) saves a file you can print. Every page looks as it does in the window.",
+    "“导出 → 五线谱 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。": "Export → Score PDF (Ctrl+P) saves a file you can print. Every page looks as it does in the window.",
     "选音": "Selecting",
     "点一个音，按住 Shift 再点另一个，中间的就都选中了；也可以按住 Shift 再按左右方向键。按住 Ctrl 点，是一个一个加上或者去掉。":
         "Click a note, then Shift-click another: everything in between is selected. Shift with the left and right arrows works too. Ctrl-click adds or removes one note at a time.",
