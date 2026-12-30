@@ -60,6 +60,13 @@ footer #lane { margin: 0 0 8px; height: min(150px, 22vh) }
 @media (max-height: 480px) { footer #lane { flex: 1 1 100%; height: 90px; margin: 0 } }
 button:disabled { opacity: .45; cursor: default }
 #sing .hint { margin: 10px 0 0; font-size: 13px }
+#sing h2, #invite h2 { font-size: 17px; margin: 0; flex: 1 }
+#invite { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; background: var(--card); border: 2px solid var(--accent); border-radius: 12px; padding: 12px 16px; margin-top: 14px }
+#invite svg { width: 34px; height: 34px; flex: none; padding: 7px; border-radius: 50%; background: var(--accent); fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round }
+#invite div { flex: 1 1 200px; min-width: 0 }
+#invite p { margin: 2px 0 0; font-size: 14px; color: var(--soft) }
+#scorer { background: var(--accent); color: #fff; font-weight: 600 }
+#pick { flex: 1 1 100% !important }
 #start { background: var(--accent); color: #fff; font-weight: 600 }
 #result { display: flex; gap: 22px; align-items: center; margin-top: 14px; flex-wrap: wrap }
 #ring { width: 116px; height: 116px; flex: none }
@@ -81,7 +88,14 @@ button:disabled { opacity: .45; cursor: default }
   <div class="row" id="who"></div>
   <div class="row" id="which" style="margin-top:8px" hidden></div>
   <div class="row" id="how" style="margin-top:8px" hidden></div>
+  <section id="invite">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="2" width="7" height="12" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8.5 22h7"/></svg>
+    <div><h2></h2><p id="offer"></p></div>
+    <button id="scorer"></button>
+    <div class="row" id="pick" hidden></div>
+  </section>
   <section id="sing" hidden>
+    <div class="row" style="margin-bottom:10px"><h2></h2><button id="leave"></button></div>
     <div class="row"><button id="start" disabled></button><button id="again"></button><label class="push"><input id="guide" type="checkbox"> <span id="guideword"></span></label></div>
     <canvas id="lane"></canvas>
     <div id="result" hidden></div>
@@ -207,8 +221,20 @@ $("who").append(some);
 [null, ...singers].forEach(k => $("who").append(make("button", { className: "one", textContent: k === null ? "" : D.parts[k].name, onclick: () => choose(k) })));
 modes.forEach(x => $("how").append(make("button", { className: "one", onclick: () => { mode = x; press($("how"), modes.indexOf(x)); mix(); } })));
 const crop = make("input", { type: "checkbox", id: "crop", checked: true, onchange: () => { wanted = crop.checked; paint(); } }), cropword = make("span");
-const pitcher = make("button", { onclick: first_note }), scorer = make("button", { id: "scorer", onclick: () => { $("sing").hidden = !$("sing").hidden; if ($("sing").hidden) finish(); else prepare(); mix(); lane(); } });
-$("how").append(make("label", {}, crop, cropword), pitcher, scorer);
+const pitcher = make("button", { onclick: first_note });
+$("how").append(make("label", {}, crop, cropword), pitcher);
+// 跟唱打分：没选声部也看得见，点了再请他选
+singers.forEach(k => $("pick").append(make("button", { textContent: D.parts[k].name, onclick: () => { choose(k); score(true); } })));
+$("invite").hidden = !singers.length;
+$("scorer").onclick = () => { if (me !== null) score(true); else if (singers.length === 1) { choose(singers[0]); score(true); } else { $("pick").hidden = false; $("scorer").hidden = true; offer(); $("pick").querySelector("button").focus(); } };
+$("leave").onclick = () => score(false);
+function score(open) {
+  $("sing").hidden = !open; $("invite").hidden = open;
+  if (open) prepare(); else finish();
+  offer(); mix(); lane();
+  if (open) $("sing").scrollIntoView({ block: "nearest" });
+}
+function offer() { $("offer").textContent = $("pick").hidden ? W.offer : W.whose; }
 press($("how"), 0);
 
 function choose(k, line = null) {
@@ -216,7 +242,8 @@ function choose(k, line = null) {
   me = k; which = line;
   const sounds = k === null ? [] : D.parts[k].sounds;
   $("how").hidden = k === null; $("which").hidden = sounds.length < 2;
-  if (k === null) $("sing").hidden = true;
+  if (k === null) { $("sing").hidden = true; $("invite").hidden = !singers.length; }
+  $("pick").hidden = true; $("scorer").hidden = false; offer();
   $("which").replaceChildren(make("b", { textContent: W.divided }), ...sounds.map((x, i) => make("button", { className: "one", textContent: D.sounds[x].name, onclick: () => choose(k, i) })),
     make("button", { className: "one", textContent: W.both, onclick: () => choose(k) }));
   press($("which"), line === null ? sounds.length : line);
@@ -228,7 +255,6 @@ function choose(k, line = null) {
 function mix() {
   const own = mine();
   $("how").querySelectorAll("button.one").forEach(x => x.disabled = !$("sing").hidden);
-  scorer.setAttribute("aria-pressed", !$("sing").hidden);
   D.sounds.forEach((x, k) => volumes[k] = me === null ? 1 : !$("sing").hidden ? (own.includes(k) ? ($("guide").checked ? .3 : 0) : 1) :
     own.includes(k) ? (mode === "without" ? 0 : 1) : mode === "only" ? 0 : mode === "without" ? 1 : x.piano ? .4 : .25);
   sliders.forEach((show, k) => show(own.includes(k)));
@@ -490,7 +516,7 @@ function prepare() {                         // 打开评分：一个人只能�
   $("result").hidden = true; state = "idle"; tell();
 }
 function clear() { results = []; $("result").hidden = true; marks(); }
-function tell(words) { $("singhint").textContent = words || (state === "listening" ? W.listening : W.earphones); $("start").textContent = ear ? W.stop : W.start; $("start").classList.toggle("on", !!ear); }
+function tell(words) { $("singhint").textContent = words || (state === "listening" ? W.listening : navigator.mediaDevices ? W.earphones : W.nomic); $("start").textContent = ear ? W.stop : W.start; $("start").classList.toggle("on", !!ear); }
 async function start(from) {
   if (ear || !sounds.length || me === null) return;
   if (playing) await toggle(false);
@@ -613,7 +639,7 @@ function speak() {
   $("seek").setAttribute("aria-label", W.play); $("speed").setAttribute("aria-label", W.speed);
   some.textContent = W.choose; $("who").querySelector("button").textContent = W.all;
   modes.forEach((x, k) => $("how").querySelectorAll("button.one")[k].textContent = W[x]);
-  cropword.textContent = W.crop; pitcher.textContent = W.pitch; scorer.textContent = W.sing; $("guideword").textContent = W.guide; $("again").textContent = W.again;
+  cropword.textContent = W.crop; pitcher.textContent = W.pitch; document.querySelectorAll("#sing h2, #invite h2").forEach(x => x.textContent = W.sing); $("scorer").textContent = W.trying; $("leave").textContent = W.leave; offer(); $("guideword").textContent = W.guide; $("again").textContent = W.again;
   if (me !== null && !$("which").hidden) { $("which").querySelector("b").textContent = W.divided; $("which").lastChild.textContent = W.both; }
   const [before, middle, after] = W.bar.split(/\{[ab]\}/);
   $("range").replaceChildren(before, first, middle, last, after);
@@ -633,7 +659,7 @@ async function open() {
     made.push(small);
   }
   sounds = made; $("play").disabled = $("start").disabled = false;
-  told = () => W.hint + (apple ? " " + W.silent : ""); news();
+  told = () => W.hint + (matchMedia("(hover: none)").matches ? "" : " " + W.keys) + (apple ? " " + W.silent : ""); news();
 }
 let before = null;
 try { before = localStorage.getItem("part " + D.title); } catch (e) {}

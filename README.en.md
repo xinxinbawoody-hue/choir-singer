@@ -76,7 +76,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Write the dynamics once: select the passage, then Notes → Copy these dynamics to the other voices.
 - The transpose window works out the key that is easiest for all voices to reach.
 - Sight-singing: View → Show solfège under the notes writes movable-do syllables under every voice, in PDFs too.
-- When a score has many parts, View → Show only some parts puts the others away; Rehearse can show only
+- When a score has many parts, View → Show only some parts puts the others away; Rehearse & score can show only
 - In scores that also have SA or TB staves, staves that are empty for a whole line are hidden; View → Hide empty staves switches this. To hide a part yourself, right-click one of its notes; View → Show only some parts brings it back.
   your part and the piano. The parts put away are still sung and exported.
 - View → Courtesy accidentals writes a bracketed reminder where a note changed in the bar before goes back.
@@ -95,7 +95,7 @@ Changes are played at once with a simple sound. A second or two after you stop w
 
 ## Rehearsing
 
-- **Rehearse** in the toolbar: choose your part. It stands out on the score while the others fade. Playback can make it louder, play only your part, or leave it out so that you sing it. You can slow down, loop some bars and hear the starting notes first.
+- **Rehearse & score** in the toolbar: choose your part. It stands out on the score while the others fade. Playback can make it louder, play only your part, or leave it out so that you sing it. You can slow down, loop some bars and hear the starting notes first.
 - **Sing along** (in the same window): put on headphones, press Start and sing your part with the others. The notes to sing move towards you and your voice is drawn as a line. The score shows which notes were in tune, sharp or flat, and you get a score and the bars to practise first. The sound is only used to find the pitch; it is not recorded or uploaded.
 - **Practice pack** (Export): one MP3 and one PDF per part, with that part standing out.
 - **Practice web page** (Export): one HTML file to send to your singers. They need no app: in a browser they choose

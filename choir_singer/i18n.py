@@ -311,15 +311,15 @@ ENGLISH = {
     "翻页": "Turning pages",
     "“视图 → 横着一页一页翻”（F8）：纸从左往右摆，一次看见整页，窗口够宽就并排放两页。播放到下一页会自己翻过去；自己翻用 PageUp、PageDown 或滚轮。再选一次就回到从上往下。":
         "View → Pages side by side (F8) lays the pages from left to right and shows whole pages, two at a time when the window is wide enough. They turn by themselves during playback; turn them yourself with Page Up, Page Down or the wheel. Choose it again to go back to one page below the other.",
-    "合唱排练": "Rehearsal", "合唱排练和跟唱打分…": "Rehearse and sing along…", "排练": "Rehearse", "我是": "I sing", "还没选": "Not chosen yet",
+    "合唱排练": "Rehearsal", "合唱排练和跟唱打分…": "Rehearse and sing along…", "排练和打分": "Rehearse & score", "我是": "I sing", "还没选": "Not chosen yet",
     "别的声部多响": "Other parts", "放多快": "Speed", "播放以前给起音": "Give the starting notes", "结束排练": "End rehearsal",
     "播放以前会先给每个声部的第一个音": "Every part's first note will be given before playback", "不再给起音": "Starting notes are off",
     "自己的声部突出来了，别的声部轻一些": "Your part stands out and the others are quieter", "所有声部恢复原样": "All parts are back to normal",
-    "合唱排练：选自己的声部，它会突出来，别的变淡变轻；还可以放慢、循环、给起音": "Rehearsal: choose your part and it stands out while the others fade; also slow down, loop and get the starting note",
+    "合唱排练：选自己的声部，它会突出来，别的变淡变轻；还可以放慢、循环、给起音。戴上耳机跟着唱，能给每个音打分": "Rehearsal: choose your part and it stands out while the others fade; also slow down, loop and get the starting note. Put on headphones and sing along to have every note scored",
     "要循环几小节：先在谱子上点第一个音，按住 Shift 点最后一个音，再勾上“循环”。这里的设置只影响看和听，不改谱子。":
         "To loop a few bars, click the first note in the score, Shift-click the last one, then tick the loop box. Nothing here changes the score, only what you see and hear.",
-    "点工具栏右边的“排练”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡。播放时可以突出自己的声部，只听自己的，或者不放自己的，自己来唱。":
-        "Click Rehearse at the right of the toolbar and choose your part, for example Bass. It gets a light blue band in the score; the other parts fade. Playback can make your part louder, play only your part, or leave it out so that you sing it yourself.",
+    "点工具栏右边的“排练和打分”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡。播放时可以突出自己的声部，只听自己的，或者不放自己的，自己来唱。":
+        "Click Rehearse & score at the right of the toolbar and choose your part, for example Bass. It gets a light blue band in the score; the other parts fade. Playback can make your part louder, play only your part, or leave it out so that you sing it yourself.",
     "同一个小窗口里可以放慢（音高不变）、循环选中的几小节、播放以前给起音（从低到高，选了自己的声部就只给自己的）、打节拍、横着翻页。这些都不改谱子，也不进导出的音频。":
         "The same window slows playback down without changing the pitch, loops the selected bars, gives the starting notes (low to high, or only yours once you chose a part), turns on the metronome and lays the pages side by side. None of this changes the score or the exported audio.",
     "比上面的{name}还高（{own} 和 {other}），两个声部交叉了": "higher than the {name} above it ({own} against {other}): the parts cross",
@@ -354,7 +354,7 @@ ENGLISH = {
     "点一个音，就从那里开始放；改谱子请回到五线谱，这里会跟着变": "Click a note to play from there. Edit in the staff view, and this page follows",
     "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 简谱 PDF”或“简谱图片”可以存下来。":
         "Choose Numbers at the top left to see the voices in numbered notation (jianpu), without the piano. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores. Click a note to play from there, and hold Ctrl with the wheel to zoom. Edit in the staff view and this page follows. Export → Numbers PDF or Numbers pictures saves it.",
-    "跟唱打分": "Sing along",
+    "跟唱打分": "Sing along & score",
     "这份谱子没有人声": "This score has no voices",
     "我唱": "I sing", "麦克风": "Microphone", "电脑默认的": "System default", "我的声部也小声放出来": "Also play my part softly",
     "请戴耳机，不然麦克风会把伴奏也听进去。唱高或唱低一个八度都可以。声音只用来听音高，不会录下来，也不会上传。":
@@ -526,7 +526,8 @@ ENGLISH = {
     "第 {a} 到 {b} 小节": "bars {a} to {b}",
     "只看我的谱子": "Show only my staff",
     "声音打不开。请换一个浏览器试试，最好是 Chrome、Edge 或 Safari。": "The sound could not be opened. Please try another browser, such as Chrome, Edge or Safari.",
-    "点谱子上的任何地方，就从那里开始唱。空格键是播放和暂停。": "Click anywhere in the score to go there. The space bar plays and pauses.",
+    "点谱子上的任何地方，就从那里开始唱。": "Tap anywhere in the score to go there.", "空格键是播放和暂停。": "The space bar plays and pauses.",
+    "跟着唱，用麦克风听你每个音准不准，唱完有分数。": "Sing with the choir: the microphone checks every note, and you get a score at the end.", "你唱哪个声部？": "Which part do you sing?", "试一试": "Try it",
     "iPhone 没有声音的话，看看侧面的静音开关。": "No sound on an iPhone? Check the silent switch on its side.",
     "循环": "Repeat",
     "有的声部声音还没准备好，请过几秒再导出": "Some parts are still being prepared. Please export again in a few seconds",
@@ -551,7 +552,7 @@ ENGLISH = {
     "分声部的地方我唱": "Where my part divides, I sing", "都要": "Both", "正在听……唱高或唱低一个八度都可以。": "Listening… An octave higher or lower is fine.",
     "请戴耳机，不然麦克风会把伴奏也听进去。声音只用来听音高，不会录下来，也不会上传。": "Please wear headphones, or the microphone hears the music too. The sound is only used to find the pitch. It is never recorded or uploaded.",
     "请允许使用麦克风。": "Please allow the microphone.", "没有拿到麦克风。请在浏览器问的时候点“允许”，也看看麦克风插好没有。": "The microphone could not be used. Choose Allow when the browser asks, and check that it is plugged in.",
-    "这个浏览器不让网页用麦克风。请在电脑上用 Chrome 或 Edge 打开这个文件。": "This browser does not let the page use the microphone. Open the file in Chrome or Edge on a computer.",
+    "这个浏览器不让网页用麦克风，所以打不了分，别的都能用。请在电脑上用 Chrome 或 Edge 打开这个文件。": "This browser does not let the page use the microphone, so there is no score; everything else works. Open the file in Chrome or Edge on a computer.",
     "分": "points",
     "几个声部写在同一行的谱子（SA 一行、TB 一行）直接就能唱：高的音给 S，低的给 A，只有一个音时两边都唱，写着休止符的那一边不唱。谱子里另外有 Soprano、Alto 几行的，换到 SA 那一行时还是同样的人接着唱，人数和声音不用另外调。认的是声部的名字，例如 SA、S/A、TB、Tenor 1/2。":
         "Scores with several parts on one staff (SA on one, TB on the other) can be sung as they are: the upper note goes to S, the lower one to A, a single note is sung by both, and a part with a rest stays silent. If the score also has Soprano and Alto staves, the same singers go on when the music moves to the SA staff, with the same head-count and voice. The app goes by the part's name, such as SA, S/A, TB or Tenor 1/2.",
@@ -577,6 +578,7 @@ ENGLISH = {
     "没写歌词的音，软件会猜：别的声部在唱 doo 就跟着唱 doo，节奏一样的声部写着词就借过来。猜的字是斜的小字，只是唱，不改谱子。写上歌词就用你写的；全部不要，点“歌词 → 没写歌词的音自动猜”；想留下来改，点“把猜的歌词写进谱子”。": "Notes without lyrics are guessed: they join in when another part sings doo, and borrow the words of a part with the same rhythm. Guessed words are small and slanted; they are only sung, the score is unchanged. Write your own to replace them, switch them off with Lyrics → Guess words for notes without lyrics, or keep them with Write the guessed words into the score.",
     "连音线和延音线也能用鼠标挪：点一下线，拖中间整条动，拖两头的点只动一头，拖弧顶的点改弯度。按 X 翻到另一边，双击放回自动的位置，按 Delete 删掉。": "Slurs and ties can be moved with the mouse: click one, then drag it whole, drag an end, or drag the dot on top to bend it. X flips it to the other side, a double-click puts it back, Delete removes it.",
     "SA、TB 另外写在一行的谱子，每一行里整条都空着的谱表会自己收起来，“视图 → 收起空着的谱表”可以开关。要自己收起一个声部，在它的音上点右键；要再打开，点“视图 → 只看几个声部”。": "In scores that also have SA or TB staves, staves that are empty for a whole line are hidden; View → Hide empty staves switches this. To hide a part yourself, right-click one of its notes; View → Show only some parts brings it back.",
+    "关闭": "Close",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
