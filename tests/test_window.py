@@ -606,6 +606,22 @@ class WindowTest(unittest.TestCase):
         app.staff.repeat()
         self.assertIn(t("请先点选一个音符或休止符"), app.status.cget("text"))
 
+    def test_tall_menus_are_folded(self):
+        """窗口矮的时候，长菜单分成几栏，一项也不少，点的地方也对。"""
+        from choir_singer import menus
+        items = dict(menus._contents(self.app))[t("谱子")]
+        menu = popup.Popup(self.app)
+        self.addCleanup(lambda: menu.winfo_exists() and menu.destroy())
+        menu.rows(items)
+        before = [spot[1:] for spot in menu.spots]
+        menu.fold(400)
+        self.assertLessEqual(int(menu.board.cget("height")), 400)
+        self.assertEqual([spot[1:] for spot in menu.spots], before)
+        for k, (box, *_) in enumerate(menu.spots):
+            self.assertEqual([round(x) for x in menu.board.coords(f"box{k}")], [round(x) for x in box])
+            self.assertEqual(menu._spot((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), k)
+        popup.close(self.app)
+
     def test_midi_keyboard(self):
         """弹 MIDI 键盘：选中休止符，一个键写一个音，一起按的是和弦；选中的是音符，就改它的高低。"""
         app, staff, document = self.app, self.app.staff, self.app.document
