@@ -29,7 +29,14 @@ SUNG = {"live": "l ih v", "lives": "l ih v z", "wind": "w ih n d", "tear": "t ih
         "wound": "w uw n d", "wounds": "w uw n d z", "use": "y uw z", "close": "k l ow s", "bow": "b ow", "bass": "b ey s",
         "dost": "d ah s t", "doth": "d ah th", "content": "k ax n t eh n t", "cause": "k ao z", "excuse": "ih k s k y uw z",
         "oo": "uw", "ba": "b aa", "fa": "f aa", "pah": "p aa", "dah": "d aa", "lah": "l aa", "moh": "m ow", "noo": "n uw", "tum": "t ah m", "pum": "p ah m",
-        "zum": "z ah m", "dn": "d ax n", "dm": "d ax m", "doowop": "d uw w aa p", "shooby": "sh uw b iy", "uhhuh": "ah hh ah"}
+        "zum": "z ah m", "dn": "d ax n", "dm": "d ax m", "doowop": "d uw w aa p", "shooby": "sh uw b iy", "uhhuh": "ah hh ah",
+        "lovin'": "l ah v ih n", "lovin": "l ah v ih n", "outta": "aw t ax", "'gainst": "g eh n s t", "gainst": "g eh n s t", "jesu": "y ey z uw", "excelsis": "eh k sh eh l s ih s", "deo": "d ey ow",
+        "seraphim": "s eh r ax f ih m", "cherubim": "ch eh r ax b ih m", "immanuel": "ih m ae n y uw ax l", "alleluya": "ae l ax l uw y ax", "hallelu": "hh ae l ax l uw", "hosannas": "hh ow z ae n ax z",
+        "caroling": "k eh r ax l ih ng", "carolling": "k eh r ax l ih ng", "wassail": "w aa s ax l", "wassailing": "w aa s ax l ih ng", "sion": "z ay ax n", "gethsemane": "g eh th s eh m ax n iy",
+        "verily": "v eh r ax l iy", "erelong": "eh r l ao ng", "swaddling": "s w aa d l ih ng", "syne": "z ay n", "kith": "k ih th", "laddie": "l ae d iy", "laddies": "l ae d iy z", "figgy": "f ih g iy",
+        "lullabye": "l ah l ax b ay", "balulalow": "b ax l uw l ax l ow", "lully": "l ah l iy", "lomond": "l ow m ax n d", "kum": "k uw m", "kumbaya": "k uw m b ay aa", "dontcha": "d ow n ch ax",
+        "siyahamba": "s iy aa hh aa m b aa", "e'en": "iy n", "ta'en": "t ey n", "o'": "ax", "ye'll": "y iy l", "ye're": "y iy r", "ye've": "y iy v", "thou'rt": "dh aw r t", "thou'lt": "dh aw l t",
+        "'twere": "t w er", "'twould": "t w uh d", "'twas": "t w ah z", "oohwee": "uw w iy"}
 # 没有意思、只是跟着哼的音节。连着写的时候（ooh-ooh、la-la-la）一个一个地读，不能拼成一个词
 VOCAL = {piece: sound.split() for pieces, sound in (
     ("ooh oo oooh ooo", "uw"), ("oh ohh o", "ow"), ("ah ahh aah a", "aa"), ("uh", "ah"), ("eh", "eh"), ("ey ay ayy", "ey"), ("ee", "iy"), ("eah", "ae"),
@@ -337,6 +344,8 @@ AFTER = "in on of to by with at from unto upon for fore after soever".split()
 def _derived(key):
     """老式英文和合起来的词，词典里没有，但是照着词典里的词就能读：fadeth 是 fade + eth，perceiv'st 是 perceive + st，whereon 是 where + on。"""
     words, found = english_words(), []
+    if key.startswith("th'") and key[3:] in words:       # th'eternal：the 和后面的元音连成一个音
+        return [["dh"] + words[key[3:]][0]]
     for tail in ("est", "st", "eth"):
         cut = key.removesuffix(tail)
         stem = cut.rstrip("'")
@@ -353,7 +362,7 @@ def _derived(key):
     if not found:
         for i in range(len(key) - 2, 2, -1):
             first, second = key[:i], key[i:]
-            if first in words and second in words and (first in ("where", "there", "here") and second in AFTER or min(len(first), len(second)) >= 4):
+            if first in words and second in words and (first in ("where", "there", "here") and second in AFTER or min(len(first), len(second)) >= (3 if len(key) > 6 else 4)):
                 return [words[first][0] + words[second][0]]
     return found
 
