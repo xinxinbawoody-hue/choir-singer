@@ -25,7 +25,7 @@ def reach(lines, more=0):
     """整首移 more 个半音以后，每条线够不够得着：[(line, 低几个半音, 高几个半音)]，都是 0 就唱得到。认不出是哪个声部的不算。"""
     found = []
     for line in lines:
-        limits, midis = _range(line.whole), [n.midi + more for n in line.notes]
+        limits, midis = _range(line.whole), [n.midi + more for n in line.notes if not n.spoken]
         if limits and midis:
             found.append((line, max(limits[0] - min(midis), 0), max(max(midis) - limits[1], 0)))
     return found
@@ -38,7 +38,7 @@ def best_shift(lines, most=6):
         for line in lines:
             limits = _range(line.whole)
             if limits:
-                for n in line.notes:
+                for n in (n for n in line.notes if not n.spoken):
                     out = max(limits[0] - n.midi - more, n.midi + more - limits[1])
                     beyond += max(out, 0) * (n.end - n.start)
         return round(beyond, 3), abs(more)
@@ -93,7 +93,7 @@ def problems(score, document):
         name = line.whole
         limits, phrase = _range(name), line.notes[0].start
         for before, n, after in zip([None, *line.notes], line.notes, [*line.notes[1:], None]):
-            if limits and not limits[0] <= n.midi <= limits[1]:
+            if limits and not n.spoken and not limits[0] <= n.midi <= limits[1]:
                 beyond.setdefault((name, n.midi > limits[1], limits), {}).setdefault(n.ref, n)      # 反复的地方只算一次
             if before is None or n.start - before.end > .12 or pause(before):
                 phrase = n.start

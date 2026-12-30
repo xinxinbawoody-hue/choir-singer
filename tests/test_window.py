@@ -732,6 +732,16 @@ class WindowTest(unittest.TestCase):
         app.undo(-1)
         self.assertTrue(self.wait(lambda: not staff.busy))
 
+    def test_print(self):
+        """打印：做好 PDF，交给看 PDF 的软件。上次的清掉，正开着的不动。"""
+        app, opened = self.app, []
+        with mock.patch("choir_singer.app.open_path", opened.append):
+            for k in range(2):
+                app.print_score()
+                self.assertTrue(self.wait(lambda: len(opened) > k, 30))
+        self.assertTrue(opened[-1].read_bytes().startswith(b"%PDF"))
+        self.assertEqual(len(list(opened[-1].parent.glob("*.pdf"))), 1)
+
     def test_only_some_parts(self):
         """收起几个声部：谱子上没有它们，选不到也改不到；要去看的时候自己打开。"""
         app, staff, document = self.app, self.app.staff, self.app.document

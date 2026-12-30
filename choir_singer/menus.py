@@ -102,7 +102,7 @@ def exports(app):
     items = [(t("导出音频…") if ready else t("导出音频…（要先演唱）"), "Ctrl+E", app.export_audio if ready and not app.working else None),
              (t("导出练习包（每个声部的 MP3 和 PDF）…"), "", None if app.working else app.export_pack),
              (t("停止做视频"), "", app.stop_export) if app.working and not app.work.singing else (t("导出练习视频（MP4）…"), "", None if app.working else app.export_video),
-             (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("导出图片（PNG）…"), "", app.export_png), (t("导出简谱（PDF 或图片）…"), "", app.export_numbers),
+             (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("打印…"), "", app.print_score), (t("导出图片（PNG）…"), "", app.export_png), (t("导出简谱（PDF 或图片）…"), "", app.export_numbers),
              (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), (t("导出 MIDI（全部声部）…"), "", app.export_midi),
              *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
     return [(name, key, action if action == app.stop_export or not app.blocked else None) for name, key, action in items]

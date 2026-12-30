@@ -1486,6 +1486,18 @@ class Document:
         """给选中的音或休止符加上延长记号，都已经有了就去掉。"""
         return self._sign({id(e.notes[0]): e.notes[0] for e in (self.event(n)[3] for n in names)}.values(), names, "fermata")
 
+    def speak(self, names):
+        """选中的音改成念的（符头画成 ×），都已经是了就改回唱的。"""
+        notes = {id(n): n for name in names for n in self.event(name)[3].notes if n.find("pitch") is not None}.values()
+        if not notes:
+            raise EditError(Text("请先点选一个音符"))
+        on = not all(n.find("notehead") is not None for n in notes)
+        for note in notes:
+            drop(note, "notehead")
+            if on:
+                put(note, "notehead", "x")
+        return names
+
     def roll(self, names):
         """给选中的和弦加上琶音记号，都已经有了就去掉。"""
         chords = [e.notes for e in (self.event(n)[3] for n in names) if len(e.notes) > 1]

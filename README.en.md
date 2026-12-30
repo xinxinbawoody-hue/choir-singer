@@ -54,6 +54,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Score → Check the score lists notes outside a voice's usual range, phrases with no place to breathe, missing lyrics and bars of the wrong length; click one to go there. `Ctrl` + `G` jumps to a bar.
 - Click text on the score, such as dolce, to change or remove it. To add text, click a note and choose Notes → Add text (`Ctrl` + `T`), or use Marks. The singers follow rit., cresc., Andante and the like.
 - For practice, turn on the metronome next to the play buttons, choose Play → Count in one bar before playing, or slow playback down to 50–90% at the same pitch. None of this changes exported audio.
+- File → Print opens the score in your PDF viewer, where you choose the printer.
 - `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore, and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
 
 - Parts can be added, removed, renamed and reordered (Score → Parts). Clefs can change at any bar. `V` switches to the second voice on the same staff.
@@ -79,6 +80,8 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
   Notes → Join or break the beam groups the selected eighth notes; again to separate them.
 - Where the score says Solo one singer sings; at Tutti (or All) everybody joins again. Select some notes and
   choose Marks → One singer: Solo to add it. Set the number of singers of a part to 1 to hear a single voice.
+- Spoken words: select notes and choose Marks → Spoken ×. Notes with × heads are spoken, not sung, also in
+  scores from other programs.
 - Score → Compare with another version lists the bars whose notes, words or dynamics changed. Click one to go there.
 - Write chords on one staff, then choose Notes → Split chords across parts; the highest notes go to the top staff.
 - Score → Harmonize a melody writes alto, tenor and bass under a melody, either with the same words or as long held notes. Chord symbols on the score are followed; without them the chords are guessed from the melody. The result is a draft to edit.

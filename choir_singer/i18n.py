@@ -499,6 +499,10 @@ ENGLISH = {
     "大家一起唱 Tutti": "Everybody: Tutti",
     "几个人唱，从选中的第一个音开始；选中一段再点 Solo，后面会接着写 Tutti。再点一次就去掉":
         "How many sing, from the first selected note. With several notes selected, Solo also writes Tutti after them. Click again to remove it",
+    "打印…": "Print…",
+    "正在准备打印……": "Getting ready to print…",
+    "谱子已经在看 PDF 的软件里打开了，一共 {count} 页，在那里按 {keys} 打印": "The score is open in your PDF viewer, {count} pages. Press {keys} there to print",
+    "念白 ×": "Spoken ×",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

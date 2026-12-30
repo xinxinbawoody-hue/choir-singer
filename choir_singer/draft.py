@@ -48,7 +48,7 @@ def compare(old, new):
 
     def same(a, b, late):
         return (abs(b.start - a.start - late) < 1e-3 and abs(b.end - a.end - late) < 1e-3
-                and (a.midi, a.lyric, a.joined, a.breath, a.glide, a.accent, a.strength, a.solo) == (b.midi, b.lyric, b.joined, b.breath, b.glide, b.accent, b.strength, b.solo))
+                and (a.midi, a.lyric, a.joined, a.breath, a.glide, a.accent, a.strength, a.solo, a.spoken) == (b.midi, b.lyric, b.joined, b.breath, b.glide, b.accent, b.strength, b.solo, b.spoken))
 
     tail, shift = 0, 0.0
     for late in {0.0, new[-1].start - old[-1].start if old and new else 0.0}:
