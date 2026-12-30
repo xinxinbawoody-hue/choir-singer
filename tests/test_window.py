@@ -722,6 +722,40 @@ class WindowTest(unittest.TestCase):
         app.undo(-1)
         self.assertTrue(self.wait(lambda: not staff.busy))
 
+    def test_only_some_parts(self):
+        """收起几个声部：谱子上没有它们，选不到也改不到；要去看的时候自己打开。"""
+        app, staff, document = self.app, self.app.staff, self.app.document
+        self.wait(lambda: not staff.busy)
+        self.addCleanup(lambda: (staff.show_parts(set()), self.wait(lambda: not staff.waiting and not staff.busy, 30)))
+        rows, whole = len(staff.pages[0].systems[0].staves), document.table()
+        text = document.xml.text()
+        staff.show_parts({1, 2})
+        self.assertTrue(self.wait(lambda: not staff.busy and len(staff.pages[0].systems[0].staves) == rows - 2, 30))
+        page = staff.pages[0]
+        self.assertFalse({document.place[n][0] for n in page.spots} & {1, 2})
+        third = [sum(s) / 2 for s in page.systems[0].staves][1]
+        self.assertEqual(staff._staff_at(0, 0, third)[:2], whole[3])
+        staff.select_all()
+        self.assertEqual(staff.block[:2], (0, 0))            # 到收起来的地方为止
+        staff.select_bars((4, 0), (0, 0))
+        self.assertEqual(staff.block[:2], (3, 4))
+        self.assertTrue(staff._tints(0, 0))
+        staff.copy()
+        staff.select_bars((0, 0), (0, 0))
+        staff.paste()                                        # 会盖住看不见的声部
+        self.assertEqual(document.xml.text(), text)
+        hidden = next(n for n in document.notes if document.place[n][0] == 1)
+        shown = next(n for n in document.notes if document.place[n][0] == 0)
+        staff.select([shown, hidden])
+        self.assertEqual(staff.selected, [shown])
+        staff.move(steps=1) if "steps" in staff.app.document.move.__code__.co_varnames else staff.articulate("staccato")
+        self.assertTrue(self.wait(lambda: not staff.busy, 30))
+        self.assertEqual(len(staff.pages[0].systems[0].staves), rows - 2)      # 只重排一行的时候也不出来
+        app.undo(-1)
+        staff.select([hidden], show=True)
+        self.assertFalse(app.work.unseen)
+        self.assertTrue(self.wait(lambda: not staff.busy and len(staff.pages[0].systems[0].staves) == rows, 30))
+
     def test_right_click(self):
         """右键：先选中点的音、小节或记号，再弹出能做什么；点在选中的一段里面，选择不变。"""
         from choir_singer import menus

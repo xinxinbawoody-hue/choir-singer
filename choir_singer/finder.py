@@ -13,7 +13,7 @@ SHOWN = 9                                    # 一次列出几个
 PANEL = ("渐强  ＜", "渐弱  ＞", "加踏板线", "高八度 8va", "低八度 8vb", "渐慢 rit.", "渐快 accel.", "回原速 a tempo", "摇摆 Swing", "断音", "重音", "换气", "延长记号", "琶音（和弦）", "滑音",
          "短倚音", "长倚音", "颤音", "上波音", "下波音", "回音")
 # 别的叫法
-ALSO = {"音符下面写唱名（do re mi）": "solfege solfa 视唱 首调 movable",
+ALSO = {"只看几个声部…": "隐藏声部 藏起来 hide instruments parts visible","音符下面写唱名（do re mi）": "solfege solfa 视唱 首调 movable",
         "滑音": "glissando gliss portamento", "断音": "staccato", "重音": "accent", "延长记号": "fermata", "渐强  ＜": "crescendo hairpin", "渐弱  ＞": "diminuendo decrescendo hairpin",
         "颤音": "trill", "琶音（和弦）": "arpeggio",
         "整首移调（移高或移低）…": "transpose 升调 降调 变调", "分开又合起来的声部（人数怎么分）…": "divisi", "抽出声部，做成分谱…": "extract part 分谱", "移高或移低一个音程…": "transpose 八度 octave",

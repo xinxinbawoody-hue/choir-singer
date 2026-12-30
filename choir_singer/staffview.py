@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, solfege, syllab, wordsheet
+from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, showing, repeats, scaled, settings, singalong, solfege, syllab, wordsheet
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -290,10 +290,26 @@ class StaffView:
         else:
             self.app.tell(t("请先点选一个音符"))
 
+    def table(self):
+        """画出来的每一条五线谱，从上到下：[(第几个声部, 声部里第几条)]。收起来的声部不算。"""
+        gone = showing.unseen(self.app)
+        return [x for x in self.app.document.table() if x[0] not in gone]
+
+    def show_parts(self, gone):
+        """收起第几个声部。空的就是全部打开。"""
+        document = self.app.document
+        names, called = showing.ids(document), [document.title(p) for p in sorted(gone)]
+        self.close_entry()
+        self.close_marks()
+        self._unpick()
+        self.app.work.unseen = frozenset(names[p] for p in gone)
+        self.select([n for n in self.selected if document.place[n][0] not in gone])
+        self.engrave_soon()
+        self.app.tell(t("收起来了：{names}。要再打开，点“视图 → 只看几个声部”", names=t("、").join(called)) if gone else t("所有声部都在谱子上了"))
+
     def _staff_at(self, i, row, y):
         """画面里这个高度最近的五线谱：(第几个声部, 声部里第几条, 上边, 下边)。"""
-        document, staves = self.app.document, self.pages[i].systems[row].staves
-        table = document.table()
+        staves, table = self.pages[i].systems[row].staves, self.table()
         if len(table) != len(staves):
             return None
         return min(((*x, *s) for x, s in zip(table, staves)), key=lambda s: abs((s[2] + s[3]) / 2 - y))
@@ -603,6 +619,9 @@ class StaffView:
     def select_bars(self, corner, other):
         """选中两格之间的整块小节。"""
         (a, m), (b, n) = corner, other
+        whole, seen = self.app.document.table(), self.table()
+        way = 1 if b >= a else -1            # 中间隔着收起来的声部，就到那里为止，不去动看不见的音
+        b = next((k - way for k in range(a, b + way, way) if whole[k] not in seen and k != a), b)
         block = min(a, b), max(a, b), min(m, n), max(m, n)
         self.select(names_in(self.app.document, block), block=block)
         self.cell = corner
@@ -610,13 +629,18 @@ class StaffView:
     def select_all(self):
         """选中整份谱子。"""
         self.close_entry()
-        self.select_bars((0, 0), (len(self.app.document.table()) - 1, len(self.app.document.parts[0].findall("measure")) - 1))
+        whole = self.app.document.table()
+        self.select_bars((whole.index(self.table()[0]), 0), (len(whole) - 1, len(self.app.document.parts[0].findall("measure")) - 1))
 
     def _tints(self, left, top):
         """选中的小节在画布上占哪些地方，左上角算 (left, top)：[(左, 上, 右, 下)]。"""
         found = []
         if self.block:
             a, b, first, last = self.block
+            whole, seen = self.app.document.table(), self.table()
+            if whole[a] not in seen or whole[b] not in seen:
+                return []
+            a, b = seen.index(whole[a]), seen.index(whole[b])
             for page in self.pages:
                 for system, bars in zip(page.systems, page.bars):
                     here = [place for m, place in zip(bars, system.measures) if first <= m <= last]
@@ -682,6 +706,14 @@ class StaffView:
         if names:
             self._unpick()
         self.selected = [n for n in names if n in notes]
+        gone = showing.unseen(self.app)
+        if gone and self.selected:
+            seen = [n for n in self.selected if self.app.document.place[n][0] not in gone]
+            if seen or not show:             # 看不见的音不选，免得不知不觉改了
+                self.selected = seen
+            else:                            # 要去看的地方收起来了，就打开
+                self.app.work.unseen = frozenset()
+                self.engrave_soon()
         self.anchor = anchor or (self.selected[0] if self.selected else None)
         name = self._one()
         if name and notes[name].find("pitch") is not None and notes[name].findtext("type") in LENGTHS:
@@ -994,14 +1026,25 @@ class StaffView:
             def paste(document):
                 found.append(paste_bars(document, row, first, clip))
                 return names_in(document, found[0])
+            if self._covers(row, clip.lanes):
+                return
             if self._edit([True], paste, sound=False):
                 a, b, first, last = found[0]
                 self.select_bars((a, first), (b, last))
                 self.app.tell(t("贴好了，不对的话按 Ctrl+Z 撤回"))
             return
         if self.app.clip and self.selected:
-            name = self.selected[0]
-            self._edit([name], lambda d: d.paste(name, getattr(self.app.clip, "lanes", self.app.clip)), sound=False)
+            name, lanes = self.selected[0], getattr(self.app.clip, "lanes", self.app.clip)
+            if not self._covers(self._row_of(name), lanes):
+                self._edit([name], lambda d: d.paste(name, lanes), sound=False)
+
+    def _covers(self, row, lanes):
+        """从第 row 条谱往下贴，会不会盖住收起来的声部。会就说一声。"""
+        here, seen = self.app.document.table()[row:row + max(x.row for x in lanes) - lanes[0].row + 1], self.table()
+        if all(x in seen for x in here):
+            return False
+        self.app.tell(t("这几行里有收起来的声部，先用“视图 → 只看几个声部”打开再粘贴"))
+        return True
 
     def paste_scaled(self, times):
         """贴成 times 倍长：两倍或者一半。"""
@@ -1010,7 +1053,8 @@ class StaffView:
             self.app.tell(t("先复制一段音，再点要贴的地方"))
             return
         name, clip = self.selected[0], getattr(self.app.clip, "lanes", self.app.clip)
-        self._edit([name], lambda d: d.paste(name, scaled.lanes(clip, times)), sound=False)
+        if not self._covers(self._row_of(name), clip):
+            self._edit([name], lambda d: d.paste(name, scaled.lanes(clip, times)), sound=False)
 
     def _starts_bar(self, name):
         note = self.app.document.notes[name]
@@ -1296,8 +1340,7 @@ class StaffView:
 
     def _staff_above(self, i, row, y):
         """y 上面最近的五线谱。"""
-        document, staves = self.app.document, self.pages[i].systems[row].staves
-        table = document.table()
+        staves, table = self.pages[i].systems[row].staves, self.table()
         found = [(*x, *s) for x, s in zip(table, staves) if s[1] < y]
         return found[-1] if found and len(table) == len(staves) else None
 
@@ -1306,7 +1349,7 @@ class StaffView:
         kind, row, said, x0, y0, x1, y1 = drawn
         page, document = self.pages[i], self.app.document
         staves, bars = page.systems[row].staves, page.bars[row]
-        table = document.table()
+        table = self.table()
         if not bars or len(table) != len(staves):
             return None
         best = []
@@ -1654,7 +1697,7 @@ class StaffView:
         if not self.pages or not self.app.score:
             return
         for row in self.app.rows:
-            if not row.line.drawn:
+            if not row.line.drawn or self.app._part_of(row) in showing.unseen(self.app):
                 continue
             pieces = {}                      # 每一行谱上有哪几段：反复的地方只画一次
             for down, up in pressed(row.line):
@@ -1688,9 +1731,9 @@ class StaffView:
 
     def _under(self, i, r, part):
         """这一行谱上，第 part 个声部下面空着的地方有多高。"""
-        page, document, g = self.pages[i], self.app.document, self.gap
+        page, g = self.pages[i], self.gap
         system = page.systems[r]
-        table = [p for p in range(len(document.parts)) for _ in range(document.staves(p))]
+        table = [p for p, _ in self.table()]
         k = len(table) - 1 - table[::-1].index(part)
         k = k if len(table) == len(system.staves) else len(system.staves) - 1
         bottom = system.staves[k][1]
@@ -1710,8 +1753,7 @@ class StaffView:
         """自己的声部在画布上占哪里：[(第几页, 左, 右, 这一行谱的上边, 下边, [(上, 下)])]，没在排练是空的。"""
         if not self.mine or not self.app.score:
             return
-        document, g = self.app.document, self.gap
-        table = [p for p in range(len(document.parts)) for _ in range(document.staves(p))]
+        g, table = self.gap, [p for p, _ in self.table()]
         for i, page in enumerate(self.pages):
             if not self.glide and not self._in_sight(i):
                 continue
@@ -2095,7 +2137,9 @@ class StaffView:
 
     @property
     def look(self):
-        return self.app.spacing.options + (("hints", self.hints()), ("solfege", self.sung_names())), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
+        gone = showing.unseen(self.app)
+        unseen = frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p in gone) if gone else None
+        return self.app.spacing.options + (("hints", self.hints()), ("solfege", self.sung_names()), ("unseen", unseen)), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
 
     def hints(self):
         """歌词下面要写的发音提示：{音: 怎么读}，没打开就是空的。改了谱子才重新查。"""
@@ -2214,7 +2258,7 @@ class StaffView:
 
     def print_out(self, done, joined=False, hidden=False):
         """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
-        look = (self.look[0] + (("joined", joined), ("hidden", hidden)), "#000000", "#FFFFFF", *self.look[3:])
+        look = (self.look[0] + (("joined", joined), ("hidden", hidden), ("unseen", None)), "#000000", "#FFFFFF", *self.look[3:])
         self.printing = self.engraver.ask_print(self.app.document.xml, look), done
 
     def _printed(self, pages):
