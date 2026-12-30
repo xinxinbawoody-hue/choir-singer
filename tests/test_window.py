@@ -12,12 +12,13 @@ from unittest import mock
 import numpy as np
 from PIL import ImageGrab
 
-from choir_singer import ghost, i18n, piano, popup, rehearse, settings, staffview
+from choir_singer import ghost, harmonize, i18n, piano, popup, rehearse, settings, staffview
 from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
 from choir_singer.marks import marks
 from choir_singer import pack
+from choir_singer.i18n import t
 from choir_singer.mixer import SR, Track
 from choir_singer.timeline import ROW
 
@@ -591,6 +592,19 @@ class WindowTest(unittest.TestCase):
         panel.destroy()
         self.wait(lambda: False, .1)
         self.assertFalse(app.staff.canvas.find_withtag("sung"))
+
+    def test_new_parts_and_undo(self):
+        """加了声部、撤回、再重做：左边一栏的行一直就是现在的这些行；没有选中的音，再写一遍只是提醒。"""
+        app = self.app
+        singer = harmonize.singers(app.document)[0][1]
+        self.assertIsNotNone(app.edit(lambda d: harmonize.write(d, singer, False), quick=False))
+        for way in (-1, 1, -1):
+            app.undo(way)
+            self.assertEqual([id(row) for row in app.headers.rows], [id(row) for row in app.rows])
+            self.wait(lambda: False, .1)
+        app.staff.selected = ["gone"]
+        app.staff.repeat()
+        self.assertIn(t("请先点选一个音符或休止符"), app.status.cget("text"))
 
     def test_practice_pack(self):
         """还没有演唱：每个声部一份五线谱 PDF，勾了简谱就再加一份。"""

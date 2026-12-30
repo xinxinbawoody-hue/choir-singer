@@ -236,6 +236,8 @@ class Timeline:
         points = [(self._x(min(at, self.score.end)), self._y(r, level)) for at, level in row.line.loudness]
         points.append((self._x(self.score.end), points[-1][1]))
         points = clip(points, *self.drawn)
+        if len(points) < 2:                  # 谱子短得只剩一个点
+            return
         base = self._y(r, 0)
         self.body.create_polygon(points[0][0], base, *(c for p in points for c in p), points[-1][0], base,
                                  fill=blend(color, shade(CARD), .86), tags=tag)
