@@ -7,6 +7,7 @@ import itertools
 import re
 import uuid
 import xml.etree.ElementTree as ET
+import zipfile
 from dataclasses import dataclass, field
 from fractions import Fraction
 
@@ -623,9 +624,16 @@ class Document:
         return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 '
                         'Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n' + text)
 
-    def write(self, path):
-        path.write_text(self.text(), "utf-8")
-        self.saved = self.version
+    def export(self, path):
+        """存给别的软件用。名字是 .mxl 就压缩（MusicXML 规定的样子），小十几倍，方便发送。"""
+        if path.suffix.lower() != ".mxl":
+            path.write_text(self.text(), "utf-8")
+            return
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as file:
+            file.writestr("mimetype", "application/vnd.recordare.musicxml", zipfile.ZIP_STORED)
+            file.writestr("META-INF/container.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<container><rootfiles><rootfile full-path="score.musicxml" '
+                                                    'media-type="application/vnd.recordare.musicxml+xml"/></rootfiles></container>')
+            file.writestr("score.musicxml", self.text())
 
     def change(self, action, *args):
         """做一步修改。中途发现改不了，就恢复成原来的样子。返回改完以后应该选中的音。"""

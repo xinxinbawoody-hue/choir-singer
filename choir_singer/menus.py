@@ -83,6 +83,7 @@ HELP = (
     ("合唱排练", (
         "点工具栏右边的“排练”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡，播放时也变轻。别的声部多响可以拖着调。",
         "“导出 → 练习包”：每个声部一个 MP3 和一个 PDF，自己的声部突出，一次全部存好，可以直接发给合唱团。",
+        "“导出 → 练习网页”：一个文件发给团员，不用装软件，用浏览器打开就能选自己的声部，放慢，循环几小节，调每个声部的音量。",
         "“导出 → 练习视频”：谱子跟着歌声往下走，存成 MP4，可以是完整的合唱，也可以突出一个声部。",
         "同一个小窗口里可以放慢（音高不变）、循环选中的几小节、播放以前给起音（从低到高，选了自己的声部就只给自己的）、打节拍、横着翻页。这些都不改谱子，也不进导出的音频。",
         "“播放 → 跟唱打分”：戴上耳机，选自己的声部，跟着别的声部唱。谱子上绿点是准，▲ 是偏高，▼ 是偏低，叉是唱成了别的音，空心的圈是没唱到。停下来就有分数，还会列出最该练的几小节。声音只用来听音高，不录下来，也不上传。",)),
@@ -101,6 +102,7 @@ def exports(app):
     ready = any(row.recipe for row in app.rows)
     items = [(t("导出音频…") if ready else t("导出音频…（要先演唱）"), "Ctrl+E", app.export_audio if ready and not app.working else None),
              (t("导出练习包（每个声部的 MP3 和 PDF）…"), "", None if app.working else app.export_pack),
+             (t("导出练习网页（发给团员，用浏览器练）…"), "", None if app.working else app.export_web),
              (t("停止做视频"), "", app.stop_export) if app.working and not app.work.singing else (t("导出练习视频（MP4）…"), "", None if app.working else app.export_video),
              (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("打印…"), "", app.print_score), (t("导出图片（PNG）…"), "", app.export_png), (t("导出简谱（PDF 或图片）…"), "", app.export_numbers),
              (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), (t("导出 MIDI（全部声部）…"), "", app.export_midi),

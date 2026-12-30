@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="LANGUAGE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title></title>
+<style>
+:root { --page: #EEF1F5; --card: #FFFFFF; --edge: #D8DEE7; --ink: #1B2330; --soft: #5C687B; --accent: #3F55C6; --quiet: #E6EAF1; color-scheme: light dark }
+@media (prefers-color-scheme: dark) { :root { --page: #171A21; --card: #212630; --edge: #323947; --ink: #EDF0F5; --soft: #97A2B5; --accent: #6C82F0; --quiet: #2D3441 } }
+* { box-sizing: border-box }
+html { scroll-padding: 24px 0 190px }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif; padding-bottom: calc(210px + env(safe-area-inset-bottom)) }
+main { max-width: 1000px; margin: auto; padding: 24px 16px }
+h1 { font-size: 24px; line-height: 1.25; margin: 0 0 4px; overflow-wrap: anywhere }
+.hint { color: var(--soft); font-size: 14px; margin: 0 0 16px }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.row > b { font-weight: 500; font-size: 14px; color: var(--soft); min-width: 3em }
+button { font: inherit; color: var(--ink); background: var(--quiet); border: 0; border-radius: 8px; padding: 6px 14px; min-height: 40px; cursor: pointer }
+button[aria-pressed=true], #play { background: var(--accent); color: #fff }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.line { position: relative; background: #fff; margin: 0; overflow: hidden; cursor: pointer }
+#score { background: #fff; border-radius: 10px; padding: 8px 0; margin-top: 16px; overflow: hidden }
+.line img { display: block; width: 100%; position: relative }
+.mine { position: absolute; left: 0; right: 0; background: #DFE4FA }
+.line.marked img { mix-blend-mode: multiply }
+.veil { position: absolute; left: 0; right: 0; background: #fff; opacity: .6 }
+#cursor { position: absolute; width: 2.5px; margin-left: -1px; background: #3B52CC; border-radius: 2px; pointer-events: none }
+footer { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--edge); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)) }
+footer > div { max-width: 968px; margin: auto }
+#seek { width: 100%; margin: 0 0 6px; accent-color: var(--accent); height: 24px; display: block }
+input[type=range] { accent-color: var(--accent) }
+#play { min-width: 92px; font-weight: 600 }
+#clock { font-variant-numeric: tabular-nums; color: var(--soft); font-size: 14px }
+.push { margin-left: auto }
+label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px }
+input[type=number] { font: inherit; width: 4.2em; padding: 4px 6px; border: 1px solid var(--edge); border-radius: 6px; background: var(--card); color: inherit }
+input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent) }
+#volumes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 20px; max-height: 38vh; overflow: auto; padding: 8px 0 }
+#volumes label { justify-content: space-between }
+#volumes span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#volumes input { width: 120px; flex: none }
+[hidden] { display: none !important }
+@media (max-width: 600px) { main { padding: 16px 0 } main > :not(#score) { margin-left: 12px; margin-right: 12px } #score { border-radius: 0 } footer { padding: 6px 12px calc(6px + env(safe-area-inset-bottom)) } button { padding: 6px 11px } #play { min-width: 76px } }
+@media (max-height: 480px) { footer { padding-top: 4px } footer > div { display: flex; flex-wrap: wrap; gap: 4px 14px } #seek { margin: 0 } footer .row { margin: 0 !important; flex: 1 1 auto; flex-wrap: nowrap } #volumes { flex: 1 1 100% } body { padding-bottom: 130px } html { scroll-padding-bottom: 110px } }
+.line.alone { margin: 8px 0 }
+</style>
+</head>
+<body>
+<main>
+  <h1></h1>
+  <p class="hint" id="hint"></p>
+  <div class="row" id="who"></div>
+  <div class="row" id="how" style="margin-top:8px" hidden></div>
+  <div id="score"></div>
+</main>
+<footer><div>
+  <input id="seek" type="range" min="0" step="0.1" value="0">
+  <div class="row">
+    <button id="play" disabled></button>
+    <span id="clock"></span>
+    <label class="push"><span id="speedword"></span> <input id="speed" type="range" min="50" max="110" step="5" value="100" style="width:100px"> <span id="speedvalue" style="min-width:3em">100%</span></label>
+  </div>
+  <div class="row" style="margin-top:6px"><label><input id="loop" type="checkbox"> <span id="loopword"></span></label><span class="row" id="range" style="font-size:14px;gap:6px"></span><button id="mixer" class="push" aria-pressed="false"></button></div>
+  <div id="volumes" hidden></div>
+</div></footer>
+<script>
+"use strict";
+const D = /*DATA*/null;
+const W = D.words, $ = id => document.getElementById(id), RATE = D.rate;
+const make = (tag, more = {}, ...inside) => { const x = Object.assign(document.createElement(tag), more); x.append(...inside); return x; };
+let me = null, mode = "mine", position = 0, playing = false, loop = null, speed = 1, wanted = true;
+let context = null, node = null, sounds = [], shown = null, seeking = false;
+const volumes = D.parts.map(() => 1), gains = D.parts.map(() => 1);
+
+document.title = D.title;
+document.querySelector("h1").textContent = D.title;
+$("hint").textContent = W.loading;
+$("speedword").textContent = W.speed; $("loopword").textContent = W.loop; $("mixer").textContent = W.volumes; $("play").textContent = W.play;
+$("seek").max = D.end; $("seek").setAttribute("aria-label", W.play); $("speed").setAttribute("aria-label", W.speed);
+
+// ---------- 谱子 ----------
+const cursor = make("div", { id: "cursor", hidden: true });
+const lines = D.lines.map((line, k) => {
+  const image = make("img", { src: "data:image/png;base64," + line.image, width: line.size[0], height: line.size[1], alt: "", draggable: false });
+  image.style.height = "auto";
+  const box = make("div", { className: "line" }, image);
+  box.onclick = e => {
+    const x = (e.clientX - box.getBoundingClientRect().left) / box.clientWidth;
+    const near = line.path.filter(p => p[1] <= x + .012), last = near.length ? near[near.length - 1][1] : (line.path[0] || [0, 0])[1];
+    const times = line.path.filter(p => Math.abs(p[1] - last) < 1e-6).map(p => p[0]);         // 反复的地方会唱好几遍：选离现在最近的
+    if (times.length) go(times.reduce((a, b) => Math.abs(b - position) < Math.abs(a - position) ? b : a));
+  };
+  $("score").append(box);
+  return { ...line, box, image };
+});
+const path = D.lines.flatMap((line, k) => line.path.map(p => [p[0], k, p[1]])).sort((a, b) => a[0] - b[0]);
+
+function paint() {
+  const cut = wanted && me !== null;
+  for (const line of lines) {
+    line.box.querySelectorAll(".mine, .veil").forEach(x => x.remove());
+    const bands = me === null ? [] : line.bands[D.parts[me].part] || [], high = line.size[1] / line.size[0];
+    line.box.classList.toggle("marked", bands.length > 0);
+    line.from = 0; line.share = 1;
+    line.box.classList.toggle("alone", bands.length > 0 && $("crop").checked);
+    if (bands.length && $("crop").checked) {
+      line.from = bands[0][0]; line.share = bands[bands.length - 1][1] - line.from;
+    } else if (bands.length) {
+      const pale = (a, b) => { if (b > a) { const x = make("div", { className: "veil" }); x.style.top = a * 100 + "%"; x.style.height = (b - a) * 100 + "%"; line.box.append(x); } };
+      let at = Math.max(line.staff[0] - .02, 0);
+      for (const [a, b] of bands) {
+        const x = make("div", { className: "mine" }); x.style.top = a * 100 + "%"; x.style.height = (b - a) * 100 + "%"; line.box.prepend(x);
+        pale(at, a); at = b;
+      }
+      pale(at, 1);
+    }
+    line.box.style.aspectRatio = 1 / (high * line.share);
+    line.image.style.marginTop = -line.from * high * 100 + "%";
+  }
+  shown = null; place();
+}
+
+function place() {
+  let a = 0, b = path.length;
+  while (a < b) { const m = a + b >> 1; if (path[m][0] <= position + .002) a = m + 1; else b = m; }
+  const now = path[a - 1] || path[0];
+  $("clock").textContent = clock(position) + " / " + clock(D.end);
+  if (!seeking) $("seek").value = position;
+  if (!now) return;
+  const next = path[a], line = lines[now[1]], same = next && next[1] === now[1] && next[2] > now[2];
+  const to = same ? next[2] : line.right, until = next ? next[0] : D.end;
+  const x = now[2] + (to - now[2]) * Math.min(Math.max((position - now[0]) / Math.max(until - now[0], .01), 0), 1);
+  if (shown !== now[1]) {
+    line.box.append(cursor); cursor.hidden = false;
+    const [top, low] = line.staff.map(y => Math.min(Math.max((y - line.from) / line.share, 0), 1));
+    cursor.style.top = top * 100 + "%"; cursor.style.height = (low - top) * 100 + "%";
+    if (playing) follow(line.box);
+    shown = now[1];
+  }
+  cursor.style.left = x * 100 + "%";
+}
+function follow(box) {
+  const r = box.getBoundingClientRect(), low = innerHeight - document.querySelector("footer").offsetHeight;
+  if (r.top < 0 || r.bottom > low) scrollBy({ top: r.top - Math.max((low - r.height) / 4, 8), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+const clock = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+
+// ---------- 选声部 ----------
+function press(row, chosen) { [...row.querySelectorAll("button")].forEach((x, k) => x.setAttribute("aria-pressed", k === chosen)); }
+$("who").append(make("b", { textContent: W.choose }));
+const singers = D.parts.map((x, k) => k).filter(k => !D.parts[k].piano);
+[null, ...singers].forEach((k, place_) => $("who").append(make("button", { textContent: k === null ? W.all : D.parts[k].name, onclick: () => choose(k) })));
+const modes = ["mine", "only", "without"];
+modes.forEach(x => $("how").append(make("button", { textContent: W[x], onclick: () => { mode = x; press($("how"), modes.indexOf(x)); mix(); } })));
+$("how").append(make("label", {}, make("input", { type: "checkbox", id: "crop", onchange: paint }), W.crop));
+press($("how"), 0);
+
+function choose(k) {
+  me = k; $("how").hidden = k === null;
+  press($("who"), k === null ? 0 : singers.indexOf(k) + 1);
+  try { localStorage.setItem("part " + D.title, k === null ? "" : D.parts[k].name); } catch (e) {}
+  mix(); paint();
+}
+function mix() {
+  D.parts.forEach((x, k) => volumes[k] = me === null ? 1 : k === me ? (mode === "without" ? 0 : 1) : mode === "only" ? 0 : mode === "without" ? 1 : x.piano ? .4 : .25);
+  [...$("volumes").querySelectorAll("input")].forEach((x, k) => x.value = volumes[k] * 100);
+}
+D.parts.forEach((x, k) => {
+  const slide = make("input", { type: "range", min: 0, max: 100, value: 100, oninput: () => volumes[k] = slide.value / 100 });
+  $("volumes").append(make("label", {}, make("span", { textContent: x.name }), slide));
+});
+$("mixer").onclick = () => { $("volumes").hidden = !$("volumes").hidden; $("mixer").setAttribute("aria-pressed", !$("volumes").hidden); };
+
+// ---------- 循环 ----------
+const first = make("input", { type: "number", min: 0, step: 1 }), last = make("input", { type: "number", min: 0, step: 1 });
+{
+  const [before, middle, after] = W.bar.split(/\{[ab]\}/);
+  $("range").append(before, first, middle, last, after);
+  first.setAttribute("aria-label", W.loop + " 1"); last.setAttribute("aria-label", W.loop + " 2");
+  const numbers = D.bars.map(b => parseInt(b[1])).filter(n => n >= 0);
+  first.value = numbers[0] || 0; last.value = numbers[Math.min(3, numbers.length - 1)] || 0;
+}
+function bars() {
+  loop = null;
+  if ($("loop").checked) {
+    const a = D.bars.findIndex(b => parseInt(b[1]) === +first.value);
+    let z = -1;
+    for (let k = Math.max(a, 0); k < D.bars.length && z < 0; k++) if (parseInt(D.bars[k][1]) === +last.value) z = k;
+    if (a >= 0 && z >= a) loop = [D.bars[a][0], z + 1 < D.bars.length ? D.bars[z + 1][0] : D.end];
+  }
+  const wrong = $("loop").checked && !loop;
+  first.setCustomValidity(wrong ? "?" : ""); first.style.borderColor = last.style.borderColor = wrong ? "#D64545" : "";
+  if (loop && (position < loop[0] || position >= loop[1])) go(loop[0]);
+}
+$("loop").onchange = first.oninput = last.oninput = bars;
+
+// ---------- 声音 ----------
+// 各个声部按音量加起来，再按速度一小段一小段地接（WSOLA）：放慢了音高不变，声部之间也永远对得齐。
+const SIZE = 2048, HOP = SIZE / 2, SEEK = 320;
+const rise = Float32Array.from({ length: HOP }, (_, k) => .5 - .5 * Math.cos(Math.PI * (k + .5) / HOP));
+let head = 0, tail = null, ready = [new Float32Array(HOP), new Float32Array(HOP)], used = HOP, log = [], finished = false;
+
+function add(from, count, left, right) {
+  left.fill(0); right.fill(0);
+  sounds.forEach((s, k) => {
+    const g = gains[k];
+    if (g < .001) return;
+    const a = g * D.parts[k].sides[0] / 32768, b = g * D.parts[k].sides[1] / 32768;
+    for (let i = Math.max(0, -from), stop = Math.min(count, s.length - from); i < stop; i++) { const v = s[from + i]; left[i] += a * v; right[i] += b * v; }
+  });
+}
+const L = new Float32Array(HOP), R = new Float32Array(HOP), L2 = new Float32Array(HOP), R2 = new Float32Array(HOP);
+const wideL = new Float32Array(HOP + 2 * SEEK), wideR = new Float32Array(HOP + 2 * SEEK);
+function match(want) {                       // 在 want 附近找一个和上一段接得最顺的地方
+  add(want - SEEK, HOP + 2 * SEEK, wideL, wideR);
+  let best = 0, top = -Infinity;
+  const score = (d, step) => { let up = 0, down = 1e-6; for (let i = 0; i < HOP; i += step) { const v = wideL[d + i] + wideR[d + i]; up += v * (L2[i] + R2[i]); down += v * v; } return up / Math.sqrt(down); };
+  for (let d = 0; d <= 2 * SEEK; d += 4) { const v = score(d, 4); if (v > top) { top = v; best = d; } }
+  for (let d = Math.max(best - 3, 0), stop = Math.min(best + 3, 2 * SEEK); d <= stop; d++) { const v = score(d, 2); if (v > top) { top = v; best = d; } }
+  return want - SEEK + best;
+}
+function step() {
+  volumes.forEach((v, k) => gains[k] += (v - gains[k]) * .35);
+  if (loop && head >= loop[1] * RATE) head = Math.round(loop[0] * RATE);
+  let at = Math.round(head);
+  if (tail === null) { L2.fill(0); R2.fill(0); }
+  else { add(tail, HOP, L2, R2); if (speed !== 1) at = match(at); }
+  add(at, HOP, L, R);
+  for (let i = 0; i < HOP; i++) { const u = rise[i]; ready[0][i] = L[i] * u + L2[i] * (1 - u); ready[1][i] = R[i] * u + R2[i] * (1 - u); }
+  tail = at + HOP; used = 0;
+  head += HOP * speed;
+}
+function fill(e) {
+  const out = [e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1)];
+  if (!playing) { out[0].fill(0); out[1].fill(0); return; }
+  log.push([e.playbackTime, (head - (HOP - used) * speed) / RATE, speed]);
+  if (log.length > 12) log.shift();
+  for (let i = 0; i < out[0].length;) {
+    if (used === HOP) step();
+    const n = Math.min(HOP - used, out[0].length - i);
+    out[0].set(ready[0].subarray(used, used + n), i); out[1].set(ready[1].subarray(used, used + n), i);
+    used += n; i += n;
+  }
+  if (head > (D.end + 1.5) * RATE && !loop) finished = true;
+}
+function go(seconds) {
+  position = Math.min(Math.max(seconds, 0), D.end);
+  head = position * RATE; tail = null; used = HOP; log = []; finished = false;
+  place();
+}
+async function toggle(on = !playing) {
+  if (!sounds.length || on === playing) return;
+  if (on) {
+    if (!context) {
+      if (navigator.audioSession) navigator.audioSession.type = "playback";
+      context = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: RATE });
+      node = context.createScriptProcessor(4096, 0, 2);
+      node.onaudioprocess = fill; node.connect(context.destination);
+    }
+    context.resume();
+    go(position >= D.end - .05 ? (loop ? loop[0] : 0) : position);
+    shown = null;
+  } else { position = Math.min(Math.max(position, 0), D.end); }
+  playing = on;
+  $("play").textContent = on ? W.pause : W.play;
+  if (on) requestAnimationFrame(draw);
+}
+function draw() {
+  if (!playing) return;
+  const now = context.currentTime - (context.outputLatency || 0);
+  const known = log.filter(x => x[0] <= now).pop();
+  if (known) {
+    position = known[1] + (now - known[0]) * known[2];
+    if (loop && position >= loop[1]) position = loop[0] + (position - loop[1]);
+    position = Math.min(Math.max(position, 0), D.end);
+  }
+  place();
+  if (finished) { toggle(false); go(0); return; }
+  requestAnimationFrame(draw);
+}
+$("play").onclick = () => toggle();
+$("speed").oninput = () => { speed = $("speed").value / 100; $("speedvalue").textContent = $("speed").value + "%"; };
+$("seek").oninput = () => { seeking = true; go(+$("seek").value); }; $("seek").onchange = () => seeking = false;
+addEventListener("keydown", e => { if (e.code === "Space" && !(e.target.type === "number")) { e.preventDefault(); toggle(); } });
+addEventListener("keyup", e => { if (e.code === "Space" && e.target.tagName === "BUTTON") e.preventDefault(); });
+
+async function open() {
+  const room = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, RATE), made = [];
+  for (const [k, part] of D.parts.entries()) {
+    $("hint").textContent = W.loading + " " + (k + 1) + "/" + D.parts.length;
+    const bytes = Uint8Array.from(atob(part.sound), c => c.charCodeAt(0)); part.sound = null;
+    const wave = (await room.decodeAudioData(bytes.buffer)).getChannelData(0), small = new Int16Array(wave.length);      // 手机内存小，存成一半大
+    for (let i = 0; i < wave.length; i++) small[i] = Math.max(-1, Math.min(1, wave[i])) * 32767;
+    made.push(small);
+  }
+  sounds = made; $("play").disabled = false;
+  $("hint").textContent = W.hint + (/iPhone|iPad/.test(navigator.userAgent) ? " " + W.silent : "");
+}
+let before = null;
+try { before = localStorage.getItem("part " + D.title); } catch (e) {}
+const again = singers.find(k => D.parts[k].name === before);
+choose(again === undefined ? null : again);
+open().catch(e => { console.error(e); $("hint").textContent = W.failed; });
+</script>
+</body>
+</html>

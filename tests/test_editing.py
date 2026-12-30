@@ -4,6 +4,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
 import xml.etree.ElementTree as ET
 from dataclasses import replace
 from fractions import Fraction
@@ -138,8 +139,11 @@ class DocumentTest(unittest.TestCase):
     def test_saved_file_reads_the_same(self):
         d = Document(load_tree(EXAMPLE))
         with tempfile.TemporaryDirectory() as folder:
-            d.write(Path(folder) / "a.musicxml")
-            self.assertEqual(read_tree(load_tree(Path(folder) / "a.musicxml")).lines, read_tree(d.root).lines)
+            for name in "a.musicxml", "a.mxl":
+                d.export(Path(folder) / name)
+                self.assertEqual(read_tree(load_tree(Path(folder) / name)).lines, read_tree(d.root).lines)
+            with zipfile.ZipFile(Path(folder) / "a.mxl") as file:        # 规定的样子：mimetype 在最前面，不压缩
+                self.assertEqual((file.namelist()[0], file.infolist()[0].compress_type), ("mimetype", zipfile.ZIP_STORED))
 
 
 class PhrasingTest(unittest.TestCase):

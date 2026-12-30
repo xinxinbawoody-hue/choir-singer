@@ -22,7 +22,7 @@ import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import (about, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
-               session, settings, showing, singalong, spacing, teams, video, voices, vowel)
+               session, settings, showing, singalong, spacing, teams, video, voices, vowel, webpage)
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
@@ -1791,17 +1791,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         ending = "_" + t("改")
         stem = self.path.stem if self.path.stem.endswith(ending) else self.path.stem + ending
         path = filedialog.asksaveasfilename(title=t("导出 MusicXML"), initialdir=str(self.path.parent), initialfile=stem + ".musicxml",
-                                            defaultextension=".musicxml", filetypes=[("MusicXML", "*.musicxml")])
+                                            defaultextension=".musicxml", filetypes=[("MusicXML", "*.musicxml"), (t("压缩的 MusicXML（文件小，方便发送）"), "*.mxl")])
         if not path:
             return
         path = Path(path)
-        if path.suffix.lower() not in (".musicxml", ".xml"):
+        if path.suffix.lower() not in (".musicxml", ".xml", ".mxl"):
             path = path.with_name(path.name + ".musicxml")
         if path == self.path and not path.stem.endswith(ending):
             messagebox.showinfo(t("合唱谱演唱"), t("为了保护原来的谱子，请换一个文件名。"))
             return
         try:
-            path.write_text(self.document.text(), "utf-8")
+            self.document.export(path)
         except OSError as e:
             messagebox.showerror(t("合唱谱演唱"), t("没有存成。") + "\n\n" + about.explain(e))
             return
@@ -1889,6 +1889,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         self.staff.close_entry()
         self._settle()
+        if any(row.voice and not row.track for row in self.rows):        # 刚打开的谱子，或者刚加的声部
+            self.tell(t("有的声部声音还没准备好，请过几秒再导出"))
+            return
         chosen = video.ask(self)
         if not chosen:
             return
@@ -1919,6 +1922,45 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.status.configure(text=t("正在做视频……"))
         self._busy(True)
         self.staff.print_out(finish)
+        self.staff.engrave_soon()
+
+    def export_web(self):
+        """练习网页：一个文件，团员用浏览器打开就能练。"""
+        if not self.score or self.working or not self.mixer.tracks:
+            return
+        self.staff.close_entry()
+        self._settle()
+        if any(row.voice and not row.track for row in self.rows):        # 刚打开的谱子，或者刚加的声部
+            self.tell(t("有的声部声音还没准备好，请过几秒再导出"))
+            return
+        if any(row.voice and not row.recipe for row in self.rows) and not messagebox.askokcancel(
+                t("练习网页"), t("还有声部没唱好，网页里那些地方是简单音色。想要真唱，先点“开始演唱”。现在就导出吗？")):
+            return
+        path = filedialog.asksaveasfilename(title=t("导出练习网页"), initialdir=str(self.path.parent), initialfile=f"{self.path.stem}_{t('练习')}.html",
+                                            defaultextension=".html", filetypes=[(t("网页"), "*.html")])
+        if not path:
+            return
+        path = Path(path) if path.lower().endswith((".html", ".htm")) else Path(path + ".html")
+        song, stop, document, score, faces, found = self.work, self.stop, self.document, self.score, self.fonts, webpage.parts(self)
+        title = heading.read(document.root)["title"].replace("\n", " ") or self.path.stem
+        stop.clear()
+
+        def finish(pages):
+            def work():
+                give_way()
+                song.mixer.measure()
+                table = [p for p in range(len(document.parts)) for _ in range(document.staves(p))]
+                webpage.write(path, title, pages, table, score, faces, found, song.mixer.length, song.mixer.master, lambda fraction: self.messages.put(
+                    ("progress", (song, fraction, t("正在做练习网页……")))), stop.is_set)
+                return "saved", path
+            if pages is None:
+                self._busy(False)
+                self.tell(t("五线谱没有排出来"))
+                return
+            self._work(work)
+        self.status.configure(text=t("正在做练习网页……"))
+        self._busy(True)
+        self.staff.print_out(finish, units=paper.Paper("", width=webpage.SHEET[0], height=webpage.SHEET[1]).units)
         self.staff.engrave_soon()
 
     def stop_export(self):

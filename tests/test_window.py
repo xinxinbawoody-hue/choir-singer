@@ -756,6 +756,17 @@ class WindowTest(unittest.TestCase):
             staff.copy_picture()
             self.assertTrue(self.wait(lambda: "busy" in app.status.cget("text"), 30))
 
+    def test_practice_web_page(self):
+        app = self.app
+        self.assertTrue(self.wait(lambda: all(row.track or not row.voice for row in app.rows) and not app.working and not app.staff.busy, 30))
+        with tempfile.TemporaryDirectory() as folder, mock.patch("choir_singer.app.messagebox.askokcancel", return_value=True), \
+                mock.patch("choir_singer.app.filedialog.asksaveasfilename", return_value=str(Path(folder) / "a")):
+            app.export_web()
+            self.assertTrue(self.wait(lambda: not app.working, 40))
+            page = (Path(folder) / "a.html").read_text("utf-8")
+        self.assertEqual(page.count('"image":'), page.count('"staff":'))
+        self.assertEqual(page.count('"sound":'), len({app._part_of(row) for row in app.rows if row.track}))
+
     def test_only_some_parts(self):
         """收起几个声部：谱子上没有它们，选不到也改不到；要去看的时候自己打开。"""
         app, staff, document = self.app, self.app.staff, self.app.document
