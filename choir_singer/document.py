@@ -506,6 +506,13 @@ class Document:
                 break
         return events[i].notes[0].get("id")
 
+    def after(self, name):
+        """接着写的地方：这个音后面的音；这个音用延音线连到了后面，就从连着的最后一个的后面算。"""
+        last = name = self.main(name)
+        while (name := self.around(name, 1)) and any(t.get("type") == "start" for t in self.notes[last].findall("tie")):
+            last = name
+        return last, name
+
     def between(self, first, last):
         """从 first 到 last 之间所有音的编号；不在同一个声部，就是两行谱之间每一行同一段时间里的音。"""
         a, b = (self.event(self.main(x)) for x in (first, last))
@@ -1241,6 +1248,20 @@ class Document:
         self._write_accidentals(p, m)
         return [note.get("id")]
 
+    def write_rest(self, name, value, dots=0):
+        """在选中的地方写一个休止符，盖住原来的音，最多到小节末尾。返回它的编号，接着写就从它后面开始。"""
+        p, m, voice, event = self.event(name)
+        if event.tuplet:
+            return self.delete([name]) if not event.rest else [name]
+        length = self._cells(p, m, VALUES[value] * (2 - Fraction(1, 2 ** dots)))
+        event = self.event(name)[3]
+        end = min(event.start + length, self.events(self.measure(p, m), voice)[-1].end)
+        note = ET.Element("note")
+        self._make_rest(note, voice, staff_of(event.notes[0]))
+        self._write(p, m, voice, event.start, end - event.start, [note])
+        self._index()
+        return [[e for e in self.events(self.measure(p, m), voice) if e.start < end][-1].notes[0].get("id")]
+
     # ---------- 用鼠标写音 ----------
     def fifths(self):
         """开头的调号有几个升号，负数是降号。移调乐器的不算。"""
@@ -1375,8 +1396,10 @@ class Document:
                 note = self.notes[beside]
                 if note.find("pitch") is not None:
                     return pitch_of(note)
-        clef = self._attribute(*self.place[name], "clef")
-        return ("C", 0, 3) if clef is not None and clef.findtext("sign") == "F" else ("G", 0, 4)
+        note, (p, m) = self.notes[name], self.place[name]      # 前后都还没有音：取五线谱中间的，男高音也不会一上来就高八度
+        bottom = self.clef(p, m, staff_of(note))
+        place = bottom + (3 if bottom < 20 else 2)               # 低音谱号从 C3 附近写起，高音谱号从 G4 附近
+        return STEPS[place % 7], 0, place // 7
 
     def tie(self, names):
         """选中的音里，同样高的邻居连成一个长音；只选了一个音（或一个和弦），就和后面的连。已经连着就断开。"""

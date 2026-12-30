@@ -226,6 +226,8 @@ class StaffView:
             c.bind(f"<Shift-Key-{key}>", alone(lambda: self.articulate("staccato")))
         for key, value in KEYS.items():
             c.bind(f"<Key-{key}>", alone(lambda value=value: self.set_length(value)))
+        for key in "0", "KP_0":
+            c.bind(f"<Key-{key}>", alone(self.write_rest))
         for letter in LETTERS:
             for key in letter, letter.lower():
                 c.bind(f"<Key-{key}>", alone(lambda letter=letter: self.write(letter)))
@@ -439,8 +441,7 @@ class StaffView:
         value, dots = self.value, self.dots
         write = layers.write if self.layer else Document.write_at
         if self._edit([None, True], lambda d: write(d, p, m, staff, at, place, value, dots)):
-            self.value, self.dots, self.typing = value, dots, True
-            self._describe_length()
+            self._go_on(value, dots)
 
     def _word_at(self, event):
         """鼠标下面的歌词属于哪个音、是第几段：(音, 段)。"""
@@ -928,7 +929,7 @@ class StaffView:
         return found
 
     def set_length(self, value):
-        self.value = value
+        self.value, self.dots = value, 0     # 和 MuseScore 一样：换了长短，附点要另外再点
         self._apply_length()
 
     def toggle_dot(self):
@@ -962,16 +963,42 @@ class StaffView:
         document, name = self.app.document, self._one()
         value, dots = self.value, self.dots
         if name and self.typing:
-            last, name = document.main(name), document.around(document.main(name), 1)
+            last, name = document.after(name)
             if name is None:                 # 写到了谱子最后：自动加一个小节接着写
-                self._edit([last], lambda d: d.add_measure(last) and d.write_note(d.around(last, 1), letter, value, dots), quick=False)
+                if self._edit([last], lambda d: d.add_measure(last) and d.write_note(d.around(last, 1), letter, value, dots), quick=False):
+                    self._go_on(value, dots)
                 return
         if name and (self.typing or document.notes[name].find("pitch") is None):
             if self._edit([name], lambda d: d.write_note(name, letter, value, dots)):
-                self.typing = True
+                self._go_on(value, dots)
         else:
             names = list(self.selected)
             self._edit(names, lambda d: d.name_pitch(names, letter))
+
+    def write_rest(self):
+        """按 0：写一个休止符，长短是现在选的。"""
+        if self.block:
+            value, dots = self.value, self.dots
+            self.select(self.selected[:1])
+            self.value, self.dots = value, dots
+        document, name = self.app.document, self._one()
+        value, dots = self.value, self.dots
+        if name and self.typing:
+            last, name = document.after(name)
+            if name is None:
+                name = last
+                action = lambda d: d.add_measure(last) and d.write_rest(d.around(last, 1), value, dots)
+            else:
+                action = lambda d: d.write_rest(name, value, dots)
+        else:
+            action = lambda d: d.write_rest(d.main(name), value, dots)
+        if self._edit([name], action, sound=False):
+            self._go_on(value, dots)
+
+    def _go_on(self, value, dots):
+        """写好了一个，等着写下一个。跨小节的音拆成了几段，接着写的还是选好的那个长短。"""
+        self.value, self.dots, self.typing = value, dots, True
+        self._describe_length()
 
     def play_key(self, midi, together=False):
         """弹了 MIDI 键盘的一个键：和按音名一样写上去。together 是还按着前一个键：加成和弦。"""
@@ -979,8 +1006,9 @@ class StaffView:
         if self.entry or name is None or self.app.document.is_grace(name):
             return
         if together and self.typing and self.app.document.notes[name].find("pitch") is not None:
+            value, dots = self.value, self.dots
             if self._edit([name], lambda d: d.add_key(name, midi)):
-                self.typing = True
+                self._go_on(value, dots)
         elif not self.typing and self.app.document.notes[name].find("pitch") is not None:
             now = midi_of(self.app.document.notes[name])
             if midi != now:

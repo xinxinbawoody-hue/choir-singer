@@ -97,15 +97,29 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(self.app.document.lyric(name)[0], "zoo")
         staff.close_entry(save=False)
 
+    def put_back(self):
+        """测试完把谱子撤回到现在的样子：别的测试用的是同一份谱子。"""
+        app, version = self.app, self.app.document.version
+
+        def back():
+            app.staff.close_entry(save=False)
+            app.staff.typing = False
+            while app.document.version != version and app.history.can_undo:
+                app.undo(-1)
+            self.assertEqual(app.document.version, version)
+            self.wait(lambda: not app.settle_wait and not app.staff.busy, 5)
+        self.addCleanup(back)
+
     def test_words_start_at_the_first_selected_note(self):
         staff, document = self.app.staff, self.app.document
+        self.put_back()
         self.wait(lambda: not staff.busy and not staff.zooming)
         staff.select(self.notes[3::-1])
         staff.write_words()
         self.assertEqual(staff.entry[1], self.notes[0])
         before = document.lyric(self.notes[0])[0]
         for start, then in ((before, before), ("", "new")):      # Esc：改原来的字不算，新写的字留下
-            document.change(lambda: document.set_lyric(self.notes[0], start, False) or [])
+            self.app.edit(lambda d: d.set_lyric(self.notes[0], start))
             staff.write_words()
             staff.entry[0].delete(0, "end")
             staff.entry[0].insert(0, "new")
@@ -114,6 +128,21 @@ class WindowTest(unittest.TestCase):
             staff.entry[0].event_generate("<Escape>")
             self.wait(lambda: not staff.entry)
             self.assertEqual(document.lyric(self.notes[0])[0], then)
+
+    def test_keys_write_notes_and_rests(self):
+        staff, document = self.app.staff, self.app.document
+        self.put_back()
+        self.wait(lambda: not staff.busy and not staff.zooming)
+        staff.select(self.notes[:1])
+        staff.write_rest()                   # 选中的音换成一样长的休止符，后面接着写
+        self.assertIsNotNone(document.notes[staff.selected[0]].find("rest"))
+        staff.set_length("half")
+        staff.toggle_dot()
+        for _ in range(3):
+            staff.write("C")
+            self.assertEqual((staff.value, staff.dots, staff.typing), ("half", 1, True))
+        staff.set_length("quarter")
+        self.assertEqual(staff.dots, 0)      # 换了长短，附点就去掉
 
     def test_pasted_english_is_split(self):
         for on, wanted in ((True, ["Eve", "ning", "wind"]), (False, ["Evening", "wind", "blows"])):
@@ -246,7 +275,6 @@ class WindowTest(unittest.TestCase):
         self.click(headers.canvas, *at(NAME), twice=True)
         self.typed("Low")
         self.assertEqual(self.app.rows[1].line.name, "Low")
-
 
     def test_light_and_dark(self):
         """换了颜色，谱子和开着的面板都要跟着换，下次打开还是这个。"""
