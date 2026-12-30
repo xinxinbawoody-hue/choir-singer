@@ -701,6 +701,32 @@ class WindowTest(unittest.TestCase):
             self.wait(lambda: False, .3)
             self.assertTrue(all(x.read_bytes().startswith(b"%PDF") for x in home.iterdir()))
 
+    def test_find_a_command(self):
+        """找功能：中英文都找得到，名字最像的在前面，现在不能用的不会真的去做。"""
+        from choir_singer import finder
+        app = self.app
+        items = finder.everything(app)
+        first = lambda words: finder.search(items, words)[0]
+        self.assertIn(first("移调")[1], [x[1] for x in finder.search(items, "transpose")])
+        self.assertIn("8va", first("8VA")[1])
+        self.assertEqual(finder.search(items, "  ") + finder.search(items, "qqqq"), [])
+        self.assertTrue(all(callable(x[3]) or x[3] is None for x in items))
+        done = []
+        with mock.patch("choir_singer.finder.everything", return_value=[("a", "bee", "", None, "bee"), ("a", "beetle", "", lambda: done.append(1), "beetle")]):
+            app.find_feature()
+            box = app.seeking
+            field = next(w for w in box.winfo_children()[0].winfo_children() if hasattr(w, "insert"))
+            field.insert(0, "bee")
+            field._entry.focus_force()
+            field._entry.update()
+            field._entry.event_generate("<KeyRelease-e>")
+            self.wait(lambda: False, .2)
+            rows = box.winfo_children()[0].winfo_children()[2:]
+            click = lambda row: row.winfo_children()[-1]._label.event_generate("<Button-1>")
+            click(rows[0])                   # beetle 能用，排在前面
+            self.assertTrue(self.wait(lambda: done))
+        self.assertFalse(box.winfo_exists())
+
 
 if __name__ == "__main__":
     unittest.main()

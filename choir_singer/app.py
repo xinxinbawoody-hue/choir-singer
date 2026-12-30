@@ -21,7 +21,7 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, breaths, check, draft, exporting, extract, find, fonts, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
+from . import (about, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
                session, settings, singalong, spacing, teams, video, voices, vowel)
 from .cache import Cache
 from .clicks import Clicks, count_in
@@ -105,6 +105,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.player, self.on_air = Player(self.mixer), self.work           # on_air：player 里放的是哪一份谱子，不一定是正在看的
         self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
+        self.seeking = None                  # 开着的“找功能”窗口
         self.rehearsal = None                # 开着的“合唱排练”窗口
         self.midi_keys = midikeys.Keys()
         self.hinting = settings.get("hints") is True             # 歌词下面写怎么读
@@ -131,6 +132,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.bind(keys, lambda e, step=step: (self.next_work(step), "break")[1])
             except tk.TclError:              # 最后一个只有 Linux 有
                 pass
+        for key in "fF":
+            self.bind(f"<{CTRL}-Shift-{key}>", lambda e: (self.find_feature(), "break")[1])
         self.bind("<F1>", lambda e: self.show_help())
         self.bind("<F8>", lambda e: (self.score and self.view == "staff" and self.staff.set_sideways(not self.staff.sideways), "break")[1])
         self.bind("<F9>", lambda e: (self.toggle_shown("bottom"), "break")[1])
@@ -2282,6 +2285,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.staff.select([name], show=True)
             else:
                 self.staff.find_playhead()
+
+    def find_feature(self):
+        """找功能的窗口，只开一个。"""
+        if self.seeking and self.seeking.winfo_exists():
+            self.seeking.destroy()
+        self.seeking = finder.show(self)
 
     def find_words(self):
         if not self.score or self.blocked:

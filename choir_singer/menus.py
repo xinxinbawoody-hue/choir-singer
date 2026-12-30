@@ -199,7 +199,7 @@ def _contents(app):
                 (tick(app.pitching, t("播放以前给起音")), "", app.toggle_pitching),
                 (tick(app.counting, t("播放以前先数一小节")), "", app.toggle_counting), None, t("放慢练习"),
                 *((tick(round(app.player.speed * 100) == k, f"{k}%"), "", lambda k=k: app.set_speed(k)) for k in (100, 90, 80, 70, 60, 50))]))]
-    return found + [(t("帮助"), [(t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]
+    return found + [(t("帮助"), [(t("找功能…"), "Ctrl+Shift+F", app.find_feature), (t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]
 
 
 def build(app, parent):
