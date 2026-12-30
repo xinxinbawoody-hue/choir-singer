@@ -21,7 +21,7 @@ from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
 from .engraving import GAP, SCALE
 from .form import Form
 from .i18n import Text, t
-from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, octaves_at, set_dynamic, set_strength, set_words,
+from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, octaves_at, set_dynamic, set_strength, set_words, share,
                     strength, stretch, tempo_word,
                     _span as marks_span)
 from .piano import pressed
@@ -1031,6 +1031,13 @@ class StaffView:
                      (t("上波音"), sign("inverted-mordent")), (t("下波音"), sign("mordent")), (t("回音"), sign("turn"))], 3,
                     t("装饰音。倚音加在选中的音前面，点它可以改音高，按 Delete 删掉"), plain=True)
         self._show_panel()
+
+    def share_dynamics(self):
+        """选中的一段里的强弱、渐强渐弱，抄给别的演唱声部。"""
+        names, count = list(self.selected), []
+        others = sorted({self.app._part_of(row) for row in self.app.rows if not row.line.piano})
+        if self._edit(names, lambda d: count.append(share(d, names, others)) or names, sound=False, quick=False):
+            self.app.tell(t("力度抄给了 {count} 个声部，不对的话按 Ctrl+Z 撤回", count=count[-1]))
 
     def open_repeats(self):
         """“反复”面板：反复记号、一二结尾和 D.C. 这些跳转记号。和“记号”面板一样一直开着。"""

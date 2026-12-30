@@ -147,6 +147,7 @@ def _contents(app):
                 (t("换到同一行谱的另一个声部"), "V", staff.switch_layer),
                 (t("把和弦拆给几个声部"), "", staff.explode), None,
                 (t("力度记号、踏板线、断音、装饰音…"), "", staff.open_marks),
+                (t("把这一段的力度抄给其他声部"), "", staff.share_dynamics),
                 (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words), None,
                 (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), (t("听着谱子自动写和弦"), "", staff.guess_chords),
                 (t("去掉所有和弦"), "", staff.clear_chords), None,

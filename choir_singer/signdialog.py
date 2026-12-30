@@ -4,6 +4,7 @@ import time
 
 import customtkinter as ctk
 
+from .check import best_shift, reach, too_high
 from .document import pitch_name
 from .i18n import t
 from .marks import next_rehearsal, rehearsals, set_rehearsal, set_tempo, tempo_at, tempos
@@ -188,11 +189,23 @@ def ask_transpose(app, document):
     def show():
         n = steps[picked[0]]
         result.configure(text=t("移完是：{what}", what=key_words(after(n))))
-        ranges.configure(text="\n".join(f"{row.line.name}   {low_high(row.line, n)}" for row in singers))
+        beyond = {id(line): (low, high) for line, low, high in reach([row.line for row in singers], n)}
+        said = lambda line: "   ".join(t(words) for much, words in zip(beyond.get(id(line), (0, 0)), ("最低的音不好唱", "最高的音不好唱")) if much)
+        ranges.configure(text="\n".join(f"{row.line.name}   {low_high(row.line, n)}   {said(row.line)}".rstrip() for row in singers))
 
     names = [t("升高 {count} 个半音（{interval}）" if n > 0 else "降低 {count} 个半音（{interval}）", count=abs(n), interval=t(INTERVALS[abs(n) - 1]))
              for n in steps]
-    app._menu(page, names, picked[0], 240, lambda i: (picked.__setitem__(0, i), show())).pack(anchor="w")
+    choice = app._menu(page, names, picked[0], 240, lambda i: (picked.__setitem__(0, i), show()))
+    choice.pack(anchor="w")
+    # 男声漏写了低八度的小 8 时算不准，不推荐
+    best = 0 if (unsure := bool(too_high(document))) else best_shift([row.line for row in app.rows if not row.line.piano and row.line.notes])
+    advice = app._label(page, t("现在这个调，每个声部都够得着，不用移") if not any(low or high for _, low, high in reach([row.line for row in singers])) else
+                        t("算下来不用移：移了以后，唱不到的音不会更少") if not best else t("最好唱的是：{how}", how=names[steps.index(best)]), 12, color=SOFT)
+    if singers and not unsure:
+        advice.pack(anchor="w", pady=(8, 0))
+    if best:
+        picked[0] = steps.index(best)
+        choice.set(names[picked[0]])
     result = app._label(page)
     result.pack(anchor="w", pady=(12, 6))
     ranges = app._label(page, size=12, color=SOFT, justify="left")

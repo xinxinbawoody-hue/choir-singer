@@ -1,4 +1,5 @@
 """强弱记号（p、f）、渐强渐弱、踏板线，还有每个音单独的力度：找出来、加上、修改、删掉。"""
+import copy
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
@@ -210,6 +211,38 @@ def add_line(document, names, text):
                 _write_line(document, p, staff, kind, mark.text, a, b)
     _write_line(document, p, staff, kind, text, start, end)
     return names
+
+
+def share(document, names, others):
+    """选中的一段里的强弱记号和渐强渐弱，抄给 others 这几个声部；它们那一段原来的换掉。那几个小节都不唱的声部不写。返回写了几个声部。"""
+    p, staff, start, end = _span(document, names)
+    wanted = [(mark, directions) for mark, directions in _scan(document, p) if mark.kind in ("dynamics", "wedge") and mark.staff == staff and start <= mark.start < end]
+    if not wanted:
+        raise EditError(Text("选中的这一段没有力度记号"))
+    count = 0
+    for q in others:
+        sings = {m for m in range(start[0], end[0] + 1) if (bar := document.measure(q, m)) is not None and bar.find("note/pitch") is not None}
+        mine = [(mark, directions) for mark, directions in wanted if q != p and (mark.start[0] in sings or mark.end and any(mark.start[0] <= m <= mark.end[0] for m in sings))]
+        if not mine:
+            continue
+        for mark, directions in _scan(document, q):          # 从前面伸进来的线也算：两条线不能叠在一起
+            if mark.kind in ("dynamics", "wedge") and mark.staff == "1" and mark.start < end and (mark.start >= start or mark.end and mark.end > start):
+                _remove(document, q, directions)
+        for mark, directions in mine:
+            for direction, at in reversed(list(zip(directions, (mark.start, mark.end)))):
+                new = copy.deepcopy(direction)
+                for box in new.findall("direction-type"):    # 和强弱写在一起的字、排练记号不抄
+                    if any(x.tag not in ("dynamics", "wedge") for x in box):
+                        new.remove(box)
+                for x in new.iter():
+                    x.attrib.pop("id", None)
+                    x.attrib.pop("tempo", None)
+                new.set("placement", _beside(document, q))
+                place(document, q, "1", at, new)
+        count += 1
+    if not count:
+        raise EditError(Text("别的声部在这一段都不唱"))
+    return count
 
 
 def octaves_at(found, staff, at):
