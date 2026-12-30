@@ -1148,9 +1148,9 @@ class Document:
         voices = {voice_of(n) for n in self.measure(p, m).findall("note") if staff_of(n) == staff}
         return min(voices, key=lambda v: (len(v), v), default=None)
 
-    def write_at(self, p, m, staff, start, place, value, dots=0):
+    def write_at(self, p, m, staff, start, place, value, dots=0, voice=None):
         """在小节里第 start 拍写一个音，place 是音名和八度（C0 是 0）。那里本来有别的音，就加成和弦，长短跟着原来的；点的就是原来那个音，就改它的长短。"""
-        voice = self.voice_on(p, m, staff)
+        voice = voice or self.voice_on(p, m, staff)
         if voice is None:
             raise EditError(Text("这里写不下"))
         length = self._cells(p, m, VALUES[value] * (2 - Fraction(1, 2 ** dots)))

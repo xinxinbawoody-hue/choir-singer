@@ -134,6 +134,7 @@ def tidy(root):
     _even(root)
     for part in root.findall("part"):
         _closing_words(part)
+        _own_line(part)
     for measure in root.iter("measure"):
         for item in measure.findall("print"):
             if not own_break(item):
@@ -172,6 +173,34 @@ def _even(root):
                 size, item.text = int(item.text), str(fine)
             elif item.tag in ("duration", "offset") and item.text:
                 item.text = str(int(float(item.text)) * fine // size)
+
+
+def _own_line(part):
+    """同一行谱上两个声部都写了歌词，第二个声部的写在下面一行，不然会叠在一起。"""
+    rows, clash = {}, set()                  # (谱, 声部) -> 有歌词的音
+    for measure in part.findall("measure"):
+        here, now = {}, 0
+        for note in measure:
+            if note.tag == "note" and note.find("lyric") is not None:
+                key = note.findtext("staff") or "1", note.findtext("voice") or "1"
+                rows.setdefault(key, []).append(note)
+                here.setdefault(key[0], {}).setdefault(key[1], []).append(now)
+            if note.tag in ("backup", "forward") or note.tag == "note" and note.find("chord") is None:
+                now += float(note.findtext("duration") or 0) * (-1 if note.tag == "backup" else 1)
+        for staff, voices in here.items():               # 一个唱完另一个才唱的，写在一行里也不会碰到
+            spans = sorted((min(at), max(at)) for at in voices.values())
+            if any(a[1] >= b[0] for a, b in zip(spans, spans[1:])):
+                clash.add(staff)
+    number = lambda lyric: int(lyric.get("number")) if (lyric.get("number") or "").isdigit() else 1
+    for staff in clash:
+        down = 0
+        for key in sorted((key for key in rows if key[0] == staff), key=lambda key: (len(key[1]), key[1])):
+            words = [lyric for note in rows[key] for lyric in note.findall("lyric")]
+            deep = max(map(number, words))
+            if down:
+                for lyric in words:
+                    lyric.set("number", str(number(lyric) + down))
+            down += deep
 
 
 def _closing_words(part):

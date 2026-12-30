@@ -467,7 +467,7 @@ def read_tree(root, known=None):
             lines.append(_read_piano(name, voices, dyn, wedges, pedal, clock))
             lines[-1].key, lines[-1].tool = part.get("id"), tool or None
             continue
-        split = 0
+        split, before = 0, len(lines)
         for (staff, voice), chords in sorted(voices.items()):
             size = max(len(c) for c in chords.values())
             for i in range(size):          # 同一声部里的和弦，从高到低拆成几条线
@@ -476,6 +476,7 @@ def read_tree(root, known=None):
                 lines.append(Line(name + (f" {split}" if which else ""), _pick_line(chords, i),
                                   _loudness(dyn.get(staff, []), wedges.get(staff, [])), part=(part.get("id"), staff), key=part.get("id") + which,
                                   away=_gone((staff, voice), printed)))
+        _share_lyrics(lines[before:], [at for at, _ in starts])
 
     played = "、".join(line.name for line in lines if line.tool)
     if played:
@@ -956,6 +957,22 @@ def _loudness(marks, wedges):
             points.append((t, points[-1][1]))
         points.append((t + .05, v) if kind == "mark" else (max(v[0], t + .05), v[1]))
     return sorted(points, key=lambda p: p[0])
+
+
+def _share_lyrics(lines, bars):
+    """一行谱上有两个声部，歌词常常只写给一个，另一个一起唱。哪个小节里自己没有歌词，就用同一行谱上别的声部的。"""
+    for line in lines:
+        others = [x for x in lines if x is not line and x.part == line.part]
+        words = {n.start: (n.lyric, n.joined) for x in reversed(others) for n in x.notes if n.lyric}
+        if not words or not any(n.lyric for x in lines for n in x.notes):
+            continue
+        found, bar = {}, lambda n: bisect_right(bars, n.start + 1e-6)
+        for n in line.notes:
+            found.setdefault(bar(n), []).append(n)
+        for notes in found.values():
+            if not any(n.lyric for n in notes):
+                for n in notes:
+                    n.lyric, n.joined = words.get(n.start, (None, False))
 
 
 def _fill_missing_lyrics(lines, warnings):
