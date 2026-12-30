@@ -478,6 +478,8 @@ ENGLISH = {
     "音符下面写唱名（do re mi）": "Show solfège under the notes (do re mi)",
     "音符下面写上了唱名：大调的主音是 do，小调的主音是 la": "Solfège is shown under the notes. Do is the tonic in major, la in minor",
     "不再写唱名": "Solfège is hidden",
+    "删除这个记号": "Delete this mark",
+    "从这里播放": "Play from here",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

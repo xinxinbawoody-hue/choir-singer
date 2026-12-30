@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, solfege, syllab, wordsheet
+from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, solfege, syllab, wordsheet
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -26,10 +26,10 @@ from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_d
                     _span as marks_span)
 from .piano import pressed
 from .pieces import SPACE, shift
-from .popup import ToolWindow, close as close_popup
+from .popup import Popup, ToolWindow, close as close_popup
 from .score import HANZI
 from .signdialog import INTERVALS, ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_words
-from .system import CTRL, Picture, alone, density, own_clicks, turned
+from .system import CTRL, RIGHT, Picture, alone, density, own_clicks, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, NOTES, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
 LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
@@ -190,6 +190,8 @@ class StaffView:
         c.bind("<B1-Motion>", self._drag_note)
         c.bind("<ButtonRelease-1>", self._release)
         c.bind("<Double-Button-1>", self._double)
+        for click in RIGHT:
+            c.bind(click, lambda e: (self._right(e), "break")[1])
         c.bind("<Motion>", self._hover)
         c.bind("<Leave>", lambda e: c.delete("ghost"))
         c.bind("<MouseWheel>", lambda e: self._wheel(round(-turned(e) * .8)))
@@ -519,6 +521,41 @@ class StaffView:
                 at = self._time_at(i, row, self.canvas.canvasx(event.x))
                 if at is not None:
                     self.app._seek(at, show=False)
+
+    def _right(self, event):
+        """点右键：点的东西没有选中就先选中，再弹出能对它做什么。"""
+        self._land()
+        self.close_entry()
+        self._take_force()
+        self.canvas.focus_set()
+        if self.placing:
+            self._place_words(False)
+        self.typing = False
+        name, i, row = self._spot_at(event)
+        found = None if name else self._mark_at(event)
+        word = None if name or found else self._word_at(event)
+        cell = self._cell_at(event, i, row) if row is not None and not (name or found or word) else None
+        name = name or word and word[0]
+        if found:
+            self._pick(*found)
+            self._close_choice()
+        elif name:
+            if name not in self.selected:
+                self.select([name])
+        elif cell:
+            a, b, first, last = self.block or (0, -1, 0, -1)
+            if not (a <= cell[0] <= b and first <= cell[1] <= last):
+                self.select_bars(cell, cell)
+        else:
+            self.select([])
+        menu = Popup(self.app)
+        menu.rows(menus.beside(self.app))
+        menu.show(event.x_root, event.y_root)
+
+    def show_marks(self):
+        """打开“记号”面板；已经开着就不动。"""
+        if not (self.panel is not None and self.panel.winfo_exists() and getattr(self.panel, "name", "marks") == "marks"):
+            self.open_marks()
 
     def _choose_more(self, event, more):
         """按着 Shift 或 Ctrl 点音符：只管选，开着“写音”也不会写。"""

@@ -719,6 +719,35 @@ class WindowTest(unittest.TestCase):
         app.undo(-1)
         self.assertTrue(self.wait(lambda: not staff.busy))
 
+    def test_right_click(self):
+        """右键：先选中点的音、小节或记号，再弹出能做什么；点在选中的一段里面，选择不变。"""
+        from choir_singer import menus
+        app, staff = self.app, self.app.staff
+        self.wait(lambda: not staff.busy)
+        page, canvas = staff.pages[0], staff.canvas
+
+        def right(x, y):
+            staff._right(SimpleNamespace(x=x - canvas.canvasx(0), y=y + page.top - canvas.canvasy(0), x_root=10, y_root=10))
+            self.assertTrue(app.popup and app.popup.winfo_exists())
+            return [item[0] for item in menus.beside(app) if item]
+        names = list(page.words)[:3]
+        words = right(*page.spots[names[0]][:2])
+        self.assertEqual(staff.selected, [names[0]])
+        self.assertIn(t("写歌词"), words)
+        staff.select(names)
+        right(*page.spots[names[1]][:2])
+        self.assertEqual(staff.selected, names)
+        system = page.systems[0]
+        inside = lambda m, k: (sum(system.measures[m]) / 2, sum(system.staves[k]) / 2)
+        empty = next((m, k) for k in range(len(system.staves)) for m in range(len(system.measures))
+                     if all(abs(x - inside(m, k)[0]) > 2 * staff.gap or abs(y - inside(m, k)[1]) > 2 * staff.gap for x, y, _ in page.spots.values()))
+        self.assertIn(t("删掉这个小节"), right(*inside(*empty)))
+        self.assertEqual(staff.block, (empty[1], empty[1], empty[0], empty[0]))
+        mark = next(m for m in page.marks if m[0] == "dynamics")
+        self.assertEqual(right((mark[3] + mark[5]) / 2, (mark[4] + mark[6]) / 2), [t("删除这个记号")])
+        popup.close(app)
+        staff.select([])
+
     def test_find_a_command(self):
         """找功能：中英文都找得到，名字最像的在前面，现在不能用的不会真的去做。"""
         from choir_singer import finder

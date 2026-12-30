@@ -2236,6 +2236,15 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """这个时间在第几小节（按演唱的顺序数，反复会数两遍）。"""
         return max(bisect_right([at for at, _ in self.score.bars], seconds + .01) - 1, 0)
 
+    def play_from_here(self):
+        """从选中的第一个音开始播放。"""
+        names = [n for n in self.staff.selected if n in self.score.times] if self.score else []
+        if names and self.mixer.tracks and not self.blocked:
+            self._take_air()
+            self._seek(min(self.score.times[n][0] for n in names), show=False)
+            if not (self.player.playing or self.player.starting):
+                self.toggle()
+
     def play_from_start(self):
         if not self.score or self.blocked or not self.mixer.tracks:
             return
