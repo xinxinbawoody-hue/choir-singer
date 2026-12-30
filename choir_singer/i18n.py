@@ -411,6 +411,11 @@ ENGLISH = {
     "粘贴成一半长": "Paste at half length",
     "先复制一段音，再点要贴的地方": "Copy some notes first, then click where to paste",
     "原来的音也留着（变成两个音的和弦）": "Keep the original notes too (two-note chords)",
+    "粘贴英文歌词时自动分音节": "Split English words into syllables when pasting",
+    "粘贴英文歌词时，会按音节分开": "Pasted English words are split into syllables",
+    "粘贴英文歌词时，一个单词写在一个音上": "Each pasted English word goes on one note",
+    "英文单词按音节分开写上了，一个音唱一节。不对的话按 Ctrl+Z 撤回，在“音符”菜单里可以关掉分音节":
+        "English words were split into syllables, one for each note. Press Ctrl+Z to undo. Splitting can be turned off in the Notes menu",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

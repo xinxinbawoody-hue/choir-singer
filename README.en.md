@@ -41,7 +41,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - To write notes, press `N`, choose a length and click on the staff. Click above or below an existing note to make a chord.
 - `Shift` + click selects a range and `Ctrl` + click adds or removes one note. `Shift` + click on another staff selects the passage on every staff in between. `Ctrl` + `C`, `X`, `V` copy, cut and paste, with ties and slurs. `Shift` + `S` adds staccato.
 - Click a lyric to change it, or double-click a note to write one. Space goes to the next note, `-` continues the word on the next note and `_` at the end adds an extender line. The down arrow goes to the next verse.
-- Paste a whole passage of lyrics on a note and it is spread over the following notes, one syllable each. Split words with hyphens (`eve-ning`); more hyphens hold a syllable longer (`ah--`).
+- Paste a whole passage of lyrics on a note and it is spread over the following notes, one syllable each. English words are split into syllables by themselves (`evening` becomes `eve-ning`; a tick in the Notes menu turns this off), and words you hyphenated stay as they are; more hyphens hold a syllable longer (`ah--`).
 - Lyrics move away from stems by themselves. Drag a word up or down to move the whole line; select a few notes first to move only theirs. To add punctuation, click a word and type it.
 - Same words in several parts: copy the notes that have them, select the other staves and press `Ctrl` + `Shift` + `V` to paste only the lyrics.
 - If a word is sung with the wrong sound, add an equals sign and the right one: a word that sounds the same (`read=red`), or pinyin for a Chinese character (`地=de`). The score does not show that part.

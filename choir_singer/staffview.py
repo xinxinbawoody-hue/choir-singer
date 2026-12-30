@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong
+from . import chords, clefs, explode, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, syllab
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -1942,11 +1942,18 @@ class StaffView:
             self.app.tell(t("先复制一段歌词，再回来粘贴"))
         elif name:
             self.close_entry(save=False)
-            self._fill_words(name, text, verse)
+            cut = syllab.hyphened(text) if self.app.latin_way == "english" and settings.get("syllables") is not False else text
+            self._fill_words(name, cut, verse, cut != text)
         else:
             self.app.tell(t("请先点选一个音符"))
 
-    def _fill_words(self, name, text, verse):
+    def toggle_syllables(self):
+        """粘贴英文歌词时分不分音节。"""
+        on = settings.get("syllables") is False
+        settings.put("syllables", on)
+        self.app.tell(t("粘贴英文歌词时，会按音节分开") if on else t("粘贴英文歌词时，一个单词写在一个音上"))
+
+    def _fill_words(self, name, text, verse, cut=False):
         """依次写上，返回写到了哪个音。"""
         result = []
 
@@ -1959,6 +1966,7 @@ class StaffView:
             return None
         filled, left = result
         self.app.tell(t("歌词比音符多，还剩 {count} 个字没有地方放", count=left) if left else
+                      t("英文单词按音节分开写上了，一个音唱一节。不对的话按 Ctrl+Z 撤回，在“音符”菜单里可以关掉分音节") if cut else
                       t("给 {count} 个音写上了歌词，不对的话按 Ctrl+Z 撤回", count=len(filled)))
         return filled[-1]
 

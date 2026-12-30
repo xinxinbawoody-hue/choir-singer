@@ -4,7 +4,7 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from . import about, i18n, spacing
+from . import about, i18n, settings, spacing
 from .i18n import t
 from .popup import Dialog, Popup, close
 from .headers import has_pedal
@@ -137,6 +137,7 @@ def _contents(app):
             (t("音符"), only(editing, [
                 (t("写音"), "N", staff.toggle_writing), (t("写歌词"), "Ctrl+L", staff.write_words),
                 (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),
+                (tick(settings.get("syllables") is not False, t("粘贴英文歌词时自动分音节")), "", staff.toggle_syllables),
                 (tick(bool(app.midi_keys.system), t("用 MIDI 键盘写音")), "", app.toggle_midi),
                 (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), None,
                 (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie),
