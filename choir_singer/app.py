@@ -109,6 +109,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.rehearsal = None                # 开着的“合唱排练”窗口
         self.midi_keys = midikeys.Keys()
         self.hinting = settings.get("hints") is True             # 歌词下面写怎么读
+        self.naming = settings.get("solfege") is True           # 音符下面写唱名
         self.pitching = settings.get("pitching") is True         # 播放以前给起音
         self.was_playing = False
         self._build()
@@ -387,7 +388,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _make_headers(self, parent, bar):
         """每个声部的声音和音量那一栏，画在 parent 里。换地方就重新画一份，设置都在各行自己身上。"""
         self.headers = Headers(parent, self.rows, self._choose_voice, self._mix_changed, self._reset, self._remember,
-                               self._pedal, self._lively, self.piano_options, self._title_of, self._rename, self.toggle)
+                               self._pedal, self._lively, self.piano_options, self._title_of, self._rename, self.toggle,
+                               lambda: self.document.fifths() if self.document else 0)
         self.headers.canvas.configure(yscrollcommand=bar.set)
         self._wheel(self.headers.canvas)
 
@@ -814,6 +816,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.close_entry()
         self.staff.engrave_soon()
         self.tell(t("歌词下面写上了拼音和音标，软件就是照着它唱的") if self.hinting else t("不再写拼音和音标"))
+
+    def toggle_names(self):
+        """音符下面写不写唱名。"""
+        self.naming = not self.naming
+        settings.put("solfege", self.naming)
+        self.staff.close_entry()
+        self.staff.engrave_soon()
+        self.tell(t("音符下面写上了唱名：大调的主音是 do，小调的主音是 la") if self.naming else t("不再写唱名"))
 
     def choose_fonts(self):
         """给谱子上的中文和英文选字体。"""
@@ -2226,6 +2236,15 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """这个时间在第几小节（按演唱的顺序数，反复会数两遍）。"""
         return max(bisect_right([at for at, _ in self.score.bars], seconds + .01) - 1, 0)
 
+    def play_from_here(self):
+        """从选中的第一个音开始播放。"""
+        names = [n for n in self.staff.selected if n in self.score.times] if self.score else []
+        if names and self.mixer.tracks and not self.blocked:
+            self._take_air()
+            self._seek(min(self.score.times[n][0] for n in names), show=False)
+            if not (self.player.playing or self.player.starting):
+                self.toggle()
+
     def play_from_start(self):
         if not self.score or self.blocked or not self.mixer.tracks:
             return
@@ -2984,9 +3003,9 @@ class Row:
     def voice_name(self):
         return dict(self.choices())[self.voice]
 
-    @property
-    def range(self):
-        return low_high(self.line) if self.line.tool != DRUMS else ""
+    def range(self, fifths=0):
+        """从最低到最高的音，按这个调来写。"""
+        return low_high(self.line, 0, fifths) if self.line.tool != DRUMS else ""
 
     @property
     def silent(self):

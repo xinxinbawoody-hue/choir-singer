@@ -3,7 +3,8 @@ import unittest
 
 from choir_singer import scaled
 from choir_singer.blank import HIGH, make
-from choir_singer.document import Document, EditError
+from choir_singer.document import Document, EditError, midi_of
+from choir_singer.score import load_tree
 
 
 class ScaledTest(unittest.TestCase):
@@ -38,6 +39,26 @@ class ScaledTest(unittest.TestCase):
     def test_too_short(self):
         with self.assertRaises(EditError):
             self.paste(1, 1 / 32)
+
+
+class PastTheEndTest(unittest.TestCase):
+    def test_bars_are_added(self):
+        """在最后几小节再写一遍、贴得比谱子长：自动加小节。"""
+        for parts in (0,), (0, 1, 2):
+            d = Document(load_tree("examples/evening-wind.musicxml"))
+            count = lambda: len(d.parts[0].findall("measure"))
+            bar = lambda p, m: [n.get("id") for n in d.measure(p, m).findall("note")]
+            heights = lambda p, m: [midi_of(n) for n in d.measure(p, m).findall("note") if n.find("pitch") is not None]
+            last = count() - 1
+            names = [n for p in parts for m in (last - 1, last) for n in bar(p, m)]
+            wanted = [heights(p, m) for p in parts for m in (last - 1, last)]
+            d.change(lambda x: x.repeat(names), d)
+            self.assertEqual(count(), last + 3)
+            self.assertEqual([heights(p, m) for p in parts for m in (last + 1, last + 2)], wanted)
+            clip = d.copy(names)
+            d.change(lambda x: x.paste(bar(0, last + 2)[0], clip), d)
+            self.assertEqual(count(), last + 4)
+            self.assertEqual({len(part.findall("measure")) for part in d.parts}, {last + 4})
 
 
 if __name__ == "__main__":

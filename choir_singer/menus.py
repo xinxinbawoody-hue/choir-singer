@@ -181,6 +181,7 @@ def _contents(app):
                 (tick(app.staff.sideways, t("横着一页一页翻（像翻书）")), "F8", lambda: app.staff.set_sideways(not app.staff.sideways) if app.view == "staff" else None),
                 (t("看见整页") if app.staff.sideways else t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None), None,
                 (tick(app.hinting, t("歌词下面写怎么读（拼音、音标）")), "", app.toggle_hints if editing else None),
+                (tick(app.naming, t("音符下面写唱名（do re mi）")), "", app.toggle_names if editing else None),
                 (t("谱子上的字体…"), "", app.choose_fonts if editing else None), (t("间距和字号（字间距、行距）…"), "", (lambda: spacing.show(app)) if editing else None), None, t("外观"),
                 *((tick(app.look == look, t(name)), "", lambda look=look: app.choose_look(look)) for look, name in LOOKS)]),
             (t("播放"), [(t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.blocked, [
@@ -201,6 +202,31 @@ def _contents(app):
                 (tick(app.counting, t("播放以前先数一小节")), "", app.toggle_counting), None, t("放慢练习"),
                 *((tick(round(app.player.speed * 100) == k, f"{k}%"), "", lambda k=k: app.set_speed(k)) for k in (100, 90, 80, 70, 60, 50))]))]
     return found + [(t("帮助"), [(t("找功能…"), "Ctrl+Shift+F", app.find_feature), (t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]
+
+
+def beside(app):
+    """在谱子上点右键出来的菜单：选中的东西最常用到的几样，别的在上面的菜单里。"""
+    staff, editing, one = app.staff, not app.blocked, app.staff._one()
+    usable = lambda items: [(x[0], x[1], x[2] if editing else None) if x else x for x in items]
+    if staff.picked:
+        return usable([(t("删除这个记号"), "Delete", staff.delete)])
+    if not one:
+        return usable([(t("全选"), "Ctrl+A", staff.select_all)])
+    playing = [(t("从这里播放"), "", app.play_from_here if app.mixer.tracks and not app.blocked else None),
+               (("✓" if app.looping else "") + t("循环选中的一段"), "", app.toggle_loop)]
+    clip = usable([(t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste if app.clip else None),
+                   (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics if app.clip else None), (t("在后面再写一遍"), "R", staff.repeat),
+                   (t("删除"), "Delete", staff.delete), None])
+    if staff.block:
+        return clip + usable([
+            (t("移高或移低一个音程…"), "", staff.transpose), (t("把这一段的力度抄给其他声部"), "", staff.share_dynamics), (t("写上 ooh、ah、mm…（伴唱）"), "", staff.hum), None,
+            (t("在后面加一个小节"), "", staff.add_measure), (t("插入几个小节…"), "", staff.insert_measures), (t("删掉这个小节"), "", staff.delete_measure),
+            (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break), None]) + playing
+    return clip + usable([
+        (t("写歌词"), "Ctrl+L", staff.write_words), (t("力度记号、踏板线、断音、装饰音…"), "", staff.show_marks), (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words),
+        (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), None,
+        (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
+        (t("移高或移低一个音程…"), "", staff.transpose), (t("换一种写法（♯ 和 ♭）"), "J", staff.respell), None]) + playing
 
 
 def build(app, parent):

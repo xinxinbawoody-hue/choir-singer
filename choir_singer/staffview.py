@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, syllab, wordsheet
+from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong, solfege, syllab, wordsheet
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -26,10 +26,10 @@ from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_d
                     _span as marks_span)
 from .piano import pressed
 from .pieces import SPACE, shift
-from .popup import ToolWindow, close as close_popup
+from .popup import Popup, ToolWindow, close as close_popup
 from .score import HANZI
 from .signdialog import INTERVALS, ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_words
-from .system import CTRL, Picture, alone, density, own_clicks, turned
+from .system import CTRL, RIGHT, Picture, alone, density, own_clicks, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, NOTES, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
 LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
@@ -80,6 +80,7 @@ class StaffView:
         self.word = None                     # 按住了歌词：((音, 第几段), 按在多高的地方, 一起挪哪些音的歌词, 往下拖了几格)
         self.among = None                    # 按下的是选中的好几个音里的哪一个
         self.picked = self.pull = None       # 选中的记号：(记号, 第几页, 画面上的位置)；正在拖它的哪一头
+        self.named = None, {}                # 上次算的唱名
         self.hinted = None, {}               # 上次查的发音提示
         self.sung = {}                       # 跟唱打分：音 -> 唱得怎么样
         self.mine = set()                    # 合唱排练时自己是谱子里哪几个声部
@@ -189,6 +190,8 @@ class StaffView:
         c.bind("<B1-Motion>", self._drag_note)
         c.bind("<ButtonRelease-1>", self._release)
         c.bind("<Double-Button-1>", self._double)
+        for click in RIGHT:
+            c.bind(click, lambda e: (self._right(e), "break")[1])
         c.bind("<Motion>", self._hover)
         c.bind("<Leave>", lambda e: c.delete("ghost"))
         c.bind("<MouseWheel>", lambda e: self._wheel(round(-turned(e) * .8)))
@@ -518,6 +521,41 @@ class StaffView:
                 at = self._time_at(i, row, self.canvas.canvasx(event.x))
                 if at is not None:
                     self.app._seek(at, show=False)
+
+    def _right(self, event):
+        """点右键：点的东西没有选中就先选中，再弹出能对它做什么。"""
+        self._land()
+        self.close_entry()
+        self._take_force()
+        self.canvas.focus_set()
+        if self.placing:
+            self._place_words(False)
+        self.typing = False
+        name, i, row = self._spot_at(event)
+        found = None if name else self._mark_at(event)
+        word = None if name or found else self._word_at(event)
+        cell = self._cell_at(event, i, row) if row is not None and not (name or found or word) else None
+        name = name or word and word[0]
+        if found:
+            self._pick(*found)
+            self._close_choice()
+        elif name:
+            if name not in self.selected:
+                self.select([name])
+        elif cell:
+            a, b, first, last = self.block or (0, -1, 0, -1)
+            if not (a <= cell[0] <= b and first <= cell[1] <= last):
+                self.select_bars(cell, cell)
+        else:
+            self.select([])
+        menu = Popup(self.app)
+        menu.rows(menus.beside(self.app))
+        menu.show(event.x_root, event.y_root)
+
+    def show_marks(self):
+        """打开“记号”面板；已经开着就不动。"""
+        if not (self.panel is not None and self.panel.winfo_exists() and getattr(self.panel, "name", "marks") == "marks"):
+            self.open_marks()
 
     def _choose_more(self, event, more):
         """按着 Shift 或 Ctrl 点音符：只管选，开着“写音”也不会写。"""
@@ -2057,7 +2095,7 @@ class StaffView:
 
     @property
     def look(self):
-        return self.app.spacing.options + (("hints", self.hints()),), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
+        return self.app.spacing.options + (("hints", self.hints()), ("solfege", self.sung_names())), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
 
     def hints(self):
         """歌词下面要写的发音提示：{音: 怎么读}，没打开就是空的。改了谱子才重新查。"""
@@ -2067,6 +2105,15 @@ class StaffView:
         if self.hinted[0] != key:
             self.hinted = key, hints.of_score(self.app.score, self.app.latin_way)
         return self.hinted[1]
+
+    def sung_names(self):
+        """音符下面要写的唱名：{音: do}，没打开就是空的。"""
+        if not self.app.naming or not self.app.score:
+            return {}
+        key = self.app.document, self.app.document.version
+        if self.named[0] != key:
+            self.named = key, solfege.of_score(self.app.score, self.app.document)
+        return self.named[1]
 
     def _resized(self, event):
         if event.width != self.shown_width:

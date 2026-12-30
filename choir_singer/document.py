@@ -135,9 +135,12 @@ def midi_of(note):
     return 12 * (octave + 1) + SEMITONES[step] + alter
 
 
-def pitch_name(midi):
-    """给人看的音名，例如 60 是 C4。"""
-    return ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")[midi % 12] + str(midi // 12 - 1)
+def pitch_name(midi, fifths=0):
+    """给人看的音名，例如 60 是 C4。fifths 是调号有几个升号（负数是降号）：降号的调里写 D♭，不写 C♯。"""
+    first = max(min(max(min(fifths - 4, -1), -6), fifths - 1), fifths - 6)       # 五度圈上挨着的十二个音，C 是 0：调里的都在，尽量不写重升重降和 C♭、E♯
+    place = (7 * midi - first) % 12 + first
+    alter = (place + 1) // 7
+    return "FCGDAEB"[(place + 1) % 7] + ("♭" * -alter or "♯" * alter) + str((midi - alter) // 12 - 1)
 
 
 PIECES = re.compile(r"(?P<gap>\s+)|(?P<hold>[-_\u2010-\u2015]+)|"
@@ -898,13 +901,20 @@ class Document:
         if measure is None:
             raise EditError(Text("后面没有小节了，请先加一个小节"))
         events = self.events(measure, voice)
-        if not events:
-            raise EditError(Text("下一小节里没有这个声部，写不过去"))
+        if not events:                       # 这个小节里还没有这个声部
+            if not notes or notes[0].find("rest") is not None:
+                return                       # 本来就空着，不用写休止符
+            from .bars import _add_voice
+            _add_voice(self, p, m, voice, staff_of(notes[0]))
+            self._index_bar(p, m)
+            events = self.events(measure, voice)
         full = events[-1].end
         rest_of_it = start + length - full
         if rest_of_it > 0:                   # 超出小节：剩下的写到下一小节
             length = full - start
-            if notes:
+            if notes and notes[0].find("rest") is None:
+                if self.measure(p, m + 1) is None:       # 写到了谱子外面：自动加一个小节
+                    self.add_measure(measure.find("note").get("id"))
                 following = [self._copy(n) for n in notes]
                 for a, b in zip(notes, following):
                     self._tie(a, "start"), self._tie(b, "stop")
@@ -1174,6 +1184,12 @@ class Document:
         return [note.get("id")]
 
     # ---------- 用鼠标写音 ----------
+    def fifths(self):
+        """开头的调号有几个升号，负数是降号。移调乐器的不算。"""
+        p = next((p for p in range(len(self.parts)) if self._attribute(p, 0, "transpose") is None), 0)
+        key = self._attribute(p, 0, "key")
+        return int(key.findtext("fifths") or 0) if key is not None else 0
+
     def staves(self, p):
         """这个声部有几条五线谱。"""
         return max((int(x.text) for x in self.parts[p].iter("staves")), default=1)
@@ -1630,8 +1646,9 @@ class Document:
             if not group or event.tuplet and not all(e.tuplet for e in group):
                 raise EditError(Text("这组连音太复杂，暂时不能复制"))
             unit = self.divisions(p, m)
-            if (p, m) not in begins:
-                begins[p, m] = sum((self._long(p, k) for k in range(m)), Fraction(0))
+            for k in range(m + 1):           # 每个小节从第几拍开始
+                if (p, k) not in begins:
+                    begins[p, k] = begins[p, k - 1] + self._long(p, k - 1) if k else Fraction(0)
             lane.items.append((begins[p, m] + Fraction(group[0].start, unit), Fraction(sum(e.length for e in group), unit),
                                [(Fraction(e.length, unit), [self._copy(n) for n in e.notes]) for e in group]))
             lane.events += group
@@ -1671,12 +1688,20 @@ class Document:
                 self.add_measure(self.measure(p, m).find("note").get("id"))
             beat, m = beat - full, m + 1
         events = self.events(self.measure(p, m), voice)
-        event = next((e for e in reversed(events) if e.start <= beat * self.divisions(p, m)), None)
-        if event is None:
-            raise EditError(Text("后面这个小节里没有这个声部，写不下"))
+        if not events:
+            from .bars import _add_voice
+            _add_voice(self, p, m, voice, staff_of(event.notes[0]))
+            self._index_bar(p, m)
+            events = self.events(self.measure(p, m), voice)
+        event = next(e for e in reversed(events) if e.start <= beat * self.divisions(p, m))
         return self._paste_at(p, m, voice, event, beat, clip)
 
     def _paste_at(self, p, m, voice, event, beat, clip):
+        room, at = beat + (sum(beats for _, beats, _ in clip[0].items) if len(clip) == 1 else max(at + beats for lane in clip for at, beats, _ in lane.items)), m
+        while room > (full := self._long(p, at)):            # 后面的小节不够，就在最后加上
+            if self.measure(p, at + 1) is None:
+                self.add_measure(self.measure(p, at).find("note").get("id"))
+            room, at = room - full, at + 1
         table = self.table()
         row, chosen = table.index((p, staff_of(event.notes[0]))), []
         for lane in clip:
@@ -1690,13 +1715,19 @@ class Document:
         for _, beats, inner in lane.items:
             for size in (beats, *(b for b, _ in inner)):
                 self._cells(p, m, size)
-        made, begin = [], beat
+        made, begin, longs, walked = [], beat, {}, (m, Fraction(0))              # walked：上一个音在哪个小节，那个小节离 m 多少拍
+
+        def long(bar):                       # 贴的时候小节的长短不变，每个小节只数一次
+            if bar not in longs:
+                longs[bar] = self._long(p, bar)
+            return longs[bar]
         for at, beats, inner in lane.items:
             if not close:
                 beat = begin + at
-            bar, start = m, beat
-            while start >= (full := self._long(p, bar)):
+            bar, start = walked[0], beat - walked[1]
+            while start >= (full := long(bar)):
                 start, bar = start - full, bar + 1
+            walked = bar, beat - start
             inner = [(b, [self._copy(n) for n in notes]) for b, notes in inner]
             for n in [n for _, notes in inner for n in notes]:
                 for kind in ("start", "stop"):

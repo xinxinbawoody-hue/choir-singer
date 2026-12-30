@@ -36,7 +36,7 @@ class Panel(Dialog):
         self.app, self.work, self.ear, self.results, self.late = app, app.work, None, [], settings.get("late")
         self.late = self.late if isinstance(self.late, float) and -.1 < self.late < .8 else pitch.LATE
         self.seen, self.waiting, self.before = 0, 0, app.work.mine
-        self.gone = False
+        self.gone, self.fifths = False, app.document.fifths()
         self.title(t("跟唱打分"))
         self.transient(app)
         self.resizable(False, False)
@@ -216,7 +216,7 @@ class Panel(Dialog):
         if ear and self.row:
             at = self.app.player.seconds - self.late * self.app.player.speed
             want = next((n.midi for n in self.row.line.notes if n.start <= at < n.end), None)
-        words = "  ".join(filter(None, [t("要唱 {name}", name=pitch_name(want)) if want is not None else "", t("你唱 {name}", name=pitch_name(round(midi))) if midi is not None else ""]))
+        words = "  ".join(filter(None, [t("要唱 {name}", name=pitch_name(want, self.fifths)) if want is not None else "", t("你唱 {name}", name=pitch_name(round(midi), self.fifths)) if midi is not None else ""]))
         c.create_text(middle, line - 24 * k, text=words, fill=shade(INK), font=font(14))
         if midi is not None and want is not None:
             off = pitch.folded(midi - want)
