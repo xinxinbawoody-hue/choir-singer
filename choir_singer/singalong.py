@@ -65,7 +65,7 @@ class Panel(Dialog):
         self.meter.grid(row=3, column=0, columnspan=2, pady=(10, 4))
         self.score = app._label(page, "", 13, wraplength=360, justify="left")
         self.score.grid(row=4, column=0, columnspan=2, sticky="w")
-        self.places = ctk.CTkFrame(page, fg_color="transparent")
+        self.places = ctk.CTkFrame(page, fg_color="transparent", width=1, height=1)
         self.places.grid(row=5, column=0, columnspan=2, sticky="w")
         app._label(page, t("请戴耳机，不然麦克风会把伴奏也听进去。唱高或唱低一个八度都可以。声音只用来听音高，不会录下来，也不会上传。"), 12, color=SOFT,
                    wraplength=360, justify="left").grid(row=6, column=0, columnspan=2, sticky="w", pady=(8, 0))
@@ -248,5 +248,5 @@ class Panel(Dialog):
             kinds = [r.kind for r in bars[m]]
             most = max(set(kinds), key=kinds.count)
             note = bars[m][0].note
-            self.app._button(self.places, t("第 {number} 小节", number=self.app.score.bars[self.app._bar_at(note.start)][1]) + "：" + t(NAMES[most]),
+            self.app._button(self.places, t("第 {number} 小节：{what}", number=self.app.score.bars[self.app._bar_at(note.start)][1], what=t(NAMES[most])),
                              lambda note=note: self.app.go_to(note.start, note.ref), width=180).pack(anchor="w", pady=2)
