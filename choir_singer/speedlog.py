@@ -1,6 +1,9 @@
 """记下改谱子和界面停顿用了多久，查为什么卡的时候看。只存在自己电脑里（speed.txt），不会发到别处。"""
 import os
+import sys
+import threading
 import time
+from pathlib import Path
 
 from .system import app_folder
 
@@ -11,6 +14,24 @@ class SpeedLog:
     def __init__(self):
         self.lines, self.edits, self.last = [], {}, None
         self.note(f"start, {os.cpu_count()} cpus")
+        self.main, self.during = threading.get_ident(), []
+        threading.Thread(target=self._watch, daemon=True).start()
+
+    def _watch(self):
+        """界面停住的时候，看它停在哪一句，查起来才知道是什么在卡。"""
+        noted = None
+        while True:
+            time.sleep(.05)
+            began = self.last
+            if began and time.monotonic() - began > SLOW and (began != noted or time.monotonic() - looked > 1):
+                noted, looked = began, time.monotonic()
+                frame, where = sys._current_frames().get(self.main), []
+                while frame and len(where) < 4:
+                    code = frame.f_code
+                    if "tkinter" not in code.co_filename and "threading" not in code.co_filename:
+                        where.append(f"{Path(code.co_filename).stem}.{code.co_name}:{frame.f_lineno}")
+                    frame = frame.f_back
+                self.during.append(" < ".join(where))
 
     def note(self, words):
         self.lines.append(f"{time.strftime('%m-%d %H:%M:%S')} {words}")
@@ -19,7 +40,8 @@ class SpeedLog:
         """界面每隔几十毫秒来一次。隔得太久，就是中间停了。"""
         now = time.monotonic()
         if self.last and now - self.last > SLOW:
-            self.note(f"window paused {(now - self.last) * 1000:.0f} ms")
+            during, self.during = self.during, []
+            self.note(f"window paused {(now - self.last) * 1000:.0f} ms" + "".join(f"\n    in {where}" for where in dict.fromkeys(during)))
         self.last = now
 
     def asked(self, number, began):
