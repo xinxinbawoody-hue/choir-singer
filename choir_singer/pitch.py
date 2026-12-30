@@ -91,6 +91,8 @@ class Ear:
     # ---------- 麦克风 ----------
     def open(self, name=None):
         """打开麦克风，name 是哪一个，没有就用电脑默认的。打不开就记在 trouble 里。"""
+        if self.closed.is_set():             # 还没轮到打开就停了
+            return
         try:
             if sys.platform == "darwin":
                 import sounddevice
