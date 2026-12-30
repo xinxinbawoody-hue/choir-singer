@@ -130,7 +130,8 @@ def _contents(app):
             (t("编辑"), only(editing, [
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
                 (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste),
-                (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics), (t("在后面再写一遍"), "R", staff.repeat), None,
+                (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics), (t("粘贴成两倍长"), "", lambda: staff.paste_scaled(2)), (t("粘贴成一半长"), "", lambda: staff.paste_scaled(.5)),
+                (t("在后面再写一遍"), "R", staff.repeat), None,
                 (t("删除选中的音或记号"), "Delete", staff.delete)]) + [
                     None, (t("查找和替换歌词…"), "Ctrl+F", app.find_words if editing else None), (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar)]),
             (t("音符"), only(editing, [

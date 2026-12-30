@@ -56,6 +56,18 @@ class ExplodeTest(unittest.TestCase):
         self.assertEqual([sung(self.document, p)[0] for p in range(3)], ["G", "E", "C"])
         self.assertEqual(sung(self.document, 4)[0], "CEG")
 
+    def test_thirds_below(self):
+        """给旋律加一条平行三度，再拆成两个声部。"""
+        d, found = self.document, []
+        d.change(lambda d: found.extend(chords(d, 0, "G", "R", "A")) or [], d)
+        added = d.change(lambda d: d.add_moved(found, steps=-2), d)
+        self.assertEqual(sung(d, 0), ["EG", "-", "AF", "-"])
+        self.assertEqual(len(added), 2)
+        d.change(lambda d: d.add_moved([found[0]], interval=(4, 7)), d)
+        self.assertEqual(sung(d, 0)[0], "DEG")
+        with self.assertRaises(EditError):
+            d.change(lambda d: d.add_moved([found[1]], steps=2), d)
+
     def test_what_cannot_be_split(self):
         for p, written in (0, ("G",)), (3, ("G E",)):
             with self.assertRaises(EditError):

@@ -710,23 +710,42 @@ class Document:
         interval 是一个音程 (几个音名, 几个半音)，例如大三度是 (2, 4)：C 变成 E，F♯ 变成 A♯。
         """
         for note, p, m in self._tied(names):
-            key, (step, alter, octave) = self.key(p, m), pitch_of(note)
-            if semitones:
-                target = midi_of(note) + semitones
-                step, alter, octave = self._spell(target, key, semitones > 0)
-            if interval:
-                place, target = STEPS.index(step) + 7 * octave + interval[0], midi_of(note) + interval[1]
-                step, octave = STEPS[place % 7], place // 7
-                alter = target - 12 * (octave + 1) - SEMITONES[step]
-                if abs(alter) > 1:           # 不写重升重降
-                    step, alter, octave = self._spell(target, key, interval[1] > 0)
-            if steps:
-                place = STEPS.index(step) + 7 * octave + steps
-                step, octave = STEPS[place % 7], place // 7
-                alter = key.get(step, 0)
-            self._set_pitch(note, step, alter, octave + octaves)
+            self._set_pitch(note, *self._moved(note, self.key(p, m), semitones, octaves, steps, interval))
         self._respell(names)
         return names
+
+    def add_moved(self, names, **how):
+        """原来的音留着，再加上移高或移低以后的音，变成和弦。how 和 move 一样。返回新加的音。"""
+        added = []
+        for name in self.in_order(n for n in names if not self.is_grace(n)):
+            p, m, _, event = self.event(name)
+            if event.rest:
+                continue
+            step, alter, octave = self._moved(self.notes[name], self.key(p, m), **how)
+            if not any(midi_of(n) == 12 * (octave + 1) + SEMITONES[step] + alter for n in event.notes):
+                added.append(self._add_along(event, step, alter, octave).get("id"))
+                self._write_accidentals(p, m)
+        if not added:
+            raise EditError(Text("请先点选一个音符"))
+        self._index()
+        return [name for name in added if name in self.notes]
+
+    def _moved(self, note, key, semitones=0, octaves=0, steps=0, interval=None):
+        """note 移动以后是什么音：(音名, 升降, 八度)。"""
+        step, alter, octave = pitch_of(note)
+        if semitones:
+            step, alter, octave = self._spell(midi_of(note) + semitones, key, semitones > 0)
+        if interval:
+            place, target = STEPS.index(step) + 7 * octave + interval[0], midi_of(note) + interval[1]
+            step, octave = STEPS[place % 7], place // 7
+            alter = target - 12 * (octave + 1) - SEMITONES[step]
+            if abs(alter) > 1:               # 不写重升重降
+                step, alter, octave = self._spell(target, key, interval[1] > 0)
+        if steps:
+            place = STEPS.index(step) + 7 * octave + steps
+            step, octave = STEPS[place % 7], place // 7
+            alter = key.get(step, 0)
+        return step, alter, octave + octaves
 
     def _spell(self, midi, key, up):
         """优先写成调里的音；不在调里的，往上走用升号，往下走用降号。"""

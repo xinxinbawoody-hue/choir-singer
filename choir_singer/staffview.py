@@ -14,7 +14,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, settings, singalong
+from . import chords, clefs, explode, fonts, ghost, heading, hints, layers, measures, pedal, pickup, playhead, rehearse, repeats, scaled, settings, singalong
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
@@ -960,6 +960,15 @@ class StaffView:
             name = self.selected[0]
             self._edit([name], lambda d: d.paste(name, getattr(self.app.clip, "lanes", self.app.clip)), sound=False)
 
+    def paste_scaled(self, times):
+        """贴成 times 倍长：两倍或者一半。"""
+        self.typing = False
+        if not self.app.clip or not self.selected:
+            self.app.tell(t("先复制一段音，再点要贴的地方"))
+            return
+        name, clip = self.selected[0], getattr(self.app.clip, "lanes", self.app.clip)
+        self._edit([name], lambda d: d.paste(name, scaled.lanes(clip, times)), sound=False)
+
     def _starts_bar(self, name):
         note = self.app.document.notes[name]
         return note.find("grace") is None and not self.app.document.event(name)[3].start
@@ -1104,11 +1113,13 @@ class StaffView:
         form.menu("", [t("移高"), t("移低")], 0, 110)
         far = form.menu("", [t(x) for x in INTERVALS], 2, 200)
         form.tick(t("只用调里的音（按音阶走，不加临时记号）"))
+        form.tick(t("原来的音也留着（变成两个音的和弦）"))
         found = form.ask(t("移调"))
         if found:
             sign, steps = -1 if found[0] else 1, (1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7)[far()]
             how = dict(steps=sign * steps) if found[2] else dict(interval=(sign * steps, sign * (far() + 1)))
-            if self._edit(names, lambda d: d.move([n for n in names if d.notes[n].find("pitch") is not None], **how)) and block:
+            act = lambda d: (d.add_moved if found[3] else d.move)([n for n in names if d.notes[n].find("pitch") is not None], **how)
+            if self._edit(names, act) and block:
                 self.select_bars((block[0], block[2]), (block[1], block[3]))
         self.canvas.focus_set()
 

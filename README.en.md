@@ -61,6 +61,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Score → Add a piano reduction (for rehearsals) puts all voices on two piano staves for rehearsal.
 - Swing: click Swing in Marks. From there eighth notes are played long-short until Straight. Voices, piano and metronome swing together; beats with triplets or sixteenths stay as written.
 - With a MIDI keyboard, turn on Notes → Enter notes with a MIDI keyboard, choose a length and a rest, then play. Keys held together make a chord.
+- Paste at double or half length: in the Edit menu. Moving notes by an interval can also keep the original notes, for example to add parallel thirds.
 - Octave lines (8va, 8vb) are in Marks: select some notes, then click. The sound stays the same with far fewer ledger lines.
 - Write chords on one staff, then choose Notes → Split chords across parts; the highest notes go to the top staff.
 - Score → Harmonize a melody writes alto, tenor and bass under a melody, either with the same words or as long held notes. Chord symbols on the score are followed; without them the chords are guessed from the melody. The result is a draft to edit.
