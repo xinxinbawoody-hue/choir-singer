@@ -55,7 +55,23 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - For practice, turn on the metronome next to the play buttons, choose Play → Count in one bar before playing, or slow playback down to 50–90% at the same pitch. None of this changes exported audio.
 - `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore, and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
 
+- Parts can be added, removed, renamed and reordered (Score → Parts). Clefs can change at any bar. `V` switches to the second voice on the same staff.
+- Tuplets of other sizes are under Marks. The Notes menu transposes a selection by an interval and respells accidentals (`J`); `R` repeats the selection. The Score menu inserts bars, changes barlines and starts new pages.
+- `Ctrl` + `K` writes chord symbols such as C or Am7, and the app can also guess them from the notes. `Ctrl` + `F` finds and replaces lyrics.
+- Score → Add a piano reduction (for rehearsals) puts all voices on two piano staves for rehearsal.
+- Score → Harmonize a melody writes alto, tenor and bass under a melody, either with the same words or as long held notes. Chord symbols on the score are followed; without them the chords are guessed from the melody. The result is a draft to edit.
+
 Changes are played at once with a simple sound. A second or two after you stop writing, the piano and the voices (once downloaded) are rendered in the background, starting where you are writing, and each finished phrase replaces the simple sound. You can turn this off in the Play menu. You can also play and go on editing while **Sing** is working; what you changed is sung last. Lyric size, the space between words, verses, notes and staves are set in View → Spacing and Lyric Size. Click the title to choose its font, the font of the credits, and whether “Words”, “Music” and “Arr.” are written in Chinese, in English or not at all.
+
+## Rehearsing
+
+- **Rehearse** in the toolbar: choose your part. It stands out on the score while the others fade and get quieter. You can slow down, loop some bars and hear the starting notes first.
+- **Sing along** (Play menu): put on headphones and sing your part with the others. The score shows which notes were in tune, sharp or flat, and you get a score and the bars to practise first. The sound is only used to find the pitch; it is not recorded or uploaded.
+- **Practice pack** (Export): one MP3 and one PDF per part, with that part standing out.
+- **Practice video** (Export): an MP4 in which the score follows the singing. The first time, FFmpeg is downloaded from PyPI (about 39 MB on Windows, 23 MB on a Mac).
+- **Numbers** at the top of the window shows the voices in numbered notation (jianpu) and follows playback. Export saves it as a PDF or pictures. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores.
+- View → Pronunciation under the lyrics writes pinyin under Chinese and IPA under English and Latin.
+- `F8` lays the pages side by side and turns them like a book.
 
 ## Mixing
 
@@ -68,7 +84,7 @@ Changes are played at once with a simple sound. A second or two after you stop w
 
 ## Good to know
 
-- Opening `.mscz` files needs MuseScore on your computer. Without it, choose File → Export → MusicXML in MuseScore first. With MuseScore installed, MIDI, Guitar Pro, Overture and capella files open as well.
+- Opening `.mscz` files needs MuseScore on your computer. Without it, choose File → Export → MusicXML in MuseScore first. With MuseScore installed, Guitar Pro, Overture and capella files open as well. MIDI files (`.mid`) open without it.
 - Repeats, endings, D.C., D.S., Fine and Coda are followed, and each time through a repeat uses its own verse.
 - A part named Piano that has no lyrics is played as the accompaniment. Any other part without lyrics borrows the words sung by the other parts at the same time.
 - Instruments without lyrics (violin, guitar, drums…) are not sung. With MuseScore on the computer they are played with its own instrument sounds; without it, with the piano sound, and drums are only shown.
@@ -89,6 +105,8 @@ The voices are not part of this project. The app downloads them from their autho
 | [YDP Grand Piano](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html) (default piano) | FreePats | CC BY 3.0, credit the source |
 
 Read the full terms on the authors' pages before you use them. Pieces made with Qixuan or TIGER **cannot be used commercially**.
+
+Practice videos are made with [FFmpeg](https://ffmpeg.org/) (GPL). It is not part of this app: after telling you, the app downloads it from the [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) package on PyPI and keeps it in its settings folder.
 
 ## Licence
 
