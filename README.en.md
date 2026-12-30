@@ -55,7 +55,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Click text on the score, such as dolce, to change or remove it. To add text, click a note and choose Notes → Add text (`Ctrl` + `T`), or use Marks. The singers follow rit., cresc., Andante and the like.
 - For practice, turn on the metronome next to the play buttons, choose Play → Count in one bar before playing, or slow playback down to 50–90% at the same pitch. None of this changes exported audio.
 - File → Print opens the score in your PDF viewer, where you choose the printer.
-- `Ctrl` + `P` exports a PDF that looks like the pages in the window. The File menu also exports MusicXML for MuseScore (choose `.mxl` for a much smaller file), and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
+- `Ctrl` + `P` exports a PDF that looks like the pages in the window. Export also has MusicXML for MuseScore (choose `.mxl` for a much smaller file), and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
 
 - Parts can be added, removed, renamed and reordered (Score → Parts). Clefs can change at any bar. `V` switches to the second voice on the same staff.
 - Tuplets of other sizes are under Marks. The Notes menu transposes a selection by an interval and respells accidentals (`J`); `R` repeats the selection. The Score menu inserts bars, changes barlines and starts new pages.
@@ -99,7 +99,7 @@ Changes are played at once with a simple sound. A second or two after you stop w
   their part, show only their own staff, slow down without changing the pitch, repeat bars, hear their first note and
   set the volume of every part. On a phone, open it in the browser; previews inside chat apps may have no sound.
 - **Practice video** (Export): an MP4 in which the score follows the singing. The first time, FFmpeg is downloaded from PyPI (about 39 MB on Windows, 23 MB on a Mac).
-- **Numbers** at the top of the window shows the voices in numbered notation (jianpu) and follows playback. Export saves it as a PDF or pictures. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores.
+- **Numbers** at the top of the window shows the voices in numbered notation (jianpu) and follows playback. Export → Numbers PDF or Numbers pictures saves it. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores.
 - View → Pronunciation under the lyrics writes pinyin under Chinese and IPA under English and Latin.
 - `F8` lays the pages side by side and turns them like a book.
 

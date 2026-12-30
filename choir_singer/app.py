@@ -4,7 +4,6 @@ import gc
 import json
 import os
 import queue
-import subprocess
 import sys
 import threading
 import time
@@ -22,7 +21,7 @@ import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import (about, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
-               session, settings, showing, singalong, spacing, teams, video, voices, vowel, webpage)
+               sendout, session, settings, showing, singalong, spacing, teams, video, voices, vowel, webpage)
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
@@ -43,7 +42,7 @@ from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
 from .staffview import NoteKey, StaffView
-from .system import CTRL, MAC, Curtain, fill_back, give_way, in_front, keep_input_method_out, keep_still, no_black, sweep, turned
+from .system import CTRL, MAC, Curtain, fill_back, give_way, in_front, keep_input_method_out, keep_still, no_black, open_path, reveal, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, fold, on_recolor, set_look, shade)
@@ -625,8 +624,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.transport["click"].press(self.clicking)
         self.time = self._label(bottom, "", 13, width=170)
         self.time.pack(side="left", padx=(12, 8))
-        self.folder_button = self._button(bottom, t("打开文件夹"), lambda: open_path(self.result.parent), width=110)
-        self.save_button = self._button(bottom, t("导出") + " ▴", self._show_exports, width=110)
+        self.folder_button = self._button(bottom, t("打开文件夹"), lambda: reveal(self.result), width=110)
+        self.save_button = self._button(bottom, t("导出"), self.show_exports, width=110)
         self.save_button.pack(side="right")
         self.slider = ctk.CTkSlider(bottom, from_=0, to=1, height=18, command=self._slide, fg_color=EDGE, progress_color=ACCENT,
                                     button_color=ACCENT, button_hover_color=PRESSED)
@@ -1792,13 +1791,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.close_entry()
         ending = "_" + t("改")
         stem = self.path.stem if self.path.stem.endswith(ending) else self.path.stem + ending
-        path = filedialog.asksaveasfilename(title=t("导出 MusicXML"), initialdir=str(self.path.parent), initialfile=stem + ".musicxml",
-                                            defaultextension=".musicxml", filetypes=[("MusicXML", "*.musicxml"), (t("压缩的 MusicXML（文件小，方便发送）"), "*.mxl")])
+        small, kind = t("压缩的 MusicXML（文件小，方便发送）"), tk.StringVar(self)
+        path = filedialog.asksaveasfilename(title=t("导出 MusicXML"), typevariable=kind, initialdir=str(self.path.parent), initialfile=stem + ".musicxml",
+                                            defaultextension=".musicxml", filetypes=[("MusicXML", "*.musicxml"), (small, "*.mxl")])
         if not path:
             return
         path = Path(path)
         if path.suffix.lower() not in (".musicxml", ".xml", ".mxl"):
             path = path.with_name(path.name + ".musicxml")
+        if kind.get() == small and path.suffix.lower() != ".mxl":                # Windows 上换了文件类型，名字后面不会跟着换
+            path = path.with_suffix(".mxl")
         if path == self.path and not path.stem.endswith(ending):
             messagebox.showinfo(t("合唱谱演唱"), t("为了保护原来的谱子，请换一个文件名。"))
             return
@@ -1809,7 +1811,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         if path == self.path:
             self.stamp = modified(path)
-        self.tell(t("谱子已存成“{name}”，可以用 MuseScore 打开", name=path.name))
+        self.exported(path)
 
     def export_midi(self, piano=False):
         """把谱子存成 MIDI，给 DAW 或者钢琴软件用。piano 是只要钢琴。"""
@@ -1828,7 +1830,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         except OSError as e:
             messagebox.showerror(t("合唱谱演唱"), t("没有存成。") + "\n\n" + about.explain(e))
             return
-        self.tell(t("MIDI 存好了：{name}", name=path.name))
+        self.exported(path)
 
     def set_page(self):
         """页面设置：纸张、方向和谱子大小。"""
@@ -1874,7 +1876,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                     jianpu.save(folder / pdf.replace(".pdf", f"_{t('简谱')}.pdf"), drawn, f"{song.path.stem} {name}")
                 if files:
                     song.mixer.export(files, lambda fraction: self.messages.put(("progress", (song, fraction, t("正在导出练习包……")))))
-                return "saved", folder / names[0][1]
+                return "saved", [folder / pdf for _, pdf in names] + sorted(files, key=lambda path: path.name)
             if pages is None:
                 self._busy(False)
                 self.tell(t("五线谱没有排出来"))
@@ -1980,7 +1982,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if not path:
             return
         self._make_pdf(Path(path) if path.lower().endswith(".pdf") else Path(path + ".pdf"),
-                       lambda path, count: self.tell(t("PDF 存好了：{name}，一共 {count} 页", name=path, count=count)))
+                       lambda path, count: self.exported(path, t("一共 {count} 页", count=count)))
         self.tell(t("正在导出 PDF……"))
 
     def print_score(self):
@@ -2041,13 +2043,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             except OSError as e:
                 messagebox.showerror(t("合唱谱演唱"), t("图片没有存成。") + f"\n\n{e}")
                 return
-            self.tell(t("图片存好了：{name}，一共 {count} 页", name=names[0], count=len(pages)))
+            self.exported(names, t("一共 {count} 页", count=len(pages)))
         self.tell(t("正在导出图片……"))
         self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True)
         self.staff.engrave_soon()
 
-    def export_numbers(self):
-        """人声排成简谱，存成 PDF 或者图片。"""
+    def export_numbers(self, pictures=False):
+        """人声排成简谱，存成 PDF，或者一页一张图片。"""
         if not self.score or self.working:
             return
         self.staff.close_entry()
@@ -2055,17 +2057,18 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if not pages:
             self.tell(t("这份谱子没有人声，没有简谱可以看"))
             return
-        path = filedialog.asksaveasfilename(title=t("导出简谱"), initialdir=str(self.path.parent), initialfile=f"{self.path.stem} {t('简谱')}.pdf",
-                                            defaultextension=".pdf", filetypes=[("PDF", "*.pdf"), (t("图片"), "*.png")])
+        ending = ".png" if pictures else ".pdf"
+        path = filedialog.asksaveasfilename(title=t("导出简谱"), initialdir=str(self.path.parent), initialfile=f"{self.path.stem} {t('简谱')}{ending}",
+                                            defaultextension=ending, filetypes=[(t("图片"), "*.png") if pictures else ("PDF", "*.pdf")])
         if not path:
             return
-        path = Path(path) if path.lower().endswith((".pdf", ".png")) else Path(path + ".pdf")
+        path = Path(path) if path.lower().endswith(ending) else Path(path + ending)
         try:
             names = jianpu.save(path, pages, heading.read(self.document.root)["title"].replace("\n", " ") or path.stem)
         except OSError as e:
             messagebox.showerror(t("合唱谱演唱"), t("简谱没有存成。如果同名的文件正开着，请先关掉它再试。") + f"\n\n{e}")
             return
-        self.tell(t("简谱存好了：{name}，一共 {count} 页", name=names[0], count=len(pages)))
+        self.exported(names, t("一共 {count} 页", count=len(pages)))
 
     def harmonize(self):
         """从旋律写出女低、男高、男低，得到四部合唱的草稿。"""
@@ -2731,16 +2734,20 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.timeline.refresh(row)
             self._edited(row)
 
-    def _show_exports(self):
-        """右下角的“导出”：所有能导出的都在这里，和“文件”菜单里的一样。"""
-        if self.popup and self.popup.owner is self.save_button:
-            popup.close(self)
-            return
+    def show_exports(self):
+        """右下角的“导出”，也在“文件”菜单里：所有能导出的都在一个窗口里，分好了类。"""
         popup.close(self)
-        card = popup.Popup(self, self.save_button)
-        card.rows(menus.exports(self))
-        card.update_idletasks()
-        card.show(self.save_button.winfo_rootx() + self.save_button.winfo_width() - card.winfo_reqwidth(), self.save_button.winfo_rooty() - card.winfo_reqheight() - 6)
+        if self.score:
+            sendout.show(self)
+
+    def exported(self, files, about=""):
+        """导出好了：说清楚存了什么、在哪里，可以马上打开。"""
+        files = [files] if isinstance(files, Path) else list(files)
+        self.result = files[0]
+        self.folder_button.pack(side="right", padx=(0, 8), after=self.save_button)
+        self.status.configure(text=t("已保存到“{folder}”文件夹", folder=files[0].parent.name))
+        self.told = time.monotonic()
+        sendout.done(self, files, about)
 
     def export_audio(self):
         if not self.score or self.working or not self.mixer.tracks:
@@ -2762,7 +2769,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
         def work():
             song.mixer.export(files, lambda fraction: self.messages.put(("progress", (song, fraction, t("正在导出……")))))
-            return "saved", next(iter(files))
+            return "saved", list(files)
         self._work(work)
 
     def _agree(self, missing):
@@ -2951,8 +2958,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.status.configure(text=t("唱好了。唱的时候改过的地方，马上在后台补唱") if left else t("唱好了。按 ▶ 听，或者点“导出”保存成音频"))
             self._spare_soon()
         elif kind == "saved":
-            self.result = data
-            self.status.configure(text=t("已保存到“{folder}”文件夹", folder=data.parent.name))
+            saved = data
         elif kind == "stopped":
             self.status.configure(text=t("已停止"))
         else:
@@ -2964,6 +2970,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.timeline.paint(row)
         song.singing = False
         self._busy(False)
+        if kind == "saved":
+            self.exported(saved)
         if kind == "mixed":
             self._sing_soon()
         if self.tabs:
@@ -2976,7 +2984,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             song.mixer.tracks = [row.track for row in song.rows if row.track]
             self._work(lambda: ("mixed", song.mixer.measure()), song=song)
             return
-        song.news = {"mixed": t("唱好了。按 ▶ 听，或者点“导出”保存成音频"), "stopped": t("已停止")}.get(kind) or t("没有完成") + "：" + str(data)[-300:]
+        if kind == "saved":                  # 切到别的谱子去了，也要告诉用户存在哪里
+            song.result = data if isinstance(data, Path) else data[0]
+            sendout.done(self, [data] if isinstance(data, Path) else data)
+        song.news = {"saved": "", "mixed": t("唱好了。按 ▶ 听，或者点“导出”保存成音频"), "stopped": t("已停止")}.get(kind, t("没有完成") + "：" + str(data)[-300:])
         for row in song.rows:
             row.locked = False
             if not row.recipe:
@@ -2984,7 +2995,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         song.mixer.tracks = [row.track for row in song.rows if row.track]
         song.singing = song.working = False
         self.tabs.refresh()
-        if self.score and not self.working:
+        if self.score and not self.working and kind != "saved":
             self.tell(t("“{name}”唱好了", name=song.name) if kind == "mixed" else t("“{name}”没有唱完", name=song.name))
 
     def destroy(self):
@@ -3303,14 +3314,6 @@ def sound_file(voice, line):
     if line.tool and band():
         return band()
     return next((voices.voices_folder() / "piano" / "bank").rglob("*.sf2"))
-
-
-def open_path(path):
-    """用系统默认程序打开文件或文件夹。"""
-    if sys.platform == "win32":
-        os.startfile(path)
-    else:
-        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
 
 
 def sing_without_window(path, out):

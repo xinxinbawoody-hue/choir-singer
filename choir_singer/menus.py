@@ -68,14 +68,14 @@ HELP = (
         "标签上的 • 是有改动没保存。一份谱子在演唱时，可以去看、去改另一份；一份里复制的音可以贴到另一份。")),
     ("纸张和 PDF", (
         "“谱子”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。",
-        "“导出 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。",
-        "“文件 → 导出图片”是一页一张图片，可以直接发到聊天里。",
+        "“导出 → 五线谱 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。",
+        "“导出 → 五线谱图片”是一页一张图片，可以直接发到聊天里。",
         "“工具 → 加一行钢琴缩谱”把合唱的所有声部并成两行钢琴谱，加在最下面，给排练弹琴的人看。改了合唱以后再点一次，就重新写一遍。",
         "“抽出声部，做成分谱”会把勾选的声部单独做成一份新谱子，可以印给一个声部的人看。")),
     ("保存", (
         "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
         "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。",
-        "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”；要给 DAW 或者钢琴软件用，选“导出 MIDI”。")),
+        "要在 MuseScore 里打开，选“导出 → MusicXML”；要给 DAW 或者钢琴软件用，选“导出 → MIDI”。")),
     ("底栏", ("“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。",)),
     ("自动配和声", (
         "“工具 → 自动配和声”：先在一个声部里写好旋律，选一下，就会写出女低、男高、男低。可以和旋律一起唱歌词，也可以唱长音铺在下面。",
@@ -89,7 +89,7 @@ HELP = (
         "“播放 → 跟唱打分”：戴上耳机，选自己的声部，跟着别的声部唱。谱子上绿点是准，▲ 是偏高，▼ 是偏低，叉是唱成了别的音，空心的圈是没唱到。停下来就有分数，还会列出最该练的几小节。声音只用来听音高，不录下来，也不上传。",)),
     ("翻页", (
         "“视图 → 横着一页一页翻”（F8）：纸从左往右摆，一次看见整页，窗口够宽就并排放两页。播放到下一页会自己翻过去；自己翻用 PageUp、PageDown 或滚轮。再选一次就回到从上往下。",
-        "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 导出简谱”存成 PDF 或图片。",)),
+        "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 简谱 PDF”或“简谱图片”可以存下来。",)),
     ("音量", ("点“音量控制”（或按 F10），右边会出现每个声部的音量、静音 M、独奏 S、人数和声音。再点一次收起来。",)),
     ("播放", ("空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。",
             "写谱子停手一会儿，后台就自己开始唱，唱好一句换上一句；演唱的时候也能播放、能改谱子，还没唱好的地方是简单音色，改过的地方最后会补唱。不想要就在“播放”菜单里关掉。",
@@ -98,16 +98,27 @@ HELP = (
 
 
 def exports(app):
-    """所有能导出的东西。“文件”菜单和右下角的“导出”按钮用的是同一份。"""
-    ready = any(row.recipe for row in app.rows)
-    items = [t("声音和练唱"), (t("导出音频…") if ready else t("导出音频…（要先演唱）"), "Ctrl+E", app.export_audio if ready and not app.working else None),
-             (t("导出练习包（每个声部的 MP3 和 PDF）…"), "", None if app.working else app.export_pack),
-             (t("导出练习网页（发给团员，用浏览器练）…"), "", None if app.working else app.export_web),
-             (t("停止做视频"), "", app.stop_export) if app.working and not app.work.singing else (t("导出练习视频（MP4）…"), "", None if app.working else app.export_video),
-             t("印出来或者发图片"), (t("导出 PDF…"), "Ctrl+P", app.export_pdf), (t("打印…"), "", app.print_score), (t("导出图片（PNG）…"), "", app.export_png), (t("导出简谱（PDF 或图片）…"), "", app.export_numbers),
-             t("给别的软件"), (t("导出 MusicXML（给 MuseScore）…"), "", app.save_score), (t("导出 MIDI（全部声部）…"), "", app.export_midi),
-             *([(t("导出 MIDI（只有钢琴）…"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
-    return [x if isinstance(x, str) else (*x[:2], x[2] if x[2] == app.stop_export or not app.blocked else None) for x in items]
+    """所有能导出的东西，分好类：[(类别, [(名字, 是什么样的, 快捷键, 做什么；现在不行是 None)])]。右下角的“导出”和“找功能”用的是同一份。"""
+    ready, idle = any(row.recipe for row in app.rows), not app.working
+    score = t("五线谱"), [
+        (t("五线谱 PDF"), t("和窗口里看到的一样，可以打印"), "Ctrl+P", app.export_pdf if idle else None),
+        (t("五线谱图片"), t("PNG，一页一张，可以直接发到聊天里"), "", app.export_png if idle else None),
+        (t("打印"), t("在看 PDF 的软件里选打印机"), "", app.print_score if idle else None)]
+    numbers = t("简谱"), [
+        (t("简谱 PDF"), t("人声排成简谱，可以打印"), "", app.export_numbers if idle else None),
+        (t("简谱图片"), t("PNG，一页一张，可以直接发到聊天里"), "", (lambda: app.export_numbers(True)) if idle else None)]
+    practice = t("给团员练唱"), [
+        (t("练习网页"), t("一个文件，用浏览器打开就能练，还能打分"), "", app.export_web if idle else None),
+        (t("练习包"), t("每个声部一个 MP3 和一份 PDF"), "", app.export_pack if idle else None),
+        (t("练习视频"), t("谱子跟着歌声走，MP4"), "", app.export_video if idle else None)]
+    sound = t("音频文件"), [
+        (t("音频"), t("MP3 或 WAV：总混音、单个声部、练唱音轨") if ready else t("要先演唱：点左下角的“开始演唱”"), "Ctrl+E", app.export_audio if ready and idle else None)]
+    others = t("给别的软件"), [
+        ("MusicXML", t("给 MuseScore 这些打谱软件"), "", app.save_score),
+        (t("MIDI（全部声部）"), t("给 DAW，有速度、力度和歌词"), "", app.export_midi),
+        *([(t("MIDI（只有钢琴）"), t("给钢琴软件"), "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
+    groups = [numbers, score] if app.view == "numbers" else [score, numbers]                 # 正在看简谱：简谱在最前面
+    return [(name, [(*x[:3], None if app.blocked else x[3]) for x in items]) for name, items in groups + [practice, sound, others]]
 
 
 def _contents(app):
@@ -127,7 +138,7 @@ def _contents(app):
             (t("文件"), files + [(t("关闭这份谱子"), "Ctrl+W", app.close_work)] + only(free, [
                 (t("重新读谱"), "", app.reload if idle else None), None,
                 (t("保存工程"), "Ctrl+S", app.save_project), (t("工程另存为…"), "", lambda: app.save_project(choose=True)), None,
-                *exports(app)]) + opened + [
+                (t("导出…"), "", app.show_exports), (t("打印…"), "", app.print_score if idle else None)]) + opened + [
                 None, (t("退出"), "", app.leave)]),
             (t("编辑"), only(editing, [
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,

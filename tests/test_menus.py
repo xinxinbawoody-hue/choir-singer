@@ -61,6 +61,18 @@ class MenuTest(unittest.TestCase):
                     else:
                         self.assertTrue(any(re.split(r"[ ,…]", x)[0] == item.split()[0] for x in found[menu]))
             self.assertGreater(seen, 20)
+            with mock.patch.object(i18n, "current", language):
+                app = Any()
+                app.view, app.working, app.blocked, app.rows, app.score = "staff", False, False, [Any()], Any()
+                app.score.lines = [mock.Mock(piano=True)]
+                names = [x[0] for _, items in menus.exports(app) for x in items]
+            self.assertEqual(len(names), len(set(names)))
+            found = re.findall(r"“导出 → ([^”]+)”" if language == "zh" else r"(?<!File → )Export → ([A-Z]\w+(?: [a-zA-Z]+)?)", text)
+            self.assertGreater(len(found), 5)
+            for name in found:
+                if name != "MusicXML”，再":
+                    with self.subTest(export=name):
+                        self.assertTrue(any(x.startswith(name) or name.startswith(x) or x.split(" ")[0] == name.split(" ")[0] for x in names), names)
 
     def test_no_menu_is_too_long(self):
         for language in "zh", "en":

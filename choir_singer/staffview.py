@@ -1100,7 +1100,7 @@ class StaffView:
                 if not pages:
                     raise OSError(t("五线谱没有排出来"))
                 if len(pages) > 5:
-                    raise OSError(t("选得太长了，请用“导出图片”"))
+                    raise OSError(t("选得太长了，请用“导出 → 五线谱图片”"))
                 snippet.put(snippet.picture(pages, fonts))
             except OSError as e:
                 self.app.tell(t("图片没有复制成：{reason}", reason=e))

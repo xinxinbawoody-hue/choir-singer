@@ -278,7 +278,7 @@ ENGLISH = {
     "在这个小节后面换页（再点一次取消）": "Page break after this bar (again to remove)", "Ctrl+回车": "Ctrl+Enter",
     "导出图片": "Export pictures", "导出图片（PNG）…": "Export pictures (PNG)…", "图片": "Picture", "图片没有存成。": "The pictures were not saved.",
     "图片存好了：{name}，一共 {count} 页": "Pictures saved: {name}, {count} pages", "正在导出图片……": "Exporting pictures…",
-    "“文件 → 导出图片”是一页一张图片，可以直接发到聊天里。": "“File → Export pictures” makes one picture per page, ready to send in a chat.",
+    "“导出 → 五线谱图片”是一页一张图片，可以直接发到聊天里。": "“Export → Score pictures” makes one picture per page, ready to send in a chat.",
     "钢琴缩谱": "Piano reduction", "加一行钢琴缩谱（排练时弹）": "Add a piano reduction (for rehearsals)", "谱子里没有人声，没有可以缩的": "There are no voices to reduce",
     "钢琴缩谱加在最下面了，现在是静音的，想听就点掉它的 M。要单独印，用“抽出声部，做成分谱”": "The piano reduction is at the bottom. It is muted; click its M to hear it. To print it alone, use “Extract parts”",
     "。有 {count} 个小节节奏太复杂，只写了一部分音": ". In {count} bars the rhythm is too complex, so some notes were left out",
@@ -352,8 +352,8 @@ ENGLISH = {
     "这份谱子没有人声，没有简谱可以看": "This score has no voices, so there is no numbered notation to show",
     "男声实际低八度": "Men sound an octave lower",
     "点一个音，就从那里开始放；改谱子请回到五线谱，这里会跟着变": "Click a note to play from there. Edit in the staff view, and this page follows",
-    "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 导出简谱”存成 PDF 或图片。":
-        "Choose Numbers at the top left to see the voices in numbered notation (jianpu), without the piano. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores. Click a note to play from there, and hold Ctrl with the wheel to zoom. Edit in the staff view and this page follows. Export → Export numbered notation saves a PDF or pictures.",
+    "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 简谱 PDF”或“简谱图片”可以存下来。":
+        "Choose Numbers at the top left to see the voices in numbered notation (jianpu), without the piano. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores. Click a note to play from there, and hold Ctrl with the wheel to zoom. Edit in the staff view and this page follows. Export → Numbers PDF or Numbers pictures saves it.",
     "跟唱打分": "Sing along", "跟唱打分（用麦克风）…": "Sing along and get a score (microphone)…",
     "这份谱子没有人声": "This score has no voices",
     "我唱": "I sing", "麦克风": "Microphone", "电脑默认的": "System default", "我的声部也小声放出来": "Also play my part softly",
@@ -503,7 +503,7 @@ ENGLISH = {
     "谱子已经在看 PDF 的软件里打开了，一共 {count} 页，在那里按 {keys} 打印": "The score is open in your PDF viewer, {count} pages. Press {keys} there to print",
     "念白 ×": "Spoken ×",
     "把选中的小节复制成图片": "Copy the selected bars as a picture",
-    "选得太长了，请用“导出图片”": "the selection is too long. Use Export pictures instead",
+    "选得太长了，请用“导出 → 五线谱图片”": "the selection is too long. Use Export → Score pictures instead",
     "正在做图片……": "Making the picture…",
     "图片没有复制成：{reason}": "The picture could not be copied: {reason}",
     "复制成图片了，到聊天或文档里按 {keys} 贴上": "Copied as a picture. Press {keys} in a chat or a document to paste it",
@@ -532,6 +532,17 @@ ENGLISH = {
     "声音和练唱": "Sound and practice",
     "印出来或者发图片": "Print and pictures",
     "给别的软件": "For other programs",
+    "五线谱 PDF": "Score PDF", "和窗口里看到的一样，可以打印": "Looks like the pages in the window; print it if you like",
+    "五线谱图片": "Score pictures", "PNG，一页一张，可以直接发到聊天里": "PNG, one per page, ready for a chat", "打印": "Print", "在看 PDF 的软件里选打印机": "Pick the printer in your PDF viewer",
+    "简谱 PDF": "Numbers PDF", "人声排成简谱，可以打印": "The voices in numbered notation, ready to print", "简谱图片": "Numbers pictures",
+    "给团员练唱": "For your singers to practise", "音频文件": "Sound files", "一个文件，用浏览器打开就能练，还能打分": "One file that opens in a browser, with scoring",
+    "每个声部一个 MP3 和一份 PDF": "An MP3 and a PDF for every part", "谱子跟着歌声走，MP4": "The score follows the singing, MP4",
+    "音频": "Audio", "MP3 或 WAV：总混音、单个声部、练唱音轨": "MP3 or WAV: full mix, single parts, practice tracks", "要先演唱：点左下角的“开始演唱”": "Sing first: press Sing at the bottom left",
+    "给 MuseScore 这些打谱软件": "For MuseScore and other notation programs", "MIDI（全部声部）": "MIDI (all parts)", "给 DAW，有速度、力度和歌词": "For a DAW, with tempo, loudness and lyrics",
+    "MIDI（只有钢琴）": "MIDI (piano only)", "给钢琴软件": "For piano software", "导出…": "Export…",
+    "正在导出，做好了会告诉你。": "Exporting. You will be told when it is done.", "停止导出": "Stop exporting", "导出好了": "Exported", "导出好了，{about}": "Exported, {about}", "一共 {count} 页": "{count} pages",
+    "……一共 {count} 个文件": "… {count} files in all", "在这个文件夹里：": "In this folder:", "在文件夹里看": "Show in folder", "打开": "Open",
+    "它在文件夹里是浏览器的图标，双击就用浏览器打开。把这一个文件发给团员就行。": "In the folder it has the icon of your browser. Double-click it to open it in the browser. Send your singers this one file.",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
@@ -883,8 +894,8 @@ ENGLISH = {
         "This score contains invalid data and cannot be read. Open it in MuseScore, export it as MusicXML again and retry.\n({reason})",
     "这个工程文件打不开，可能已经损坏。": "This project file cannot be opened. It may be damaged.",
     "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。": "Ctrl+S saves a project file (.choir) with the score, volumes, dynamics and singer counts, so you can carry on next time.",
-    "要在 MuseScore 里打开，用“文件”菜单里的“导出 MusicXML”；要给 DAW 或者钢琴软件用，选“导出 MIDI”。":
-        "To open the score in MuseScore, use “Export MusicXML” in the File menu. For a DAW or piano software, choose “Export MIDI”.",
+    "要在 MuseScore 里打开，选“导出 → MusicXML”；要给 DAW 或者钢琴软件用，选“导出 → MIDI”。":
+        "To open the score in MuseScore, choose “Export → MusicXML”. For a DAW or piano software, choose “Export → MIDI”.",
     # 改谱子
     "请先点选一个音符": "Please select a note first",
     "请先点选一个音符或休止符": "Please select a note or rest first",
@@ -920,7 +931,7 @@ ENGLISH = {
     "纸张和 PDF": "Paper and PDF",
     "“谱子”菜单里的“页面设置”可以选纸张（A4、A3、Letter 等，也可以自己填）、横着还是竖着、谱子印多大。":
         "Score → Page setup: choose the paper (A4, A3, Letter and so on, or your own size), portrait or landscape, and the staff size.",
-    "“导出 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。": "Export PDF (Ctrl+P) saves a file you can print. Every page looks as it does in the window.",
+    "“导出 → 五线谱 PDF”（Ctrl+P）存成可以打印的文件，每一页和窗口里看到的一样。": "Export → Score PDF (Ctrl+P) saves a file you can print. Every page looks as it does in the window.",
     "选音": "Selecting",
     "点一个音，按住 Shift 再点另一个，中间的就都选中了；也可以按住 Shift 再按左右方向键。按住 Ctrl 点，是一个一个加上或者去掉。":
         "Click a note, then Shift-click another: everything in between is selected. Shift with the left and right arrows works too. Ctrl-click adds or removes one note at a time.",

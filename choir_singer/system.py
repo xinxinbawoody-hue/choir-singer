@@ -2,6 +2,7 @@
 import ctypes
 import itertools
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -470,3 +471,24 @@ def giving_way():
     before = _threads()
     yield
     give_way(_threads() - before - {thread.native_id for thread in threading.enumerate()})
+
+
+def open_path(path):
+    """用系统默认程序打开文件或文件夹。"""
+    if sys.platform == "win32":
+        os.startfile(path)
+    else:
+        subprocess.Popen(["open" if MAC else "xdg-open", str(path)])
+
+
+def reveal(path):
+    """打开文件所在的文件夹，并且选中它。"""
+    path = Path(path)
+    if not path.exists():
+        open_path(path.parent)
+    elif sys.platform == "win32":
+        subprocess.Popen(f'explorer /select,"{path}"')       # 逗号后面的引号要这样写，资源管理器才认得
+    elif MAC:
+        subprocess.Popen(["open", "-R", str(path)])
+    else:
+        open_path(path.parent)

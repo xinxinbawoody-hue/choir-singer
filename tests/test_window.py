@@ -67,6 +67,12 @@ class WindowTest(unittest.TestCase):
             ImageGrab.grab((x, y, x + window.winfo_width(), y + window.winfo_height())).save(Path(folder) / f"{name}.png")
             window.attributes("-topmost", False)
 
+    def inside(self, window):
+        """窗口里所有的控件。"""
+        for w in window.winfo_children():
+            yield w
+            yield from self.inside(w)
+
     def click(self, canvas, x, y, twice=False):
         """canvas 画面上的一点。"""
         canvas.focus_force()
@@ -661,6 +667,26 @@ class WindowTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, mock.patch("choir_singer.app.filedialog.asksaveasfilename", return_value=f"{folder}/a.pdf"):
             app.export_numbers()
             self.assertTrue((Path(folder) / "a.pdf").stat().st_size > 1000)
+            app.export_numbers(True)         # 要的是图片：名字后面是 .pdf 也存成图片
+            self.assertTrue(list(Path(folder).glob("a.pdf*.png")))
+            self.assertTrue(app.sent.winfo_exists())
+            app.sent.destroy()
+
+    def test_export_window(self):
+        """分好类；点一样就关掉窗口再去做；看简谱时简谱在最前面。"""
+        app, asked = self.app, []
+        app.show_exports()
+        box = app.sending
+        self.wait(lambda: False, .4)
+        self.picture(box, "export")
+        rows = [w for w in self.inside(box) if hasattr(w, "action")]
+        self.assertEqual(len(rows), 12)
+        self.assertEqual([row.name for row in rows if not row.action], [t("音频")])          # 还没唱
+        row = next(row for row in rows if row.name == t("五线谱图片"))
+        with mock.patch("choir_singer.app.filedialog.asksaveasfilename", side_effect=lambda **kw: asked.append(kw["defaultextension"]) or ""):
+            row._canvas.event_generate("<ButtonRelease-1>", x=5, y=5)
+            self.assertTrue(self.wait(lambda: asked))
+        self.assertEqual((asked, box.winfo_exists()), ([".png"], 0))
 
     def test_sing_along(self):
         """假装麦克风里唱得低了 0.6 个半音：谱子上看得见，分数算得出来。"""
@@ -783,6 +809,7 @@ class WindowTest(unittest.TestCase):
                 self.assertTrue(self.wait(lambda: not app.working and home.exists() and len(list(home.iterdir())) == 4, 30))
             self.wait(lambda: False, .3)
             self.assertTrue(all(x.read_bytes().startswith(b"%PDF") for x in home.iterdir()))
+            app.sent.destroy()
 
     def test_empty_staves_left_out(self):
         """女高音整行休止：勾了以后 PDF 里那一行不印，窗口里和不勾的时候照旧。"""
@@ -834,6 +861,7 @@ class WindowTest(unittest.TestCase):
             app.export_web()
             self.assertTrue(self.wait(lambda: not app.working, 40))
             page = (Path(folder) / "a.html").read_text("utf-8")
+            app.sent.destroy()
         self.assertEqual(page.count('"image":'), page.count('"staff":'))
         self.assertEqual(page.count('"sound":'), len({app._part_of(row) for row in app.rows if row.track}))
 
