@@ -337,6 +337,10 @@ ENGLISH = {
         "The first time, FFmpeg has to be downloaded to compress the video, about {size} MB. It is free open-source software (GPL), comes from pypi.org, the official Python package site, and stays in this program's own folder.",
     "这台电脑上没有 FFmpeg，请先自己安装。": "FFmpeg is not on this computer. Please install it first.",
     "“导出 → 练习视频”：谱子跟着歌声往下走，存成 MP4，可以是完整的合唱，也可以突出一个声部。": "Export → Practice video saves an MP4 in which the score follows the singing, for the full choir or with one part standing out.",
+    "歌词下面写怎么读（拼音、音标）": "Pronunciation under the lyrics (pinyin, IPA)", "歌词下面写上了拼音和音标，软件就是照着它唱的": "Pinyin and IPA are shown under the lyrics, exactly as the program sings them",
+    "不再写拼音和音标": "Pronunciation is hidden",
+    "想知道一个字怎么读：“视图 → 歌词下面写怎么读”，汉字下面写拼音，英文和拉丁文写国际音标，导出的 PDF 里也有。":
+        "To see how the words are pronounced, choose View → Pronunciation under the lyrics: pinyin for Chinese, IPA for English and Latin. It is printed in the PDF too.",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

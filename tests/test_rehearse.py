@@ -42,7 +42,7 @@ class RehearseTest(unittest.TestCase):
         self.assertAlmostEqual(float(mixer.block(0, 10, True)[0, 0]), .13, places=5)
 
     def test_bands_keep_the_lyrics_with_their_part(self):
-        system = System(100, 300, 0, 500, [(100, 140), (200, 240), (260, 300)])
+        system = System(100, 300, 0, 500, [(100, 140), (200, 240), (260, 300)], hems=[170, 240, 300])
         page = Page(500, 400, {"a": (0, 80, 0), "b": (0, 220, 0)}, words={"a": (0, 170)}, systems=[system])
         (first,), (second,) = (rehearse.bands(page, 0, [0, 1, 1], {p}, 10) for p in (0, 1))
         self.assertTrue(first[1] == second[0] and 170 < first[1] < 200)

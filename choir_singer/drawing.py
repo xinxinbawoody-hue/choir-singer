@@ -17,6 +17,8 @@ from PIL import Image
 from .fonts import CHINESE, EDWIN, OWN, edwin
 from .pieces import Piece
 
+SIGN = "\u2060"                              # 发音提示前面那个看不见的字，见 hints
+HINT = .8                                    # 发音提示是歌词的几倍大
 ROOM = "\u2005\u2009"                       # Verovio 不知道汉字有多宽，留的位置不到一个字；后面垫一点空白才不会叠在一起。画的时候去掉
 
 LINK = "{http://www.w3.org/1999/xlink}href"
@@ -471,7 +473,8 @@ def _collect(text, matrix, bold, italic, texts):
 
         def add(words):
             if words and not ("\n" in words and not words.strip()):      # 只是为了排得好看的空白
-                spots[-1][3].append((re.sub(r"\s+", " ", words.replace(ROOM, "")), size * matrix.getScaleX(), family, bold, italic))
+                part = HINT if words.startswith(SIGN) else 1         # 发音提示写小一点
+                spots[-1][3].append((re.sub(r"\s+", " ", words.replace(ROOM, "").replace(SIGN, "")), part * size * matrix.getScaleX(), family, bold, italic))
         add(e.text)
         for child in e:
             walk(child, size, family, bold, italic)

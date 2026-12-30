@@ -105,6 +105,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
         self.rehearsal = None                # 开着的“合唱排练”窗口
+        self.hinting = settings.get("hints") is True             # 歌词下面写怎么读
         self.pitching = settings.get("pitching") is True         # 播放以前给起音
         self.was_playing = False
         self._build()
@@ -745,6 +746,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.staff.close_entry()
             self.staff.engrave_soon()
 
+    @property
+    def latin_way(self):
+        """字母歌词按什么读：english、pinyin 或 latin。"""
+        return list(LATIN.values())[self.latin_choice]
+
+    def toggle_hints(self):
+        """歌词下面写不写拼音和音标。"""
+        self.hinting = not self.hinting
+        settings.put("hints", self.hinting)
+        self.staff.close_entry()
+        self.staff.engrave_soon()
+        self.tell(t("歌词下面写上了拼音和音标，软件就是照着它唱的") if self.hinting else t("不再写拼音和音标"))
+
     def choose_fonts(self):
         """给谱子上的中文和英文选字体。"""
         chosen = fonts.ask_fonts(self, self.fonts)
@@ -758,6 +772,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _choose_effect(self, name, i):
         setattr(self, name, i)
         self._keep_settings()
+        if name == "latin_choice" and self.hinting:
+            self.staff.engrave_soon()
 
     def _show_history(self):
         for button, can in ((self.undo_button, self.history.can_undo), (self.redo_button, self.history.can_redo)):

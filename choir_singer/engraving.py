@@ -18,6 +18,7 @@ from xml.sax.saxutils import escape
 
 from . import heading
 from .document import _short, own_break, word_down
+from . import hints
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, OWN, edwin, single
 from .harmony import suffix
@@ -50,6 +51,7 @@ class System:
     right: float
     staves: list = field(default_factory=list)           # 每一条五线谱的 (上边, 下边)
     measures: list = field(default_factory=list)         # 每一小节的 (左边, 右边)
+    hems: list = field(default_factory=list)             # 每一条五线谱下面的歌词，最低的一行在多高；没有歌词就是五线谱的下边
 
 
 @dataclass
@@ -78,7 +80,7 @@ class Page:
         self.marks = [(*m[:3], *by(m[3:])) for m in self.marks]
         for s in self.systems:
             s.top, s.bottom, s.left, s.right = by((s.top, s.bottom, s.left, s.right))
-            s.staves, s.measures = [by(x) for x in s.staves], [by(x) for x in s.measures]
+            s.staves, s.measures, s.hems = [by(x) for x in s.staves], [by(x) for x in s.measures], list(by(s.hems))
         return self
 
     def slide(self, left):
@@ -101,6 +103,7 @@ class Page:
         downs = [step * r for r in range(len(self.systems))]
         for s, down in zip(self.systems, downs):
             s.top, s.bottom, s.staves = s.top + down, s.bottom + down, [(a + down, b + down) for a, b in s.staves]
+            s.hems = [y + down for y in s.hems]
         self.words = {n: (x, y + downs[self.spots[n][2]]) for n, (x, y) in self.words.items() if n in self.spots}
         self.spots = {n: (x, y + downs[r], r) for n, (x, y, r) in self.spots.items()}
         self.marks = [(k, r, m, a, b + downs[r], c, d + downs[r]) for k, r, m, a, b, c, d in self.marks]
@@ -118,7 +121,7 @@ class Page:
         self.words = {n: w for n, w in self.words.items() if n in self.spots} | {n: (x, y + down) for n, (x, y) in new.words.items()}
         self.marks = [m for m in self.marks if m[1] != r] + [(m[0], r, m[2], m[3], m[4] + down, m[5], m[6] + down) for m in new.marks]
         self.hollow = {n for n in self.hollow if n in self.spots} - set(new.spots) | new.hollow
-        old.staves = [(a + down, b + down) for a, b in fresh.staves]
+        old.staves, old.hems = [(a + down, b + down) for a, b in fresh.staves], [y + down for y in fresh.hems]
         old.bottom, old.measures = fresh.bottom + down, fresh.measures
         return down
 
@@ -443,7 +446,7 @@ def read_svg(text, moved={}, size=1):
         page.downs |= verses
         page.downs.setdefault(None, []).extend(spanning)
         spanning = iter(spanning)
-        xs, ys, staves, measures = [], [], set(), []
+        xs, ys, staves, measures, sung = [], [], set(), [], []
         for g in system.iter(SVG + "g"):
             kind, name = g.get("class", "").split()[:1], g.get("id")
             if kind == ["measure"]:
@@ -502,6 +505,7 @@ def read_svg(text, moved={}, size=1):
                     page.words[name] = at(words.get("x"), float(words.get("y")) + notes.get(name, 0))
             if kind and kind[0] == "verse":
                 verse = verses.get(name, 0)
+                sung += [at(0, float(x.get("y")) + verse)[1] for x in g.iter(SVG + "text") if x.get("y")]
             if kind == ["syl"]:
                 down = next(spanning, 0) if "spanning" in g.get("class") else verse
                 last = next(reversed([n for n in page.spots]), None) if g.find(SVG + "text") is not None else None
@@ -515,7 +519,10 @@ def read_svg(text, moved={}, size=1):
             if words is not None and words.get("x") and first:
                 page.words[first] = at(words.get("x"), float(words.get("y")) + notes.get(first, 0))
         if xs:
-            page.systems.append(System(min(ys), max(ys), min(xs), max(xs), sorted(staves), [(min(x), max(x)) for x in measures if x]))
+            staves = sorted(staves)
+            ends = [a for a, _ in staves[1:]] + [float("inf")]
+            page.systems.append(System(min(ys), max(ys), min(xs), max(xs), staves, [(min(x), max(x)) for x in measures if x],
+                                       [max([y for y in sung if low < y < end], default=low) for (_, low), end in zip(staves, ends)]))
         else:
             page.systems.append(System(0, 0, 0, 0))
     return page
@@ -719,7 +726,7 @@ def _work(asked, done):
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k != "heading"} | options)
+            font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints")} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
@@ -728,6 +735,7 @@ def _work(asked, done):
             return
         began, (pages, sheets) = time.time(), layouts[layout]
         root = xml.tree()
+        hints.put(root, dict(look[0]).get("hints"))
         moved, root = words_down(root), tidy(root)
         (i, r), before, own = place, None, 1 if first else 0         # 前面垫了一行
         breaks = "line"                      # 排出来和整份谱子一样宽
@@ -753,6 +761,7 @@ def _work(asked, done):
         """排好的每一页，和每一行在哪张 Sheet 里。stop 说不用排了，就返回 None。"""
         root = xml.tree()
         options = dict(look[0])
+        hints.put(root, options.get("hints"))
         margin = options["pageMarginTop"]
         top, moved = heading.staff_top(root, (margin / TOP, options["heading"]), look[4][1] * SCALE / 100), words_down(root)
         count, below = _room(top, margin) if top else (0, 0)

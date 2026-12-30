@@ -1,5 +1,6 @@
 """汉字怎么读：多音字按歌词里的习惯来，繁体字和简体字读得一样。"""
 import re
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -64,3 +65,23 @@ def read(text):
                     here[i] = lazy_pinyin(piece, v_to_u=False)[i]
         sounds += here
     return sounds
+
+
+def toned(text):
+    """每个汉字带声调的拼音。读音和 read 的一样，只是写上声调；对不上的（轻声）就不写。"""
+    text = re.sub("[^\u2e80-\u9fff\uf900-\ufaff ]", " ", text)
+    simple, bare, found = text.translate(_simple()), read(text), []
+    marked = [x for piece in simple.split() for x in lazy_pinyin(piece, style=Style.TONE)]
+    letters = "".join(simple.split())
+    for char, sound, plain in zip(letters, marked, bare):
+        ways = [sound, *pinyin(char, style=Style.TONE, heteronym=True)[0]]
+        found.append(next((way for way in ways if _bare(way) == plain), plain.replace("v", "ü")))
+    return found
+
+
+def _bare(sound):
+    """去掉声调。"""
+    return "".join(c for c in unicodedata.normalize("NFD", sound.replace("ü", "v").translate(UMLAUT)) if not unicodedata.combining(c))
+
+
+UMLAUT = str.maketrans("ǖǘǚǜ", "vvvv")
