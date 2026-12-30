@@ -42,7 +42,7 @@ from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
 from .staffview import NoteKey, StaffView
-from .system import CTRL, MAC, Curtain, fill_back, give_way, in_front, keep_input_method_out, keep_still, no_black, open_path, reveal, sweep, turned
+from .system import CTRL, MAC, Curtain, fill_back, give_way, in_front, keep_input_method_out, keep_still, no_black, open_path, reveal, sharp_icon, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, fold, on_recolor, set_look, shade)
@@ -73,6 +73,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         icon = Path(__file__).parent / "data" / "icon.ico"
         if sys.platform == "win32":
             self.iconbitmap(str(icon))
+            self.after(300, lambda: sharp_icon(self, icon))
         self.messages = queue.Queue()
         self.works = [Work()]                # 打开着的谱子
         self.work = self.works[0]            # 正在看的是哪一份；self.score、self.rows 这些说的都是它，见下面的 _of_work
