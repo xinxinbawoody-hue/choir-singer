@@ -389,6 +389,10 @@ ENGLISH = {
     "一次只能拆一行谱上的和弦，请只选一行": "Only one staff can be split at a time. Select one staff",
     "选中的这一段里没有和弦": "There are no chords in the selection",
     "和弦有 {most} 个音，可是只有 {count} 行人声可以放": "The chords have {most} notes, but there are only {count} vocal staves for them",
+    "高八度 8va": "Octave up 8va",
+    "低八度 8vb": "Octave down 8vb",
+    "八度记号：声音不变，谱子上写低（或写高）一个八度，不用加那么多线。点它可以拖长短，按 Delete 删掉":
+        "Octave lines: the sound stays, the notes are written an octave lower (or higher) with fewer ledger lines. Click the line to change its length, or press Delete",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

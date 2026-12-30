@@ -11,14 +11,14 @@ from .score import TEMPO_WORDS, Rough, bend_of, tempo_of, words_of
 
 DYNAMICS = ["pp", "p", "mp", "mf", "f", "ff"]
 MORE_DYNAMICS = ["ppp", "fff", "fp", "sf", "sfz"]
-LINES = ("crescendo", "diminuendo", "pedal")
+OCTAVES = {("down", "8"): "8va", ("up", "8"): "8vb", ("down", "15"): "15ma", ("up", "15"): "15mb"}     # down 是写得比声音低
 
 
 @dataclass(frozen=True)
 class Mark:
     """谱子上的一个记号。时间是 (第几小节, 第几拍)，都从 0 数起。"""
-    kind: str                                # dynamics、wedge、pedal、rehearsal、chord 或 words（表情、速度这些字）
-    text: str                                # mf 之类；线是 crescendo、diminuendo 或 pedal
+    kind: str                                # dynamics、wedge、pedal、octave、rehearsal、chord 或 words（表情、速度这些字）
+    text: str                                # mf 之类；线是 crescendo、diminuendo、pedal 或 8va 之类
     part: int
     staff: str
     start: tuple
@@ -61,14 +61,15 @@ def _scan(document, p):
                 found.append((Mark("dynamics", text, p, staff, at), [direction]))
             elif item.tag == "rehearsal":
                 found.append((Mark("rehearsal", (item.text or "").strip(), p, staff, at), [direction]))
-            elif item.tag in ("wedge", "pedal"):
+            elif item.tag in ("wedge", "pedal", "octave-shift"):
                 key, kind = (item.tag, staff, item.get("number", "1")), item.get("type")
                 if kind in ("stop", "discontinue"):
                     begun = opened.pop(key, None) or next((opened.pop(k) for k in list(opened) if k[0] == item.tag), None)
                     if begun and at > begun[0].start:
                         found.append((replace(begun[0], end=at), [begun[1], direction]))
                 elif kind != "continue":
-                    opened[key] = Mark(item.tag, kind if item.tag == "wedge" else "pedal", p, staff, at), direction
+                    text = {"wedge": kind, "pedal": "pedal"}.get(item.tag) or OCTAVES.get((kind, item.get("size", "8")), "8va")
+                    opened[key] = Mark("octave" if item.tag == "octave-shift" else item.tag, text, p, staff, at), direction
     return found
 
 
@@ -142,9 +143,12 @@ def _beside(document, p):
 def _write_line(document, p, staff, kind, text, start, end):
     if kind == "pedal":
         begin, stop = ET.Element("pedal", type="start", line="yes", sign="no"), ET.Element("pedal", type="stop", line="yes", sign="no")
+    elif kind == "octave":
+        way, size = next(key for key, name in OCTAVES.items() if name == text)
+        begin, stop = (ET.Element("octave-shift", type=x, size=size, number=staff) for x in (way, "stop"))
     else:
         begin, stop = ET.Element("wedge", type=text), ET.Element("wedge", type="stop")
-    where = "below" if kind == "pedal" else _beside(document, p)
+    where = "below" if kind == "pedal" else ("above" if way == "down" else "below") if kind == "octave" else _beside(document, p)
     _put(document, p, staff, end, stop, where)
     _put(document, p, staff, start, begin, where)
 
@@ -193,7 +197,7 @@ def delete_mark(document, mark):
 def add_line(document, names, text):
     """在选中的一段音下面画一条线。压到原来的线就让它们缩短，不会叠在一起。"""
     p, staff, start, end = _span(document, names)
-    kind = "pedal" if text == "pedal" else "wedge"
+    kind = "pedal" if text == "pedal" else "octave" if text in OCTAVES.values() else "wedge"
     if kind == "pedal":                      # 踏板写在钢琴最下面那条谱
         staff = str(document.staves(p))
     for mark, directions in _scan(document, p):
@@ -205,6 +209,12 @@ def add_line(document, names, text):
                 _write_line(document, p, staff, kind, mark.text, a, b)
     _write_line(document, p, staff, kind, text, start, end)
     return names
+
+
+def octaves_at(found, staff, at):
+    """这个时间、这条谱上的音，写的比声音低几个八度。found 是 marks() 找出来的。"""
+    way = next((m.text for m in found if m.kind == "octave" and m.staff == staff and m.start <= at < m.end), None)
+    return {"8va": 1, "8vb": -1, "15ma": 2, "15mb": -2}.get(way, 0)
 
 
 def limits(document, mark):

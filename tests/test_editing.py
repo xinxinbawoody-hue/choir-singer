@@ -914,6 +914,35 @@ class MarksTest(unittest.TestCase):
         d.change(delete_mark, d, replace(new, text="ff"))
         self.assertEqual([m for m in self.kinds("dynamics")], [m for m in before if m.start != new.start])
 
+    def test_octave_lines(self):
+        """8va 和 8vb：加上、换掉、拉长、复制小节；两只手的号码不一样，只排一行时从上一行连过来、连到下一行去。"""
+        from choir_singer import bars
+        from choir_singer.blank import KINDS, make
+        from choir_singer.engraving import excerpt, tidy
+        from choir_singer.marks import octaves_at
+        d = Document(make(next(x for x in KINDS.values() if len(x) == 5), bars=6))
+        d.change(lambda d: [d.write_note(d.measure(4, m).find("note").get("id"), "C", "whole", 0) for m in range(6)] and [], d)
+        name = lambda m, staff="1": next(n.get("id") for n in d.measure(4, m).findall("note") if n.findtext("staff") == staff)
+        before = [midi_of(d.notes[name(m)]) for m in range(6)]
+        d.change(lambda d: add_line(d, [name(0), name(3)], "8va"), d)
+        d.change(lambda d: add_line(d, [name(1, "2"), name(2, "2")], "8vb"), d)
+        found = [m for m in marks(d, 4) if m.kind == "octave"]
+        self.assertEqual([(m.text, m.staff, m.start[0], m.end) for m in found], [("8vb", "2", 1, (2, 4)), ("8va", "1", 0, (3, 4))])
+        self.assertEqual([octaves_at(found, "1", (m, 0)) for m in range(6)], [1, 1, 1, 1, 0, 0])
+        self.assertEqual([octaves_at(found, "2", (m, 0)) for m in range(4)], [0, -1, -1, 0])
+        self.assertEqual([midi_of(d.notes[name(m)]) for m in range(6)], before)
+        root = excerpt(tidy(d.xml.lines(1, 2).tree()), 1, 2)
+        shifts = [(m, x.get("type"), x.get("number")) for m, measure in enumerate(root.findall("part")[4].findall("measure")) for x in measure.iter("octave-shift")]
+        self.assertEqual(shifts, [(0, "down", "1"), (1, "up", "2"), (2, "stop", "2"), (3, "stop", "1")])
+        d.change(lambda d: bars.paste_bars(d, 4, 4, bars.copy_bars(d, (4, 5, 1, 2))) and [], d)      # 8va 没有整条在里面，只有 8vb 跟着
+        self.assertEqual([(m.text, m.start[0]) for m in marks(d, 4) if m.kind == "octave"], [("8vb", 1), ("8va", 0), ("8vb", 4)])
+        mark = next(m for m in marks(d, 4) if m.text == "8va")
+        d.change(lambda d: stretch(d, mark, (1, Fraction(2)), (2, Fraction(2))), d)
+        d.change(lambda d: add_line(d, [name(2)], "8vb"), d)
+        self.assertEqual([(m.text, m.start, m.end) for m in marks(d, 4) if m.staff == "1"],
+                         [("8va", (1, 2), (2, 0)), ("8vb", (2, 0), (2, 4))])
+        d.score()
+
     def test_lines_never_overlap_and_can_be_stretched(self):
         d = self.d
         for text in ("pedal", "crescendo"):

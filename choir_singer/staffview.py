@@ -21,7 +21,7 @@ from .drawing import Drawing, _rgb, copied, paint, picture_of, width_of
 from .engraving import GAP, SCALE
 from .form import Form
 from .i18n import Text, t
-from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, set_dynamic, set_strength, set_words,
+from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, octaves_at, set_dynamic, set_strength, set_words,
                     strength, stretch, tempo_word,
                     _span as marks_span)
 from .piano import pressed
@@ -363,8 +363,8 @@ class StaffView:
         at = min(grid, key=lambda at: abs(at_x(at) - x), default=None)
         if at is None:
             return None
-        place = document.clef(p, m, number) + round((bottom - y) / (self.gap / 2))
-        line = bottom - (place - document.clef(p, m, number)) * self.gap / 2
+        step = round((bottom - y) / (self.gap / 2))
+        line, place = bottom - step * self.gap / 2, document.clef(p, m, number) + step + 7 * octaves_at(self._marks(p), number, (m, at))
         return p, m, number, at, place, at_x(at), line + page.top, top + page.top, bottom + page.top
 
     def _hover(self, event):
@@ -984,6 +984,8 @@ class StaffView:
                     t("线，画在选中的一段音下面"), plain=True)
         box.grid_of([(t("加踏板线"), line("pedal")), (t("自动加踏板"), self.app.auto_pedal), (t("去掉所有踏板线"), self.app.clear_pedal)], 3,
                     t("钢琴踏板。先选中一段音再点“加踏板线”；点谱上的踏板线，拖两头改长短，按 Delete 删掉"), plain=True)
+        box.grid_of([(t("高八度 8va"), line("8va")), (t("低八度 8vb"), line("8vb"))], 3,
+                    t("八度记号：声音不变，谱子上写低（或写高）一个八度，不用加那么多线。点它可以拖长短，按 Delete 删掉"), plain=True)
         word = lambda text: lambda: self._edit(list(self.selected), lambda d, names=names(): tempo_word(d, names, text))
         box.grid_of([(t("渐慢 rit."), word("rit.")), (t("渐快 accel."), word("accel.")), (t("回原速 a tempo"), word("a tempo"))], 3,
                     t("速度变化，从选中的第一个音开始；再点一次就去掉"), plain=True)
@@ -1322,7 +1324,7 @@ class StaffView:
         self.picked = None
         pages = range(len(self.pages)) if mark.kind == "dynamics" else (i,)          # 整份重排以后可能换了一页
         self.picked = next(((mark, k, drawn) for k in pages if k < len(self.pages) for drawn in self.pages[k].marks if drawn[0] == mark.kind
-                            and (mark.kind == "dynamics" or mark.kind in ("pedal", "wedge") and drawn[1] == old[1]) and self._written(k, drawn) == mark), None)
+                            and (mark.kind == "dynamics" or mark.kind in ("pedal", "wedge", "octave") and drawn[1] == old[1]) and self._written(k, drawn) == mark), None)
         if not self.picked:
             self._close_choice()
 
@@ -1347,7 +1349,7 @@ class StaffView:
 
     def _end_at(self, event):
         """鼠标指着选中的线的哪一头：start、end 或 None。"""
-        if not self.picked or self.picked[0].kind not in ("pedal", "wedge"):
+        if not self.picked or self.picked[0].kind not in ("pedal", "wedge", "octave"):
             return None
         mark, i, (_, row, _, x0, y0, x1, y1) = self.picked
         x, y, g = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y) - self.pages[i].top, self.gap
@@ -1403,6 +1405,8 @@ class StaffView:
         x0, x1 = (min(x, x1 - g), x1) if end == "start" else (x0, max(x, x0 + g))
         if mark.kind == "pedal":
             points = [(x0, y0, x0, y1), (x0, y1, x1, y1), (x1, y1, x1, y0)]
+        elif mark.kind == "octave":
+            points = [(x0, (y0 + y1) / 2, x1, (y0 + y1) / 2)]
         else:
             closed, open_ = (x0, x1) if mark.text == "crescendo" else (x1, x0)
             points = [(closed, (y0 + y1) / 2, open_, y) for y in (y0, y1)]
@@ -2073,7 +2077,7 @@ class StaffView:
         document = self.app.document
         if bars == set():
             return
-        if bars and any("<wedge" in part[m] or "<pedal" in part[m] for _, part in document.xml.parts for m in bars if m < len(part)):
+        if bars and any("<wedge" in part[m] or "<pedal" in part[m] or "<octave-shift" in part[m] for _, part in document.xml.parts for m in bars if m < len(part)):
             bars = set(range(min(bars), max(bars) + 1))      # 线拉长了，中间经过的几行也要画
         places = [((i, r), here) for i, page in enumerate(self.pages) for r, here in enumerate(page.bars) if bars and here and bars & set(here)]
         shown = {m for _, here in places for m in here}
