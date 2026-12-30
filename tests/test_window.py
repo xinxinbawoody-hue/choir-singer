@@ -742,6 +742,20 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(opened[-1].read_bytes().startswith(b"%PDF"))
         self.assertEqual(len(list(opened[-1].parent.glob("*.pdf"))), 1)
 
+    def test_copy_as_a_picture(self):
+        app, staff, got = self.app, self.app.staff, []
+        self.wait(lambda: not staff.busy)
+        with mock.patch("choir_singer.snippet.put", got.append):
+            for k, block in enumerate((((0, 1), (0, 1)), ((0, 1), (1, 2)))):
+                staff.select_bars(*block)
+                staff.copy_picture()
+                self.assertTrue(self.wait(lambda: len(got) > k, 30))
+        one, four = (image.size for image in got)
+        self.assertTrue(300 < one[0] < four[0] and 100 < one[1] < four[1])
+        with mock.patch("choir_singer.snippet.put", side_effect=OSError("busy")):
+            staff.copy_picture()
+            self.assertTrue(self.wait(lambda: "busy" in app.status.cget("text"), 30))
+
     def test_only_some_parts(self):
         """收起几个声部：谱子上没有它们，选不到也改不到；要去看的时候自己打开。"""
         app, staff, document = self.app, self.app.staff, self.app.document

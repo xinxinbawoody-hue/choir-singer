@@ -13,7 +13,8 @@ SHOWN = 9                                    # 一次列出几个
 PANEL = ("渐强  ＜", "渐弱  ＞", "加踏板线", "高八度 8va", "低八度 8vb", "渐慢 rit.", "渐快 accel.", "回原速 a tempo", "摇摆 Swing", "一个人唱 Solo", "大家一起唱 Tutti", "断音", "重音", "换气", "延长记号", "琶音（和弦）", "滑音", "念白 ×",
          "短倚音", "长倚音", "颤音", "上波音", "下波音", "回音")
 # 别的叫法
-ALSO = {"念白 ×": "说话 朗诵 speak spoken rap x notehead",
+ALSO = {"把选中的小节复制成图片": "截图 剪贴板 screenshot image capture picture",
+        "念白 ×": "说话 朗诵 speak spoken rap x notehead",
         "一个人唱 Solo": "独唱 领唱", "大家一起唱 Tutti": "合唱 齐唱 all",
         "符尾连起来或断开": "beam join break 符杠", "提醒升降号（上一小节变过的音加括号）": "courtesy cautionary accidental 还原",
         "只看几个声部…": "隐藏声部 藏起来 hide instruments parts visible","音符下面写唱名（do re mi）": "solfege solfa 视唱 首调 movable",

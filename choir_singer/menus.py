@@ -131,7 +131,7 @@ def _contents(app):
                 (t("撤回"), "Ctrl+Z", lambda: app.undo(-1)), (t("重做"), "Ctrl+Y", lambda: app.undo(1)), None,
                 (t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste),
                 (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics), (t("粘贴成两倍长"), "", lambda: staff.paste_scaled(2)), (t("粘贴成一半长"), "", lambda: staff.paste_scaled(.5)),
-                (t("在后面再写一遍"), "R", staff.repeat), (t("全选"), "Ctrl+A", staff.select_all), None,
+                (t("在后面再写一遍"), "R", staff.repeat), (t("把选中的小节复制成图片"), "", staff.copy_picture), (t("全选"), "Ctrl+A", staff.select_all), None,
                 (t("删除选中的音或记号"), "Delete", staff.delete)]) + [
                     None, (t("复制整首歌词（文字）"), "", staff.copy_all_words), (t("查找和替换歌词…"), "Ctrl+F", app.find_words if editing else None), (t("跳到第几小节…"), "Ctrl+G", app.go_to_bar)]),
             (t("音符"), only(editing, [
@@ -218,7 +218,7 @@ def beside(app):
                (("✓" if app.looping else "") + t("循环选中的一段"), "", app.toggle_loop)]
     clip = usable([(t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste if app.clip else None),
                    (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics if app.clip else None), (t("在后面再写一遍"), "R", staff.repeat),
-                   (t("删除"), "Delete", staff.delete), None])
+                   (t("把选中的小节复制成图片"), "", staff.copy_picture), (t("删除"), "Delete", staff.delete), None])
     if staff.block:
         return clip + usable([
             (t("移高或移低一个音程…"), "", staff.transpose), (t("把这一段的力度抄给其他声部"), "", staff.share_dynamics), (t("写上 ooh、ah、mm…（伴唱）"), "", staff.hum), None,

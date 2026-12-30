@@ -82,6 +82,8 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
   choose Marks → One singer: Solo to add it. Set the number of singers of a part to 1 to hear a single voice.
 - Spoken words: select notes and choose Marks → Spoken ×. Notes with × heads are spoken, not sung, also in
   scores from other programs.
+- Select some bars, right-click and choose “Copy the selected bars as a picture” to paste them into a chat
+  or a document. Only the selected parts are shown.
 - Score → Compare with another version lists the bars whose notes, words or dynamics changed. Click one to go there.
 - Write chords on one staff, then choose Notes → Split chords across parts; the highest notes go to the top staff.
 - Score → Harmonize a melody writes alto, tenor and bass under a melody, either with the same words or as long held notes. Chord symbols on the score are followed; without them the chords are guessed from the melody. The result is a draft to edit.
