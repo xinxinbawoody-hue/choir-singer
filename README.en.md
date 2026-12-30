@@ -31,7 +31,7 @@ You need a Mac with an Apple chip (M1 or later) and macOS 14 or later. Intel Mac
 
 ## Writing a score from scratch
 
-Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo and number of bars. Pick a note length and press `A` to `G` to write one note after another. Bars are added when you reach the end.
+Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo and number of bars. Pick a note length and press `A` to `G` to write one note after another, `0` for a rest, `T` to hold the last note for another one. Bars are added when you reach the end.
 
 ## Editing the score
 

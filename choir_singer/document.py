@@ -506,6 +506,13 @@ class Document:
                 break
         return events[i].notes[0].get("id")
 
+    def after(self, name):
+        """接着写的地方：这个音后面的音；这个音用延音线连到了后面，就从连着的最后一个的后面算。"""
+        last = name = self.main(name)
+        while (name := self.around(name, 1)) and any(t.get("type") == "start" for t in self.notes[last].findall("tie")):
+            last = name
+        return last, name
+
     def between(self, first, last):
         """从 first 到 last 之间所有音的编号；不在同一个声部，就是两行谱之间每一行同一段时间里的音。"""
         a, b = (self.event(self.main(x)) for x in (first, last))
@@ -954,7 +961,9 @@ class Document:
                 marked.append((x, now))
         new = []
         before, after = start - covered[0].start, covered[-1].end - end
-        if before > 0:                       # 前一个音被切短
+        if before > 0:                       # 前一个音被切短，不再连着后面
+            for n in covered[0].notes:
+                self._untie(n, "start")
             new += self._spread(covered[0].notes, covered[0].start, before, unit, voice, staff)
         new += self._spread(notes, start, length, unit, voice, staff, True)
         if after > 0:
@@ -984,13 +993,14 @@ class Document:
         """把一个音写成一个或几个用延音线连起来的音符。given：长短是用户指定的，休止符也照着写，可以有附点。"""
         made = []
         pieces = self._pieces(start, length, unit, bool(notes) and (given or notes[0].find("rest") is None))
+        onward = [any(t.get("type") == "start" for t in n.findall("tie")) for n in notes or ()]
         for i, (size, name, dots) in enumerate(pieces):
             if notes and notes[0].find("rest") is None:
                 chord = notes if not i else [self._copy(n) for n in notes]
-                for n in chord if i else ():
+                for n, tied in zip(chord, onward) if i else ():
                     self._continue(n)
                     self._tie(n, "stop")
-                    self._tie(n, "start", i + 1 < len(pieces))
+                    self._tie(n, "start", i + 1 < len(pieces) or tied)
                 if not i and len(pieces) > 1:
                     # 最后一段才接着原来后面的延音线
                     for n in chord:
@@ -1041,7 +1051,8 @@ class Document:
         if on:
             put(note, "tie", type=kind)
             notations = notations if notations is not None else put(note, "notations")
-            notations.insert(0, ET.Element("tied", type=kind))
+            # 先写结束再写开始：连着好几个音时，反过来写会画成一条很长的线
+            notations.insert(0 if kind == "stop" else sum(t.get("type") == "stop" for t in notations.findall("tied")), ET.Element("tied", type=kind))
         elif notations is not None and not len(notations):
             note.remove(notations)
 
@@ -1241,6 +1252,38 @@ class Document:
         self._write_accidentals(p, m)
         return [note.get("id")]
 
+    def write_rest(self, name, value, dots=0):
+        """在选中的地方写一个休止符，盖住原来的音，最多到小节末尾。返回它的编号，接着写就从它后面开始。"""
+        p, m, voice, event = self.event(name)
+        if event.tuplet:
+            return self.delete([name]) if not event.rest else [name]
+        length = self._cells(p, m, VALUES[value] * (2 - Fraction(1, 2 ** dots)))
+        event = self.event(name)[3]
+        end = min(event.start + length, self.events(self.measure(p, m), voice)[-1].end)
+        note = ET.Element("note")
+        self._make_rest(note, voice, staff_of(event.notes[0]))
+        self._write(p, m, voice, event.start, end - event.start, [note])
+        self._index()
+        return [[e for e in self.events(self.measure(p, m), voice) if e.start < end][-1].notes[0].get("id")]
+
+    def hold(self, name, value, dots=0):
+        """刚写的音还要接着唱：后面的休止符上再写一个同样的，用延音线连起来。返回新写的音。"""
+        last, following = self.after(name)
+        if following is None:
+            self.add_measure(last)
+            following = self.around(last, 1)
+        p, m, voice, event = self.event(following)
+        if event.tuplet:
+            raise EditError(Text("会盖住三连音的一部分，暂时不能这样改"))
+        length, notes = self._cells(p, m, VALUES[value] * (2 - Fraction(1, 2 ** dots))), self.event(last)[3].notes
+        new = [self._copy(n) for n in notes]
+        for old, note in zip(notes, new):
+            self._continue(note)
+            self._tie(old, "start"), self._tie(note, "stop"), self._tie(note, "start", False)
+        self._write(p, m, voice, self.event(following)[3].start, length, new)
+        self._index()
+        return [new[0].get("id")]
+
     # ---------- 用鼠标写音 ----------
     def fifths(self):
         """开头的调号有几个升号，负数是降号。移调乐器的不算。"""
@@ -1375,8 +1418,10 @@ class Document:
                 note = self.notes[beside]
                 if note.find("pitch") is not None:
                     return pitch_of(note)
-        clef = self._attribute(*self.place[name], "clef")
-        return ("C", 0, 3) if clef is not None and clef.findtext("sign") == "F" else ("G", 0, 4)
+        note, (p, m) = self.notes[name], self.place[name]      # 前后都还没有音：取五线谱中间的，男高音也不会一上来就高八度
+        bottom = self.clef(p, m, staff_of(note))
+        place = bottom + (3 if bottom < 20 else 2)               # 低音谱号从 C3 附近写起，高音谱号从 G4 附近
+        return STEPS[place % 7], 0, place // 7
 
     def tie(self, names):
         """选中的音里，同样高的邻居连成一个长音；只选了一个音（或一个和弦），就和后面的连。已经连着就断开。"""

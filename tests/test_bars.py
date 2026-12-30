@@ -87,6 +87,69 @@ class PickupTest(unittest.TestCase):
         d.change(pickup.change, d, Fraction(1), None)        # 前面空着三拍，直接去掉
         self.assertEqual((len(d.parts[0].findall("measure")), sounds(d, 0, 0, 0)[0][1]), (many + 1, 0))
 
+    def test_writing_goes_on_after_a_tied_note(self):
+        d = Document(blank.make(blank.KINDS["男声四部"], bars=3))
+        at = d.measure(0, 0).find("note").get("id")
+        for letter in "CDE":
+            made, = d.change(d.write_note, at, letter, "quarter")
+            at = d.after(made)[1]
+        made, = d.change(d.write_note, at, "F", "quarter", 1)      # 过了小节线，后面半拍用延音线连着
+        tail, at = d.after(made)
+        self.assertEqual((d.event(tail)[1], d.event(tail)[3].start, d.event(at)[1]), (1, 0, 1))
+        d.change(d.write_note, at, "G", "half")
+        self.assertEqual([n.findtext("pitch/step") for m in range(2) for n in d.measure(0, m).iter("note") if n.find("pitch") is not None],
+                         list("CDEFFG"))
+
+    def test_long_notes_stay_tied_over_bars(self):
+        """第一小节里就要写成两个音符的长音，过了小节线还连着；后来从中间切断，也不留半截延音线。"""
+        d = Document(blank.make(blank.KINDS["男声四部"], bars=3))
+        at = d.measure(0, 0).find("note").get("id")
+        first, = d.change(d.write_note, at, "C", "16th", 1)
+        long, = d.change(d.write_note, d.after(first)[1], "D", "whole", 1)
+        tied = lambda kind: [n for n in d.notes.values() if any(t.get("type") == kind for t in n.findall("tie"))]
+        self.assertEqual((len(tied("start")), len(tied("stop"))), (len(tied("stop")),) * 2)
+        end, _ = d.after(long)
+        self.assertEqual(d.event(end)[1], 1)
+        self.assertEqual(Fraction(d.event(end)[3].end, d.divisions(0, 1)), 6 + Fraction(3, 8) - 4)
+        d.change(d.write_rest, end, "quarter")
+        self.assertEqual(len(tied("start")), len(tied("stop")))
+
+    def test_hold_the_last_note(self):
+        d = Document(blank.make(blank.KINDS["男声四部"], bars=1))
+        first, = d.change(d.write_note, d.measure(0, 0).find("note").get("id"), "C", "half", 1)
+        d.change(d.set_lyric, first, "la")
+        d.change(d.add_above, first, "E")
+        d.change(d.hold, first, "half")                 # 一拍在这一小节，一拍在新加的小节
+        d.change(d.hold, first, "quarter")
+        found = [(e.length, len(e.notes), e.rest) for m in range(2) for e in d.events(d.measure(0, m), "1")]
+        unit = d.divisions(0, 0)
+        self.assertEqual(found[:4], [(3 * unit, 2, False), (unit, 2, False), (unit, 2, False), (unit, 2, False)])
+        self.assertEqual([sorted({n.midi for n in line.notes}) for line in d.score().lines], [[64], [60]])
+        self.assertEqual([len(line.notes) for line in d.score().lines], [1, 1])
+        self.assertEqual({tuple(t.get("type") for t in n.findall("notations/tied")) for n in d.notes.values() if n.find("pitch") is not None},
+                         {("start",), ("stop", "start"), ("stop",)})
+
+    def test_writing_rests(self):
+        d = Document(blank.make(blank.KINDS["男声四部"], bars=2))
+        shape = lambda m: [(e.start, e.length, e.rest) for e in d.events(d.measure(0, m), "1")]
+        unit, last = d.divisions(0, 0), d.measure(0, 0).find("note").get("id")
+        last, = d.change(d.write_rest, last, "quarter", 1)
+        self.assertEqual(shape(0)[0], (0, 1.5 * unit, True))
+        last, = d.change(d.write_note, d.after(last)[1], "C", "half")
+        last, = d.change(d.write_rest, d.after(last)[1], "whole")   # 休止符只到小节末尾
+        unit = d.divisions(0, 0)
+        self.assertEqual(shape(0)[1], (1.5 * unit, 2 * unit, False))
+        self.assertEqual((shape(0)[-1][:2], len(shape(1))), ((3.5 * unit, .5 * unit), 1))
+        d.change(d.write_rest, d.around(last, -1), "half")          # 盖住写好的音
+        self.assertTrue(all(rest for *_, rest in shape(0)))
+
+    def test_the_first_note_suits_the_clef(self):
+        for kind, octaves in (("男声四部", "4433"), ("女高、女低、男高、男低", "5543")):
+            d = Document(blank.make(blank.KINDS[kind], bars=1))
+            for p, octave in enumerate(octaves):
+                made, = d.change(d.write_note, d.measure(p, 0).find("note").get("id"), "C", "quarter")
+                self.assertEqual(d.notes[made].findtext("pitch/octave"), octave)
+
     def test_the_last_long_note_is_shortened(self):
         d = Document(blank.make(blank.KINDS["男声四部"], bars=3))
         last = d.measure(0, 2).find("note").get("id")

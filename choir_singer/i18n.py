@@ -739,8 +739,8 @@ ENGLISH = {
         "Two notes on one beat (a chord): with “Write” on, click above or below the existing note, or select the note and press Shift with a letter, e.g. Shift+E.",
     "也可以点一下休止符，再按 C D E F G A B 键，会一个接一个往后写。": "Or click a rest and press the keys C D E F G A B to write one note after another.",
     "点一个音，按上下方向键改高低（加 Ctrl 是一个八度），或者用鼠标上下拖。按 Delete 变成休止符；选中一段再按，零碎的休止符会合成一个。": "Click a note and press the up and down arrows (with Ctrl: an octave), or drag it. Delete turns it into a rest; with a range selected, small rests are joined into one.",
-    "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。按 X 让符干朝上或者朝下。":
-        "To change the length, click the note, then a note value in the toolbar, or press 3 to 7. X flips the stem up or down.",
+    "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。一个一个往后写的时候，按 0 是休止符，按 T 把刚写的音接着延长。按 X 让符干朝上或者朝下。":
+        "To change the length, click the note, then a note value in the toolbar, or press 3 to 7. While writing note after note, 0 is a rest and T holds the last note longer. X flips the stem up or down.",
     "翻转符干": "Flip stem",
     "翻转符干（朝上或朝下）": "Flip stem (up or down)",
     "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。": "Click any lyric to edit it. For a note without lyrics, double-click it, or select it and press Ctrl+L.",
@@ -871,7 +871,7 @@ ENGLISH = {
     "导出 MIDI（全部声部）…": "Export MIDI (all parts)…",
     "导出 MIDI（只有钢琴）…": "Export MIDI (piano only)…",
     "导出 MIDI": "Export MIDI",
-    "钢琴": "piano",
+    "钢琴": "Piano",
     "MIDI 存好了：{name}": "MIDI saved: {name}",
     "导出 MusicXML（给 MuseScore）…": "Export MusicXML (for MuseScore)…",
     "没有存成。": "It was not saved.",
@@ -961,10 +961,10 @@ ENGLISH = {
     "渐强  ＜": "Crescendo  ＜",
     "点谱上的 p、f 会变成蓝色，旁边的小窗口里可以换成别的；小窗口能拖开，点 ✕ 关掉。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。":
         "Click a p or f in the score: it turns blue and a small window lets you change it; drag that window aside or close it with ✕. Click a hairpin or pedal line and drag the dots at its ends to change the length. Delete removes it.",
-    "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 取消":
-        "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Down arrow: second verse. Esc: cancel",
-    "正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 取消":
-        "Writing verse {number}, sung on pass {number}. Space: next note. Up arrow: previous verse. Esc: cancel",
+    "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 结束":
+        "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Down arrow: second verse. Esc: finish",
+    "正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 结束":
+        "Writing verse {number}, sung on pass {number}. Space: next note. Up arrow: previous verse. Esc: finish",
     "线，画在选中的一段音下面": "Lines, over the selected notes",
     "自动": "Auto",
     "记号": "Marks",
