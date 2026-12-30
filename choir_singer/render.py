@@ -388,7 +388,7 @@ def _same(job, notes, sounds):
     held = max(b - a for a, b in zip(begins, begins[1:])) > 2.5         # 以前长音的末尾会没有声音，记住的不能再用
     return (job.voice, low, tuple((exact(n.start), exact(n.end), n.midi) for n in notes),
             tuple(s and (tuple(s.before), tuple(s.body)) for s in sounds), *(["held"] if held else []),
-            *([("spoken", tuple(i for i, n in enumerate(notes) if n.spoken))] if any(n.spoken for n in notes) else []),
+            *([("spoken", tuple((i, s.tone if s else 0) for i, (n, s) in enumerate(zip(notes, sounds)) if n.spoken))] if any(n.spoken for n in notes) else []),
             *([("glide", tuple(i for i, n in enumerate(notes) if n.glide))] if any(n.glide for n in notes[:-1]) else []), exact(notes[-1].end))
 
 

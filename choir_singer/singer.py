@@ -152,7 +152,7 @@ class Bank:
         pitch = glide(pitch, [(frame(n.start), frame(n.end), n.midi + shift, n.glide) for n in notes])
 
         if any(n.spoken for n in notes):
-            pitch = speak(pitch, [(frame(n.start), frame(n.end), n.midi, n.spoken, bool(s)) for n, s in zip(notes, sounds)], shift)
+            pitch = speak(pitch, [(frame(n.start), frame(n.end), n.midi, n.spoken, bool(s), s.tone if s else 0) for n, s in zip(notes, sounds)], shift)
 
         check()                              # 唱到一半不要了，就在这里停下
         extra = {}                           # 气声、浊音或张力，看声库有哪几种
@@ -216,29 +216,38 @@ def glide(pitch, notes):
     return pitch
 
 
+# 四个声调和轻声：一个字从头到尾（0 到 1）比平常高低几个半音
+TONES = {1: ((0, 1), (3.5, 3.5)), 2: ((0, .3, 1), (-1, -1, 4)), 3: ((0, .5, .8, 1), (-1.5, -4, -4, -2.5)), 4: ((0, .15, 1), (4.5, 4.5, -4)), 5: ((0, 1), (0, -2))}
+
+
 def speak(pitch, notes, shift=0):
     """念白：音高不照着谱子，像说话那样每个字往下落，一句话慢慢低下去。写得高的字还是念得高一点。
 
-    notes 是 [(从第几帧, 到第几帧, 音高, 念不念, 是不是新的字)]。
+    汉字照着声调念，不然听着像外国人说话。notes 是 [(从第几帧, 到第几帧, 音高, 念不念, 是不是新的字, 第几声)]。
     """
     pitch, ms = np.array(pitch, float), .001 / FRAME
     said = [n for n in notes if n[3]]
     middle, first, last = np.mean([n[2] for n in said]), said[0][0], said[-1][1]
     base = (48 if middle < 58 else 57) + shift           # 平常说话的高低：男声大约 130 赫兹，女声大约 220 赫兹
-    line, since = pitch.copy(), 0
-    for a, b, midi, spoken, new in notes:
+    line, since, tone = pitch.copy(), 0, 0
+    for a, b, midi, spoken, new, kind in notes:
         if not spoken:
             continue
-        since = a if new else since
+        if new:
+            since, tone = a, kind
         x = np.arange(a, b)
-        line[a:b] = base + np.clip(.4 * (midi - middle), -3, 3) + 1.5 - 3 * (x - first) / max(last - first, 1) + 3.5 * np.exp(-(x - since) / (180 * ms)) - 1.5
+        fall = 1.5 - 3 * (x - first) / max(last - first, 1)
+        if tone:
+            line[a:b] = base + fall + np.interp((x - since) / min(max(b - since, 1), 420 * ms), *TONES[tone])
+        else:
+            line[a:b] = base + fall + np.clip(.4 * (midi - middle), -3, 3) + 3.5 * np.exp(-(x - since) / (180 * ms)) - 1.5
     lead = int(100 * ms)                     # 字头的辅音在拍子前面
     line[max(first - lead, 0):first] = line[first]
     line[last:] = line[last - 1] if notes[-1][3] else line[last:]
     wide = int(50 * ms)
     smooth = np.convolve(np.pad(line, wide, mode="edge"), np.ones(2 * wide + 1) / (2 * wide + 1), "valid")
     mine = np.zeros(len(pitch))
-    for a, b, _, spoken, _ in notes:
+    for a, b, _, spoken, _, _ in notes:
         mine[max(a - lead, 0):b] = spoken
     mine[last:] = notes[-1][3]
     mine[:max(first - lead, 0)] = notes[0][3]

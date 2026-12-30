@@ -79,6 +79,24 @@ def toned(text):
     return found
 
 
+def tones(text):
+    """每个汉字说话时是第几声，5 是轻声。text 里的空格是一句的结尾。两个三声连着，前一个变二声；“不”和“一”看后面的字变。"""
+    marks = {"\u0304": 1, "\u0301": 2, "\u030c": 3, "\u0300": 4}
+    found = [next((marks[c] for c in unicodedata.normalize("NFD", sound) if c in marks), 5) for sound in toned(text)]
+    chars, last, at = [], [], 0
+    for piece in text.split():
+        chars += piece
+        last += [False] * (len(piece) - 1) + [True]
+    for i in reversed(range(len(found) - 1)):
+        if last[i]:
+            continue
+        if chars[i] == "不" and found[i + 1] == 4 or found[i] == 3 and found[i + 1] == 3:
+            found[i] = 2
+        elif chars[i] == "一" and found[i] == 1 and (last[i - 1] or not i or chars[i - 1] not in "第十二三四五六七八九"):
+            found[i] = 2 if found[i + 1] == 4 else 4 if found[i + 1] in (1, 2, 3) else 1
+    return found
+
+
 def _bare(sound):
     """去掉声调。"""
     return "".join(c for c in unicodedata.normalize("NFD", sound.replace("ü", "v").translate(UMLAUT)) if not unicodedata.combining(c))
