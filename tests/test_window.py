@@ -563,7 +563,6 @@ class WindowTest(unittest.TestCase):
     def test_sing_along(self):
         """假装麦克风里唱得低了 0.6 个半音：谱子上看得见，分数算得出来。"""
         app = self.app
-        line = next(row.line for row in app.rows if not row.line.piano)
         with mock.patch("choir_singer.pitch.microphones", return_value=[(3, "Mic")]), mock.patch("choir_singer.pitch.Ear.open"), \
                 mock.patch.object(app.player, "_do", lambda job: job()), mock.patch.object(app.player, "play", lambda lead=None: setattr(app.player, "playing", True)):
             app.open_singalong()
@@ -571,9 +570,9 @@ class WindowTest(unittest.TestCase):
             self.addCleanup(lambda: panel.winfo_exists() and panel.destroy())
             self.wait(lambda: False, .3)
             panel.start()
-            own = next(row for row in app.rows if row.line is line)
+            own = panel.row
             self.assertEqual((own.back, {row.back for row in app.rows if row is not own}), (0, {1}))
-            for note in line.notes[:12]:
+            for note in own.line.notes[:12]:
                 panel.ear.frames += [(at + panel.late, note.midi - .6, 0) for at in np.arange(note.start, note.end, .023)]
             self.assertTrue(self.wait(lambda: app.staff.canvas.find_withtag("sung")))
             panel.stop()

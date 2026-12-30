@@ -1,0 +1,116 @@
+"""自动配和声。"""
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from choir_singer import harmonize
+from choir_singer.blank import HIGH, KINDS, make
+from choir_singer.document import Document, EditError, midi_of
+from choir_singer.marks import marks
+
+EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
+
+
+def tune(names, value="quarter", parts=(("女高", HIGH),), **more):
+    """一段旋律：C5 D5 …，R 是休止。"""
+    document = Document(make(parts, **more))
+    first = document.parts[0].find("measure/note").get("id")
+    document.change(lambda d: _write(d, names, value, first), document)
+    return document
+
+
+def _write(document, names, value, name):
+    for word in names:
+        if word == "R":
+            name = document.set_length(name, value)[0]
+        else:
+            name = document.write_note(name, word[0], value)[0]
+            here = midi_of(document.notes[name])
+            want = 12 * (int(word[-1]) + 1) + {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}[word[0]]
+            document.move([name], octaves=round((want - here) / 12))
+        name = document.around(name, 1) or name
+    return []
+
+
+def lines(document):
+    return [harmonize.melody(document, p)[0] for p in range(4)]
+
+
+def chords(document):
+    return [m.text for m in marks(document, 0) if m.kind == "chord"]
+
+
+class HarmonizeTest(unittest.TestCase):
+    def check(self, document):
+        """音域对，不交叉，声部之间没有平行五度、八度。"""
+        parts = lines(document)
+        for line, (low, high) in zip(parts[1:], harmonize.RANGES):
+            self.assertTrue(all(low <= x.midi <= high for x in line))
+        self.assertEqual(len({tuple((x.at, x.end) for x in line) for line in parts}), 1)
+        for now in zip(*parts):
+            self.assertEqual([x.midi for x in now], sorted((x.midi for x in now), reverse=True))
+        for before, after in zip(zip(*parts), list(zip(*parts))[1:]):
+            for i in range(4):
+                for j in range(i + 1, 4):
+                    a, b, c, d = before[i].midi, before[j].midi, after[i].midi, after[j].midi
+                    self.assertFalse(a != c and b != d and (a - b) % 12 == (c - d) % 12 and (a - b) % 12 in (0, 7), (before[i].at, i, j))
+
+    def test_a_melody_with_words(self):
+        document = Document(ET.parse(EXAMPLE).getroot())
+        document.change(lambda d: harmonize.arrange(d, [0]), document)
+        document.change(lambda d: harmonize.write(d, 0), document)
+        self.assertEqual([document.title(p) for p in range(4)], ["Soprano", "Alto", "Tenor", "Bass"])
+        self.check(document)
+        words = [[x.text for x in part.iter("text")] for part in document.parts]
+        self.assertEqual(words[1:], [words[0]] * 3)
+        self.assertEqual(chords(document)[-1], "G")
+        self.assertEqual(len(document.score().lines), 4)
+        document.go_to(0)
+        self.assertTrue(document.parts)
+
+    def test_the_end_is_home(self):
+        document = tune("C5 D5 E5 F5 G5 A5 B5 C6".split(), bars=2)
+        document.change(lambda d: harmonize.write(d, 0), document)
+        self.assertEqual((chords(document)[0], chords(document)[-1]), ("C", "C"))
+        self.check(document)
+        minor = tune("A4 B4 C5 E5 D5 C5 B4 A4".split(), bars=2)
+        minor.change(lambda d: harmonize.write(d, 0), minor)
+        self.assertEqual(chords(minor)[-1], "Am")
+
+    def test_chords_on_the_score_are_followed(self):
+        document = tune("E5 E5 E5 E5 F5 F5 F5 F5".split(), bars=2)
+        for m, name in enumerate(("Am7", "Dm/F")):
+            document.change(lambda d: harmonize.place(d, 0, "1", (m, 0), harmonize.parse(name)) is None or [], document)
+        document.change(lambda d: harmonize.write(d, 0), document)
+        self.assertEqual(chords(document), ["Am7", "Dm/F"])
+        _, alto, tenor, bass = lines(document)
+        self.assertEqual({(a.midi % 12 in (9, 0, 4, 7), b.midi % 12) for a, b in zip(alto[:4], bass[:4])}, {(True, 9)})
+        self.assertEqual({x.midi % 12 for x in bass[4:]}, {5})
+
+    def test_empty_parts_are_filled_and_others_kept(self):
+        document = tune("G4 A4 B4 C5".split(), parts=KINDS["女高、女低、男高、男低和钢琴"], bars=1)
+        document.change(lambda d: harmonize.write(d, 0, chords=False), document)
+        self.assertEqual([document.title(p) for p in range(len(document.parts))], ["女高", "女低", "男高", "男低", "钢琴"])
+        self.check(document)
+        self.assertEqual(chords(document), [])
+        old = [midi_of(n) for n in document.parts[1].iter("note") if n.find("pitch") is not None]
+        document.change(lambda d: harmonize.write(d, 0), document)                 # 都写了东西：另外加三个
+        self.assertEqual([document.title(p) for p in range(4)], ["女高", "女低 2", "男高 2", "男低 2"])
+        self.assertEqual([midi_of(n) for n in document.parts[4].iter("note") if n.find("pitch") is not None], old)
+
+    def test_long_notes(self):
+        document = tune("C5 D5 E5 C5 G5 F5 E5 D5 C5 R R R".split(), bars=3)
+        document.change(lambda d: harmonize.write(d, 0, held=True), document)
+        for line in lines(document)[1:]:
+            self.assertTrue(all(x.end - x.at >= 1 for x in line))
+        self.assertEqual({x.text for x in document.parts[1].iter("text")}, {"呜"})
+        document.score()
+
+    def test_nothing_to_do(self):
+        document = Document(make([("女高", HIGH)], bars=2))
+        self.assertEqual(harmonize.singers(document), [])
+        self.assertRaises(EditError, harmonize.write, document, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
