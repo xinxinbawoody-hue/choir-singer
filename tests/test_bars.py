@@ -114,6 +114,21 @@ class PickupTest(unittest.TestCase):
         d.change(d.write_rest, end, "quarter")
         self.assertEqual(len(tied("start")), len(tied("stop")))
 
+    def test_hold_the_last_note(self):
+        d = Document(blank.make(blank.KINDS["男声四部"], bars=1))
+        first, = d.change(d.write_note, d.measure(0, 0).find("note").get("id"), "C", "half", 1)
+        d.change(d.set_lyric, first, "la")
+        d.change(d.add_above, first, "E")
+        d.change(d.hold, first, "half")                 # 一拍在这一小节，一拍在新加的小节
+        d.change(d.hold, first, "quarter")
+        found = [(e.length, len(e.notes), e.rest) for m in range(2) for e in d.events(d.measure(0, m), "1")]
+        unit = d.divisions(0, 0)
+        self.assertEqual(found[:4], [(3 * unit, 2, False), (unit, 2, False), (unit, 2, False), (unit, 2, False)])
+        self.assertEqual([sorted({n.midi for n in line.notes}) for line in d.score().lines], [[64], [60]])
+        self.assertEqual([len(line.notes) for line in d.score().lines], [1, 1])
+        self.assertEqual({tuple(t.get("type") for t in n.findall("notations/tied")) for n in d.notes.values() if n.find("pitch") is not None},
+                         {("start",), ("stop", "start"), ("stop",)})
+
     def test_writing_rests(self):
         d = Document(blank.make(blank.KINDS["男声四部"], bars=2))
         shape = lambda m: [(e.start, e.length, e.rest) for e in d.events(d.measure(0, m), "1")]

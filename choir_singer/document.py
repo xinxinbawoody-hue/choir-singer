@@ -1051,7 +1051,8 @@ class Document:
         if on:
             put(note, "tie", type=kind)
             notations = notations if notations is not None else put(note, "notations")
-            notations.insert(0, ET.Element("tied", type=kind))
+            # 先写结束再写开始：连着好几个音时，反过来写会画成一条很长的线
+            notations.insert(0 if kind == "stop" else sum(t.get("type") == "stop" for t in notations.findall("tied")), ET.Element("tied", type=kind))
         elif notations is not None and not len(notations):
             note.remove(notations)
 
@@ -1264,6 +1265,24 @@ class Document:
         self._write(p, m, voice, event.start, end - event.start, [note])
         self._index()
         return [[e for e in self.events(self.measure(p, m), voice) if e.start < end][-1].notes[0].get("id")]
+
+    def hold(self, name, value, dots=0):
+        """刚写的音还要接着唱：后面的休止符上再写一个同样的，用延音线连起来。返回新写的音。"""
+        last, following = self.after(name)
+        if following is None:
+            self.add_measure(last)
+            following = self.around(last, 1)
+        p, m, voice, event = self.event(following)
+        if event.tuplet:
+            raise EditError(Text("会盖住三连音的一部分，暂时不能这样改"))
+        length, notes = self._cells(p, m, VALUES[value] * (2 - Fraction(1, 2 ** dots))), self.event(last)[3].notes
+        new = [self._copy(n) for n in notes]
+        for old, note in zip(notes, new):
+            self._continue(note)
+            self._tie(old, "start"), self._tie(note, "stop"), self._tie(note, "start", False)
+        self._write(p, m, voice, self.event(following)[3].start, length, new)
+        self._index()
+        return [new[0].get("id")]
 
     # ---------- 用鼠标写音 ----------
     def fifths(self):

@@ -1021,6 +1021,13 @@ class StaffView:
         self._edit([name], lambda d: d.add_above(name, letter))
 
     def tie(self):
+        document, name = self.app.document, self._one()
+        if self.typing and name and document.notes[name].find("pitch") is not None:
+            following, value, dots = document.after(name)[1], self.value, self.dots
+            if following is None or document.notes[following].find("rest") is not None:     # 正在一个一个往后写：接着写一个连着的
+                if self._edit([name], lambda d: d.hold(name, value, dots), sound=False):
+                    self._go_on(value, dots)
+                return
         self.typing = False
         self._edit(list(self.selected), lambda d, names=list(self.selected): d.tie(names), sound=False)
 
