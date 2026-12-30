@@ -128,6 +128,12 @@ class WindowTest(unittest.TestCase):
             staff.entry[0].event_generate("<Escape>")
             self.wait(lambda: not staff.entry)
             self.assertEqual(document.lyric(self.notes[0])[0], then)
+        staff.close_entry(save=False)
+        self.app.edit(lambda d: d.repeat(self.notes[:1]))
+        self.app.edit(lambda d: d.tie(self.notes[:1]))
+        tail = document.around(self.notes[0], 1)
+        staff.select([tail, document.around(tail, 1)])      # 延音线后面的音不写字，从再后面一个写起
+        self.assertEqual(staff._first(), document.around(tail, 1))
 
     def test_keys_write_notes_and_rests(self):
         staff, document = self.app.staff, self.app.document
