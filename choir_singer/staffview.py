@@ -99,6 +99,7 @@ class StaffView:
         self.texts = Texts(self)             # 标题、声部名字这些文字：指着、选中、在原地改
         self.named = None, {}                # 上次算的唱名
         self.hinted = None, {}               # 上次查的发音提示
+        self.legend = None
         self.sung = {}                       # 跟唱打分：音 -> 唱得怎么样
         self.mine = set()                    # 跟唱练习时自己是谱子里哪几个声部
         self.shown_width, self.following = 0, True
@@ -1966,6 +1967,18 @@ class StaffView:
         """跟唱的结果画在谱子上。空的就是擦掉。"""
         self.sung = {r.note.ref: r.kind for r in results}
         self._draw_sung()
+        self._explain_sung()
+
+    def _explain_sung(self):
+        """谱子上有跟唱的记号时，右上角写着每种是什么意思。"""
+        if self.legend:
+            self.legend.destroy()
+            self.legend = None
+        if self.sung:
+            self.legend = tk.Label(self.canvas, borderwidth=0, highlightthickness=1, highlightbackground=shade(EDGE), background=shade(CARD), padx=8, pady=4)
+            self.legend.photo = Picture(singalong.legend(self.s, CARD, t("按 Esc 收起")), self.legend)
+            self.legend.configure(image=self.legend.photo)
+            self.legend.place(relx=1, x=-round(12 * self.s), y=round(10 * self.s), anchor="ne")
 
     def _draw_sung(self):
         """五线谱上面一排记号：绿点是准，▲ 偏高，▼ 偏低，红叉是唱成了别的音，空心的圈是没唱到。"""
@@ -3052,6 +3065,7 @@ class StaffView:
 
     def _recolor(self):
         self.canvas.configure(background=shade(PAGE))
+        self._explain_sung()
         self.engrave_soon()
         opened = self.close_marks()          # 面板上的字是画上去的，换颜色要重新开
         if opened:

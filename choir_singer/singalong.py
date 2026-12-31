@@ -51,6 +51,40 @@ def _said(canvas, words, x, y, size, color, bold=False, middle=True):
     canvas.drawString(words, x - font.measureText(words) / 2 if middle else x, y, font, _ink(color))
 
 
+def _shape(c, kind, x, y, w):
+    """谱子上唱过的音是哪个样子：绿点、朝上朝下的三角、叉、空心的圈。"""
+    color = shade(COLORS[kind])
+    if kind in ("high", "low"):
+        up, path = 1 if kind == "high" else -1, skia.Path()
+        path.addPoly([skia.Point(x - w, y + .8 * w * up), skia.Point(x + w, y + .8 * w * up), skia.Point(x, y - .9 * w * up)], True)
+        c.drawPath(path, _ink(color))
+    elif kind == "wrong":
+        for way in 1, -1:
+            c.drawLine(x - .8 * w, y - .8 * w * way, x + .8 * w, y + .8 * w * way, _ink(color, StrokeWidth=.5 * w, StrokeCap=skia.Paint.kRound_Cap))
+    elif kind == "right":
+        c.drawCircle(x, y, .8 * w, _ink(color))
+    else:
+        c.drawCircle(x, y, .75 * w, _ink(color, Style=skia.Paint.kStroke_Style, StrokeWidth=1.6))
+
+
+def legend(s, ground, more=""):
+    """图例：每种记号是什么意思，排成一行。ground 是底色，more 是最后再说一句。"""
+    font, k, said = _font(12), s * density(), [(kind, t(NAMES[kind])) for kind in pitch.KINDS]
+    wide = sum(18 + font.measureText(words) + 14 for _, words in said) - 14 + (font.measureText(more) + 18 if more else 0) + 2
+    pixels = np.empty((round(22 * s) * density(), round(wide * s) * density(), 4), np.uint8)
+    c = skia.Surface(pixels, colorType=skia.kRGBA_8888_ColorType).getCanvas()
+    c.clear(skia.Color(*_rgb(shade(ground))))
+    c.scale(k, k)
+    x = 1
+    for kind, words in said:
+        _shape(c, kind, x + 6, 11, 5.5)
+        _said(c, words, x + 18, 15.5, 12, shade(INK), middle=False)
+        x += 18 + font.measureText(words) + 14
+    if more:
+        _said(c, more, x + 4, 15.5, 12, shade(SOFT), middle=False)
+    return _image(pixels)
+
+
 def view_of(notes, now, before=None):
     """画面里看得见哪些音，和高低的范围 (中间, 多宽)。before 是上一次的范围：慢慢地移，不会一下跳过去。"""
     seen = [n for n in notes if n.end > now - LINE * WIDE / PACE - 1 and n.start < now + (1 - LINE) * WIDE / PACE + 1]
@@ -132,7 +166,7 @@ def report(s, results, past=None):
     c.restore()
     for k, (kind, n) in enumerate(count.items()):
         x, y = left + k % 2 * wide / 2, top + 34 + k // 2 * 21
-        c.drawCircle(x + 5, y - 4.5, 4.5, _ink(shade(COLORS[kind])))
+        _shape(c, kind, x + 5, y - 4.5, 5.5)
         _said(c, f"{t(NAMES[kind])} {n}", x + 16, y, 12.5, shade(INK), middle=False)
     if said:
         _said(c, (t("整体偏高 {cents} 音分", cents=lean) if lean > 0 else t("整体偏低 {cents} 音分", cents=-lean)), left, HIGH - 12, 12, shade(SOFT), middle=False)
@@ -166,6 +200,9 @@ class Scorer(ctk.CTkFrame):
         self.s = ctk.ScalingTracker.get_window_scaling(self)
         self.board = tk.Label(self, borderwidth=0, highlightthickness=0, background=shade(CARD))
         self.board.pack(padx=14)
+        self.legend = tk.Label(self, borderwidth=0, highlightthickness=0, background=shade(CARD))
+        self.legend.pack(anchor="w", padx=14, pady=(8, 0))
+        self._explain()
         self.words = app._label(self, t("请戴耳机，不然麦克风会把伴奏也听进去。声音只用来听音高，不会录下来，也不会上传。"), 12, color=SOFT, wraplength=WIDE, justify="left")
         self.words.pack(anchor="w", padx=14, pady=(8, 0))
         self.places = ctk.CTkFrame(self, fg_color="transparent", width=1, height=1)
@@ -350,8 +387,13 @@ class Scorer(ctk.CTkFrame):
             self.app.staff.show_sung(self.results)
 
     # ---------- 看得见的 ----------
+    def _explain(self):
+        self.legend.photo = Picture(legend(self.s, CARD), self.legend)
+        self.legend.configure(image=self.legend.photo, background=shade(CARD))
+
     def _recolor(self):
         self.board.configure(background=shade(CARD))
+        self._explain()
         self.drawn = None
         if self.results and not self.ear:
             self._put(report(self.s, self.results))

@@ -188,6 +188,7 @@ def show(app):
 class Panel(Dialog):
     def __init__(self, app):
         super().__init__(app)
+        self.dropped = None                  # 刚才删掉的那次成绩，还能放回去
         self.app, self.work = app, app.work
         self.title(t("跟唱练习"))
         self.transient(app)
@@ -290,16 +291,30 @@ class Panel(Dialog):
     def _past(self):
         """以前的成绩：这份谱子最近的十几次，点一次就看那次的分数和记号。"""
         name, found = self.app.path.stem, pastsings.of(self.app.path.stem)
-        if not found:
+        gone = self.dropped and self.dropped["score"] == name
+        if not found and not gone:
             self.scorer.words.configure(text=t("这份谱子还没有成绩。跟唱一次，停下来的时候会自动存好，关了软件也在。"))
             return
 
         def forget():
             if messagebox.askyesno(t("以前的成绩"), t("删掉这份谱子以前的 {count} 次成绩吗？删掉就找不回来了。", count=len(found)), parent=self):
                 pastsings.forget(name)
+                self.dropped = None
+
+        def drop(past):                      # 删掉一次，单子还开着，可以接着删，也可以放回去
+            pastsings.drop(past)
+            self.dropped = past
+            self._past()
+
+        def back():
+            pastsings.bring_back(self.dropped)
+            self.dropped = None
+            self._past()
+        each = lambda action: [(singalong.when(x, True) + f"   {x['part']}", t("{score} 分", score=x["total"]), lambda x=x: action(x)) for x in found[:14]]
         menu = Popup(self.app, self.past)
-        menu.rows([(singalong.when(x, True) + f"   {x['part']}", t("{score} 分", score=x["total"]), lambda x=x: self.scorer.look_back(x)) for x in found[:14]]
-                  + [None, (t("收起谱子上的记号"), "Esc", self.scorer.clear if self.app.staff.sung else None), (t("删掉以前的成绩…"), "", forget)])
+        menu.rows(([(t("放回刚才删掉的那次"), t("{score} 分", score=self.dropped["total"]), back), None] if gone else []) + each(self.scorer.look_back)
+                  + [None, (t("收起谱子上的记号"), "Esc", self.scorer.clear if self.app.staff.sung else None),
+                     (t("删掉一次成绩"), "", each(drop) + [None, (t("全部删掉…"), "", forget)] if found else None)])
         menu.show(self.past.winfo_rootx(), self.past.winfo_rooty() + self.past.winfo_height() + 2)
 
     def calm(self):

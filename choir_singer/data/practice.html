@@ -70,6 +70,7 @@ header h1 { flex: 1 1 260px }
 #sing { background: var(--card); border: 1px solid var(--edge); border-radius: 12px; padding: 14px 16px; margin-top: 12px }
 #lane { display: block; width: 100%; height: 170px; border-radius: 8px; background: var(--page); margin-top: 12px }
 footer #lane { margin: 0 0 8px; height: min(150px, 22vh) }
+footer #legend { flex: 1 1 100%; margin: 0 0 8px; gap: 2px 12px; font-size: 12px }
 @media (max-width: 600px), (max-height: 480px) { footer.live .bars { display: none } }
 @media (max-height: 480px) { footer #lane { flex: 1 1 100%; height: 90px; margin: 0 } }
 button:disabled { opacity: .45; cursor: default }
@@ -88,8 +89,8 @@ button:disabled { opacity: .45; cursor: default }
 #ring .small { fill: var(--soft); font-weight: 400; font-size: 11px }
 #share { flex: 1 1 260px; min-width: 0 }
 #share .bar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden }
-#share .names { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 14px }
-#share .names i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px }
+.names { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 14px }
+.names i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px }
 #share p { margin: 8px 0 0; font-size: 14px; color: var(--soft) }
 #worst { flex: 1 1 100%; font-size: 14px }
 #worst .row { margin-top: 6px }
@@ -125,6 +126,7 @@ html:has(.side) { scroll-padding: 24px 0 }
     <div class="row" style="margin-bottom:10px"><h2></h2><button id="leave"></button></div>
     <div class="row"><button id="start" disabled></button><button id="again"></button><label class="push"><input id="guide" type="checkbox"> <span id="guideword"></span></label></div>
     <canvas id="lane"></canvas>
+    <div id="legend" class="names"></div>
     <div id="result" hidden></div>
     <p class="hint" id="singhint"></p>
   </section>
@@ -714,7 +716,7 @@ async function start(from) {
   }
   if (ear !== own) { own.close(); return; }
   mix(); tell();
-  document.querySelector("footer > div").prepend($("lane")); document.querySelector("footer").classList.add("live"); document.body.style.paddingBottom = document.querySelector("footer").offsetHeight + 24 + "px";               // 谱子会往下翻，要唱的音一直留在下面看得见
+  document.querySelector("footer > div").prepend($("lane"), $("legend")); document.querySelector("footer").classList.add("live"); document.body.style.paddingBottom = document.querySelector("footer").offsetHeight + 24 + "px";               // 谱子会往下翻，要唱的音一直留在下面看得见
   if (from !== undefined) go(from);
   await toggle(true);
 }
@@ -722,7 +724,7 @@ function finish() {
   const own = ear;
   if (!own) return;
   ear = null; state = "idle"; own.close();
-  $("result").before($("lane")); document.querySelector("footer").classList.remove("live"); document.body.style.paddingBottom = "";
+  $("result").before($("lane"), $("legend")); document.querySelector("footer").classList.remove("live"); document.body.style.paddingBottom = "";
   if (navigator.audioSession) navigator.audioSession.type = "playback";
   if (playing) toggle(false);
   const notes = song(), step = 512 / (own.rate || 24000), found = own.frames.length ? lateness(notes, own.frames) : null;
@@ -826,7 +828,7 @@ function speak() {
   $("seek").setAttribute("aria-label", W.play); $("speed").setAttribute("aria-label", W.speed);
   some.textContent = W.choose; $("who").querySelector("button").textContent = W.all;
   modes.forEach((x, k) => $("how").querySelectorAll("button.one")[k].textContent = W[x]);
-  cropword.textContent = W.crop; pitcher.textContent = W.pitch; document.querySelectorAll("#sing h2, #invite h2").forEach(x => x.textContent = W.sing); $("scorer").textContent = W.trying; $("leave").textContent = W.leave; offer(); $("guideword").textContent = W.guide; $("again").textContent = W.again;
+  cropword.textContent = W.crop; pitcher.textContent = W.pitch; document.querySelectorAll("#sing h2, #invite h2").forEach(x => x.textContent = W.sing); $("legend").replaceChildren(...Object.keys(COLORS).map(k => { const dot = make("i"); dot.style.background = COLORS[k]; return make("span", {}, dot, W[k]); })); $("scorer").textContent = W.trying; $("leave").textContent = W.leave; offer(); $("guideword").textContent = W.guide; $("again").textContent = W.again;
   if (me !== null && !$("which").hidden) { $("which").querySelector("b").textContent = W.divided; $("which").lastChild.textContent = W.both; }
   const [before, middle, after] = W.bar.split(/\{[ab]\}/);
   $("range").replaceChildren(before, first, middle, last, after);
