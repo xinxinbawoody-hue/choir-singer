@@ -85,6 +85,7 @@ class StaffView:
         self.patches = []                    # 涂成蓝色的小图片，画布不会替我们留着
         self.tinted = None, None
         self.tinted_block = None             # 画面上现在哪些小节有底色
+        self.corner = 0, 0                   # 离开这份谱子时翻到哪里
         self.heights = {}                    # 第几次排版 -> 那时选中的音有多高
         self.restarts = 0                    # 排版的进程意外退出、重新启动过几次
         self.beats = {}                      # 小节里每个时间的位置，见 _beats
@@ -3301,7 +3302,7 @@ class StaffView:
         self.starts = [p[0] for p in self.path]
 
     def _place_at(self, seconds):
-        return playhead.place_at(self.path, self.starts, self.pages, self.app.score.end, seconds)
+        return self.app.score and playhead.place_at(self.path, self.starts, self.pages, self.app.score.end, seconds)
 
     def _time_at(self, i, r, x):
         """点在一行谱的 x 位置，是第几秒。"""

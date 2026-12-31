@@ -505,6 +505,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.show_view(next(k for k, v in VIEWS.items() if t(v) == name))
 
     def show_view(self, view):
+        if not self.tracks.winfo_exists():   # 谱子都关掉了：记住就好，打开下一份时用
+            self.view = view
+            settings.put("view", view)
+            return
         Curtain.over(self, lambda: self._show_view(view))
 
     def _show_view(self, view):
