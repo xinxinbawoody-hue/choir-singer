@@ -64,6 +64,14 @@ class CursorTest(unittest.TestCase):
         self.assertIn('y="1490">A', moved)
         self.assertEqual(_over_tempo(row.format(x=4000)), row.format(x=4000))
 
+    def test_bar_number_beside_a_rehearsal_mark(self):
+        from choir_singer.engraving import _numbered
+        row = ('<g id="s" class="system"><g id="m" class="measure" data-n="{n}"><g class="staff"><path d="M500 900 L900 900" /></g>'
+               '<g id="r" class="reh"><rect x="{x}" y="100" height="500" width="470" /><text>D</text></g></g></g>')
+        self.assertIn('>31</tspan>', _numbered(row.format(n=31, x=520)))
+        for n, x in ((31, 3000), (1, 520)):              # 不在行首，或者是第一小节
+            self.assertEqual(_numbered(row.format(n=n, x=x)), row.format(n=n, x=x))
+
 
 if __name__ == "__main__":
     unittest.main()
