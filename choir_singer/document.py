@@ -251,7 +251,11 @@ def _lift_pedal(direction, pedal):
 
 
 SHORT = [(r"^(piano|pno|钢琴)\b", "Pno."), (r"^mezzo|^女中", "Mz."), (r"^sop|^女高", "S."), (r"^alto?\b|^contralto|^女低", "A."), (r"^ten(or)?\b|^男高", "T."),
-         (r"^bari?(tone)?\b|^男中", "Bar."), (r"^bass\b|^男低", "B."), (r"^org(an)?\b|^管风琴", "Org.")]
+         (r"^bari?(tone)?\b|^男中", "Bar."), (r"^bass\b(?! ?(guitar|clar|drum|trom|flute))|^男低", "B."), (r"^org(an)?\b|^管风琴", "Org."),
+         (r"\bbass clarinet", "B. Cl."), (r"\bviolins?\b", "Vln."), (r"\bviolas?\b", "Vla."), (r"\b(violon)?cellos?\b", "Vc."), (r"\bdouble bass|\bcontrabass\b", "D.B."), (r"\bflutes?\b", "Fl."),
+         (r"\boboes?\b", "Ob."), (r"\bclarinets?\b", "Cl."), (r"\bbassoons?\b", "Bsn."), (r"\bhorns?\b", "Hn."), (r"\btrumpets?\b", "Tpt."),
+         (r"\btrombones?\b", "Tbn."), (r"\btuba\b", "Tba."), (r"\btimpani\b", "Timp."), (r"\bharp\b", "Hrp."), (r"\bpercussion\b", "Perc."),
+         (r"\bbass guitar\b", "Bass"), (r"\bguitars?\b", "Gtr."), (r"\bdrum ?(set|kit|s)\b", "Dr."), (r"\bkeyboards?\b", "Kbd.")]
 
 
 def _short(name):
@@ -259,7 +263,7 @@ def _short(name):
     together = members(name)
     if together and name.isascii() and not any(number for _, number, _ in together):
         return "".join(letter for letter, *_ in together)                # Soprano/Alto 是 SA，不是 S.
-    found = re.search(r"[\dⅠ-Ⅻ]+$|\b[IV]+$", name)
+    found = re.search(r"[\dⅠ-Ⅻ]+$|\b[IV]+(?=\.?$)", name) or re.match(r"\d+(?=(st|nd|rd|th)\b)", name)           # Violin II、1st Violin
     number = " " + found[0] if found else ""
     known = next((short for rule, short in SHORT if re.search(rule, name, re.I)), None)
     if known:
@@ -267,7 +271,7 @@ def _short(name):
     words = name.split()
     if not name.isascii():
         return name if len(name) <= 4 else name[:2]
-    return " ".join(w if w.isdigit() or len(w) == 1 else w[0].upper() + "." for w in words)
+    return " ".join(w if w.isdigit() or len(w) == 1 or found and w == found[0] else w[0].upper() + "." for w in words)
 
 
 def _stay_piano(about):

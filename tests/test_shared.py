@@ -44,7 +44,8 @@ class SharedTest(unittest.TestCase):
             self.assertEqual(members(name), [], name)
 
     def test_short_names(self):
-        for name, want in {"SA": "SA", "Soprano/Alto": "SA", "S.A.T.B.": "SATB", "Alto": "A.", "Bass": "B."}.items():
+        for name, want in {"SA": "SA", "Soprano/Alto": "SA", "S.A.T.B.": "SATB", "Alto": "A.", "Bass": "B.", "Violin II": "Vln. II", "1st Violin": "Vln. 1",
+                           "Trumpet 3": "Tpt. 3", "Bass Clarinet": "B. Cl.", "Bass 2": "B. 2", "Timpani": "Timp."}.items():
             self.assertEqual(_short(name), want)
 
     def test_silence_only(self):
