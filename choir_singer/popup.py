@@ -323,13 +323,20 @@ class Tip:
 
     def __init__(self, widget, text, above=False):
         self.widget, self.text, self.above, self.waiting, self.box = widget, text, above, None, None
+        self.area = None                     # 一块画布上有好几个按钮：现在说的是哪一块 (左, 上, 宽, 高)，见 point
         widget.bind("<Enter>", self.come, add="+")
         for event in "<Leave>", "<Button-1>", "<Destroy>", "<Unmap>":
             widget.bind(event, self.go, add="+")
 
     def come(self, event=None):
         self.go()
-        self.waiting = self.widget.after(450, self.show)
+        if self.text:
+            self.waiting = self.widget.after(450, self.show)
+
+    def point(self, text, area):
+        """画布上，鼠标移到了另一个按钮。"""
+        self.text, self.area = text, area
+        self.come()
 
     def go(self, event=None):
         if self.waiting:
@@ -342,6 +349,8 @@ class Tip:
         self.waiting, w = None, self.widget
         x, y = w.winfo_pointerxy()
         left, top, wide, high = w.winfo_rootx(), w.winfo_rooty(), w.winfo_width(), w.winfo_height()
+        if self.area:
+            left, top, wide, high = left + self.area[0], top + self.area[1], self.area[2], self.area[3]
         if not w.winfo_viewable() or not in_front() or not (left <= x < left + wide and top <= y < top + high):
             return
         scale = ctk.ScalingTracker.get_widget_scaling(w)

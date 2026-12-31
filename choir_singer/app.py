@@ -112,13 +112,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
         self.seeking = None                  # 开着的“找功能”窗口
-        self.rehearsal = None                # 开着的“合唱排练”窗口
+        self.rehearsal = None                # 开着的“跟唱练习”窗口
         self.midi_keys = midikeys.Keys()
         guess.on = settings.get("guess") is not False            # 没写歌词的音，猜它唱什么
         self.hinting = settings.get("hints") is True             # 歌词下面写怎么读
         self.courtesy = settings.get("courtesy") is True        # 提醒升降号
         self.naming = settings.get("solfege") is True           # 音符下面写唱名
-        self.pitching = settings.get("pitching") is True         # 播放以前给起音
+        self.pitching = settings.get("pitching") is True         # 开始前给起音
         self.was_playing = False
         self._build()
         self.drop_target_register(DND_FILES)
@@ -588,15 +588,18 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.quality = self._menu(options, [t(q) for q in QUALITY], self.quality_choice, 240,
                                   lambda i: self._choose_effect("quality_choice", i))
         self.quality.pack(side="left")
+        popup.Tip(self.quality, t("声音做得多厚、多细。换了要重新点“开始演唱”"), above=True)
         self._label(options, t("音准"), color=SOFT).pack(side="left", padx=(20, 8))
         self.tuning = self._menu(options, [t(k) for k in TUNING], self.tuning_choice, 110,
                                  lambda i: self._choose_effect("tuning_choice", i))
         self.tuning.pack(side="left")
+        popup.Tip(self.tuning, t("“自然”像真人，会稍微偏一点；“更准”更贴着谱上的音"), above=True)
         self.latin = self._menu(options, [t(k) for k in LATIN], self.latin_choice, 110,
                                 lambda i: self._choose_effect("latin_choice", i))
         if has_latin(self.score.lines):
             self._label(options, t("字母歌词按"), color=SOFT).pack(side="left", padx=(20, 8))
             self.latin.pack(side="left")
+            popup.Tip(self.latin, t("用字母写的歌词是哪种语言，就按哪种语言读"), above=True)
 
         bottom = ctk.CTkFrame(self.page, fg_color="transparent")
         bottom.grid(row=3, sticky="ew", pady=(14, 0))
@@ -2392,19 +2395,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.tell(t("恢复原来的速度") if percent == 100 else t("放慢到 {percent}%，音高不变。导出的音频还是原来的速度", percent=percent))
 
     def toggle_counting(self):
-        """播放以前先数一小节。"""
+        """开始前先数一小节。"""
         self.counting = not self.counting
         settings.put("count_in", self.counting)
-        self.tell(t("播放以前会先数一小节") if self.counting else t("不再数预备拍"))
+        self.tell(t("开始播放前会先数一小节") if self.counting else t("不再数预备拍"))
 
     def toggle_pitching(self):
         """播放以前先给每个声部的第一个音。"""
         self.pitching = not self.pitching
         settings.put("pitching", self.pitching)
-        self.tell(t("播放以前会先给每个声部的第一个音") if self.pitching else t("不再给起音"))
+        self.tell(t("开始播放前会先给每个声部的第一个音") if self.pitching else t("不再给起音"))
 
     def open_rehearsal(self):
-        """合唱排练：选自己的声部、放慢、循环、跟唱打分。"""
+        """跟唱练习：选自己的声部、放慢、循环、跟唱打分。"""
         if self.score and not self.blocked:
             if rehearse.choices(self):
                 rehearse.show(self)
@@ -2412,7 +2415,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.tell(t("这份谱子没有人声"))
 
     def rehearse(self, keys):
-        """自己唱 keys 这几行：谱子上突出，播放时别的轻一些。空的就是结束排练。"""
+        """自己唱 keys 这几行：谱子上突出，播放时别的轻一些。空的就是结束练习。"""
         alone = self.work.mine and showing.unseen(self) == showing.alone(self) != set()
         self.work.mine = tuple(keys)
         rehearse.refresh(self)
@@ -3211,7 +3214,7 @@ class Row:
     def __init__(self, line, color):
         self.line, self.color, self.original = line, color, list(line.loudness)
         self.volume, self.muted, self.solo, self.hushed, self.locked = 1.0, False, False, False, False
-        self.back = 1.0                      # 合唱排练时放多响，见 rehearse
+        self.back = 1.0                      # 跟唱练习时放多响，见 rehearse
         self.people = 4                      # 这一批一共几个人。只影响音量，不用重新唱
         self.team = self.section = teams.own(line)           # 和哪些行是同一批人、同一个大声部
         self.share = [(0.0, 1.0)]            # 每个时刻占这一批人的几分之几，由 teams.share 算

@@ -1,4 +1,4 @@
-"""合唱排练：选“我是男低音”，自己的声部在谱子上突出，声音可以突出、只放自己的，或者不放自己的；同一个窗口里还能跟唱打分。
+"""跟唱练习：选“我是男低音”，自己的声部在谱子上突出，声音可以突出、只放自己的，或者不放自己的；同一个窗口里还能跟唱打分。
 
 只影响看和听，不改谱子，也不进导出的音频。
 """
@@ -149,7 +149,7 @@ class Panel(Dialog):
     def __init__(self, app):
         super().__init__(app)
         self.app, self.work = app, app.work
-        self.title(t("合唱排练"))
+        self.title(t("跟唱练习"))
         self.transient(app)
         self.resizable(False, False)
         page = ctk.CTkFrame(self, fg_color="transparent")
@@ -172,8 +172,8 @@ class Panel(Dialog):
         for k, (words, on, change) in enumerate((
                 (t("谱子上只看我的声部"), lambda: bool(showing.unseen(app)), app.toggle_alone),
                 (t("循环选中的一段"), lambda: app.looping, app.toggle_loop),
-                (t("播放以前给起音"), lambda: app.pitching, app.toggle_pitching),
-                (t("播放以前先数一小节"), lambda: app.counting, app.toggle_counting),
+                (t("开始前给起音"), lambda: app.pitching, app.toggle_pitching),
+                (t("开始前先数一小节"), lambda: app.counting, app.toggle_counting),
                 (t("节拍器"), lambda: app.clicking, app.toggle_clicks),
                 (t("横着一页一页翻"), lambda: app.staff.sideways, lambda: app.set_sideways(not app.staff.sideways)))):
             box = ctk.CTkCheckBox(ticks, text=words, font=app._font(), text_color=INK, border_color=EDGE, fg_color=ACCENT, hover_color=PRESSED,
@@ -183,7 +183,7 @@ class Panel(Dialog):
         buttons = ctk.CTkFrame(page, fg_color="transparent")
         buttons.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(10, 0))
         app._button(buttons, t("播放或暂停"), app.toggle, width=120).pack(side="right")
-        app._button(buttons, t("结束排练"), self._leave, width=100).pack(side="left")
+        app._button(buttons, t("结束练习"), self._leave, width=100).pack(side="left")
         self.bind("<Escape>", lambda e: close(app) or self.destroy())
         self.bind("<space>", lambda e: (app.toggle(), "break")[1])
         self.refresh()

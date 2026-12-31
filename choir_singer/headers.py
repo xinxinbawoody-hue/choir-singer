@@ -10,6 +10,7 @@ from customtkinter.windows.widgets.core_widget_classes import DropdownMenu
 
 from . import teams
 from .i18n import t
+from .popup import Tip
 from .system import own_clicks
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 from .timeline import ROW
@@ -25,6 +26,9 @@ PEDAL, LIVELY, OPTIONS = (180, 63, 214, 85), (216, 63, 254, 85), (256, 63, 272, 
 RESET = (10, 80, 168, 98)
 LOUDEST = 2.0                                # 滑块最右边；直接输入可以更大
 HIGHEST = 12                                 # 最多能输入多少分贝
+WORDS = {MUTE: ("静音", "不听这个声部"), SOLO: ("独奏", "只听这个声部，可以点好几个"), MENU: ("用哪个声音唱", ""), SLIDER: ("音量", "双击回到 0 dB"),
+         MORE: ("多几个人唱", ""), FEWER: ("少几个人唱", ""), COUNT: ("人数", "点它可以打字"), LEVEL: ("音量", "点它可以打字"), NAME: ("双击改名", ""),
+         PEDAL: ("钢琴踩不踩踏板", ""), LIVELY: ("弹得有轻有重，像真人", ""), OPTIONS: ("踏板、起伏、混响的细节", "")}          # 鼠标停上去说的话
 CROWD = 16                                   # 一条线最多几个人
 
 
@@ -49,6 +53,7 @@ class Headers:
         self.canvas.bind("<Double-Button-1>", self._double)
         self.canvas.bind("<Motion>", self._hover)
         self.canvas.bind("<Leave>", lambda e: self._point_at(None))
+        self.tip = Tip(self.canvas, "")
         on_recolor(self.canvas, self.redraw)
         self.redraw()
 
@@ -140,11 +145,22 @@ class Headers:
     def _hover(self, event):
         self._point_at(self._find(event))
 
+    def _say(self, target):
+        """停一会儿就说这个按钮是做什么的。"""
+        about = target and WORDS.get(target[1])
+        if not about:
+            self.tip.point("", None)
+            return
+        (r, box), s = target, self.s
+        top = round((r * ROW + box[1]) * s - self.canvas.canvasy(0))
+        self.tip.point(tuple(t(x) if x else "" for x in about), (round(box[0] * s), top, round((box[2] - box[0]) * s), round((box[3] - box[1]) * s)))
+
     def _point_at(self, target):
         if target == self.over:
             return
         changed = {x[0] for x in (self.over, target) if x}
         self.over = target
+        self._say(target)
         self.canvas.configure(cursor="xterm" if target and target[1] == NAME else "hand2" if target else "")
         for r in changed:
             self.refresh(self.rows[r])

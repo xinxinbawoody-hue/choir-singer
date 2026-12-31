@@ -98,7 +98,7 @@ class StaffView:
         self.named = None, {}                # 上次算的唱名
         self.hinted = None, {}               # 上次查的发音提示
         self.sung = {}                       # 跟唱打分：音 -> 唱得怎么样
-        self.mine = set()                    # 合唱排练时自己是谱子里哪几个声部
+        self.mine = set()                    # 跟唱练习时自己是谱子里哪几个声部
         self.shown_width, self.following = 0, True
         self.sideways = bool(settings.get("sideways"))      # 纸从左往右摆，像翻书一样
         self.turning = None                  # 正在翻页：(定时, 翻到哪里)
@@ -155,8 +155,8 @@ class StaffView:
         self._explain(self.side_button, t("打开或收起右边的音量、静音、独奏、人数和声音"), "F10").pack(side="right")
         self.bottom_button = self.app._button(tools, t("底栏"), lambda: self.app.toggle_shown("bottom"), width=60)
         self._explain(self.bottom_button, t("打开或收起最下面的演唱和播放那几行"), "F9").pack(side="right", padx=(0, 8))
-        self.rehearse_button = self.app._button(tools, t("排练和打分"), self.app.open_rehearsal, width=96)
-        self._explain(self.rehearse_button, t("合唱排练：选自己的声部，它会突出来，别的变淡变轻；还可以放慢、循环、给起音。戴上耳机跟着唱，能给每个音打分"), "").pack(side="right", padx=(0, 8))
+        self.rehearse_button = self.app._button(tools, t("跟唱练习"), self.app.open_rehearsal, width=84)
+        self._explain(self.rehearse_button, t("选自己的声部，跟着合唱一起唱：它会突出来，别的变淡变轻，还可以放慢、循环。麦克风听着，告诉你每个音唱得准不准"), "").pack(side="right", padx=(0, 8))
         self.about = ctk.CTkLabel(tools, text="", font=self.app._font(12), text_color=SOFT, anchor="w")
         self.about.pack(side="left", padx=(14, 8), fill="x", expand=True)
         tools.bind("<Configure>", lambda e: self._fit_tools(tools, e.width), add="+")
@@ -2009,7 +2009,7 @@ class StaffView:
         low = max([bottom + 1.5 * g] + [y for y in things if y > bottom and (below is None or y < below - 2 * g)]) + 1.6 * g
         return page.top + (low if below is None else min(low, below - 1.5 * g))
 
-    # ---------- 合唱排练 ----------
+    # ---------- 跟唱练习 ----------
     def show_mine(self):
         """换了自己的声部：谱子重新涂一遍。"""
         self.mine = rehearse.parts(self.app) if self.app.score else set()

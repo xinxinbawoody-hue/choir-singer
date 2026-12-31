@@ -88,11 +88,11 @@ WORDS = dict(
     choose="我唱", all="听合唱", mine="突出我的", only="只听我的", without="不放我的", play="播放", pause="暂停", speed="速度", loop="循环", bar="第 {a} 到 {b} 小节", crop="只看我的谱子",
     pitch="给我起音", volumes="音量", loading="正在准备声音……", failed="声音打不开。请换一个浏览器试试，最好是 Chrome、Edge 或 Safari。",
     hint="点谱子上的任何地方，就从那里开始唱。", keys="空格键是播放和暂停。", silent="iPhone 没有声音的话，看看侧面的静音开关。", divided="分声部的地方我唱", both="都要",
-    sing="跟唱打分", offer="跟着唱，用麦克风听你每个音准不准，唱完有分数。", whose="你唱哪个声部？", trying="试一试", leave="关闭",
+    sing="听我唱得准不准", offer="戴上耳机跟着唱，每个音准不准马上看得见，唱完有分数。", whose="你唱哪个声部？", trying="试一试", leave="关闭",
     start="开始跟唱", stop="停下来看分数", again="从头开始", guide="我的声部也小声放出来", listening="正在听……唱高或唱低一个八度都可以。",
     earphones="请戴耳机，不然麦克风会把伴奏也听进去。声音只用来听音高，不会录下来，也不会上传。", asking="请允许使用麦克风。",
     denied="没有拿到麦克风。请在浏览器问的时候点“允许”，也看看麦克风插好没有。", nomic="这个浏览器不让网页用麦克风，所以打不了分，别的都能用。请在电脑上用 Chrome 或 Edge 打开这个文件。",
-    nothing="还没有听到能打分的音。跟着放出来的声音唱久一点再停。", points="分", right="准", high="偏高", low="偏低", wrong="唱成了别的音", missed="没唱到",
+    nothing="还没有听到你唱的音。跟着放出来的声音唱久一点再停。", points="分", right="准", high="偏高", low="偏低", wrong="唱成了别的音", missed="没唱到",
     sharp="整体偏高 {cents} 音分（100 音分是一个半音）", flat="整体偏低 {cents} 音分（100 音分是一个半音）", practise="先练这几个地方（点一下就翻过去）：", place="第 {number} 小节：{what}")
 
 
@@ -150,7 +150,7 @@ def ask(app, found):
             picks.append((name, name))
             if len(rows) > 1:
                 picks += [(f"    {words}", f"{name}\n{k}") for k, (words, _) in enumerate(rows)]
-    app._label(page, t("存成一个网页文件，所有声部都在里面。团员用浏览器打开，选自己的声部，跟着唱，还能打分。"), wraplength=400, justify="left").pack(anchor="w", pady=(0, 12))
+    app._label(page, t("存成一个网页文件，所有声部都在里面。团员用浏览器打开，选自己的声部，跟着唱，还能知道唱得准不准。"), wraplength=400, justify="left").pack(anchor="w", pady=(0, 12))
     app._label(page, t("打开的时候先选好"), 13, True).pack(anchor="w", pady=(0, 6))
     app._menu(page, [words for words, _ in picks], 0, 400, lambda i: now.__setitem__(0, i)).pack(anchor="w", pady=(0, 10))
     if any(row.voice and not row.recipe for row in app.rows):

@@ -125,7 +125,7 @@ def paint(size, back, sheets, rows, fonts, over=None, room=None, veils=(), windo
         canvas.scale(scale, scale)
         canvas.drawPicture(drawing.picture(fonts))
         canvas.restore()
-    _strips(canvas, veils)                   # 合唱排练时，别的声部上面蒙一层半透明的纸色
+    _strips(canvas, veils)                   # 跟唱练习时，别的声部上面蒙一层半透明的纸色
     if over:
         canvas.translate(*over[1:3])
         canvas.scale(over[3], over[3])
