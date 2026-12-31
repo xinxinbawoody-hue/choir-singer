@@ -73,7 +73,7 @@ class Numbers:
         self.frame.columnconfigure(0, weight=1)
         self.canvas = c = tk.Canvas(self.frame, highlightthickness=0, borderwidth=0, background=shade(PAGE), takefocus=True)
         c.grid(row=0, column=0, sticky="nsew")
-        self.bar = ctk.CTkScrollbar(self.frame, width=14, command=self._drag)
+        self.bar = ctk.CTkScrollbar(self.frame, width=14, command=self._drag, button_color=EDGE, button_hover_color=SOFT)
         self.bar.grid(row=0, column=1, sticky="ns", padx=(4, 6))
         self.across = ctk.CTkScrollbar(self.frame, orientation="horizontal", height=12, command=self._drag_across, button_color=EDGE, button_hover_color=SOFT)
         c.bind("<Configure>", self._resized)

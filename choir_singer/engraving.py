@@ -585,10 +585,10 @@ def read_svg(text, moved={}, size=1):
                     page.marks.append(("chord", row, None, x, y - .8 * size * scale, x + sum(len(r.text.strip()) for r in runs) * .6 * size * scale, y + .2 * size * scale))
             if kind == ["mNum"]:
                 text = g.find(SVG + "text")
-                if text is not None and text.get("x"):
-                    x, y = at(text.get("x"), text.get("y"))
-                    size = 405 * scale
-                    page.marks.append(("number", row, None, x - .4 * size, y - .8 * size, x + 1.5 * size, y + .2 * size))
+                if text is not None:
+                    x, y = at(text.get("x") or 0, text.get("y"))
+                    size, half = 405 * scale, .3 * len("".join(text.itertext()).strip()) * 405 * scale
+                    page.marks.append(("number", row, None, x - half, y - .8 * size, x + half, y))
             if kind in (["label"], ["labelAbbr"]):       # 左边的声部名字
                 text = g.find(SVG + "text")
                 runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip()] if text is not None and text.get("x") else []

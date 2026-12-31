@@ -823,8 +823,8 @@ def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999
     before, note, after = song.first.partition("♩")
     x = edge / em + sheet.text(before, edge / em, y - .6, .85, "start")
     if note:
-        sheet.glyph("\ue1d5", x + .15, y - .6, .6)
-        sheet.text(after, x + .35, y - .6, .85, "start")
+        sheet.glyph("\ue1d5", x + .2, y - .64, .82)
+        sheet.text(after, x + .5, y - .6, .85, "start")
     names = {}                               # 第几小节 -> 里面的音符
     for name, sign in song.where.items():
         names.setdefault(sign.bar, []).append(name)
