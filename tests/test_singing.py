@@ -14,7 +14,7 @@ from unittest import mock
 import numpy as np
 import soundfile as sf
 
-from choir_singer.lyrics import church, guess_reading, to_sounds
+from choir_singer.lyrics import _spoken, church, guess_reading, to_sounds
 from choir_singer import draft, piano, teams
 from choir_singer.app import Row
 from choir_singer.document import Document
@@ -120,6 +120,18 @@ class SingerTest(unittest.TestCase):
         ns = notes("长", "-")
         ns[1].start, ns[1].end = 2, 3
         self.assertEqual(split_phrases(ns, to_sounds(ns, BANK)[0])[1][1][0].body, ["ang"])
+
+    def test_numbers_signs_and_accents(self):
+        said = lambda *items, **kw: [s and s[0] + " " + s[1] for s in spell(*items, **kw)[0]]
+        for written, wanted in (("24", ["twenty", "four"]), ("2nd", ["second"]), ("21st", ["twenty", "first"]), ("20th", ["twentieth"]), ("1999", ["nineteen", "ninety", "nine"]),
+                                ("2005", ["two", "thousand", "five"]), ("1905", ["nineteen", "o", "five"]), ("&", ["and"])):
+            self.assertEqual(" ".join(_spoken(written).split()), " ".join(wanted))
+        self.assertEqual(said("1", "&", "2"), said("one", "and", "two"))
+        self.assertEqual([s[1] for s in spell("长", "2", "长")[0]], ["ang", "a", "ang"])          # 二不在这个小词典里
+        self.assertEqual(spell("长", "…", "—")[0][1:], [None, None])
+        self.assertEqual(said("café"), said("cafe"))
+        self.assertTrue(said("rosé")[0].endswith("z ey") and said("rose")[0].endswith("z"))
+        self.assertEqual((said("NYC")[0], said("whisperin'")[0].split()[-2:], spell("Kyrie", "vibin'")[1]), (" eh n w ay s iy", ["ih", "n"], []))
 
     def test_church_latin(self):
         for word, wanted in (("Grátia", "g r aa t s iy aa"), ("cælum", "ch eh l uw m"), ("Agnus", "aa n y uw s"), ("mihi", "m iy k iy"), ("Jesu", "y eh s uw"),
