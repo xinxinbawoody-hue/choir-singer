@@ -347,13 +347,13 @@ class PlayingTest(unittest.TestCase):
 
     def test_player_seeks_stops_at_the_end_and_never_clips(self):
         player = Player(self.mixer)
-        self.assertEqual(np.abs(player.next_block(50)).max(), 0)
+        self.assertEqual(np.abs(player.next_block()).max(), 0)
         player.playing = True
         self.mixer.tracks[0].volume = 10
         player.seek(.5)
-        self.assertLess(np.abs(player.next_block(1000)).max(), 1)
+        self.assertLess(np.abs(player.next_block()).max(), 1)
         player.seek(9)
-        player.next_block(1000)
+        player.next_block()
         self.assertEqual((player.playing, player.seconds), (False, 1))
 
     def test_twice_as_many_people_are_three_decibels_louder(self):
@@ -365,18 +365,20 @@ class PlayingTest(unittest.TestCase):
 
     def test_sound_is_mixed_ahead_and_a_jump_drops_it(self):
         player = Player(self.mixer)
-        player.stream = player.feeder = SimpleNamespace(close=lambda: None)
+        player.speaker = SimpleNamespace(open=lambda: None, close=lambda: None)
+        player.feeder = 1
         player._do = lambda job: job()
         player.play()
-        self.assertEqual((np.abs(player.next_block(1024)).max(), player.position), (0, 0))      # 还没混好：静音，不往前走
+        self.assertEqual((np.abs(player.next_block()).max(), player.position, player.starved), (0, 0, 1))      # 还没混好：静音，不往前走
         feeder = threading.Thread(target=player._feed, daemon=True)
         feeder.start()
         until = time.time() + 5
-        while not player.ready and time.time() < until:
+        while not player.belt.waiting and time.time() < until:
             time.sleep(.01)
         np.testing.assert_array_equal(player.next_block(1024), self.mixer.block(0, 1024))
         player.seek(.5)
-        while not player.ready and time.time() < until:
+        player.belt.drop()
+        while not player.belt.waiting and time.time() < until:
             time.sleep(.01)
         np.testing.assert_array_equal(player.next_block(1024), self.mixer.block(SR // 2, 1024))
         player.close()
@@ -478,13 +480,46 @@ class PianoTest(unittest.TestCase):
 
     def test_switching_the_piano_fades(self):
         """播放中换一种弹法，声音不能突然跳一下。"""
-        tracks = [Track(Line("S", [], [(0, .85)]), np.full(SR, level, np.float32), balance=1) for level in (.2, -.2)]
+        now = np.arange(3 * SR) / SR
+        tracks = [Track(Line("P", [], [(0, .85)], piano=True), np.repeat((level * np.sin(2 * np.pi * 220 * now))[:, None], 2, 1).astype(np.float32), balance=1) for level in (.2, -.4)]
         mixer = Mixer()
-        mixer.tracks, mixer.leaving = tracks[1:], tracks[:1]
-        first, second = tracks[0].block(0, 1), tracks[1].block(2048, 1)
-        out = np.concatenate([mixer.block(at, 1024) for at in (SR // 2, SR // 2 + 1024)])
-        self.assertLess(np.abs(np.diff(out, axis=0)).max(), .01)
-        self.assertTrue(np.sign(out[0, 0]) == np.sign(first[0, 0]) != np.sign(out[-1, 0]) == np.sign(second[0, 0]))
+        mixer.tracks = tracks[:1]
+        player = Player(mixer)
+        player._do = lambda job: None
+        player.play()
+        player.playing, player.feeder = True, 1
+        while player._step():
+            pass
+        self.assertGreater(player.belt.waiting, 60)          # 一秒多的声音已经放上去了
+        out = [player.next_block() for _ in range(3)]
+        mixer.tracks, player.looked = tracks[1:], 0
+        for _ in range(200):
+            player._step()
+        out = np.concatenate(out + [player.next_block() for _ in range(60)])[:, 0]
+        old, new = (track.block(0, len(out), True)[:, 0] for track in tracks)
+        np.testing.assert_allclose(out[:8 * 1024], old[:8 * 1024], atol=1e-5)
+        np.testing.assert_allclose(out[9 * 1024:], new[9 * 1024:], atol=1e-5)          # 不用等那一秒多放完，很快就换过去了
+        self.assertLess(np.abs(np.diff(out)).max(), np.abs(np.diff(new)).max() * 1.2)
+
+    def test_the_piano_is_played_in_another_process(self):
+        """弹出来的和在这里弹的一样；中途可以叫停；音源不对会说；进程没了会再开一个。"""
+        from choir_singer.pianist import Pianist
+        line = Line("P", [Note(0, .9, 60, strength=90)], [(0, .85)], piano=True, written=[(0, .85)])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "钢琴.sf2"
+            path.write_bytes(tiny_soundfont())
+            here, keys, helper = piano.play(line, path, SR), piano.keys(path), Pianist()
+            with mock.patch.object(piano, "helper", helper):
+                np.testing.assert_allclose(piano.play(line, path, SR), here, atol=1e-6)
+                np.testing.assert_allclose(piano.keys(path), keys, atol=1e-3)
+                np.testing.assert_allclose(piano.play(line, path, SR), here, atol=1e-4)
+                with self.assertRaises(InterruptedError):
+                    piano.play(line, path, SR * 60, lambda: True)
+                with self.assertRaises(piano.PianoError):
+                    piano.play(line, Path(folder) / "没有.sf2", SR)
+                helper.process.kill()
+                np.testing.assert_allclose(piano.play(line, path, SR), here, atol=1e-6)
+            helper.close()
 
     def test_piano_options(self):
         notes = [Note(at / 2, at / 2 + .4, midi, hand=hand) for at in range(32) for midi, hand in ((45, "2"), (69 + at % 3, "1"))]

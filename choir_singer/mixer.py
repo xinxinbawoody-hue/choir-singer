@@ -216,7 +216,6 @@ class Mixer:
         self.tracks = []
         self.master = 1.0
         self.taken = {}                      # 只有 still 出来的才有：原来的音轨 -> 这里的
-        self.leaving = None                  # 播放中换了一份声音：下一小段里从这几条旧的淡出
 
     def still(self):
         """现在这一刻的样子，给导出用：之后再播放、再调音量，都影响不到它。声音本身不复制，不占内存。"""
@@ -246,10 +245,7 @@ class Mixer:
     def block(self, start, count, heard=False):
         """heard 是正在播放给人听的，合唱排练时别的声部轻一些。"""
         gain = (lambda track: track.back) if heard else (lambda track: 1)
-        out, (leaving, self.leaving) = self._sum(self.audible(), start, count, gain), (self.leaving, None)
-        if leaving:
-            out += (self._sum(self.audible(leaving), start, count, gain) - out) * np.linspace(1, 0, count, dtype=np.float32)[:, None]
-        return out * self.master
+        return self._sum(self.audible(), start, count, gain) * self.master
 
     def part(self, how, start, count):
         tracks = [track for track in self.tracks if not track.muted or how.mine(track)]

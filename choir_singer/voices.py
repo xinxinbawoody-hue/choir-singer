@@ -1,4 +1,5 @@
 """可用的声库：从哪里下载、怎么读它们的文件。声库不属于本项目，由用户从作者那里下载。"""
+import io
 import json
 import os
 import re
@@ -12,6 +13,7 @@ from pathlib import Path
 from .download import DownloadError, fetch
 from .i18n import Text, t
 from .system import app_folder
+from .turns import keeping
 
 
 @dataclass(frozen=True)
@@ -95,6 +97,7 @@ def _unzip(archive, folder):
         inner.unlink()
 
 
+@keeping()
 def parse_dictionary(text):
     """读声库的发音字典（dsdict）。文件很大，通用 YAML 解析很慢，所以按固定格式读。
 
@@ -102,7 +105,8 @@ def parse_dictionary(text):
     """
     table, types, name, current = {}, {}, None, None
     clean = lambda s: s.strip().strip("'\"")
-    for line in text.splitlines():
+    for line in io.StringIO(text):           # 不用 splitlines：几 MB 的文字一次分开，界面会停一下
+        line = line.rstrip("\n")
         if m := re.match(r"- \{grapheme: (.+),\s+phonemes: \[(.*)\]\}", line):
             table[clean(m[1])] = [clean(p) for p in m[2].split(",")]
         elif m := re.match(r"- \{symbol: (.+), type: (\w+)\}", line):

@@ -739,8 +739,10 @@ class EngravingTest(unittest.TestCase):
         player = Player(Mixer())
         with mock.patch.object(player, "_do"):
             player.ping(np.ones((3000, 2), np.float16))
+            self.assertEqual(player.next_block()[-1, 0], 1)
             player.ping(np.zeros((3000, 2), np.float16))
-        self.assertEqual((player.pings[0, 0], player.pings[399, 0], len(player.pings)), (1, 0, 3000))
+        out = player.next_block()
+        self.assertEqual((out[0, 0], out[399, 0], out[-1, 0]), (1, 0, 0))
 
     def test_space_between_verses(self):
         """几段歌词之间的距离和 Spacing 说的一样；最下面一段不碰到下一条五线谱。"""
@@ -1109,7 +1111,7 @@ class SmallThingsTest(unittest.TestCase):
             player.toggle()                          # 还没打开就又按了一下：不放了
             time.sleep(1.2)
             self.assertFalse(player.playing or player.starting)
-            self.assertEqual(len(player.pings), 0)   # 太晚了，不响了
+            self.assertEqual(np.abs(player.next_block()).max(), 0)       # 太晚了，不响了
 
     def test_countdown(self):
         now = SimpleNamespace(at=0.0)
@@ -1141,7 +1143,7 @@ class SmallThingsTest(unittest.TestCase):
         heard = []
         until = time.monotonic() + 5
         while len(heard) < 8 and time.monotonic() < until:
-            if player.ready:
+            if player.belt.waiting:
                 heard.append(float(player.next_block(1024)[0, 0]))
         player.closed.set()
         self.assertEqual(len({round(x, 4) for x in heard}), 3)
@@ -1176,7 +1178,7 @@ class SmallThingsTest(unittest.TestCase):
         player = Player(Mixer())
         with mock.patch.object(player, "_open"), mock.patch.object(player, "_do", lambda job: job()):
             player.ping(np.ones(1500, np.float32))
-        first, second = (np.frombuffer(player._fill(None, 1024, None, 0)[0], np.float32) for _ in range(2))
+        first, second = (player.next_block() for _ in range(2))
         self.assertEqual((first.sum(), second.sum()), (2048, 952))
 
 

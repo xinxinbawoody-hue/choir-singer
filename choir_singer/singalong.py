@@ -244,7 +244,7 @@ class Scorer(ctk.CTkFrame):
 
         def now():
             """现在播放到第几秒、放多快；还没开始，或者在数拍子，就是 None。"""
-            return (player.seconds, player.speed) if player.playing and not len(player.lead) else None
+            return (player.seconds, player.speed) if player.playing and not player.counting else None
         self.clear()
         self.ear = ear = pitch.Ear(now)
         self.seen, self.tries, self.waiting = 0, 1, 0

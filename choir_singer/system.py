@@ -15,6 +15,8 @@ from pathlib import Path
 
 from PIL import ImageTk
 
+from .turns import give_way
+
 MAC = sys.platform == "darwin"
 CTRL = "Command" if MAC else "Control"       # 快捷键用的那个键，写在 bind 里
 COMMAND_BIT = 0x8 if MAC else 0x4            # 按键事件里，这个键按着时 state 的那一位
@@ -554,24 +556,6 @@ def _threads():
         kernel.CloseHandle(shot)
         return found
     return {int(name) for name in os.listdir("/proc/self/task")} if sys.platform.startswith("linux") else set()
-
-
-def give_way(threads=None):
-    """让这些线程（没写就是现在这个）排在后面：界面和排版要用处理器的时候先给它们，闲着的时候照样全速。"""
-    for thread in threads if threads is not None else [threading.get_native_id()]:
-        if sys.platform == "win32":
-            from ctypes import wintypes
-            kernel = ctypes.WinDLL("kernel32")
-            kernel.OpenThread.restype = wintypes.HANDLE
-            handle = kernel.OpenThread(0x20, False, wintypes.DWORD(thread))  # THREAD_SET_INFORMATION
-            if handle:
-                kernel.SetThreadPriority(wintypes.HANDLE(handle), -1)        # 低于正常
-                kernel.CloseHandle(wintypes.HANDLE(handle))
-        elif sys.platform.startswith("linux"):
-            try:
-                os.setpriority(os.PRIO_PROCESS, thread, 10)
-            except OSError:                  # 刚好结束了
-                pass
 
 
 @contextmanager

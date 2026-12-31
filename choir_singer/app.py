@@ -28,7 +28,7 @@ from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
 from .drawing import page_pictures, paint, save as save_picture, save_pdf, width_of
-from .engraving import Engraver, hurry
+from .engraving import Engraver
 from .feel import Style
 from .headers import WIDTH, Headers, has_pedal
 from .history import History
@@ -36,6 +36,7 @@ from .i18n import Text, t
 from .lyrics import english_words, guess_reading, has_latin
 from .mixer import SR, Practice, safe_name
 from .numberview import Numbers
+from .pianist import Pianist
 from .player import BLOCK, Player
 from .popup import Dialog
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
@@ -43,12 +44,14 @@ from .score import DRUMS, MIDIS, OTHERS, ScoreError, _find_musescore, band, load
 from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
+from .speaker import Belt, Speaker
 from .staffview import NoteKey, StaffView
-from .system import CTRL, MAC, Curtain, fill_back, give_way, in_front, keep_input_method_out, keep_still, no_black, open_path, reveal, sharp_icon, sweep, turned
+from .system import CTRL, MAC, Curtain, fill_back, in_front, keep_input_method_out, keep_still, no_black, open_path, reveal, sharp_icon, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, fold, on_recolor, set_look, shade)
 from .timeline import ROW, RULER, Timeline
+from .turns import give_way, hurry
 
 SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显示时再翻译
 # 每条线叠几层声音、声音细节计算几步、其中几层是真的分别唱的（最费时间）
@@ -104,6 +107,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.hums, self.humming = {}, Errands()                       # 每个歌手唱好的“啊”，见 _vowel
         self.touches = {}                       # 每架钢琴单独弹每个键的声音，见 _keys
         self.play_turn, self.spare_wait, self.piano_box = 0, None, None            # 钢琴重弹：第几次、排着队的预备、高级选项的窗口
+        piano.helper = Pianist()
         self.player, self.on_air = Player(self.mixer), self.work           # on_air：player 里放的是哪一份谱子，不一定是正在看的
         self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
@@ -2546,7 +2550,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _follow(self):
         """每秒约 30 次，让播放线跟着声音走。"""
-        self.speed.tick()
+        self.speed.tick(self.player.starved)
         self._hear_keys()
         if self.popup and (not in_front() or self.state() == "iconic"):      # 换到别的软件去了，菜单不能还浮在上面
             popup.close(self)
@@ -2635,9 +2639,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._swap_piano(row, base)
 
     def _swap_piano(self, row, base):
-        """换上另一份弹好的钢琴。正在播放就接着放，两份之间很快地淡入淡出。"""
-        if self.sounding:
-            self.mixer.leaving = [copy.copy(track) for track in self.mixer.tracks]
+        """换上另一份弹好的钢琴。正在播放就接着放，两份之间的淡入淡出由 player 来做。"""
         row.base = base
         row.fit()
         self._refresh_mixer()
@@ -2927,7 +2929,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _poll(self):
         sweep()
-        while not self.messages.empty():
+        until = time.monotonic() + .03       # 一下子来了很多，就分几次收，中间让界面动一动
+        while not self.messages.empty() and time.monotonic() < until:
             kind, data = self.messages.get()
             if kind == "progress":
                 song, *song.progress = data
@@ -3087,6 +3090,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.speed.save()
         self.engraver.close()
         self.player.close()
+        if piano.helper:
+            piano.helper.close()
+            piano.helper = None
         super().destroy()
 
 
@@ -3437,6 +3443,13 @@ def check_parts():
         print("onnxruntime", onnxruntime.__version__, type(e).__name__)
     tinysoundfont.Synth(gain=0, samplerate=44100).generate(100)
     print("sounddevice", sounddevice.get_portaudio_version()[1], [d["name"] for d in sounddevice.query_devices()])
+    try:                                     # 放声音的进程开不开得起来；自动检查的机器上可能没有声卡
+        line = Speaker(Belt())
+        line.open()
+        print("speaker ok")
+    except OSError as e:
+        print("speaker", e)
+    line.close()
     print("https", urlopen("https://github.com", timeout=30, context=certificates()).status)
     print("language", i18n.current, "musescore", _find_musescore(), "voices", voices.voices_folder())
 

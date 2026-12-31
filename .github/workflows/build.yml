@@ -99,6 +99,24 @@ jobs:
         with:
           name: check
           path: check
+  stutter:
+    # 一边放一边点，界面停得太久、声音断了都算不通过。slow 是故意放慢的电脑
+    strategy:
+      fail-fast: false
+      matrix:
+        speed: [usual, slow]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python packaging/stutter_check.py ${{ matrix.speed }}
   mac:
     # 两个系统各打包、检查一遍。GitHub 上 M 系列的 Mac 有时没有空的，有一个成功就能用
     strategy:
