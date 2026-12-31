@@ -12,7 +12,7 @@ from unittest import mock
 import numpy as np
 from PIL import ImageGrab
 
-from choir_singer import ghost, harmonize, i18n, piano, popup, rehearse, settings, staffview
+from choir_singer import ghost, harmonize, i18n, menus, piano, popup, rehearse, settings, staffview
 from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
@@ -879,7 +879,12 @@ class WindowTest(unittest.TestCase):
             staff.print_out(lambda pages, hidden=hidden: counted.update({hidden: [len(s.staves) for page, _ in pages for s in page.systems]}), hidden=hidden)
             self.assertTrue(self.wait(lambda: hidden in counted, 20))
         self.assertEqual(set(counted[False]), {6})
-        self.assertEqual(set(counted[True][1:]), {5})
+        self.assertEqual((counted[True][0], set(counted[True][1:])), (6, {5}))      # 第一行还是列出所有声部
+        # 屏幕上收起来以前，在空着的那一行上点右键，可以只收起空着的；有音的行没有这一项
+        labels = lambda name: (staff.select([name]), [x[0] for x in menus.beside(app) if x])[1]
+        rest, sung = (next(n.get("id") for n in part.iter("note")) for part in app.document.parts[:2])
+        self.assertIn("只收起空着的谱表", labels(rest))
+        self.assertNotIn("只收起空着的谱表", labels(sung))
         self.assertEqual({len(s.staves) for page in staff.pages for s in page.systems}, {6})
         app.undo(-1)
         self.assertTrue(self.wait(lambda: not staff.busy))

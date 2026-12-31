@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape
 
 from . import heading
 from .document import _short, own_break, word_down
-from . import courtesy, curves, hints, longrests, showing, snippet
+from . import courtesy, curves, hints, longrests, shared, showing, snippet
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, OWN, edwin, single
 from .harmony import suffix
@@ -733,6 +733,30 @@ def _plain_signs(found):
     return found
 
 
+def _first_line(root):
+    """第一行谱列出所有的声部；只有 SA、TB 这种几个声部另外合写的一行，空着就收起来。
+
+    Verovio 只看一行里有没有音，所以别的声部第一小节没有音的时候，放一个看不见的音。
+    """
+    titles = {x.get("id"): x.findtext("part-name") or "" for x in root.iter("score-part")}
+    alone = {found[0][0] for found in map(shared.parts_of, titles.values()) if len(found) == 1}
+    for part in root.findall("part") if len(titles) > 1 else ():
+        bar, together = part.find("measure"), shared.members(titles.get(part.get("id"), ""))
+        if bar is None or any(x[0] in alone for x in together):
+            continue
+        for staff in range(1, max((int(x.text) for x in part.iter("staves")), default=1) + 1):
+            notes = [n for n in bar.findall("note") if (n.findtext("staff") or "1") == str(staff)]
+            if not notes or any(n.find("pitch") is not None for n in notes):
+                continue
+            note = ET.Element("note", {"print-object": "no"})        # 没有符头和符干的倚音：看不见，也不占地方
+            ET.SubElement(note, "grace")
+            pitch = ET.SubElement(note, "pitch")
+            ET.SubElement(pitch, "step").text, ET.SubElement(pitch, "octave").text = "B", "4"
+            for tag, text in (("voice", notes[0].findtext("voice") or "1"), ("stem", "none"), ("notehead", "none"), ("staff", str(staff))):
+                ET.SubElement(note, tag).text = text
+            bar.insert(list(bar).index(notes[0]), note)
+
+
 def _wrapped(root):
     """不在任何组里的一行谱声部，外面套上看不见的组：不套的话，空着的时候 Verovio 也不肯收起来。"""
     found = root.find("part-list")
@@ -871,6 +895,7 @@ def _work(asked, done):
         moved, lines, root = words_down(root), curves.read(root), tidy(root)
         if dict(look[0]).get("hidden"):
             _wrapped(root)
+            _first_line(root)
         (i, r), before, own = place, None, 1 if first else 0         # 前面垫了一行
         breaks = "line"                      # 排出来和整份谱子一样宽
         if last + 1 >= max(len(bars) for _, bars in xml.parts):      # 最后一行多宽，要看前面完整的一行
@@ -879,7 +904,7 @@ def _work(asked, done):
                 before, own, breaks = (above, 2, "line") if above else (0, own, "smart")
             else:
                 breaks = "encoded"
-        load(excerpt(root, first, last, before), look, breaks=breaks, breaksSmartSb=0, condense="auto" if dict(look[0]).get("hidden") else "none", pageHeight=12000, adjustPageHeight=True, pageMarginTop=400)
+        load(excerpt(root, first, last, before), look, breaks=breaks, breaksSmartSb=0, condenseFirstPage=True, condense="auto" if dict(look[0]).get("hidden") else "none", pageHeight=12000, adjustPageHeight=True, pageMarginTop=400)
         sheet = Sheet(tools.renderToSVG(1), look, moved, lines)
         new = sheet.page
         new.systems, new.marks = [new.systems[own]], [(m[0], 0, *m[2:]) for m in new.marks if m[1] == own]
@@ -907,10 +932,11 @@ def _work(asked, done):
             snippet.cut(root, options["clip"], excerpt)
         if options.get("hidden"):
             _wrapped(root)
+            _first_line(root)
         if options.get("joined"):
             longrests.join(root)
         load(_make_room(root, count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below,
-             condense="auto" if options.get("hidden") else "none")
+             condenseFirstPage=True, condense="auto" if options.get("hidden") else "none")
         pages, sheets = [], {}
         for i in range(tools.getPageCount()):
             if stop():

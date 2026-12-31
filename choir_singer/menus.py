@@ -59,7 +59,7 @@ HELP = (
         "点一个音，按 Ctrl+K，写上 C、F#m7、Bbmaj7、G/B 这样的和弦，它就写在谱子上面。点写好的和弦可以改，空着就是去掉。",
         "“工具 → 听着谱子自动写和弦”会把整份谱子的和弦都标出来，有不对的点一下就能改。",)),
     ("声部", (
-        "SA、TB 另外写在一行的谱子，每一行里整条都空着的谱表会自己收起来，“视图 → 收起空着的谱表”可以开关。要自己收起一个声部，在它的音上点右键；要再打开，点“视图 → 只看几个声部”。",
+        "SA、TB 另外写在一行的谱子，每一行里整条都空着的谱表会自己收起来，“视图 → 收起空着的谱表”可以开关。要整首都收起一个声部，在它的音上点右键；要再打开，点“视图 → 只看几个声部”。",
         "点谱子左边的名字，或者“谱子 → 声部”：可以改名、加一个声部、删掉一个、按箭头换先后。",)),
     ("排练记号", ("谱子上带方框的 A、B、C1：点它就能改字或者去掉；要加新的，先点那个小节里的音，再用“谱子 → 排练记号”，或者按 Ctrl+M。",)),
     ("反复", ("“谱子”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。",)),
@@ -241,7 +241,9 @@ def beside(app):
     playing = [(t("从这里播放"), "", app.play_from_here if app.mixer.tracks and not app.silent else None),
                (("✓" if app.looping else "") + t("循环选中的一段"), "", app.toggle_loop)]
     part = app.document.place[one][0]
-    hide = [(t("把“{name}”从谱子上收起来", name=app.document.title(part)), "", lambda: app.hide_part(part))] if len(showing.unseen(app)) + 1 < len(app.document.parts) else []
+    hide = [(t("整首都收起“{name}”", name=app.document.title(part)), "", lambda: app.hide_part(part))] if len(showing.unseen(app)) + 1 < len(app.document.parts) else []
+    if not showing.condensed(app) and staff.line_empty(one):        # 只想收起空着的这几行，不是整首都不要这个声部
+        hide.insert(0, (t("只收起空着的谱表"), "", app.toggle_empty))
     playing += [None] + usable(hide + [(t("只看几个声部…"), "", app.choose_parts)]) if hide else []
     clip = usable([(t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste if app.clip else None),
                    (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics if app.clip else None), (t("在后面再写一遍"), "R", staff.repeat),

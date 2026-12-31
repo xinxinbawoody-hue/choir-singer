@@ -868,7 +868,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._keep_settings()
         self.staff.close_entry()
         self.staff.engrave_soon()
-        self.tell(t("每一行里整条都空着的谱表收起来了，第一行还是全的。要往空的谱表里写音，再点一次“视图 → 收起空着的谱表”") if hide else t("所有谱表都画出来了"))
+        self.tell(t("每一行里整条都空着的谱表收起来了，第一行还会列出各个声部。要往空的谱表里写音，再点一次“视图 → 收起空着的谱表”") if hide else t("所有谱表都画出来了"))
 
     def hide_part(self, p):
         """把第 p 个声部从五线谱上收起来。"""

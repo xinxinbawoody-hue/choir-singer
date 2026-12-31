@@ -128,6 +128,18 @@ class OneRowOfWordsTest(unittest.TestCase):
         self.assertEqual(guess.write(d, found), 0)
         self.assertEqual((sung(), len(list(d.root.iter("lyric")))), (before, 4))
 
+    def test_first_line_keeps_the_voices(self):
+        """第一行谱：S 空着也要画，合写的 SA 空着就收起来。没有单独的 S、A 时，SA 就是真正的声部。"""
+        bar = '<measure><note><rest measure="yes"/><duration>4</duration><voice>1</voice></note></measure>'
+
+        def kept(*names):
+            root = ET.fromstring("<score-partwise><part-list>" + "".join(f'<score-part id="{n}"><part-name>{n}</part-name></score-part>' for n in names) + "</part-list>"
+                                 + "".join(f'<part id="{n}">{bar}</part>' for n in names) + "</score-partwise>")
+            engraving._first_line(root)
+            return [p.get("id") for p in root.findall("part") if p.find("measure/note/grace") is not None]
+        self.assertEqual(kept("Soprano", "Alto", "SA", "TB", "Piano"), ["Soprano", "Alto", "TB", "Piano"])
+        self.assertEqual(kept("SA", "TB"), ["SA", "TB"])
+
 
 if __name__ == "__main__":
     unittest.main()
