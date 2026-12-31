@@ -2145,6 +2145,26 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.print_out(finish, joined=True, hidden=self._leave_empty)
         self.staff.engrave_soon()            # 只改过几行时别处没有重排，这里一起排新，两边就完全一样
 
+    def _aside(self, job, done, failed):
+        """在旁边做一件画图、存文件的事，窗口照常能用。做完叫 done(结果)，没做成叫 failed(原因)。"""
+        found = []
+
+        def run():
+            try:
+                found.append((done, job()))
+            except Exception as e:
+                if not isinstance(e, OSError):
+                    about.remember(*sys.exc_info())
+                found.append((failed, e))
+
+        def look():
+            if found:
+                found[0][0](found[0][1])
+            else:
+                self.after(40, look)
+        threading.Thread(target=run, daemon=True).start()
+        look()
+
     def export_png(self):
         """把谱子存成图片，一页一张，可以直接发给别人看。"""
         if not self.score or self.working:
@@ -2158,16 +2178,18 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         chosen, heads = self.fonts, self._heads()
 
         def finish(pages):
-            try:
-                if pages is None:
-                    raise OSError(t("五线谱没有排出来"))
-                names = [path if len(pages) == 1 else path.with_name(f"{path.stem}-{k + 1}.png") for k in range(len(pages))]
-                for name, picture in zip(names, page_pictures(pages, heads(pages), chosen)):
-                    save_picture(picture, name)
-            except OSError as e:
-                messagebox.showerror(t("合唱谱演唱"), t("图片没有存成。") + f"\n\n{e}")
+            if pages is None:
+                failed(t("五线谱没有排出来"))
                 return
-            self.exported(names, t("一共 {count} 页", count=len(pages)))
+            names, tops = [path if len(pages) == 1 else path.with_name(f"{path.stem}-{k + 1}.png") for k in range(len(pages))], heads(pages)
+
+            def draw():
+                for name, picture in zip(names, page_pictures(pages, tops, chosen)):
+                    save_picture(picture, name)
+            self._aside(draw, lambda _: self.exported(names, t("一共 {count} 页", count=len(pages))), failed)
+
+        def failed(reason):
+            messagebox.showerror(t("合唱谱演唱"), t("图片没有存成。") + f"\n\n{reason}")
         self.tell(t("正在导出图片……"))
         self.staff.print_out(finish, joined=True, hidden=self._leave_empty)
         self.staff.engrave_soon()
@@ -2187,12 +2209,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if not path:
             return
         path = Path(path) if path.lower().endswith(ending) else Path(path + ending)
-        try:
-            names = jianpu.save(path, pages, heading.read(self.document.root)["title"].replace("\n", " ") or path.stem)
-        except OSError as e:
-            messagebox.showerror(t("合唱谱演唱"), t("简谱没有存成。如果同名的文件正开着，请先关掉它再试。") + f"\n\n{e}")
-            return
-        self.exported(names, t("一共 {count} 页", count=len(pages)))
+        title = heading.read(self.document.root)["title"].replace("\n", " ") or path.stem
+        self.tell(t("正在导出图片……") if pictures else t("正在导出 PDF……"))
+        self._aside(lambda: jianpu.save(path, pages, title), lambda names: self.exported(names, t("一共 {count} 页", count=len(pages))),
+                    lambda e: messagebox.showerror(t("合唱谱演唱"), t("简谱没有存成。如果同名的文件正开着，请先关掉它再试。") + f"\n\n{e}"))
 
     def harmonize(self):
         """从旋律写出另外三个声部，得到四部合唱的草稿。"""

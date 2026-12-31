@@ -814,11 +814,14 @@ class WindowTest(unittest.TestCase):
         app.undo(-1)
         self.wait(lambda: False, .2)
         with tempfile.TemporaryDirectory() as folder, mock.patch("choir_singer.app.filedialog.asksaveasfilename", return_value=f"{folder}/a.pdf"):
+            shown = lambda: app.sent and app.sent.winfo_exists()
             app.export_numbers()
+            self.assertTrue(self.wait(shown, 20))
+            app.sent.destroy()
             self.assertTrue((Path(folder) / "a.pdf").stat().st_size > 1000)
             app.export_numbers(True)         # 要的是图片：名字后面是 .pdf 也存成图片
+            self.assertTrue(self.wait(shown, 20))
             self.assertTrue(list(Path(folder).glob("a.pdf*.png")))
-            self.assertTrue(app.sent.winfo_exists())
             app.sent.destroy()
 
     def test_export_window(self):
