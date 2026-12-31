@@ -3,6 +3,7 @@ import copy
 import ctypes
 import gc
 import json
+import math
 import os
 import queue
 import sys
@@ -106,7 +107,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.banks, self.bank_lock, self.bank_used = {}, threading.Lock(), 0
         self.sketches, self.patches, self.plays = Errands(), Errands(), Errands()
         self.hums, self.humming = {}, Errands()                       # 每个歌手唱好的“啊”，见 _vowel
-        self.touches = {}                       # 每架钢琴单独弹每个键的声音，见 _keys
+        self.touches, self.again = {}, {}       # 每架钢琴单独弹每个键的声音，见 _keys；做坏了的什么时候可以再试
         self.play_turn, self.spare_wait, self.piano_box = 0, None, None            # 钢琴重弹：第几次、排着队的预备、高级选项的窗口
         piano.helper = Pianist()
         self.player, self.on_air = Player(self.mixer), self.work           # on_air：player 里放的是哪一份谱子，不一定是正在看的
@@ -1657,39 +1658,51 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return None
         tool = row.line.tool
         name = file, modified(file), tool
-        if name not in self.touches:
-            self.touches[name] = None
+
+        def make():
+            store = Cache(voices.app_folder() / "cache")
+            kept = store.get(("keys", 2, *name))
+            if kept is None:
+                made = piano.keys(file, tool)
+                store.put(("keys", 2, *name), 0, made.ravel())
+            else:
+                made = kept[1].reshape(len(piano.LAYERS), 88, -1, 2).astype(np.float16)
+            return piano.Keys(made)
+        return self._ready_later(self.touches, self.plays, name, make)
+
+    def _ready_later(self, table, errands, name, make, tell=None):
+        """table 里准备好的声音。还没有就在后台做，先返回 None。做坏了（例如正好内存不够）过半分钟可以再试，不会一直没有。"""
+        if name not in table or table[name] is None and time.monotonic() > self.again.get(name, math.inf):
+            table[name] = None
+            self.again.pop(name, None)
 
             def work():
-                store = Cache(voices.app_folder() / "cache")
-                kept = store.get(("keys", 2, *name))
-                if kept is None:
-                    made = piano.keys(file, tool)
-                    store.put(("keys", 2, *name), 0, made.ravel())
-                else:
-                    made = kept[1].reshape(len(piano.LAYERS), 88, -1, 2).astype(np.float16)
-                self.touches[name] = piano.Keys(made)
-            self.plays.do(name, work)
-        return self.touches[name]
+                try:
+                    table[name] = make()
+                    if tell:
+                        self.messages.put((tell, None))
+                except InterruptedError:     # 软件正在关
+                    pass
+                except Exception:
+                    about.remember(*sys.exc_info())
+                    self.again[name] = time.monotonic() + 30
+            errands.do(name, work)
+        return table[name]
 
     def _vowel(self, row):
         """这一行的歌手唱好的“啊”。还没有就在后台唱，先返回 None。声库没下载的也是 None。"""
         name = row.voice, vowel.is_low(row.voice, row.line)
         if row.line.piano or not row.voice or not voices.is_installed(row.voice):
             return None
-        if name not in self.hums:
-            self.hums[name] = None
 
-            def work():
-                store, recipe = Cache(voices.app_folder() / "cache"), ("vowel", 1, voices.VOICES.get(name[0]), *name)
-                kept, keys = store.get(recipe), vowel.keys(*name)
-                made = kept[1].reshape(len(keys), -1) if kept else vowel.sing(self._bank(name[0]), *name)
-                if not kept:
-                    store.put(recipe, 0, made.ravel())
-                self.hums[name] = vowel.Vowel(keys, made)
-                self.messages.put(("vowel", None))
-            self.humming.do(name, work)
-        return self.hums[name]
+        def make():
+            store, recipe = Cache(voices.app_folder() / "cache"), ("vowel", 1, voices.VOICES.get(name[0]), *name)
+            kept, keys = store.get(recipe), vowel.keys(*name)
+            made = kept[1].reshape(len(keys), -1) if kept else vowel.sing(self._bank(name[0]), *name)
+            if not kept:
+                store.put(recipe, 0, made.ravel())
+            return vowel.Vowel(keys, made)
+        return self._ready_later(self.hums, self.humming, name, make, "vowel")
 
     # ---------- 边改边听 ----------
     def _sketch(self):
