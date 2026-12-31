@@ -173,7 +173,7 @@ ENGLISH = {
     "踏板打开了，照谱子上写的踩": "The pedal is on and follows the score",
     "踏板照谱子上写的踩": "The pedal follows the score",
     "自动踏板": "Auto pedal",
-    "自动踏板打开了，谱子上用虚线标出来。想自己改，点一下虚线，再拖两头的圆点": "Automatic pedal is on, shown as a dashed line. To edit it, click the dashed line and drag the dots at its ends",
+    "自动踏板打开了，谱子上用虚线标出来。想自己改，左右拖虚线就行": "Automatic pedal is on, shown as a dashed line. To edit it, drag the dashed line sideways",
     "谱上写的": "From the score",
     "自动的": "Automatic",
     "加踏板线": "Add pedal line",
@@ -555,8 +555,7 @@ ENGLISH = {
     "连音线和延音线也能用鼠标挪：点一下线，拖中间整条动，拖两头的点只动一头，拖弧顶的点改弯度。按 X 翻到另一边，双击放回自动的位置，按 Delete 删掉。": "Slurs and ties can be moved with the mouse: click one, then drag it whole, drag an end, or drag the dot on top to bend it. X flips it to the other side, a double-click puts it back, Delete removes it.",
     "SA、TB 另外写在一行的谱子，每一行里整条都空着的谱表会自己收起来，“视图 → 收起空着的谱表”可以开关。要整首都收起一个声部，在它的音上点右键；要再打开，点“视图 → 只看几个声部”。": "In scores that also have SA or TB staves, staves that are empty for a whole line are hidden; View → Hide empty staves switches this. To hide a part in the whole score, right-click one of its notes; View → Show only some parts brings it back.",
     "关闭": "Close",
-    "先选中一段音再点。点谱上的踏板线，拖两头改长短，按 Delete 删掉":
-        "Select notes first. Click a pedal line in the score to drag its ends, or press Delete to remove it",
+    "先选中一段音再点，也可以按 P。谱上的踏板线左右拖就能改长短，挨着的那条会跟着走": "Select some notes first, then click here or press P. Drag a pedal line sideways to change its length; the line next to it follows",
     "声音不变，谱子上写低（或写高）一个八度，不用加那么多线。点它可以拖长短，按 Delete 删掉":
         "The sound stays, the notes are written an octave lower (or higher) with fewer ledger lines. Click the line to change its length, or press Delete",
     "从选中的第一个音开始；选中一段再点 Solo，后面会接着写 Tutti。再点一次就去掉":
@@ -624,6 +623,7 @@ ENGLISH = {
     "谱子的大小和疏密重新排好了。想自己定，用“谱子 → 页面设置”": "Size and spacing are set again. To choose them yourself, use Score → Page setup",
     "打印、发给别人": "To print or send", "MP4，谱子跟着声音走": "MP4, the score follows the sound", "MuseScore 等打谱软件": "MuseScore, Sibelius, Dorico",
     "DAW、钢琴软件": "For a DAW or a piano app", "只有伴奏": "Accompaniment only",
+    "先选中钢琴的一段音，再按 P": "Select some piano notes first, then press P", "选中的音踩一个踏板": "One pedal over the selection",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
@@ -730,8 +730,7 @@ ENGLISH = {
     "只粘贴歌词": "Paste lyrics only",
     "写谱子停手一会儿，后台就自己开始唱，唱好一句换上一句；演唱的时候也能播放、能改谱子，还没唱好的地方是简单音色，改过的地方最后会补唱。不想要就在“播放”菜单里关掉。":
         "When you pause while writing, singing starts in the background and each phrase is swapped in when ready. You can play and go on editing while it sings; the rest has a simple sound, and what you changed is sung last. Turn this off in the Play menu.",
-    "钢琴的“踏板”打开后画出来的蓝色虚线也能改：点它，拖两头的圆点或者按 Delete，整条踏板就写进谱子，由你接着改。":
-        "The blue dashed lines of the automatic pedal can be changed too: click one, drag its dots or press Delete, and the whole pedal is written in the score for you to edit.",
+    "改踏板最快的办法：选中一段音按 P，这一段就踩一个踏板；踏板线左右拖改长短，挨着的那条跟着走，也可以点它再按 Shift+←→。“踏板”打开后画出来的蓝色虚线一样能改，改了整条踏板就写进谱子。": "The quickest way to change the pedal: select some notes and press P for one pedal over them. Drag a pedal line sideways to change its length and the line next to it follows, or click it and press Shift+←→. The blue dashed line of the automatic pedal works the same way; once you change it, the whole pedal is written into the score.",
     "按住歌词上下拖，那一行的歌词就一起挪；先按住 Shift 选中几个音，就只挪它们的。字后面加标点：双击以后直接打。":
         "Drag a word up or down to move all lyrics of that line; select a few notes with Shift first to move only theirs. To add punctuation, double-click a word and just type it.",
     "几个声部歌词一样：选中写好的那一段按 Ctrl+C，再选中别的行（可以一次选好几行），按 Ctrl+Shift+V 只粘贴歌词。":
@@ -792,8 +791,7 @@ ENGLISH = {
     "这一行的歌词一起挪了，按 Ctrl+Z 撤回。只想挪几个字：先按住 Shift 选中那几个音，再拖它们的歌词":
         "Moved all lyrics of this line. Ctrl+Z undoes it. To move only a few words, select their notes with Shift first, then drag one of the words",
     "自动踏板写进谱子里了，每一段都可以改。按 Ctrl+Z 就变回自动的": "The automatic pedal is now written in the score, so every line can be changed. Ctrl+Z makes it automatic again",
-    "这是自动踏板。拖两头的圆点或者按 Delete 改这一段，整条踏板就会写进谱子，由你来改":
-        "This is the automatic pedal. Drag the dots or press Delete to change this line; the whole pedal is then written in the score for you to edit",
+    "这是自动踏板。左右拖它、按 Shift+←→ 或者 Delete 改这一段，整条踏板就会写进谱子，由你来改": "This is the automatic pedal. Drag it sideways, press Shift+←→ or Delete to change this line; the whole pedal is then written into the score for you to edit",
     "写谱子时在后台演唱": "Sing in the background while writing",
     "写谱子停手的时候，后台会接着唱": "Whenever you pause while writing, the singing goes on in the background",
     "写谱子时不在后台唱了，要听就点“开始演唱”": "No more singing in the background. Click “Sing” when you want to hear it",
@@ -1031,11 +1029,11 @@ ENGLISH = {
     "唱错了读音，在那个音上点右键，选“改读音…”；也可以直接在歌词后面写等号和读音：汉字写拼音，例如 地=de；英文写一个读音一样的词，例如 read=red。谱子上不会显示等号后面的部分。":
         "If a word is sung with the wrong sound, right-click its note and choose Change pronunciation…, or add an equals sign and the right one: a word that sounds the same, as in read=red, "
         "or pinyin for a Chinese character, as in 地=de. The score does not show the part after the equals sign.",
-    "拖两头的圆点改长短，按 Delete 去掉": "Drag the dots at both ends to change the length, press Delete to remove",
+    "左右拖改长短，或者按 Shift+←→ 一个音一个音地改；按 Delete 去掉": "Drag sideways to change the length, or press Shift+←→ to change it note by note; Delete removes it",
     "渐弱  ＞": "Diminuendo  ＞",
     "渐强  ＜": "Crescendo  ＜",
-    "点谱上的 p、f 会变成蓝色，旁边的小窗口里可以换成别的；小窗口能拖开，点 ✕ 关掉。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。":
-        "Click a p or f in the score: it turns blue and a small window lets you change it; drag that window aside or close it with ✕. Click a hairpin or pedal line and drag the dots at its ends to change the length. Delete removes it.",
+    "点谱上的 p、f 会变成蓝色，旁边的小窗口里可以换成别的；小窗口能拖开，点 ✕ 关掉。渐强渐弱和踏板线左右拖就能改长短，按 Delete 删掉。":
+        "Click a p or f in the score: it turns blue and a small window lets you change it; drag that window aside or close it with ✕. Drag a hairpin or pedal line sideways to change its length. Delete removes it.",
     "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Ctrl+V 粘贴一整段，Esc 结束":
         "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Down arrow: second verse. Esc: finish",
     "正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 结束":

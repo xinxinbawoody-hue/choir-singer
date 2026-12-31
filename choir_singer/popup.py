@@ -5,7 +5,7 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from .system import in_front, keys, only_close, veil
+from .system import dress, in_front, keys, only_close, veil
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, QUIET, SOFT, shade
 
 
@@ -484,6 +484,8 @@ class Dialog(ctk.CTkToplevel):
         self.bind("<Configure>", self._moved, add="+")
         if sys.platform != "linux":
             self.attributes("-alpha", 0.0)
+        if sys.platform == "win32":
+            dress(self)
         self.after(10, self._reveal)
 
     def geometry(self, wanted=None):

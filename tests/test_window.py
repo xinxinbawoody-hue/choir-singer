@@ -16,7 +16,8 @@ from choir_singer import ghost, harmonize, heading, i18n, menus, piano, popup, r
 from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
-from choir_singer.marks import add_line, marks
+from choir_singer import pedal
+from choir_singer.marks import add_line, marks, moment
 from choir_singer import pack
 from choir_singer.i18n import t
 from choir_singer.mixer import SR, Track
@@ -351,6 +352,35 @@ class WindowTest(unittest.TestCase):
         while app.history.can_undo:
             app.undo(-1)
         self.assertTrue(self.wait(lambda: piano().line.own))
+
+    def test_one_pedal_over_the_selection(self):
+        """自动踏板开着时，选中一段按 P：别的地方照样踩；再按 Shift+右 长一个音，挨着的跟着走。"""
+        app, staff = self.app, self.app.staff
+        piano = next(r for r in app.rows if r.line.piano)
+        self.wait(lambda: not staff.busy)
+        app._own_pedal(piano, True)
+        p = app._part_of(piano)
+        many = len(pedal.spans(app.document, p))
+        lines = lambda: [m for m in marks(app.document, p) if m.kind == "pedal"]
+        names = [n.get("id") for n in app.document.measure(p, 1).findall("note") if n.find("pitch") is not None and n.findtext("staff") == "1"]
+        staff.select(names)
+        staff.canvas.event_generate("<Key-p>")
+        self.assertTrue(self.wait(lambda: not staff.busy))
+        one = next(m for m in lines() if m.start == (1, 0))
+        self.assertEqual(moment(app.document, p, one.end), (2, 0))
+        self.assertGreater(len(lines()), many / 2)
+        self.assertTrue(self.wait(lambda: any(m[0] == "pedal" for m in staff.pages[0].marks)))
+        i, drawn = next((i, m) for i, page in enumerate(staff.pages) for m in page.marks if m[0] == "pedal" and staff._written(i, m) == one)
+        staff._pick(one, i, drawn)
+        staff._shift(1)
+        now = lines()
+        longer = next(m for m in now if m.start == (1, 0))
+        self.assertGreater(moment(app.document, p, longer.end), (2, 0))
+        self.assertEqual(staff.picked[0], longer)
+        self.assertTrue(all(moment(app.document, p, a.end) <= moment(app.document, p, b.start) for a, b in zip(now, now[1:])))
+        while app.history.can_undo:
+            app.undo(-1)
+        self.assertTrue(self.wait(lambda: not staff.busy))
 
     def test_automatic_pedal_changed_by_hand(self):
         app, staff = self.app, self.app.staff
