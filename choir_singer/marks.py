@@ -179,6 +179,8 @@ def _write_line(document, p, staff, kind, text, start, end):
         begin, stop = (ET.Element("octave-shift", type=x, size=size, number=staff) for x in (way, "stop"))
     else:
         begin, stop = ET.Element("wedge", type=text), ET.Element("wedge", type="stop")
+        if not end[1] and end[0] > start[0]:                 # 停在前一小节的末尾：不然换行的时候，下一行开头会冒出一小截
+            end = end[0] - 1, document._long(p, end[0] - 1)
     where = "below" if kind == "pedal" else ("above" if way == "down" else "below") if kind == "octave" else _beside(document, p)
     _put(document, p, staff, end, stop, where)
     _put(document, p, staff, start, begin, where)
