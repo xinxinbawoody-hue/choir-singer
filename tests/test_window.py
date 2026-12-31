@@ -742,6 +742,21 @@ class WindowTest(unittest.TestCase):
         self.assertAlmostEqual(app.timeline.position, at, 2)
         self.assertTrue(view.canvas.find_withtag("playhead"))
         self.picture(app, "numbers")
+        app.set_sideways(True)               # 横着一页一页翻
+        self.addCleanup(app.set_sideways, False)
+        app.update()
+        self.assertGreaterEqual(view._corner(0)[1], 0)
+        self.assertLessEqual(view._corner(0)[1] + view.pages[0].height * view.k, view.canvas.winfo_height())
+        rights = [view._corner(i) for i in range(len(view.pages))]
+        self.assertEqual(rights, sorted(rights))
+        view.turn(1e6)
+        self.assertTrue(self.wait(lambda: not view.turning))
+        self.assertAlmostEqual(view.left, view._ends()[1])
+        x, top, low = view._box(place)
+        self.click(view.canvas, x + 1, (top + low) / 2)
+        self.assertAlmostEqual(app.timeline.position, at, 2)
+        app.set_sideways(False)
+        self.assertEqual(view._corner(0)[0], view._corner(len(view.pages) - 1)[0])
         old = view.pages
         app.staff.selected = [next(n for n in self.notes if app.document.notes[n].find("pitch") is not None)]
         app.staff.move(semitones=1)

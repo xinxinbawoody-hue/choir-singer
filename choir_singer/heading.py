@@ -19,6 +19,7 @@ SMALL, LEADING, PEOPLE = 17, 1.2, 1.3       # 小字的大小；标题一行占�
 UNDER, APART, BELOW = 6, 16, 66             # 副标题离标题、作者离标题、五线谱离作者各多远
 PLAIN, ROOM = 100, 380                       # 没有谱头时第一条线在哪里；有谱头时最多能往下挪到哪里，也不超过一页的 PART
 PART = .3
+FOOT = 32                                    # 页数的中间离纸的下边多远
 CALLED = {"lyricist": ("作词：", "Words by "), "composer": ("作曲：", "Music by "), "arranger": ("编曲：", "Arranged by ")}    # 写在作者前面的字
 SAID = re.compile(r"[:：]|^(作?词|作?曲|编曲?|改编|填词)[ 　]|(作词|作曲|编曲|改编|填词|[ 　][词曲编])$|\b(arr|arranged|words|lyrics|music|composed|by)\b", re.I)
 SIDE, TOP = 194 * .38, 70                    # 页边距 100% 时，左右两边、标题上面各留多少
@@ -194,6 +195,11 @@ def spots(found, width, margin=1, wide=lambda words, size: size * sum(1 if ord(c
         sides["right"] = width - edge - max(wide(line.role, line.size) + wide(line.text, line.size) for line in right), "start"
     return [(sides[line.side][0] + (wide(line.role, line.size) if line.role and sides[line.side][1] == "start" else 0),
              line.y, line.size, sides[line.side][1], line.text, False, line.place) for line in found]
+
+
+def number(i, count, width, high):
+    """第 i 页（从 0 数）下面正中间的页数，和 spots 一样的写法；只有一页就不写。"""
+    return [(width / 2, high - FOOT, SMALL, "middle", str(i + 1), False, "people")] if count > 1 else []
 
 
 def staff_top(root, spacing=(1, 1), high=1753):

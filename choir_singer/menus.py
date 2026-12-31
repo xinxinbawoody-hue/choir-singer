@@ -199,8 +199,8 @@ def _contents(app):
             (t("视图"), [
                 *marks_of(*((app.view == view, words, lambda view=view: app.show_view(view)) for view, words in (("staff", "五线谱"), ("numbers", "简谱"), ("tracks", "音轨")))), None,
                 (t("放大"), "+", lambda: app.zoom(1.5)), (t("缩小"), "-", lambda: app.zoom(1 / 1.5)),
-                (t("看见整页") if app.staff.sideways else t("和窗口一样宽"), "", staff.fit_width if app.view == "staff" else None),
-                (tick(app.staff.sideways, t("横着一页一页翻")), "F8", lambda: app.staff.set_sideways(not app.staff.sideways) if app.view == "staff" else None), None,
+                (t("看见整页") if app.staff.sideways else t("和窗口一样宽"), "", {"staff": staff.fit_width, "numbers": app.numbers.lay}.get(app.view)),
+                (tick(app.staff.sideways, t("横着一页一页翻")), "F8", lambda: app.set_sideways(not app.staff.sideways) if app.view != "tracks" else None), None,
                 (tick(bool(showing.unseen(app)), t("只看几个声部…")), "", app.choose_parts if editing and several else None),
                 (tick(bool(showing.condensed(app)), t("收起空着的谱表")), "", app.toggle_empty if editing and several else None),
                 (t("谱子上多显示"), "", only(editing, marks_of(

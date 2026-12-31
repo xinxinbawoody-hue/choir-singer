@@ -107,7 +107,7 @@ Changes are played at once with a simple sound. A second or two after you stop w
 - **Practice video** (Export): an MP4 in which the score follows the singing. The first time, FFmpeg is downloaded from PyPI (about 39 MB on Windows, 23 MB on a Mac).
 - **Numbers** at the top of the window shows the voices in numbered notation (jianpu) and follows playback. Export → Numbers PDF or Numbers pictures saves it. Curves can be dragged (double-click puts one back) without changing the staff notation. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores.
 - View → Also show → How words are said writes pinyin under Chinese and IPA under English and Latin.
-- `F8` lays the pages side by side and turns them like a book.
+- `F8` lays the pages side by side and turns them like a book, in staff and in numbered notation. Scores of more than one page have page numbers, also in PDFs, pictures and print.
 
 ## Mixing
 

@@ -73,6 +73,7 @@ class StaffView:
         self.placing = False                 # 要写文字，正等着点一个音
         self.panel = None                    # 开着的“记号”面板
         self.headed = {}                     # 画好的标题和作者
+        self.feet = []                       # 页数写在哪里，也是给动画用
         self.heads, self.blue = [], {}       # 它们写在哪里，给动画用；(页, 行) -> (那行的画法, 有几个符号涂成蓝色的画法)
         self.choice = None                   # 换力度记号的小窗口
         self.breaks = set()                  # 上次排版时，用户让哪些小节从新的一行开始
@@ -1773,7 +1774,7 @@ class StaffView:
         key = document.version, air, round(page.height / f)
         if self.titles[0] != key:
             self.titles = key, heading.lines(document.root, air, page.height / f)
-        self.heads = []
+        self.heads, self.feet = [], []
         faces, drawn = {place: heading.font_of(place, self.app.fonts) for place in ("title", "people")}, {}
         for x, y, size, side, words, bold, place in heading.spots(self.titles[1], page.width / f, air[0],
                                                                      lambda words, size: width_of(words, size, faces["people"])):
@@ -1782,6 +1783,12 @@ class StaffView:
             drawn[key] = self.headed.get(key) or Picture(picture_of(*key), c)
             c.create_image(page.left + x * f + {"start": -2, "end": 2}.get(side, 0), page.top + y * f, image=drawn[key], tags="title",
                            anchor={"start": "w", "middle": "center", "end": "e"}[side])
+        for i, page in enumerate(self.pages):            # 每页下面的页数
+            for x, y, size, side, words, bold, _ in heading.number(i, len(self.pages), page.width / f, page.height / f):
+                self.feet.append(("text", (page.left + x * f, page.top + (y + .34 * size) * f), shade(NOTES), "", 0, (words, size * f, side, self.app.fonts, bold)))
+                key = words, size * f * n, self.app.fonts, bold, shade(NOTES), shade(CARD)
+                drawn[key] = self.headed.get(key) or Picture(picture_of(*key), c)
+                c.create_image(page.left + x * f, page.top + y * f, image=drawn[key], tags="title", anchor="center")
         self.headed = drawn                  # 没变的下次不用再画
 
     def toggle_page(self):
@@ -2946,7 +2953,7 @@ class StaffView:
 
     def _items(self):
         """画布上除了谱子以外的东西（标题、选中的蓝色、踏板线……），给 copied 用。"""
-        c, found = self.canvas, self.heads + [item for items in self.autos.values() for item in items]
+        c, found = self.canvas, self.heads + self.feet + [item for items in self.autos.values() for item in items]
         drawn = {tag: set(c.find_withtag(tag)) for tag in ("sheet", "ghost", "glide", "playhead", "auto")}
         for item in sorted(set(c.find_all()).difference(*drawn.values())):
             kind = c.type(item)

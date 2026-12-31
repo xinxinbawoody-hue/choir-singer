@@ -145,7 +145,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for key in "fF":
             self.bind(f"<{CTRL}-Shift-{key}>", lambda e: (self.find_feature(), "break")[1])
         self.bind("<F1>", lambda e: self.show_help())
-        self.bind("<F8>", lambda e: (self.score and self.view == "staff" and self.staff.set_sideways(not self.staff.sideways), "break")[1])
+        self.bind("<F8>", lambda e: (self.set_sideways(not self.staff.sideways), "break")[1])
         self.bind("<F9>", lambda e: (self.toggle_shown("bottom"), "break")[1])
         self.bind("<F10>", lambda e: (self.toggle_side(), "break")[1])
         self.bind("<Home>", lambda e: isinstance(self.focus_widget(), tk.Entry) or self.play_from_start())
@@ -381,6 +381,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         canvas.bind("<MouseWheel>", lambda e: self._scroll_rows("scroll", round(-turned(e) * .6), "units"))
         for button, step in ((4, -70), (5, 70)):          # Linux 的滚轮
             canvas.bind(f"<Button-{button}>", lambda e, step=step: self._scroll_rows("scroll", step, "units"))
+
+    def set_sideways(self, on):
+        """五线谱和简谱都换成横着一页一页翻，或者换回从上往下。"""
+        if self.score and self.view in ("staff", "numbers"):
+            self.staff.set_sideways(on)
+            if self.view == "numbers":
+                self.numbers.lay()
 
     def _side_header(self, parent, out):
         """音量控制顶上的一条：在右边栏里可以拖出来，单独放着时可以放回去。"""

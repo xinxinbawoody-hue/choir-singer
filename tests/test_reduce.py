@@ -75,7 +75,10 @@ class PagesTest(unittest.TestCase):
         first, second = drawing.page_pictures(pages, heads, (None, None))
         self.assertEqual(first.size, (200, 280))
         self.assertLess(first.convert("L").getextrema()[0], 100)         # 标题只在第一页
-        self.assertEqual(second.convert("L").getextrema(), (255, 255))
+        self.assertEqual(second.convert("L").crop((0, 0, 200, 150)).getextrema(), (255, 255))
+        self.assertLess(second.convert("L").crop((0, 150, 200, 280)).getextrema()[0], 100)           # 下面有页数
+        only, = drawing.page_pictures(pages[:1], [], (None, None))
+        self.assertEqual(only.convert("L").getextrema(), (255, 255))     # 只有一页就不写
         with tempfile.TemporaryDirectory() as folder:
             drawing.save(first, Path(folder) / "a.png")
             with Image.open(Path(folder) / "a.png") as saved:

@@ -174,7 +174,7 @@ class Panel(Dialog):
                 (t("播放以前给起音"), lambda: app.pitching, app.toggle_pitching),
                 (t("播放以前先数一小节"), lambda: app.counting, app.toggle_counting),
                 (t("节拍器"), lambda: app.clicking, app.toggle_clicks),
-                (t("横着一页一页翻"), lambda: app.staff.sideways, lambda: app.staff.set_sideways(not app.staff.sideways)))):
+                (t("横着一页一页翻"), lambda: app.staff.sideways, lambda: app.set_sideways(not app.staff.sideways)))):
             box = ctk.CTkCheckBox(ticks, text=words, font=app._font(), text_color=INK, border_color=EDGE, fg_color=ACCENT, hover_color=PRESSED,
                                   checkbox_width=20, checkbox_height=20, corner_radius=5, border_width=2, command=lambda change=change: (change(), self.refresh()))
             box.grid(row=k // 2, column=k % 2, sticky="w", padx=(4, 18), pady=4)
