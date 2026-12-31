@@ -42,6 +42,10 @@ WALK_MAJOR = [[.2, .1, .4, 0, 0, .1, 0], [.8, .3, .8, .5, 0, 0, .6], [.8, .5, .4
 WALK_MINOR = [[.2, .3, .2, 0, .05, .1, 0, .1, .4], [.8, .4, 1, .8, 0, 0, .8, .8, .8], [.4, .8, .3, .3, .5, .6, .1, .2, .6], [.1, .4, .5, .3, 0, 0, .4, .1, .4],
               [0, 1, .9, .9, .3, .1, .2, 1, 1], [0, 1.5, 1.5, 1.5, 1, .3, .4, 1.5, 1.5], [.4, .3, .1, .2, .1, .2, .3, 0, .5], [.2, .9, 0, .5, .6, .8, .2, .3, .7],
               [.2, .9, .4, .2, .6, .7, .1, .5, .3]]
+# 副属和弦：(根音比主音高几个半音, 高几个音名, 后面该去的几个和弦)。旋律里有调外的音，而且它在这个和弦里，才用得上
+TURNS_MAJOR = [(2, 1, (4, 5)), (4, 2, (6,)), (9, 5, (1,)), (0, 0, (3,)), (11, 6, (2,))]
+TURNS_MINOR = [(2, 1, (4, 5)), (0, 0, (3,)), (3, 2, (6,))]
+TURN = .5                                     # 副属和弦有多少见
 
 
 @dataclass
@@ -162,6 +166,18 @@ def harmony(document, sounds, begins):
     return spans
 
 
+def _walks(minor):
+    """从每个和弦走到每个和弦的代价，副属和弦也算进去：它们要走到该去的地方。"""
+    plain, turns = np.array(WALK_MINOR if minor else WALK_MAJOR), TURNS_MINOR if minor else TURNS_MAJOR
+    size = len(plain)
+    walk = np.full((size + len(turns),) * 2, .3)
+    walk[:size, :size] = plain
+    for k, (_, _, targets) in enumerate(turns, size):
+        walk[k] = 1.5
+        walk[k, list(targets)] = 0
+    return walk
+
+
 def _guess(document, sounds, begins):
     """从旋律猜每一段用什么和弦：[Span]。"""
     spans = []
@@ -174,8 +190,14 @@ def _guess(document, sounds, begins):
         table, begin, length = MINOR if minor else MAJOR, begins[span.bar], float(span.end - span.start)
         letters = [0, 1, 2, 3, 4, 4, 5, 6, 4] if minor else [0, 1, 2, 3, 4, 4, 5]
         chords = [(_spell(tonic, up, steps), kind) for (up, kind, _), steps in zip(table, letters)]
-        cost = np.array([rare for *_, rare in table], float)
+        cost = [rare for *_, rare in table]
         inside = [x for x in sounds if x.at < begin + span.end and x.end > begin + span.start]
+        scale = {(_class(tonic) + up) % 12 for up in ((0, 2, 3, 5, 7, 8, 10, 11) if minor else (0, 2, 4, 5, 7, 9, 11))}
+        foreign = {x.midi % 12 for x in inside} - scale
+        for up, steps, _ in TURNS_MINOR if minor else TURNS_MAJOR:
+            chords.append((_spell(tonic, up, steps), "7"))
+            cost.append(TURN if foreign & {(_class(tonic) + up + x) % 12 for x in SHAPES["7"]} else 9)
+        cost = np.array(cost, float)
         for sound in inside:
             both = float(min(sound.end, begin + span.end) - max(sound.at, begin + span.start))
             strong = sound.at <= begin + span.start
@@ -193,8 +215,8 @@ def _guess(document, sounds, begins):
     sung = [i for i, (*_, inside) in enumerate(states) if inside]
     close = sung[-1] if sung else len(spans) - 1             # 旋律停下来的那一段，要落在主和弦上
     for i in range(1, len(spans)):
-        walk = np.array(WALK_MINOR if states[i][1] else WALK_MAJOR)
-        if len(best) != len(walk):           # 换了调式：不管怎么走
+        walk = _walks(states[i][1])
+        if states[i][1] != states[i - 1][1]:                 # 换了调式：不管怎么走
             walk = np.full((len(best), len(costs[i])), .3)
         else:
             walk = .7 * walk * (1 - np.eye(len(walk)))       # 0.7 是拿几首写好的合唱比着调出来的

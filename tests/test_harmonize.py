@@ -68,6 +68,21 @@ class HarmonizeTest(unittest.TestCase):
         document.go_to(0)
         self.assertTrue(document.parts)
 
+    def test_a_note_from_outside_the_key(self):
+        """旋律里有 ♯F：用 D7，后面走到 G；没有升降号的旋律用不上这种和弦。"""
+        document = tune("C5 E5 G4 E5 F4 F4 A4 F4 G4 B4 D5 G4 C5 C5 C5 C5".split(), bars=4)
+        self.assertFalse({"D7", "E7", "A7", "C7", "B7"} & set(self.harmonized(document)))
+        document = tune("C5 E5 G4 E5 F4 F4 A4 F4 G4 B4 D5 G4 C5 C5 C5 C5".split(), bars=4)
+        names = [n.get("id") for n in document.parts[0].iter("note") if n.findtext("pitch/step") == "F"]
+        document.change(lambda d: d.move(names, semitones=1), document)
+        found = self.harmonized(document)
+        self.assertEqual(found[found.index("D7") + 1][0], "G")
+        self.check(document)
+
+    def harmonized(self, document):
+        document.change(lambda d: harmonize.write(d, 0), document)
+        return chords(document)
+
     def test_the_end_is_home(self):
         document = tune("C5 D5 E5 F5 G5 A5 B5 C6".split(), bars=2)
         document.change(lambda d: harmonize.write(d, 0), document)
