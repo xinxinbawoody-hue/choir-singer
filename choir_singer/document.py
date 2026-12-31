@@ -2148,6 +2148,8 @@ class Document:
         p, at = self.place[name]
         if len(self.parts[p].findall("measure")) < 2:
             raise EditError(Text("只剩一个小节了"))
+        from .marks import drop_loose, loose
+        before = [[item for _, item in loose(self, q)] for q in range(len(self.parts))]
         for part in self.parts:
             measures = part.findall("measure")
             if at >= len(measures):
@@ -2167,6 +2169,8 @@ class Document:
             part.remove(old)
         self._renumber()
         self._index()
+        for q, known in enumerate(before):           # 线的两头挤到了同一个地方，就没有这条线了
+            drop_loose(self, q, known)
         measure = self.measure(p, min(at, len(self.parts[p].findall("measure")) - 1))
         return [n.get("id") for n in measure.findall("note")][:1]
 
