@@ -145,6 +145,11 @@ class RepeatsTest(unittest.TestCase):
         self.change(repeats.ending, 1, 1, 1)
         self.assertEqual(self.change(repeats.ending, 2, 2, 2), "1213" + "45678")
         self.assertEqual(self.change(repeats.clear, 0, 7), "12345678")
+        for order in ((1, 1, 1), (2, 2, 2), (3, 3, 3)), ((3, 3, 3), (2, 2, 2), (1, 1, 1)):       # 三个结尾，先写哪个都一样
+            for each in order:
+                self.change(repeats.ending, *each)
+            self.assertEqual(self.change(lambda document, names: names, 0, 0), "1213145678")
+            self.assertEqual(self.change(repeats.clear, 0, 7), "12345678")
 
     def test_second_verse_is_sung_the_second_time(self):
         self.change(repeats.repeat, 0, 0)

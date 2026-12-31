@@ -700,7 +700,8 @@ def _draw(sheet, song, system, y, edge, inks=()):
         for k, verse in enumerate(own):
             line, sung = y + deep + .3 + 1 * (k + .72), [sign for sign in signs if verse in sign.words]
             if len(system.verses) > 1:
-                sheet.text(verse + ".", edge + .05, line, .6, "start")
+                begins = [sung[0].x - sheet.pen.width(sung[0].words[verse][0], WORDS) / 2 - sheet.pen.width(verse + ".", .6) - .12] if sung else []
+                sheet.text(verse + ".", min([edge + .05, *begins]), line, .6, "start")      # 不贴着第一个字
             for sign, after in zip(sung, sung[1:] + [None]):
                 text, more = sign.words[verse]
                 sheet.text(text, sign.x, line, WORDS)

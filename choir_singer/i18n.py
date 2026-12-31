@@ -640,6 +640,7 @@ ENGLISH = {
     "后面的依次往后排：{first} 改成 {then}，一共改 {count} 个": "Move the later ones along: {first} becomes {then} ({count} in all)",
     "剪下了 {count} 个小节，点一下要贴的小节，按 Ctrl+V 粘贴": "Cut {count} bars. Click a bar and press Ctrl+V to paste",
     "剪下了 {count} 个音，选好位置按 Ctrl+V 粘贴": "Cut {count} notes. Select where to put them and press Ctrl+V",
+    "第三结尾": "3rd ending",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

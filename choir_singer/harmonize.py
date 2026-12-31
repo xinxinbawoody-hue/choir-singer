@@ -305,7 +305,7 @@ def _pitch(midi, chord, key):
 def role(document, p):
     """第 p 个声部是四部里的第几个。名字看不出来就看唱得多高。"""
     named = re.match(r"([SATB])\.? ?\d*$", document.short(p))
-    if named:
+    if named and re.match(r"([satb](\W|\d|$)|sop|alt|ten|bas|bari|contr|treb|[^\x00-\x7f])", document.title(p), re.I):        # Trumpet 的简称有时也写成 T.
         return "SATB".index(named[1])
     height = _height(document, p)
     return 0 if height >= 64 else 1 if height >= 60 else 2 if height >= 50 else 3

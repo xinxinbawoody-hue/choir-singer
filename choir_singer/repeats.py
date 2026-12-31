@@ -1,4 +1,5 @@
 """反复记号、一二结尾，和 D.C.、D.S.、Fine、Coda 这些跳转记号。"""
+import re
 import xml.etree.ElementTree as ET
 
 from .document import EditError
@@ -103,10 +104,17 @@ def ending(document, names, number):
         return names
     for measure in _all(document, first):
         _put_ending(_barline(measure, "left"), number, "start")
+    before, after = _ending_at(document, first - 1) if first else None, _ending_at(document, last + 1)
+    back = number == 1 or after is not None and after[2] == str(number + 1)          # 唱完这个结尾还要回去
     for measure in _all(document, last):
-        if number == 1:
+        if back:
             _set_repeat(measure, "right", True)
-        _put_ending(_barline(measure, "right"), number, "stop" if number == 1 else "discontinue")
+        _put_ending(_barline(measure, "right"), number, "stop" if back else "discontinue")
+    if before and before[2] == str(number - 1):          # 前面那个结尾不再是最后一个，唱完也要回去
+        for measure in _all(document, first - 1):
+            _set_repeat(measure, "right", True)
+            for item in _barline(measure, "right").findall("ending"):
+                item.set("type", "stop")
     return names
 
 
@@ -127,11 +135,9 @@ def jump(document, names, kind):
     for measure, el in old:
         measure.remove(el)
     if old:
+        _name_ends(document)
         return names
     words, sound = SIGNS[kind]
-    if kind in ("dacapo", "dalsegno"):       # 有 Coda 或者 Fine，就写清楚停在哪里
-        everywhere = {k for i in range(len(document.parts[0].findall("measure"))) for x in _all(document, i) for k in signposts(x)}
-        words += " al Coda" if "coda" in everywhere else " al Fine" if "fine" in everywhere else ""
     new = ET.Element("direction", placement="above")
     what = ET.SubElement(new, "direction-type")
     if words:
@@ -147,7 +153,17 @@ def jump(document, names, kind):
     else:
         ends = [i for i, x in enumerate(measure) if x.tag == "barline" and x.get("location", "right") == "right"]
         measure.insert(ends[0] if ends else len(measure), new)
+    _name_ends(document)
     return names
+
+
+def _name_ends(document):
+    """有 Coda 或者 Fine，D.C. 和 D.S. 就写清楚停在哪里；先写哪个后写哪个都一样。"""
+    everywhere = {k for i in range(len(document.parts[0].findall("measure"))) for x in _all(document, i) for k in signposts(x)}
+    end = " al Coda" if "coda" in everywhere else " al Fine" if "fine" in everywhere else ""
+    for item in document.root.iter("words"):
+        if re.fullmatch(r"D\. ?[CS]\.( al (Coda|Fine))?", item.text or ""):
+            item.text = item.text[:item.text.rindex(".", 0, 6) + 1] + end
 
 
 def _says(el, kind):
@@ -170,4 +186,5 @@ def clear(document, names):
             _tidy(measure)
             for el in [x for x in measure if x.tag in ("direction", "sound") and any(_says(x, kind) for kind in SIGNS)]:
                 measure.remove(el)
+    _name_ends(document)
     return names

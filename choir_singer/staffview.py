@@ -1318,7 +1318,7 @@ class StaffView:
         sign = lambda text, kind: (text, do(repeats.jump, kind))
         window.inside.fill("repeats", [
             (t("反复"), t("先选中一段音，再点。已经有了就去掉"),
-             [(t("反复选中的小节  |: :|"), do(repeats.repeat)), (t("第一结尾"), do(repeats.ending, 1)), (t("第二结尾"), do(repeats.ending, 2))]),
+             [(t("反复选中的小节  |: :|"), do(repeats.repeat)), (t("第一结尾"), do(repeats.ending, 1)), (t("第二结尾"), do(repeats.ending, 2)), (t("第三结尾"), do(repeats.ending, 3))]),
             (t("跳转"), t("跳回去以后，唱到 Fine 就结束，唱到 To Coda 就跳到 Coda"), [
                 sign(t("D.C.（回到开头）"), "dacapo"), sign(t("D.S.（回到 Segno）"), "dalsegno"), sign("Segno", "segno"),
                 sign("Fine", "fine"), sign("To Coda", "tocoda"), sign("Coda", "coda")]),
@@ -1825,6 +1825,10 @@ class StaffView:
             self.app.tell(t("先选中钢琴的一段音，再按 P"))
             return
         p = self.app.document.place[names[0]][0]
+        self.app._settle()                   # 刚写的钢琴音也要认出来
+        if p not in self.app._pianos():
+            self.app.tell(t("先选中钢琴的一段音，再按 P"))
+            return
         if p in {part for part, _ in self.unders.values()}:
             if self.app.own_pedal(Mark("pedal", "automatic", p, "1", (0, 0), (0, 0)), lambda d, _: add_line(d, names, "pedal")):
                 self.select(names)
