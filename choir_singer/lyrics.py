@@ -362,7 +362,15 @@ def _syllable(key, text, bank, unknown):
 def _crowded(text, keys, note, latin, bank, unknown):
     """一个音上写了几个字，或者夹着英文（卡拉OK）：连着唱。音太短、放不下的就不唱了。"""
     said, keys = [], iter(keys)
-    for piece in re.findall(HANZI.pattern + "|[A-Za-z][A-Za-z'’]*", re.sub(r"(?<=.)[(（\[].*", "", text) if HANZI.match(text) else text):
+    pieces = list(re.finditer(HANZI.pattern + "|[A-Za-z][A-Za-z'’]*", text))
+    inside = [m.span() for m in re.finditer(r"[(（\[].*?([)）\]]|$)", text)]
+    out = [m for m in pieces if not any(a <= m.start() < b for a, b in inside)]           # 括号里的是说明：（女）啊
+    for m in pieces:
+        piece = m[0]
+        if out and m not in out:
+            if HANZI.match(piece):
+                next(keys)
+            continue
         if HANZI.match(piece):
             sound = bank.chinese.get(next(keys))
             if not sound:
