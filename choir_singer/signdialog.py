@@ -6,6 +6,7 @@ import customtkinter as ctk
 
 from .check import best_shift, reach, too_high
 from .document import pitch_name
+from . import i18n
 from .i18n import t
 from .marks import next_rehearsal, rehearsals, set_rehearsal, set_tempo, tempo_at, tempos
 from .popup import Dialog
@@ -20,7 +21,7 @@ def key_words(fifths):
     """调号的名字，例如“A♭ 大调 / f 小调（4 个降号）”。"""
     major, minor = KEY_NAMES.get(fifths, ("?", "?"))
     count = t("（{count} 个升号）", count=fifths) if fifths > 0 else t("（{count} 个降号）", count=-fifths) if fifths < 0 else ""
-    return t("{major} 大调 / {minor} 小调", major=major, minor=minor) + count
+    return t("{major} 大调 / {minor} 小调", major=major, minor=minor if i18n.current == "zh" else minor[0].upper() + minor[1:]) + count
 
 
 def read_meter(words):

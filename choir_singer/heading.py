@@ -262,7 +262,7 @@ def ask(app, document):
 
     def show_face(place):
         names = [fonts.NAMES.get(font[0], font[0]) for font in picked[place] if font]
-        keys[place].configure(text=f"{t({'title': '标题', 'people': '作者'}[place])}：{' + '.join(names) or t('和谱子一样')}")
+        keys[place].configure(text=f"{t({'title': '标题', 'people': '作者'}[place])}{t('：')}{' + '.join(names) or t('和谱子一样')}")
     for place in ("title", "people"):
         picked[place] = fonts.saved(f"fonts_{place}")
         keys[place] = app._button(faces, "", lambda place=place: choose(place))
