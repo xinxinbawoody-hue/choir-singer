@@ -56,7 +56,6 @@ def ask(app):
     box.title(t("练习包"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page, answer, found = ctk.CTkFrame(box, fg_color="transparent"), [], voices(app)
     page.pack(padx=26, pady=22)
     app._label(page, t("每个声部一个 MP3（自己的声部响，别的轻）和一个 PDF（自己的声部突出，别的变淡），放在同一个文件夹里，可以直接发给大家。"),

@@ -16,7 +16,6 @@ def ask(app, document, chosen=0):
     box.title(t("声部"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page = ctk.CTkFrame(box, fg_color="transparent")
     page.pack(padx=26, pady=22)
     holder = ctk.CTkScrollableFrame(page, width=590, height=100, fg_color="transparent")

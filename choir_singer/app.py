@@ -41,7 +41,8 @@ from .palette import window_icon
 from .player import BLOCK, Player
 from .popup import Dialog
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
-from .score import DRUMS, MIDIS, OTHERS, ScoreError, _find_musescore, band, load_tree, seats
+from .marks import strength
+from .score import DRUMS, MIDIS, OTHERS, ScoreError, _find_musescore, band, level_at, load_tree, seats, velocity
 from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
@@ -572,7 +573,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _hint(self):
         if self.view == "staff" and self.rows and not any(row.recipe for row in self.rows):
             return t("点左下角的“开始演唱”，合唱就会唱出来。要改谱子，直接点音符或歌词")
-        return (t("点音符改音，点歌词改歌词；要写新的音，点“写音”") if self.view == "staff" else
+        return (t("点音符改音，双击歌词改歌词；要写新的音，点“写音”") if self.view == "staff" else
                 t("点一个音，就从那里开始放；改谱子请回到五线谱，这里会跟着变") if self.view == "numbers" else
                 t("点时间轴可以跳转；拖动力度曲线可以调强弱，右键删除一个点"))
 
@@ -608,13 +609,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         scale = ctk.ScalingTracker.get_widget_scaling(keys)
         self.transport = {}
         for kind, command, words in (
-                ("first", self.play_from_start, t("从头播放（快捷键 Home）")), ("back", lambda: self.skip_bar(-1), t("上一小节")),
-                ("play", self.toggle, t("播放或暂停（快捷键 空格）")), ("next", lambda: self.skip_bar(1), t("下一小节")),
-                ("find", self.find_playhead, t("回到光标：翻到播放到的地方")),
-                ("loop", self.toggle_loop, t("循环：先选中一段（点第一个音，按住 Shift 点最后一个音），再点这里")),
-                ("click", self.toggle_clicks, t("节拍器：播放时打拍子，导出的音频里没有"))):
+                ("first", self.play_from_start, (t("从头播放"), t("快捷键 {press}", press="Home"))), ("back", lambda: self.skip_bar(-1), t("上一小节")),
+                ("play", self.toggle, (t("播放或暂停"), t("快捷键 {press}", press=t("空格")))), ("next", lambda: self.skip_bar(1), t("下一小节")),
+                ("find", self.find_playhead, (t("回到光标"), t("翻到正在播放的地方"))),
+                ("loop", self.toggle_loop, (t("循环"), t("先选中一段：点第一个音，按住 Shift 点最后一个音，再点这里"))),
+                ("click", self.toggle_clicks, (t("节拍器"), t("播放时打拍子，导出的音频里没有")))):
             key = self.transport[kind] = NoteKey(keys, kind, command, scale, PAGE, 40)
-            key.bind("<Enter>", lambda e, words=words: self.shown["words"] and self.tell(words), add="+")
+            popup.Tip(key, words, above=True)
             key.pack(side="left", padx=2)
         self.transport["click"].press(self.clicking)
         self.time = self._label(bottom, "", 13, width=170)
@@ -1597,23 +1598,42 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def sound(self, names):
         """点选或改了音，马上响一下。"""
         document = self.document
-        found = sorted({(document.place[n][0], midi_of(document.notes[n])) for n in names if document.notes[n].find("pitch") is not None})[:6]
+        found = sorted({(document.place[n][0], midi_of(document.notes[n])): n for n in names if document.notes[n].find("pitch") is not None}.items())[:6]
         if not found:
             return
         pianos = {self._part_of(row): self._keys(row) for row in self.rows if row.line.piano}
         singers = {p: self._vowel(row) for row in reversed(self.rows) if not row.line.piano for p in sorted(self._parts_of(row))}
         waves = []
-        for part, midi in found:
-            keys = pianos.get(part)
-            if keys is not None and 0 <= midi - piano.LOWEST < len(keys):
-                waves.append(keys[midi - piano.LOWEST].astype(np.float32))
-            else:
+        for (part, midi), name in found:
+            keys, hard = pianos.get(part), self._strength(part, name)
+            wave = keys.tone(midi, hard) if keys else None
+            if wave is None:
                 sung = singers[part].tone(midi, .5) if singers.get(part) else None
-                waves.append(np.repeat((draft.tone(midi, .32) if sung is None else sung)[:, None], 2, 1))
+                loud = (.3 + (hard - 30) / 95) / .85        # 力度换回音量：和唱的时候一样
+                wave = np.repeat((draft.tone(midi, .32) if sung is None else sung)[:, None], 2, 1) * min(max(loud, .1), 1.3)
+            waves.append(wave)
         out = np.zeros((max(map(len, waves)), 2), np.float32)
         for wave in waves:
             out[:len(wave)] += wave
         self.player.ping(out * .5 / max(1, float(abs(out).max()) * .5))
+
+    def _strength(self, part, name):
+        """播放的时候这个音多大的力度（1 到 127）：单独写的、谱上的强弱、力度曲线都算上。"""
+        lines = [row.line for row in self.rows if part in self._parts_of(row)]
+        own = strength(self.document, [name])
+        line, note = next(((line, n) for line in lines for n in line.notes if n.ref == name), (None, None))
+        if note is None:                     # 刚写上去的，或者延音线后面的音
+            at = next(iter(self.score.times.get(name, ())), None)
+            line = lines[0] if lines else None
+            hard = velocity(level_at(line.loudness, at)) if line and at is not None else piano.USUAL
+        else:
+            if line.piano:
+                return piano.touch(line, note)
+            level = lambda points: velocity(level_at(points, note.start), note.stressed)
+            hard = level(line.loudness)
+            if note.push is not None:        # 单独写的力度，再加上用户在力度曲线上的改动
+                return min(max(round(note.push + hard - level(line.written)), 1), 127)
+        return own or hard
 
     def _keys(self, row):
         """这架钢琴每个键的声音，点音符时用。还没准备好就在后台准备，先返回 None。"""
@@ -1630,13 +1650,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
             def work():
                 store = Cache(voices.app_folder() / "cache")
-                kept = store.get(("keys", 1, *name))
+                kept = store.get(("keys", 2, *name))
                 if kept is None:
                     made = piano.keys(file, tool)
-                    store.put(("keys", 1, *name), 0, made.ravel())
+                    store.put(("keys", 2, *name), 0, made.ravel())
                 else:
-                    made = kept[1].reshape(88, -1, 2).astype(np.float16)
-                self.touches[name] = made
+                    made = kept[1].reshape(len(piano.LAYERS), 88, -1, 2).astype(np.float16)
+                self.touches[name] = piano.Keys(made)
             self.plays.do(name, work)
         return self.touches[name]
 
@@ -1804,6 +1824,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             messagebox.showerror(t("合唱谱演唱"), t("没有存成。") + "\n\n" + about.explain(e))
             return False
         self.document.saved, self.saved_state = self.document.version, self._settings()
+        self.staff.keep_fit()
         self._drop_backup()
         other = next((work for work in self.works if work is not self.work and work.path and same_file(work.path, path)), None)
         if other:                            # 盖掉了另一个标签里开着的那份：提醒它文件变了
@@ -1876,17 +1897,26 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.export_pdf()
             self.staff.focus()
 
+    def arrange_pages(self):
+        """重新把谱子排得匀称：改了很多以后，或者自己选过大小、想换回自动的。"""
+        if self.score and not self.blocked:
+            self.staff.close_entry()
+            self.paper = replace(self.paper, size=100, auto=True)
+            paper.save(self.paper)
+            self.staff.fit_again(fresh=True)
+            self.tell(t("谱子的大小和疏密重新排好了。想自己定，用“谱子 → 页面设置”"))
+
     def _use_paper(self, new):
         self.paper = new
         paper.save(new)
-        self.staff.engrave_soon()
+        self.staff.fit_again()
 
     def _heads(self):
         """标题和作者写在第一页哪里，给导出用。返回一个函数：收到排好的几页，给出 save_pdf 要的 heads。"""
         root, air = self.document.root, self.spacing.air
         faces = {place: heading.font_of(place, self.fonts) for place in ("title", "people")}
         return lambda pages: [(*spot, faces[place]) for *spot, place in heading.spots(
-            heading.lines(root, air, pages[0][0].height), pages[0][0].width, air[0], lambda words, size: width_of(words, size, faces["people"]))]
+            heading.lines(root, air, pages[0][0].height, pages[0][0].big), pages[0][0].width, air[0] * pages[0][0].big, lambda words, size: width_of(words, size, faces["people"]))]
 
     def export_pack(self):
         """练习包：每个声部的 MP3 和 PDF 一起导出。"""
@@ -2553,7 +2583,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         return min(self.player.seconds, self.score.end) if self.on_air is self.work and self.player.playing else self.timeline.position
 
     def _follow(self):
-        """每秒约 30 次，让播放线跟着声音走。"""
+        """每秒约 30 次，让播放线跟着声音走。一次出了错，后面的还要接着走。"""
+        try:
+            self._keep_up()
+        finally:
+            self.after(33, self._follow)
+
+    def _keep_up(self):
         self.speed.tick(self.player.starved)
         self._hear_keys()
         if self.popup and (not in_front() or self.state() == "iconic"):      # 换到别的软件去了，菜单不能还浮在上面
@@ -2576,7 +2612,6 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.was_playing = playing
         if self.piano_box and self.piano_box.winfo_exists():
             self.piano_box.show_playing()
-        self.after(33, self._follow)
 
     def _show_playing(self, playing):
         """播放键画成播放还是暂停；放的是别的谱子时，标签上看得出是哪一份，在这里也能暂停。"""
@@ -2857,7 +2892,6 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         box.title(t("下载声音"))
         box.transient(self)
         box.resizable(False, False)
-        box.geometry(f"+{self.winfo_rootx() + 120}+{self.winfo_rooty() + 60}")
         page, answer = ctk.CTkFrame(box, fg_color="transparent"), []
         page.pack(padx=26, pady=22)
         size = sum(voices.VOICES[k].size_mb for k in missing)

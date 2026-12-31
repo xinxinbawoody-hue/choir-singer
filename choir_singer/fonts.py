@@ -128,7 +128,6 @@ def ask_fonts(app, now, title="谱子上的字体", parent=None):
     box.title(t(title))
     box.transient(parent or app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + (240 if parent else 160)}+{app.winfo_rooty() + (110 if parent else 60)}")
     s = ctk.ScalingTracker.get_widget_scaling(app)
     page, answer, lists = ctk.CTkFrame(box, fg_color="transparent"), [], []
     page.pack(padx=26, pady=22)

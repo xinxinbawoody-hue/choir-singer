@@ -25,6 +25,7 @@ class Paper:
     size: int = 100
     width: float = 210                       # 只有自定义时才用
     height: float = 297
+    auto: bool = True                        # 谱子多大由软件挑：100% 附近，排出来最匀称的那一种
 
     @property
     def mm(self):
@@ -45,7 +46,8 @@ class Paper:
 def saved():
     """上次选的；没选过，或者存的东西不对，就是竖着的 A4。"""
     try:
-        paper = Paper(**settings.get("paper"))
+        found = settings.get("paper")
+        paper = Paper(**({"auto": found.get("size") == 100} | found if isinstance(found, dict) else found))
         ok = paper.name in (*PAPERS, OWN) and paper.size in SIZES and all(SMALLEST <= v <= LARGEST for v in (paper.width, paper.height))
         return paper if ok else Paper()
     except TypeError:
@@ -62,7 +64,6 @@ def ask(app, change):
     box.title(t("页面设置"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 60}+{app.winfo_rooty() + 60}")
     page, answer, now = ctk.CTkFrame(box, fg_color="transparent"), [], [app.paper]
     page.pack(padx=26, pady=22)
     page.columnconfigure(1, weight=1)
@@ -129,8 +130,8 @@ def ask(app, change):
     way.grid(row=2, column=1, sticky="w", pady=6)
 
     label(3, "谱子大小")
-    app._menu(page, [f"{n}%" for n in SIZES], SIZES.index(now[0].size), 110, lambda i: put(size=SIZES[i])).grid(
-        row=3, column=1, sticky="w", pady=6)
+    app._menu(page, [t("自动（排得最匀称）"), *(f"{n}%" for n in SIZES)], 0 if now[0].auto else SIZES.index(now[0].size) + 1, 210,
+              lambda i: put(size=SIZES[i - 1], auto=False) if i else put(size=100, auto=True)).grid(row=3, column=1, sticky="w", pady=6)
     empty = ctk.BooleanVar(value=settings.get("hide_empty") is True)
     ctk.CTkCheckBox(page, text=t("导出 PDF 和图片时，一行里整条都空着的谱表不印"), variable=empty, command=lambda: settings.put("hide_empty", empty.get()), font=app._font(),
                     text_color=INK, fg_color=ACCENT, hover_color=PRESSED, border_color=SOFT, border_width=2, checkbox_width=20, checkbox_height=20, corner_radius=5).grid(

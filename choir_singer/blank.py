@@ -108,7 +108,6 @@ def ask(app):
     box.title(t("新建谱子"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page, answer = ctk.CTkFrame(box, fg_color="transparent"), []
     page.pack(padx=26, pady=22)
     look = dict(height=34, corner_radius=8, border_width=1, font=app._font(), fg_color=CARD, border_color=EDGE, text_color=INK)

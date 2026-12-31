@@ -1,16 +1,16 @@
 """“导出”窗口：所有能导出的都在这里，分好了类；导出好了再说清楚存了什么、在哪里。"""
 import tkinter as tk
-import tkinter.font as tkfont
 
 import customtkinter as ctk
 
 from . import menus
 from .i18n import t
+from .icons import icon
 from .popup import Dialog, keys
 from .system import open_path, reveal
-from .theme import CARD, FONT, INK, PAGE, QUIET, SOFT, shade
+from .theme import ACCENT, CARD, EDGE, FONT, INK, PAGE, QUIET, SOFT, blend, shade
 
-WIDE, TALL, GAP = 330, 34, 14                # 一栏多宽，一行多高，两栏之间空多少
+COLUMN, ROW, BIG, GAP, SIDE = 232, 46, 76, 12, 22           # 一栏多宽，一行多高，大的多高，中间和四周空多少
 
 
 def show(app):
@@ -32,41 +32,55 @@ def show(app):
     box.board.pack()
     box.bind("<Escape>", lambda e: box.destroy())
     box.update_idletasks()
-    s = ctk.ScalingTracker.get_window_scaling(box)
-    x = app.winfo_rootx() + (app.winfo_width() - box.winfo_reqwidth()) // 2
-    y = app.winfo_rooty() + (app.winfo_height() - box.winfo_reqheight()) // 2
-    box.geometry(f"+{max(x, 10)}+{max(min(y, app.winfo_screenheight() - box.winfo_reqheight() - round(80 * s)), 10)}")
     return box
 
 
 class Board(tk.Canvas):
-    """所有能导出的东西，分好类，整行都能点。
+    """所有能导出的东西：最常用的三样是大的，其余的分成三栏，整块都能点。
 
     画在一块画布上：以前每个字是一个部件，一共一百多个，后台正在演唱的时候要一两秒才打得开。
     """
 
     def __init__(self, app, box, groups):
-        s = ctk.ScalingTracker.get_widget_scaling(app)
+        self.s = s = ctk.ScalingTracker.get_widget_scaling(app)
         px, font = lambda n: round(n * s), lambda size, *more: (FONT, -round(size * s), *more)
         super().__init__(box, background=shade(PAGE), highlightthickness=0, borderwidth=0)
-        self.app, self.box, self.rows, self.lit = app, box, [], None         # rows：[(框, 名字, 做什么)]
-        bold, low = tkfont.Font(self, font(13, "bold")), [GAP + 2, GAP + 2]
-        for k, (name, items) in enumerate(groups):
-            side = int(k in (2, 4))          # 左边是谱子和声音，右边是练唱和给别的软件的，两栏差不多高
-            left, y = 24 + side * (WIDE + GAP), low[side]
-            self.create_text(px(left + 4), px(y), text=name, font=font(12), fill=shade(SOFT), anchor="nw")
-            y += 24
-            self._round(px(left), px(y), px(left + WIDE), px(y + TALL * len(items) + 8), px(9), fill=shade(CARD))
-            for i, (words, about, key, action) in enumerate(items):
-                spot = px(left + 4), px(y + 4 + i * TALL), px(left + WIDE - 4), px(y + 4 + (i + 1) * TALL)
-                middle = (spot[1] + spot[3]) // 2
-                self._round(*spot, px(7), fill=shade(CARD), tags=f"row{len(self.rows)}")
-                self.rows.append((spot, words, action))
-                self.create_text(px(left + 16), middle, text=words, font=font(13, "bold"), fill=shade(INK if action else SOFT), anchor="w")
-                self.create_text(px(left + 26) + bold.measure(words), middle, text=about, font=font(12), fill=shade(SOFT), anchor="w")
-                self.create_text(px(left + WIDE - 16), middle, text=keys(key), font=font(12), fill=shade(SOFT), anchor="e")
-            low[side] = y + TALL * len(items) + 8 + GAP
-        self.configure(width=px(2 * 24 + 2 * WIDE + GAP), height=px(max(low) + 6))
+        self.app, self.box, self.rows, self.lit, self.icons = app, box, [], None, []         # rows：[(框, 名字, 做什么)]
+
+        def item(spot, round_, words, about, action, picture, size, middle):
+            """一样：图标，名字，下面一行小字。"""
+            self._round(*spot, px(round_), fill=shade(CARD), tags=f"row{len(self.rows)}")
+            self.rows.append((spot, words, action))
+            on, x = bool(action), spot[0] + px(12)
+            self.icons.append(icon(self, picture, px(size), shade(ACCENT if on else SOFT)))
+            if size > 22:
+                self._round(x, middle - px(20), x + px(40), middle + px(20), px(9), fill=blend(shade(ACCENT if on else SOFT), shade(CARD), .9))
+                x += px(20) - px(size) // 2
+            self.create_image(x, middle, image=self.icons[-1], anchor="w")
+            x = spot[0] + px(12 + (52 if size > 22 else size + 10))
+            self.create_text(x, middle - px(9), text=words, font=font(14 if size > 22 else 13, "bold"), fill=shade(INK if on else SOFT), anchor="w")
+            self.create_text(x, middle + px(9), text=about, font=font(11), fill=shade(SOFT), anchor="w")
+
+        across = 3 * COLUMN + 2 * GAP
+        for k, (words, about, key, action, picture, _) in enumerate(x for _, items in groups for x in items if x[5]):
+            left = SIDE + k * (COLUMN + GAP)
+            spot = px(left), px(SIDE), px(left + COLUMN), px(SIDE + BIG)
+            item(spot, 10, words, about, action, picture, 24, (spot[1] + spot[3]) // 2)
+            self.create_text(spot[2] - px(12), spot[1] + px(10), text=keys(key), font=font(11), fill=shade(SOFT), anchor="ne")
+        rest = [(name, [x for x in items if not x[5]]) for name, items in groups]
+        columns = [[*rest[0][1], *rest[1][1]], rest[2][1], rest[4][1]]       # 谱子，练唱，给别的软件
+        top, high = SIDE + BIG + GAP, 34 + ROW * max(map(len, columns)) + 8
+        self._round(px(SIDE), px(top), px(SIDE + across), px(top + high), px(10), fill=shade(CARD))
+        for k, (name, items) in enumerate(zip((t("谱子"), rest[2][0], rest[4][0]), columns)):
+            left = SIDE + k * (COLUMN + GAP)
+            if k:
+                self.create_line(px(left - GAP / 2), px(top + 14), px(left - GAP / 2), px(top + high - 14), fill=shade(EDGE))
+            self.create_text(px(left + 16), px(top + 12), text=name, font=font(12), fill=shade(SOFT), anchor="nw")
+            for i, (words, about, key, action, picture, _) in enumerate(items):
+                y = top + 34 + i * ROW
+                spot = px(left + 5), px(y), px(left + COLUMN - 5), px(y + ROW)
+                item(spot, 8, words, about, action, picture, 20, (spot[1] + spot[3]) // 2)
+        self.configure(width=px(across + 2 * SIDE), height=px(top + high + SIDE))
         self.bind("<Motion>", lambda e: self._point(self._at(e.x, e.y)))
         self.bind("<Leave>", lambda e: self._point(None))
         self.bind("<ButtonRelease-1>", lambda e: self._go(self._at(e.x, e.y)))
@@ -103,7 +117,6 @@ def done(app, files, about=""):
     box.title(t("导出"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 180}+{app.winfo_rooty() + 120}")
     page = ctk.CTkFrame(box, fg_color="transparent")
     page.pack(padx=26, pady=20)
     app._label(page, t("导出好了，{about}", about=about) if about else t("导出好了"), 17, True).pack(anchor="w", pady=(0, 10))

@@ -40,7 +40,6 @@ def ask(app, rows, folder, name):
     box.title(t("导出音频"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{min(app.winfo_rooty() + 40, 30)}")
     page, answer = ctk.CTkFrame(box, fg_color="transparent"), []
     page.pack(padx=26, pady=22)
 

@@ -1,4 +1,5 @@
 """窗口顶端的菜单和“怎么写谱”的说明。不常用的功能都收在这里，工具栏只留最常用的。"""
+import math
 import tkinter as tk
 import tkinter.font as tkfont
 
@@ -8,9 +9,9 @@ from . import about, compare, guess, i18n, settings, showing, spacing
 from .i18n import t
 from .popup import Dialog, Popup, close
 from .headers import has_pedal
-from .system import MAC
+from .system import MAC, turned
 from .tabs import titles
-from .theme import CARD, FONT, INK, LOOKS, PAGE, QUIET, QUIET_PRESSED, SOFT, fold, on_recolor, shade
+from .theme import CARD, EDGE, FONT, INK, LOOKS, PAGE, QUIET, QUIET_PRESSED, SOFT, fold, on_recolor, shade
 
 HELP = (
     ("写音", (
@@ -37,8 +38,8 @@ HELP = (
         "连音线和延音线也能用鼠标挪：点一下线，拖中间整条动，拖两头的点只动一头，拖弧顶的点改弯度。按 X 翻到另一边，双击放回自动的位置，按 Delete 删掉。",
         "写好以后，“工具 → 检查谱子”会找出唱不到的音、没地方换气的长句、漏掉的歌词和长短不对的小节。")),
     ("改歌词", (
-        "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。",
-        "按住歌词上下拖，那一行的歌词就一起挪；先按住 Shift 选中几个音，就只挪它们的。字后面加标点：点开就直接打。",
+        "双击歌词就能改，点一下是选中。没有歌词的音，双击它，或者选中后按 Ctrl+L。",
+        "按住歌词上下拖，那一行的歌词就一起挪；先按住 Shift 选中几个音，就只挪它们的。字后面加标点：双击以后直接打。",
         "几个声部歌词一样：选中写好的那一段按 Ctrl+C，再选中别的行（可以一次选好几行），按 Ctrl+Shift+V 只粘贴歌词。",
         "没写歌词的音，软件会猜：别的声部在唱 doo 就跟着唱 doo，节奏一样的声部写着词就借过来。猜的字是斜的小字，只是唱，不改谱子。写上歌词就用你写的；全部不要，点“歌词 → 自动猜空着的歌词”；想留下来改，点“把猜的歌词写进谱子”。",
         "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。",
@@ -104,27 +105,27 @@ HELP = (
 
 
 def exports(app):
-    """所有能导出的东西，分好类：[(类别, [(名字, 名字看不出来的才说一句, 快捷键, 做什么；现在不行是 None)])]。右下角的“导出”和“找功能”用的是同一份。"""
-    ready, idle = any(row.recipe for row in app.rows), not app.working
-    score = t("五线谱"), [
-        (t("五线谱 PDF"), "", "Ctrl+P", app.export_pdf if idle else None),
-        (t("五线谱图片"), t("PNG，一页一张"), "", app.export_png if idle else None),
-        (t("打印"), "", "", app.print_score if idle else None)]
-    numbers = t("简谱"), [
-        (t("简谱 PDF"), "", "", app.export_numbers if idle else None),
-        (t("简谱图片"), t("PNG，一页一张"), "", (lambda: app.export_numbers(True)) if idle else None)]
+    """所有能导出的东西，分好类：[(类别, [(名字, 说一句, 快捷键, 做什么；现在不行是 None, 图标, 是不是最常用的)])]。右下角的“导出”和“找功能”用的是同一份。"""
+    ready, idle, numbered = any(row.recipe for row in app.rows), not app.working, app.view == "numbers"
+    score = [
+        (t("五线谱 PDF"), t("打印、发给别人"), "Ctrl+P", app.export_pdf if idle else None, "page", not numbered),
+        (t("五线谱图片"), t("PNG，一页一张"), "", app.export_png if idle else None, "picture", False),
+        (t("打印"), t("五线谱"), "", app.print_score if idle else None, "print", False)]
+    numbers = [
+        (t("简谱 PDF"), t("打印、发给别人"), "", app.export_numbers if idle else None, "numbers", numbered),
+        (t("简谱图片"), t("PNG，一页一张"), "", (lambda: app.export_numbers(True)) if idle else None, "picture", False)]
     practice = t("给团员练唱"), [
-        (t("练习网页"), t("用浏览器打开就能练"), "", app.export_web if idle else None),
-        (t("练习包"), t("每个声部的 MP3 和 PDF"), "", app.export_pack if idle else None),
-        (t("练习视频"), "MP4", "", app.export_video if idle else None)]
+        (t("练习网页"), t("用浏览器打开就能练"), "", app.export_web if idle else None, "web", True),
+        (t("练习包"), t("每个声部的 MP3 和 PDF"), "", app.export_pack if idle else None, "pack", False),
+        (t("练习视频"), t("MP4，谱子跟着声音走"), "", app.export_video if idle else None, "video", False)]
     sound = t("音频文件"), [
-        (t("音频"), t("MP3 或 WAV") if ready else t("要先演唱"), "Ctrl+E", app.export_audio if ready and idle else None)]
+        (t("音频"), t("MP3 或 WAV") if ready else t("要先演唱"), "Ctrl+E", app.export_audio if ready and idle else None, "sound", True)]
     others = t("给别的软件"), [
-        ("MusicXML", t("MuseScore、Sibelius、Dorico 等都能打开"), "", app.save_score),
-        (t("MIDI（全部声部）"), "", "", app.export_midi),
-        *([(t("MIDI（只有钢琴）"), "", "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
-    groups = [numbers, score] if app.view == "numbers" else [score, numbers]                 # 正在看简谱：简谱在最前面
-    return [(name, [(*x[:3], None if app.blocked else x[3]) for x in items]) for name, items in groups + [practice, sound, others]]
+        ("MusicXML", t("MuseScore 等打谱软件"), "", app.save_score, "file", False),
+        (t("MIDI（全部声部）"), t("DAW、钢琴软件"), "", app.export_midi, "keys", False),
+        *([(t("MIDI（只有钢琴）"), t("只有伴奏"), "", lambda: app.export_midi(True), "keys", False)] if any(line.piano for line in app.score.lines) else [])]
+    pages = [(t("简谱"), numbers), (t("五线谱"), score)] if numbered else [(t("五线谱"), score), (t("简谱"), numbers)]       # 正在看简谱：简谱在最前面
+    return [(name, [(*x[:3], None if app.blocked else x[3], *x[4:]) for x in items]) for name, items in pages + [practice, sound, others]]
 
 
 def _only(usable, items):
@@ -184,6 +185,7 @@ def _contents(app):
                 (t("小节和换行"), "", _bars(staff) + [None, (t("小节线…"), "", staff.change_line, t("双线、终止线、虚线")), (t("弱起和不完全小节…"), "", staff.edit_pickup)]),
                 (t("反复、结尾和 D.C.…"), "", staff.open_repeats),
                 (t("排练记号…"), "" if MAC else "Ctrl+M", lambda: staff.change_sign("rehearsal"), t("带方框的 A、B、C1")), None]) + [
+                    (t("自动排版"), "", app.arrange_pages if free else None, t("挑合适的大小和疏密，让每一页都匀称")),
                     (t("页面设置…"), "", app.set_page if free else None, t("纸张大小、谱子大小"))] + only(editing, [
                         (t("谱子上的字体…"), "", app.choose_fonts), (t("间距和字号…"), "", lambda: spacing.show(app), t("字间距、行距、音符疏密"))])),
             (t("工具"), only(free, [
@@ -326,6 +328,56 @@ def build(app, parent):
     return bar
 
 
+class HelpPage(tk.Frame):
+    """“怎么写谱”的内容：两栏卡片，全部画在一张画布上。里面没有小窗口，滚动的时候不会有残影。"""
+
+    def __init__(self, parent, scale, tall):
+        super().__init__(parent, background=shade(PAGE), borderwidth=0)
+        self.scale = s = scale
+        self.font, self.bold = tkfont.Font(self, (FONT, -round(13 * s))), tkfont.Font(self, (FONT, -round(14 * s), "bold"))
+        self.wide, self.gap, self.pad = round(446 * s), round(12 * s), round(16 * s)
+        c = self.canvas = tk.Canvas(self, width=2 * self.wide + self.gap, height=round(tall * s), background=shade(PAGE), highlightthickness=0, borderwidth=0)
+        bar = ctk.CTkScrollbar(self, width=12, command=c.yview, button_color=EDGE, button_hover_color=SOFT, fg_color=PAGE)
+        c.configure(yscrollcommand=bar.set, yscrollincrement=1)
+        c.pack(side="left")
+        bar.pack(side="left", fill="y", padx=(4, 0))
+        c.bind("<MouseWheel>", lambda e: self.roll(-turned(e) * 80))
+        c.bind("<Button-4>", lambda e: self.roll(-80))
+        c.bind("<Button-5>", lambda e: self.roll(80))
+        for key, by in ("Up", -60), ("Down", 60), ("Prior", -.9 * tall), ("Next", .9 * tall), ("Home", -10 ** 6), ("End", 10 ** 6):
+            c.bind(f"<{key}>", lambda e, by=by: self.roll(by))
+        self.fill()
+        on_recolor(self, self.fill)
+
+    def roll(self, by):
+        self.canvas.yview_scroll(round(by * self.scale), "units")
+
+    def fill(self):
+        c, s, pad = self.canvas, self.scale, self.pad
+        self.configure(background=shade(PAGE))
+        c.configure(background=shade(PAGE))
+        c.delete("all")
+        down = [0, 0]                        # 每一栏排到哪里了
+        for title, lines in HELP:
+            k = int(down[0] > down[1])
+            left, top = k * (self.wide + self.gap), down[k]
+            y = c.bbox(c.create_text(left + pad, top + 10 * s, text=t(title), font=self.bold, fill=shade(INK), anchor="nw"))[3] + 4 * s
+            for words in lines:
+                room = self.wide - 2 * pad
+                words = fold(t(words), room, self.font) if i18n.current == "zh" else t(words)
+                y = c.bbox(c.create_text(left + pad, y, text=words, font=self.font, fill=shade(SOFT), anchor="nw", width=room))[3] + 4 * s
+            y += 6 * s
+            c.tag_lower(c.create_polygon(_rounded(left, top, left + self.wide, y, 10 * s), fill=shade(CARD), width=0))
+            down[k] = y + 10 * s
+        c.configure(scrollregion=(0, 0, 2 * self.wide + self.gap, max(down) - 10 * s))
+
+
+def _rounded(left, top, right, bottom, r):
+    """圆角长方形的边。"""
+    corners = (right - r, top + r, -90), (right - r, bottom - r, 0), (left + r, bottom - r, 90), (left + r, top + r, 180)
+    return [v for x, y, start in corners for k in range(7) for a in [math.radians(start + 15 * k)] for v in (x + r * math.cos(a), y + r * math.sin(a))]
+
+
 def show_help(app):
     """“怎么写谱”的窗口。可以一直开着，边看边写。"""
     opened = next((w for w in app.winfo_children() if getattr(w, "is_help", False)), None)
@@ -338,29 +390,11 @@ def show_help(app):
     box.title(t("怎么写谱"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 120}+{min(app.winfo_rooty() + 40, 60)}")
     page = ctk.CTkFrame(box, fg_color="transparent")
     page.pack(padx=20, pady=16)
     scale = ctk.ScalingTracker.get_widget_scaling(app)
-    font = box.words_font = tkfont.Font(box, (FONT, -round(13 * scale)))
     tall = box.winfo_screenheight() / scale - 240
-    inside = ctk.CTkScrollableFrame(page, width=890, height=min(max(tall, 300), 760), fg_color="transparent")
-    inside.grid(row=0, column=0)
-    sides, filled = [ctk.CTkFrame(inside, fg_color="transparent") for _ in range(2)], [0, 0]       # 分成两栏，差不多一样高
-    for k, side in enumerate(sides):
-        side.grid(row=0, column=k, sticky="n", padx=(0, 12) if not k else 0)
-    for title, lines in HELP:
-        k = int(filled[0] > filled[1])
-        filled[k] += 60 + sum(20 + 18 * (len(t(words)) // (32 if i18n.current == "zh" else 68)) for words in lines)
-        card = ctk.CTkFrame(sides[k], fg_color=CARD, corner_radius=10)
-        card.pack(fill="x", pady=5)
-        app._label(card, t(title), 14, True).pack(anchor="w", padx=16, pady=(10, 2))
-        for i, words in enumerate(lines):
-            words = fold(t(words), 400 * scale, font) if i18n.current == "zh" else t(words)
-            label = tk.Label(card, text=words, font=font, wraplength=round((430 if i18n.current == "zh" else 400) * scale), justify="left",
-                             background=shade(CARD), foreground=shade(SOFT), borderwidth=0)      # 几十个 CTkLabel 要画将近一秒
-            label.pack(anchor="w", padx=16, pady=(0, 10 if i + 1 == len(lines) else 4))
-            on_recolor(label, lambda label=label: label.configure(background=shade(CARD), foreground=shade(SOFT)))
+    HelpPage(page, scale, min(max(tall, 300), 760)).grid(row=0, column=0)
     app._button(page, t("知道了"), box.destroy, main=True, width=120).grid(row=1, column=0, sticky="e", pady=(12, 0))
     box.bind("<Escape>", lambda e: box.destroy())
     box.after(150, box.focus_set)

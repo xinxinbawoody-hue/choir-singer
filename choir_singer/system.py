@@ -234,11 +234,9 @@ def app_folder():
 
 
 def only_close(window):
-    """小窗口的标题栏只留一个关闭按钮。单独最小化以后，它会自己跳回来，而且是黑的；等着回答的窗口最小化了，主窗口就点不动了。要在露出来以前叫。"""
+    """小窗口的标题栏只留一个关闭按钮（Windows 上 transient 的窗口本来就是这样）。单独最小化以后，它会自己跳回来，而且是黑的；等着回答的窗口最小化了，主窗口就点不动了。要在露出来以前叫。"""
     try:
-        if sys.platform == "win32":
-            window.attributes("-toolwindow", True)
-        elif sys.platform == "darwin":
+        if sys.platform == "darwin":
             window.tk.call("::tk::unsupported::MacWindowStyle", "style", window, "document", "closeBox")
     except tk.TclError:
         pass                                 # 别的系统没有这个
@@ -355,13 +353,23 @@ def fill_back(window):
         window.bind("<Map>", lambda e: e.widget is window and [window._root().after(wait, paint_all) for wait in (80, 400, 1200)], add="+")
 
 
-def veil(window, then=lambda: None):
+def fade_in(window, then=lambda: None, seen=(.3, .6, .85, 1)):
+    """很快地淡入，十分之一秒不到。"""
+    if window.winfo_exists():
+        window.attributes("-alpha", seen[0])
+        if seen[1:]:
+            window.after(20, fade_in, window, then, seen[1:])
+        else:
+            then()
+
+
+def veil(window, then=lambda: None, fade=False):
     """新窗口刚出来时是空的，里面的东西 Windows 一个一个画，看着像一层一层叠上去。先让它透明，里面都画完了再一起露出来。
 
-    在窗口显示以前叫。露出来以后叫 then。
+    在窗口显示以前叫。露出来以后叫 then。fade 是淡入。
     """
     if sys.platform != "win32":
-        window.after_idle(then)
+        window.after_idle(*((fade_in, window, then) if fade else (then,)))
         return
     window.attributes("-alpha", 0.0)
 
@@ -375,8 +383,7 @@ def veil(window, then=lambda: None):
 
     def reveal():
         if window.winfo_exists():
-            window.attributes("-alpha", 1.0)
-            then()
+            fade_in(window, then, *(() if fade else ((1.0,),)))
     window.after(1, paint)
 
 

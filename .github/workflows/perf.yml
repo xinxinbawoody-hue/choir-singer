@@ -23,7 +23,7 @@ jobs:
       - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
         shell: powershell
         continue-on-error: true
-      - run: python packaging/zoom_check.py
+      - run: python packaging/dialog_check.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

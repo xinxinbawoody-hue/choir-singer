@@ -5,7 +5,7 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from .system import keys, only_close, veil
+from .system import in_front, keys, only_close, veil
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, QUIET, SOFT, shade
 
 
@@ -318,6 +318,55 @@ class SubMenu(Popup):
         self.show(left if x + self.winfo_reqwidth() > app.winfo_rootx() + app.winfo_width() and left > app.winfo_rootx() else x, parent.winfo_rooty() + box[1] - round(5 * self.s))
 
 
+class Tip:
+    """鼠标在按钮上停一会儿，旁边出来一句话说明它是做什么的。above 是出在按钮上面，不然在下面。"""
+
+    def __init__(self, widget, text, above=False):
+        self.widget, self.text, self.above, self.waiting, self.box = widget, text, above, None, None
+        widget.bind("<Enter>", self.come, add="+")
+        for event in "<Leave>", "<Button-1>", "<Destroy>", "<Unmap>":
+            widget.bind(event, self.go, add="+")
+
+    def come(self, event=None):
+        self.go()
+        self.waiting = self.widget.after(450, self.show)
+
+    def go(self, event=None):
+        if self.waiting:
+            self.widget.after_cancel(self.waiting)
+        if self.box:
+            self.box.destroy()
+        self.waiting = self.box = None
+
+    def show(self):
+        self.waiting, w = None, self.widget
+        x, y = w.winfo_pointerxy()
+        left, top, wide, high = w.winfo_rootx(), w.winfo_rooty(), w.winfo_width(), w.winfo_height()
+        if not w.winfo_viewable() or not in_front() or not (left <= x < left + wide and top <= y < top + high):
+            return
+        scale = ctk.ScalingTracker.get_widget_scaling(w)
+        px = lambda n: round(n * scale)
+        box = self.box = tk.Toplevel(w, background=shade(EDGE))
+        box.withdraw()
+        box.overrideredirect(True)
+        box.transient(w.winfo_toplevel())
+        name, extra = self.text if isinstance(self.text, tuple) else (self.text, "")
+        inside = tk.Frame(box, background=shade(CARD))
+        inside.pack(padx=1, pady=1)
+        for k, (words, size, ink) in enumerate(((name, 12, INK), (extra, 11, SOFT))):
+            if words:
+                tk.Label(inside, text=words, font=(FONT, -px(size)), foreground=shade(ink), background=shade(CARD), justify="left", wraplength=px(260),
+                         borderwidth=0).pack(anchor="w", padx=px(9), pady=(px(6) if not k else 0, px(6) if k or not extra else px(1)))
+        box.update_idletasks()
+        window = w.winfo_toplevel()
+        x = min(max(left + (wide - box.winfo_reqwidth()) // 2, window.winfo_rootx() + 4), window.winfo_rootx() + window.winfo_width() - box.winfo_reqwidth() - 4)
+        box.geometry(f"+{x}+{top - box.winfo_reqheight() - px(7) if self.above else top + high + px(7)}")
+        veil(box)
+        box.deiconify()
+        box.lift()
+        self.waiting = w.after(8000, self.go)
+
+
 def hint(window, lines, y, right=False):
     """面板旁边的小说明，返回那个小窗口。lines 是 (文字, 多大, 颜色)，y 是面板里的高度；right 是先放右边，放不下再放左边。"""
     px = lambda n: round(n * window.s)
@@ -388,7 +437,7 @@ class ToolWindow(tk.Toplevel):
         x = max(min(x, left + max(self.winfo_vrootwidth(), self.winfo_screenwidth()) - wide), left)
         y = max(min(y, up + max(self.winfo_vrootheight(), self.winfo_screenheight()) - high - round(80 * self.inside.s)), up)
         self.geometry(f"{wide}x{high}+{x}+{y}" if self.tall else f"+{x}+{y}")
-        self._dark()
+        title_bar(self)
         veil(self)
         self.deiconify()
         self.after(300, self._settled)
@@ -400,17 +449,6 @@ class ToolWindow(tk.Toplevel):
         if event.widget is self and self.ready:
             places[self.name] = self.winfo_x() - self.app.winfo_rootx(), self.winfo_y() - self.app.winfo_rooty()
 
-    def _dark(self):
-        """深色界面时，标题栏也用深色。"""
-        if sys.platform == "win32":
-            try:
-                import ctypes
-                on = ctypes.c_int(ctk.get_appearance_mode() == "Dark")
-                handle = ctypes.windll.user32.GetParent(self.winfo_id())
-                ctypes.windll.dwmapi.DwmSetWindowAttribute(handle, 20, ctypes.byref(on), 4)
-            except (OSError, AttributeError):
-                pass
-
     def _pass_on(self, event):
         """点过这个小窗口以后，方向键、空格这些快捷键还是管五线谱。"""
         if isinstance(event.widget, tk.Entry) or self.app.view != "staff":
@@ -421,24 +459,68 @@ class ToolWindow(tk.Toplevel):
         return "break"
 
 
+def title_bar(window):
+    """标题栏跟着界面：深色时用深色；Windows 11 上和窗口里面同一个颜色，看起来是一整块。"""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            handle = ctypes.c_void_p(ctypes.windll.user32.GetParent(ctypes.c_void_p(window.winfo_id())))
+            red, green, blue = (value >> 8 for value in window.winfo_rgb(shade(PAGE)))
+            for what, value in ((20, ctk.get_appearance_mode() == "Dark"), (35, red | green << 8 | blue << 16)):
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(handle, what, ctypes.byref(ctypes.c_int(value)), 4)
+        except (OSError, AttributeError):
+            pass                             # 老一点的系统没有
+
+
 class Dialog(ctk.CTkToplevel):
-    """问话的窗口：里面都画好了才出来。"""
+    """问话的窗口：里面都画好了，才在主窗口中间淡入。拖到过别处的，下次还在那里。自己用 geometry 说了位置的不动。"""
+    put, shown = False, False                # 自己说了位置；露出来以后在哪里
 
     def __init__(self, app):
         super().__init__(app, fg_color=PAGE)
+        self.app = app
         only_close(self)
         self.bind("<Button-1>", lambda e: close(app, e), add="+")
-        if sys.platform == "win32":
+        self.bind("<Configure>", self._moved, add="+")
+        if sys.platform != "linux":
             self.attributes("-alpha", 0.0)
-            self.after(10, self._reveal)
+        self.after(10, self._reveal)
+
+    def geometry(self, wanted=None):
+        self.put = self.put or wanted is not None and "+" in wanted
+        return super().geometry(wanted)
 
     def _reveal(self, tries=0, before=None):
         """窗口真的出来了，大小也定了，再叫它画完露出来。最多等半秒。"""
         size = self.winfo_width(), self.winfo_height(), self.winfo_reqwidth(), self.winfo_reqheight()
         if tries > 50 or self.winfo_viewable() and size == before and size[0] >= size[2] and size[1] >= size[3]:
-            veil(self)
+            if not self.put:
+                self._centre()
+            title_bar(self)
+            veil(self, self._settled, fade=True)
         else:
             self.after(10, self._reveal, tries + 1, size)
+
+    def _centre(self):
+        app, wide, high = self.app, self.winfo_width(), self.winfo_height()
+        dx, dy = places.get(self._name_of()) or ((app.winfo_width() - wide) // 2, max((app.winfo_height() - high) * 2 // 5, 0))      # 比正中间高一点，看着才在中间
+        bar = round(80 * ctk.ScalingTracker.get_window_scaling(self))       # 标题栏和任务栏
+        left, up = self.winfo_vrootx(), self.winfo_vrooty()
+        x = max(min(app.winfo_rootx() + dx, left + max(self.winfo_vrootwidth(), self.winfo_screenwidth()) - wide), left)
+        y = max(min(app.winfo_rooty() + dy, up + max(self.winfo_vrootheight(), self.winfo_screenheight()) - high - bar), up)
+        super().geometry(f"+{x}+{y}")
+
+    def _name_of(self):
+        return "dialog", self.title()
+
+    def _settled(self):
+        self.shown = self.winfo_exists() and (self.winfo_x(), self.winfo_y())
+
+    def _moved(self, event):
+        """用户拖走了，记住拖到哪里（相对主窗口）。"""
+        if event.widget is self and self.shown and not self.put and (event.x, event.y) != self.shown:
+            self.shown = event.x, event.y
+            places[self._name_of()] = self.winfo_x() - self.app.winfo_rootx(), self.winfo_y() - self.app.winfo_rooty()
 
 
 places = {}                                  # 小窗口上次拖到了哪里（相对主窗口），下次还在那里打开

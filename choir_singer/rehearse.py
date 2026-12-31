@@ -5,7 +5,7 @@
 import customtkinter as ctk
 import numpy as np
 
-from . import draft, piano, settings, showing, singalong
+from . import draft, settings, showing, singalong
 from .choice import Choice
 from .i18n import t
 from .mixer import SR
@@ -113,8 +113,9 @@ def pitches(midis, block, keys=None):
     each, last = int(.75 * SR), int(1.7 * SR)
 
     def struck(midi, count):
-        if keys is not None and 0 <= midi - piano.LOWEST < len(keys):
-            wave = keys[midi - piano.LOWEST][:count].astype(np.float32)
+        wave = keys.tone(midi) if keys else None
+        if wave is not None:
+            wave = wave[:count]
         else:
             wave = np.repeat(draft.tone(midi, count / SR - .1)[:count, None], 2, 1)
         fade = min(len(wave), int(.12 * SR))

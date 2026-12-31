@@ -142,7 +142,6 @@ def ask(app, found):
     box.title(t("练习网页"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page, answer, now = ctk.CTkFrame(box, fg_color="transparent"), [], [0]
     page.pack(padx=26, pady=22)
     picks = [(t("让团员自己选（发给所有人）"), "")]
