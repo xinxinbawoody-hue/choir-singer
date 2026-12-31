@@ -47,7 +47,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Lyrics → Copy all lyrics as text writes the words out line by line, once for parts that sing the same. When changing the tempo you can also click a button along with the beat in your head.
 - Lyrics move away from stems by themselves. Drag a word up or down to move the whole line; select a few notes first to move only theirs. To add punctuation, click a word and type it.
 - Same words in several parts: copy the notes that have them, select the other staves and press `Ctrl` + `Shift` + `V` to paste only the lyrics.
-- If a word is sung with the wrong sound, add an equals sign and the right one: a word that sounds the same (`read=red`), or pinyin for a Chinese character (`地=de`). The score does not show that part.
+- If a word is sung with the wrong sound, right-click its note and choose Change pronunciation…; it shows how the word is sung now and can spell out letters (L and A on two notes are spelled out by themselves). You can also add an equals sign and the right one: a word that sounds the same (`read=red`), or pinyin for a Chinese character (`地=de`). The score does not show that part.
 - Marks opens a small window with dynamics, hairpins, pedal lines, slurs, articulations, triplets, ornaments and breath marks. The icons on top are the common ones; click a heading to open the rest, and rest the mouse on a button to see what it does.
 - The Score menu has transposing the whole score, key and time signatures, tempo, bars, repeats and jumps (D.C., D.S., Fine, Coda), part names, rehearsal marks (`Ctrl` + `M`), page setup, and the title and composer. Automatic pedal for the piano is in the Tools menu.
 - `Enter` starts a new line after the selected bar.
