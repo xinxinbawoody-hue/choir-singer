@@ -554,7 +554,8 @@ ENGLISH = {
     "每个声部的 MP3 和 PDF": "MP3s and PDFs of each part",
     "MP3 或 WAV": "MP3 or WAV",
     "要先演唱": "Sing it first",
-    "给 MuseScore": "For MuseScore",
+    "MuseScore、Sibelius、Dorico 等都能打开": "Opens in MuseScore, Sibelius, Dorico…",
+    "选中了弧线：拖线挪位置，拖中间的圆点改弧度，双击放回原位": "Curve selected: drag it to move, drag the middle dot to bend it, double-click puts it back",
     "选中了连线：拖线挪位置，拖中间的圆点改弧度，X 翻到另一边，双击放回原位，Delete 去掉":
         "Curve selected: drag it to move, drag the middle dot to bend it, X flips it, double-click puts it back, Delete removes it",
     "翻到另一边": "Flip to the other side", "放回自动的位置": "Back to the automatic position", "双击": "Double-click", "删除这条线": "Delete this curve",
@@ -940,7 +941,6 @@ ENGLISH = {
     "导出 MIDI": "Export MIDI",
     "钢琴": "Piano",
     "MIDI 存好了：{name}": "MIDI saved: {name}",
-    "导出 MusicXML（给 MuseScore）…": "Export MusicXML (for MuseScore)…",
     "没有存成。": "It was not saved.",
     "找不到“{name}”。它或者它的文件夹可能被移走、改名或删掉了。": "“{name}” was not found. It or its folder may have been moved, renamed or deleted.",
     "“{name}”用不了：可能正被别的软件开着，或者这个文件夹不让写。请关掉那个软件，或者换个文件夹再试。":
@@ -950,8 +950,8 @@ ENGLISH = {
         "This score contains invalid data and cannot be read. Open it in MuseScore, export it as MusicXML again and retry.\n({reason})",
     "这个工程文件打不开，可能已经损坏。": "This project file cannot be opened. It may be damaged.",
     "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。": "Ctrl+S saves a project file (.choir) with the score, volumes, dynamics and singer counts, so you can carry on next time.",
-    "要在 MuseScore 里打开，选“导出 → MusicXML”；要给 DAW 或者钢琴软件用，选“导出 → MIDI”。":
-        "To open the score in MuseScore, choose “Export → MusicXML”. For a DAW or piano software, choose “Export → MIDI”.",
+    "要在 MuseScore、Sibelius、Dorico 这些打谱软件里打开，选“导出 → MusicXML”；要给 DAW 或者钢琴软件用，选“导出 → MIDI”。":
+        "To open the score in MuseScore, Sibelius, Dorico and other notation programs, choose “Export → MusicXML”. For a DAW or piano software, choose “Export → MIDI”.",
     # 改谱子
     "请先点选一个音符": "Please select a note first",
     "请先点选一个音符或休止符": "Please select a note or rest first",

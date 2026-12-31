@@ -7,6 +7,8 @@ from .theme import ACCENT, CARD, shade
 class Bow:
     """选中的那条线。拖两头挪一头，拖中间改弧度，拖线上别的地方整条挪。"""
 
+    move = staticmethod(curves.move)         # 拖完记在哪里
+
     def __init__(self, view):
         self.view, self.key, self.grab = view, None, None            # key 见 Page.curves；grab：(拖的是哪里, 按下时的 x, y, 挪了多少)
 
@@ -60,13 +62,16 @@ class Bow:
         if not found:
             return False
         if found[0] != self.key:
-            self.view.select([])
-            self.view._unpick()
+            self._alone()
             self.pick(found[0])
         if not self.view.app.blocked:
             x, y, _ = self._spot(event)
             self.grab = found[1], x, y, (0, 0, 0, 0, 0)
         return True
+
+    def _alone(self):
+        self.view.select([])
+        self.view._unpick()
 
     def drag(self, event):
         where, x0, y0, _ = self.grab
@@ -85,12 +90,12 @@ class Bow:
         where, *_, shift = self.grab
         self.grab = None
         if any(abs(v) >= 1 for v in shift):
-            self._change(lambda d, key: curves.move(d, key, shift))
+            self._change(lambda d, key: self.move(d, key, shift))
         else:
             self.view._mark()
 
     def reset(self):
-        self._change(lambda d, key: curves.move(d, key, None))
+        self._change(lambda d, key: self.move(d, key, None))
 
     def flip(self):
         found = self._found()
@@ -103,6 +108,11 @@ class Bow:
         self._change(curves.drop)
         self.key = None if self.key == key else self.key
         self.view._mark()
+
+    def leave(self):
+        """不选了。"""
+        if self.clear():
+            self.view._mark()
 
     def _change(self, action):
         key, view = self.key, self.view

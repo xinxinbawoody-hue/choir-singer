@@ -79,7 +79,7 @@ HELP = (
     ("保存", (
         "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
         "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。",
-        "要在 MuseScore 里打开，选“导出 → MusicXML”；要给 DAW 或者钢琴软件用，选“导出 → MIDI”。")),
+        "要在 MuseScore、Sibelius、Dorico 这些打谱软件里打开，选“导出 → MusicXML”；要给 DAW 或者钢琴软件用，选“导出 → MIDI”。")),
     ("底栏", ("“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。",)),
     ("自动配和声", (
         "“工具 → 自动配和声”：先在一个声部里写好旋律，选一下，就会写出女低、男高、男低。可以和旋律一起唱歌词，也可以唱长音铺在下面。",
@@ -118,7 +118,7 @@ def exports(app):
     sound = t("音频文件"), [
         (t("音频"), t("MP3 或 WAV") if ready else t("要先演唱"), "Ctrl+E", app.export_audio if ready and idle else None)]
     others = t("给别的软件"), [
-        ("MusicXML", t("给 MuseScore"), "", app.save_score),
+        ("MusicXML", t("MuseScore、Sibelius、Dorico 等都能打开"), "", app.save_score),
         (t("MIDI（全部声部）"), "", "", app.export_midi),
         *([(t("MIDI（只有钢琴）"), "", "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
     groups = [numbers, score] if app.view == "numbers" else [score, numbers]                 # 正在看简谱：简谱在最前面
