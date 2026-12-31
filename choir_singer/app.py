@@ -113,6 +113,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
         self.seeking = None                  # 开着的“找功能”窗口
+        self.waiting = None                  # 导出在等声音准备好，见 _not_yet
         self.rehearsal = None                # 开着的“跟唱练习”窗口
         self.midi_keys = midikeys.Keys()
         guess.on = settings.get("guess") is not False            # 没写歌词的音，猜它唱什么
@@ -1968,14 +1969,34 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.print_out(finish, hidden=self._shares)
         self.staff.engrave_soon()
 
+    def _not_yet(self, then):
+        """刚打开的谱子、刚加的声部还没有声音：说一声，等好了自己接着做 then，不要用户再点一次。要等就返回 True。"""
+        ready = lambda: self.mixer.tracks and not any(row.voice and not row.track for row in self.rows)
+        if ready():
+            return False
+        document, begun = self.document, time.monotonic()
+
+        def look():
+            if self.document is not document or self.working or not self.score or time.monotonic() - begun > 60:
+                return
+            if ready():
+                self.tell("")
+                then()
+            else:
+                self.after(150, look)
+        if not self.waiting or not self.waiting():           # 点了好几次，也只等一个
+            self.waiting = lambda: self.document is document and time.monotonic() - begun < 60 and not ready()
+            self.tell(t("声音正在准备，好了就会接着导出……"))
+            self.after(150, look)
+        return True
+
     def export_video(self):
         """练习视频：谱子跟着歌声走。"""
-        if not self.score or self.working or not self.mixer.tracks:
+        if not self.score or self.working or self._not_yet(self.export_video):
             return
         self.staff.close_entry()
         self._settle()
-        if any(row.voice and not row.track for row in self.rows):        # 刚打开的谱子，或者刚加的声部
-            self.tell(t("有的声部声音还没准备好，请过几秒再导出"))
+        if self._not_yet(self.export_video):          # 刚加的声部
             return
         chosen = video.ask(self)
         if not chosen:
@@ -2009,12 +2030,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def export_web(self):
         """练习网页：一个文件，团员用浏览器打开就能练。"""
-        if not self.score or self.working or not self.mixer.tracks:
+        if not self.score or self.working or self._not_yet(self.export_web):
             return
         self.staff.close_entry()
         self._settle()
-        if any(row.voice and not row.track for row in self.rows):        # 刚打开的谱子，或者刚加的声部
-            self.tell(t("有的声部声音还没准备好，请过几秒再导出"))
+        if self._not_yet(self.export_web):          # 刚加的声部
             return
         found = webpage.parts(self)
         first = webpage.ask(self, found)
