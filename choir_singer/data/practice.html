@@ -693,11 +693,12 @@ function prepare() {                         // 打开评分：一个人只能�
   $("result").hidden = true; state = "idle"; tell();
 }
 function clear() { results = []; $("result").hidden = true; marks(); }
-function tell(words) { $("singhint").textContent = words || (state === "listening" ? W.listening : navigator.mediaDevices ? W.earphones : W.nomic); $("start").textContent = ear ? W.stop : W.start; $("start").classList.toggle("on", !!ear); }
+function tell(words) { $("singhint").textContent = words || (state === "listening" ? W.listening : inside ? W.inside : navigator.mediaDevices ? W.earphones : W.nomic); $("start").textContent = ear ? W.stop : W.start; $("start").classList.toggle("on", !!ear); }
+const inside = /; wv\)|MicroMessenger|QQ\/|DingTalk|Lark/.test(navigator.userAgent) || /iPhone|iPad/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent);       // 在微信这些软件自己的预览里打开的
 function why(e) {                             // 麦克风没拿到，说清楚是哪一种
-  if (e.message === "none") return W.nomic;
-  const agent = navigator.userAgent, android = /Android/.test(agent), chrome = android && /Chrome/.test(agent) && !/EdgA|OPR|SamsungBrowser|MicroMessenger|; wv\)|MiuiBrowser|HuaweiBrowser|QQBrowser|UCBrowser/.test(agent);
-  const said = e.name === "NotFoundError" ? W.unplugged : e.name === "NotReadableError" || e.name === "AbortError" ? W.busy : /dismiss/i.test(e.message) ? W.dismissed : chrome ? W.chrome : android ? W.android : W.denied;
+  if (e.message === "none") return inside ? W.inside : W.nomic;
+  const agent = navigator.userAgent, android = /Android/.test(agent), chrome = android && /Chrome/.test(agent) && !/EdgA|OPR|SamsungBrowser|MiuiBrowser|HuaweiBrowser|QQBrowser|UCBrowser/.test(agent);
+  const said = inside ? W.inside : e.name === "NotFoundError" ? W.unplugged : e.name === "NotReadableError" || e.name === "AbortError" ? W.busy : /dismiss/i.test(e.message) ? W.dismissed : chrome ? W.chrome : android ? W.android : W.denied;
   return `${said} (${e.name}: ${e.message})`;       // 括号里是浏览器自己说的，截图给别人看就知道原因
 }
 async function start(from) {

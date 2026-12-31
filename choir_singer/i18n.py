@@ -530,6 +530,7 @@ ENGLISH = {
     "分声部的地方我唱": "Where my part divides, I sing", "都要": "Both", "正在听……唱高或唱低一个八度都可以。": "Listening… An octave higher or lower is fine.",
     "请戴耳机，不然麦克风会把伴奏也听进去。声音只用来听音高，不会录下来，也不会上传。": "Please wear headphones, or the microphone hears the music too. The sound is only used to find the pitch. It is never recorded or uploaded.",
     "请允许使用麦克风。": "Please allow the microphone.", "浏览器没有让这个网页用麦克风。请在地址栏左边的图标里把麦克风改成“允许”，再点一次“开始跟唱”。": "The browser did not let this page use the microphone. Click the icon to the left of the address, set the microphone to Allow, and press Start again.",
+    "这是在别的软件里预览，用不了麦克风。请先把这个文件下载下来，再用浏览器打开：安卓用 Chrome，电脑用 Chrome 或 Edge。": "This is a preview inside another app, where the microphone cannot be used. Download the file first, then open it in a browser: Chrome on Android, Chrome or Edge on a computer.",
     "刚才没有点“允许”。再点一次“开始跟唱”，浏览器问的时候点“允许”。": "Allow was not chosen. Press Start again and choose Allow when the browser asks.",
     "没有找到麦克风。插好耳机或麦克风，再点一次“开始跟唱”。": "No microphone was found. Plug in a headset or a microphone and press Start again.",
     "麦克风打不开，可能别的软件正在用它。关掉通话、录音这些软件，再点一次“开始跟唱”。": "The microphone did not open; another app may be using it. Close calls and recorders, then press Start again.",
