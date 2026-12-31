@@ -156,6 +156,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.bind("<Configure>", self._grown, add="+")
             on_recolor(self, no_black(self, lambda: shade(PAGE)))
             keep_still(self)
+            Curtain.watch(self)
         if MAC:
             fill_back(self)
             self._mac_menu()
@@ -192,7 +193,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         before, self.was, whole, self.whole = self.was, (event.width, event.height), self.whole, self.state() == "zoomed"
         if before and (whole != self.whole or abs(event.width - before[0]) >= 200 or abs(event.height - before[1]) >= 200) and self.winfo_viewable():
-            Curtain.resized(self, lambda: not self.score or self.view != "staff" or not self.staff.zooming)
+            Curtain.resized(self, shade(PAGE), lambda: not self.score or self.view != "staff" or not self.staff.zooming)
 
     # ---------- 小部件 ----------
     @staticmethod
