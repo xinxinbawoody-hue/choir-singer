@@ -376,7 +376,44 @@ class Curtain:
             if cls.now and cls.now.window is window:
                 cls.now.lift_soon()
 
-    def __init__(self, window):
+    @classmethod
+    def resized(cls, window, ready=lambda: True):
+        """窗口刚刚一下子变大变小（最大化、还原、贴边）：眼前先留着原来的画面，所有部件都摆好、画完，再一次换上。
+
+        盖着的时候主窗口自己什么也不画，每个部件只画最后的样子。ready() 是真的才算摆好了；最多等一秒。
+        """
+        if cls.now:
+            cls.now.close()                  # 盖着的那张是原来大小的
+        try:
+            cls.now = cover = cls(window, True)
+        except (OSError, AttributeError):
+            cover = None
+        user = ctypes.WinDLL("user32")
+        user.GetParent.restype = ctypes.c_void_p
+        top, until = ctypes.c_void_p(user.GetParent(ctypes.c_void_p(window.winfo_id()))), time.monotonic() + 1
+
+        def show():
+            user.SendMessageW(top, 0x0B, 1, 0)
+            user.RedrawWindow(top, None, None, 0x181)        # 里面的部件全部重画，马上就画
+            if cover and cls.now is cover:
+                cover.lift_soon()
+
+        def settle(rounds):
+            """一层一层地摆：外面的大小定了，里面的才知道自己多大。"""
+            done = True
+            try:
+                window.update_idletasks()
+                done = rounds >= 3 and ready() or time.monotonic() > until
+            finally:
+                if done:
+                    show()
+                else:
+                    window.after(1, settle, rounds + 1)
+        user.SendMessageW(top, 0x0B, 0, 0)   # WM_SETREDRAW：先不画
+        settle(0)
+
+    def __init__(self, window, solid=False):
+        """solid 是下面还不能点：点了也不理。"""
         self.window, self.handle, self.waiting = window, None, None
         self.user, self.gdi, self.dwm = (ctypes.WinDLL(name) for name in ("user32", "gdi32", "dwmapi"))
         user, gdi, pointer, number = self.user, self.gdi, ctypes.c_void_p, ctypes.c_int
@@ -399,7 +436,7 @@ class Curtain:
         try:
             fine = gdi.BitBlt(copy, 0, 0, *size, given, 0, 0, 0x00CC0020)
             # 看得见，但是不接鼠标，不抢键盘，任务栏上也没有
-            self.handle = user.CreateWindowExW(0x08080000 | 0x20 | 0x80, "STATIC", None, 0x80000000, *corner, *size, top, None, None, None) if fine else None
+            self.handle = user.CreateWindowExW(0x08080000 | (0 if solid else 0x20) | 0x80, "STATIC", None, 0x80000000, *corner, *size, top, None, None, None) if fine else None
             if not self.handle or not user.UpdateLayeredWindow(self.handle, None, corner, size, copy, (ctypes.c_long * 2)(), 0, None, 4):
                 raise OSError
             above = user.GetWindow(top, 3)   # 紧挨着主窗口放，不挡住别的小窗口

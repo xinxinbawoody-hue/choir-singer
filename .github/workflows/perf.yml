@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        var: [old, new, oldbusy, newbusy]
+        var: [old, new, oldslow, newslow]
     timeout-minutes: 15
     env:
       PYTHONUTF8: "1"
@@ -20,7 +20,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python packaging/black_check.py
+      - run: python packaging/curtain_check.py
       - uses: actions/upload-artifact@v4
         with:
           name: shots-${{ matrix.var }}
