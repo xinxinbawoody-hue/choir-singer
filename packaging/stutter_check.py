@@ -145,6 +145,7 @@ def main():
         threading.Thread(target=hog, daemon=True).start()
     try:
         wait(lambda: app.mixer.tracks, 60)
+        app.player.set_loop(0, app.score.end)                # 慢的电脑上做完这些，曲子早就放完了
         grand = lambda: next(row for row in app.rows if row.line.piano)
         step("播放", app.toggle)
         step("唱起来", app.start, 4)
