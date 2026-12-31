@@ -77,7 +77,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - The transpose window works out the key that is easiest for all voices to reach.
 - Sight-singing: View → Show solfège under the notes writes movable-do syllables under every voice, in PDFs too.
 - When a score has many parts, View → Show only some parts puts the others away; Rehearse & score can show only
-- In scores that also have SA or TB staves, staves that are empty for a whole line are hidden; View → Hide empty staves switches this. To hide a part yourself, right-click one of its notes; View → Show only some parts brings it back.
+- In scores that also have SA or TB staves, staves that are empty for a whole line are hidden; View → Hide empty staves switches this. To hide a part in the whole score, right-click one of its notes; View → Show only some parts brings it back.
   your part and the piano. The parts put away are still sung and exported.
 - View → Courtesy accidentals writes a bracketed reminder where a note changed in the bar before goes back.
   Notes → Join or break the beam groups the selected eighth notes; again to separate them.

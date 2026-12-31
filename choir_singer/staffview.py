@@ -1956,6 +1956,14 @@ class StaffView:
                 self.app.tell(words)
         self.canvas.focus_set()
 
+    def line_empty(self, name):
+        """这个音在的那一行谱里，它那个声部是不是从头到尾都空着。"""
+        document, page = self.app.document, next((page for page in self.pages if name in page.spots), None)
+        if not page or document.notes[name].find("pitch") is not None:
+            return False
+        row, part = page.spots[name][2], document.place[name][0]
+        return not any(spot[2] == row and n in document.notes and document.place[n][0] == part and document.notes[n].find("pitch") is not None for n, spot in page.spots.items())
+
     def edit_sound(self):
         """改选中的音上那个字的读音。"""
         self.close_entry()
