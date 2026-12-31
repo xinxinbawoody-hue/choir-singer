@@ -1503,6 +1503,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.document.go_to(before)
             self.tell(t(str(e)))
             return None
+        if self.document.version == before:
+            return chosen
         self.document.chosen[before], self.work.eager = self.staff.selected, True
         changed = self._bars_since(before)
         self.staff.changed(changed, began)   # 排版在别的进程里，和下面的读谱同时进行

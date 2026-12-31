@@ -1125,7 +1125,9 @@ class StaffView:
             self.cell = corner
 
     def copy(self):
-        if self.selected:
+        if not self.selected:
+            self.app.tell(t("请先点选一个音符或休止符"))
+        else:
             try:
                 if self.block:
                     self.app.clip, self.app.clip_words = copy_bars(self.app.document, self.block), self._words_copied()
@@ -1139,7 +1141,12 @@ class StaffView:
 
     def cut(self):
         if self.copy():
+            before, bars = self.app.document.version, isinstance(self.app.clip, Bars)
+            count = self.app.clip.count if bars else sum(len(lane.items) for lane in self.app.clip)
             self.delete()
+            if self.app.document.version != before:
+                self.app.tell(t("剪下了 {count} 个小节，点一下要贴的小节，按 Ctrl+V 粘贴", count=count) if bars else
+                              t("剪下了 {count} 个音，选好位置按 Ctrl+V 粘贴", count=count))
 
     def _words_copied(self):
         """剪贴板里的文字。"""
@@ -1172,6 +1179,8 @@ class StaffView:
             name, lanes = self.selected[0], getattr(self.app.clip, "lanes", self.app.clip)
             if not self._covers(self._row_of(name), lanes):
                 self._edit([name], lambda d: d.paste(name, lanes), sound=False)
+        else:
+            self.app.tell(t("先复制一段音，再点要贴的地方"))
 
     def copy_picture(self):
         """选中的几个小节做成图片，放进剪贴板。选的不是整个小节，就要它们所在的小节。"""
