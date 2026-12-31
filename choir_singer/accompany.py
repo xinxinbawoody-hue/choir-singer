@@ -239,7 +239,7 @@ def _shape(document, p, parts, levels, made):
         after = levels[k + 1] if k + 1 < len(levels) else level
         if LOUD[after] != LOUD[level] and b - a >= 3 and b - 1 in made and b in made:
             begin = b - 2 if b - a > 3 and b - 2 in made else b - 1
-            _write_line(document, p, "1", "wedge", "crescendo" if after > level else "diminuendo", (begin, Fraction(0)), (b, Fraction(0)))
+            _write_line(document, p, "1", "wedge", "crescendo" if after > level else "diminuendo", (begin, Fraction(0)), (b - 1, document._long(p, b - 1)))
 
 
 def piano(document):
