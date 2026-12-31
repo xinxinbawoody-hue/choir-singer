@@ -158,6 +158,13 @@ class JianpuTest(unittest.TestCase):
         by_hand = jianpu.pages(jianpu.read(document, [0, 1, 2, 3]), document.root, Paper(auto=False), PLAIN, {"title": PLAIN, "people": PLAIN})
         self.assertEqual((len(pages), len(by_hand)), (1, 2))                 # 自动排版：不会最后剩一行单独一页
         self.assertGreater(by_hand[0].em, pages[0].em)
+        kept = {}
+        again = lambda: jianpu.pages(jianpu.read(document, [0, 1, 2, 3]), document.root, Paper(), PLAIN, {"title": PLAIN, "people": PLAIN}, kept=kept)[0].em
+        self.assertEqual(again(), pages[0].em)
+        kept[next(iter(kept))] = 1                                           # 挑过一次就照旧，改音符的时候不会忽大忽小
+        self.assertEqual(again(), by_hand[0].em)
+        kept.clear()
+        self.assertEqual(again(), pages[0].em)
         spots = [(i, x, y) for i, page in enumerate(pages) for x, y, _ in page.spots.values()]
         self.assertTrue(all(0 < x < 595.3 and 0 < y < 842 for _, x, y in spots))
         self.assertTrue(all(box.bottom < 842 for page in pages for box in page.systems))

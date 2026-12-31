@@ -424,6 +424,8 @@ class ToolWindow(tk.Toplevel):
         self.app, self.name, self.tall = app, name, tall
         self.title(title)
         only_close(self)
+        if sys.platform == "win32":
+            dress(self)
         self.transient(app)                  # 总在主窗口上面，跟着它一起最小化
         self.resizable(False, tall)
         self.protocol("WM_DELETE_WINDOW", on_close)

@@ -640,4 +640,4 @@ def dress(window):
     """Windows：窗口左上角用软件自己的图标，不是界面库的。"""
     icon = Path(__file__).parent / "data" / "icon.ico"
     window.iconbitmap(str(icon))
-    window.after(300, lambda: sharp_icon(window, icon))
+    window.after(300, lambda: window.winfo_exists() and sharp_icon(window, icon))

@@ -478,6 +478,36 @@ class WindowTest(unittest.TestCase):
             self.assertTrue(self.wait(lambda: not staff.busy, 30))
             self.assertEqual(bars(), list(range(count + more)))
 
+    def test_the_chosen_size_is_remembered(self):
+        """自动挑好的大小，打开一次就记住：再打开这份谱子不用重新试几种。"""
+        staff = self.app.staff
+        self.assertTrue(self.wait(lambda: staff.pages and not staff.busy, 30))
+        settings.put("fits", {})
+        staff.pages, staff.unfit = [], True          # 和刚打开的时候一样
+        staff.engrave()
+        self.assertTrue(self.wait(lambda: staff.pages and not staff.busy, 30))
+        self.assertEqual(settings.get("fits"), {staff._print_of(staff.look): list(staff.fit)})
+
+    def test_a_sound_that_failed_is_made_again(self):
+        """单独一个音的声音做坏了一次（例如内存不够），过一会儿再点会重新做；还没到时候不会一直重做。"""
+        from choir_singer.app import Errands
+        app, table, errands, tries = self.app, {}, Errands(), []
+
+        def make():
+            tries.append(1)
+            if len(tries) == 1:
+                raise MemoryError
+            return "sound"
+        ask = lambda: app._ready_later(table, errands, "x", make)
+        with mock.patch("choir_singer.about.remember"):
+            self.assertIsNone(ask())
+            self.assertTrue(self.wait(lambda: "x" in app.again, 5))
+        self.assertIsNone(ask())
+        self.assertFalse(errands.running)
+        app.again["x"] = 0
+        self.assertTrue(self.wait(ask, 5))
+        self.assertEqual((ask(), len(tries)), ("sound", 2))
+
     def test_keys_work_after_a_menu_closes(self):
         app = self.app
         app.staff.canvas.focus_force()
@@ -632,7 +662,7 @@ class WindowTest(unittest.TestCase):
         bar._press(2)
         bar.enable(False)
         bar._press(0)
-        self.app.update()
+        self.wait(lambda: done, 2)
         self.assertEqual((bar.get(), done), ("c", ["c"]))
 
     def press(self, panel, words):

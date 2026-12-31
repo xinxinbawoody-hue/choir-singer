@@ -3,6 +3,7 @@ import copy
 import ctypes
 import gc
 import json
+import math
 import os
 import queue
 import sys
@@ -106,7 +107,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.banks, self.bank_lock, self.bank_used = {}, threading.Lock(), 0
         self.sketches, self.patches, self.plays = Errands(), Errands(), Errands()
         self.hums, self.humming = {}, Errands()                       # 每个歌手唱好的“啊”，见 _vowel
-        self.touches = {}                       # 每架钢琴单独弹每个键的声音，见 _keys
+        self.touches, self.again = {}, {}       # 每架钢琴单独弹每个键的声音，见 _keys；做坏了的什么时候可以再试
         self.play_turn, self.spare_wait, self.piano_box = 0, None, None            # 钢琴重弹：第几次、排着队的预备、高级选项的窗口
         piano.helper = Pianist()
         self.player, self.on_air = Player(self.mixer), self.work           # on_air：player 里放的是哪一份谱子，不一定是正在看的
@@ -639,7 +640,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         middle.grid(row=4, sticky="ew", pady=(10, 0))
         self.status = self._label(middle, anchor="w", height=20, size=12, color=SOFT,
                                   text=self._hint())
-        self.status.pack(fill="x")
+        self.status.pack(fill="x", pady=(14, 0))
         self.bar = ctk.CTkProgressBar(middle, height=6, progress_color=ACCENT, fg_color=QUIET)
         self.bar.set(0)
         self.strips = options, bottom, middle
@@ -681,14 +682,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for row, (strip, show) in enumerate(zip(self.strips, (on and self.shown["effects"], on, on and self.shown["words"] or self.working)), 2):
             if show:
                 strip.place_forget()
-                strip.grid(row=row, sticky="ew", pady=(10 if row == 4 else 14, 0))
+                strip.grid(row=row, sticky="ew", pady=(0 if row == 4 else 14, 0))
             else:
                 strip.grid_forget()
         self.drop.grid(rowspan=rows)
         self.staff.show_bottom(on)
         self.handle.configure(text=(t("▾ 收起底栏") if on else t("▴ 显示底栏")) + ("" if MAC else "  F9"))
         if on and self.strips[2].winfo_manager():        # 放在说明那一行的右边，不另外占地方
-            self.handle.grid(row=4, sticky="ne", padx=0, pady=(10, 0))
+            self.handle.grid(row=4, sticky="ne", padx=0, pady=(14, 0))
             self.handle.lift()
         else:
             self.handle.grid(row=5, sticky="e", padx=0, pady=(4, 0))
@@ -1177,7 +1178,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._working_look()
             self._show_progress()
         else:
-            self.bar.pack_forget()
+            self.bar.place_forget()
             self._busy(False)
             for row in self.rows:
                 row.fit(self._patch_soon)
@@ -1657,39 +1658,51 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return None
         tool = row.line.tool
         name = file, modified(file), tool
-        if name not in self.touches:
-            self.touches[name] = None
+
+        def make():
+            store = Cache(voices.app_folder() / "cache")
+            kept = store.get(("keys", 2, *name))
+            if kept is None:
+                made = piano.keys(file, tool)
+                store.put(("keys", 2, *name), 0, made.ravel())
+            else:
+                made = kept[1].reshape(len(piano.LAYERS), 88, -1, 2).astype(np.float16)
+            return piano.Keys(made)
+        return self._ready_later(self.touches, self.plays, name, make)
+
+    def _ready_later(self, table, errands, name, make, tell=None):
+        """table 里准备好的声音。还没有就在后台做，先返回 None。做坏了（例如正好内存不够）过半分钟可以再试，不会一直没有。"""
+        if name not in table or table[name] is None and time.monotonic() > self.again.get(name, math.inf):
+            table[name] = None
+            self.again.pop(name, None)
 
             def work():
-                store = Cache(voices.app_folder() / "cache")
-                kept = store.get(("keys", 2, *name))
-                if kept is None:
-                    made = piano.keys(file, tool)
-                    store.put(("keys", 2, *name), 0, made.ravel())
-                else:
-                    made = kept[1].reshape(len(piano.LAYERS), 88, -1, 2).astype(np.float16)
-                self.touches[name] = piano.Keys(made)
-            self.plays.do(name, work)
-        return self.touches[name]
+                try:
+                    table[name] = make()
+                    if tell:
+                        self.messages.put((tell, None))
+                except InterruptedError:     # 软件正在关
+                    pass
+                except Exception:
+                    about.remember(*sys.exc_info())
+                    self.again[name] = time.monotonic() + 30
+            errands.do(name, work)
+        return table[name]
 
     def _vowel(self, row):
         """这一行的歌手唱好的“啊”。还没有就在后台唱，先返回 None。声库没下载的也是 None。"""
         name = row.voice, vowel.is_low(row.voice, row.line)
         if row.line.piano or not row.voice or not voices.is_installed(row.voice):
             return None
-        if name not in self.hums:
-            self.hums[name] = None
 
-            def work():
-                store, recipe = Cache(voices.app_folder() / "cache"), ("vowel", 1, voices.VOICES.get(name[0]), *name)
-                kept, keys = store.get(recipe), vowel.keys(*name)
-                made = kept[1].reshape(len(keys), -1) if kept else vowel.sing(self._bank(name[0]), *name)
-                if not kept:
-                    store.put(recipe, 0, made.ravel())
-                self.hums[name] = vowel.Vowel(keys, made)
-                self.messages.put(("vowel", None))
-            self.humming.do(name, work)
-        return self.hums[name]
+        def make():
+            store, recipe = Cache(voices.app_folder() / "cache"), ("vowel", 1, voices.VOICES.get(name[0]), *name)
+            kept, keys = store.get(recipe), vowel.keys(*name)
+            made = kept[1].reshape(len(keys), -1) if kept else vowel.sing(self._bank(name[0]), *name)
+            if not kept:
+                store.put(recipe, 0, made.ravel())
+            return vowel.Vowel(keys, made)
+        return self._ready_later(self.hums, self.humming, name, make, "vowel")
 
     # ---------- 边改边听 ----------
     def _sketch(self):
@@ -1916,6 +1929,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.paper = replace(self.paper, size=100, auto=True)
             paper.save(self.paper)
             self.staff.fit_again(fresh=True)
+            self.numbers.key = None          # 简谱也重新挑
+            if self.view == "numbers":
+                self.numbers.refresh()
             self.tell(t("谱子的大小和疏密重新排好了。想自己定，用“谱子 → 页面设置”"))
 
     def _use_paper(self, new):
@@ -2364,9 +2380,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _working_look(self):
         self.working = True
-        self._show_bottom()
         self.bar.set(0)
-        self.bar.pack(fill="x", pady=(6, 0))
+        self.bar.place(x=0, y=4, relwidth=1)             # 放在本来就空着的地方，别的都不用挪，不会闪
         if self.tabs:
             self.tabs.refresh()
         self._busy(True)
@@ -3001,7 +3016,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         state = "disabled" if busy else "normal"
         self.language.enable(not busy)
         if self.score:
-            self._show_bottom()
+            # 说明那一行藏着的时候，唱的时候才露出来：别的要让地方，盖着挪
+            moves = self.page.winfo_viewable() and (busy or self.shown["bottom"] and self.shown["words"]) != (self.strips[2].winfo_manager() == "grid")
+            Curtain.over(self, self._show_bottom) if moves else self._show_bottom()
             for w in (self.quality, self.latin, self.tuning, self.go):
                 w.configure(state=state)
             for row in self.rows:
@@ -3012,7 +3029,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._show_history()
             if self.changed and not busy:
                 self._show_reload()
-            if self.result and not busy:
+            if self.result:                  # 唱的时候也留着：拿走的话，旁边的进度条会变长
                 self.folder_button.pack(side="right", padx=(0, 8), after=self.save_button)
             else:
                 self.folder_button.pack_forget()
@@ -3119,7 +3136,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._finished_elsewhere(song, kind, data)
             return
         if self.score:
-            self.bar.pack_forget()
+            self.bar.place_forget()
         if kind == "sung":
             unknown = data
             self.unknown = unknown
