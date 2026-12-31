@@ -49,8 +49,11 @@ class SoloTest(unittest.TestCase):
         self.assertEqual(found, self.names[2:5])
         self.assertEqual(len(line.solos), 1)
         self.assertFalse(any(n.solo for other in self.document.score().lines[1:] for n in other.notes))
+        words = lambda: [x.text for x in self.document.root.iter("words")]
+        self.assertEqual((words().count("Solo"), words().count("Tutti")), (1, 1))
         self.document.change(crew_word, self.document, self.names[2:5], "Solo")    # 再点一次
         self.assertEqual(self.solo()[0], [])
+        self.assertEqual((words().count("Solo"), words().count("Tutti")), (0, 0))
 
     def test_without_tutti(self):
         """后面没写 Tutti：唱到整小节的休息为止。"""

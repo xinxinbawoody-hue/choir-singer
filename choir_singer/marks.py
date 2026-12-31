@@ -536,8 +536,10 @@ def crew_word(document, names, text):
             if (m, beat) == start:
                 same = same or words_of(direction) == text
                 _remove(document, p, [direction])
-            elif (m, beat) == end:
+            elif (m, beat) == end and after:
                 held = True
+                if same and words_of(direction) == "Tutti":          # 去掉 Solo，它后面那个 Tutti 也不用了
+                    _remove(document, p, [direction])
     for at, words in ((start, text), (end, "Tutti")) if after and not held else ((start, text),):
         if not same:
             item = ET.Element("words", {"font-weight": "bold"})

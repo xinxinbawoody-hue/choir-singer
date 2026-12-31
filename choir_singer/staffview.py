@@ -1825,6 +1825,10 @@ class StaffView:
             self.app.tell(t("先选中钢琴的一段音，再按 P"))
             return
         p = self.app.document.place[names[0]][0]
+        self.app._settle()                   # 刚写的钢琴音也要认出来
+        if p not in self.app._pianos():
+            self.app.tell(t("先选中钢琴的一段音，再按 P"))
+            return
         if p in {part for part, _ in self.unders.values()}:
             if self.app.own_pedal(Mark("pedal", "automatic", p, "1", (0, 0), (0, 0)), lambda d, _: add_line(d, names, "pedal")):
                 self.select(names)
