@@ -61,6 +61,15 @@ class ChordsTest(unittest.TestCase):
         d.change(lambda: bars.names(d, bars.paste_bars(d, 0, 4, clip)))
         self.assertEqual(self.chords(), [((0, Fraction(1)), "Am7"), ((4, Fraction(1)), "Am7")])
 
+    def test_the_chords_of_one_melody(self):
+        """只有一条旋律：不写调外的、少见的和弦。"""
+        d = Document(load_tree(EXAMPLE))
+        d.change(chords.harmonize.arrange, d, [0])
+        d.change(chords.write_all, d)
+        found = [text for _, text in self.chords.__func__(type("", (), {"d": d}))]
+        self.assertTrue(set(found) <= {"G", "Am", "Bm", "C", "D", "D7", "Em"}, found)
+        self.assertEqual((found[0], found[-1]), ("G", "G"))
+
     def test_the_chords_of_the_example(self):
         d = self.d
         d.change(chords.write_all, d)

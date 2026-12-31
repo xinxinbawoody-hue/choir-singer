@@ -42,7 +42,7 @@ HELP = (
         "几个声部歌词一样：选中写好的那一段按 Ctrl+C，再选中别的行（可以一次选好几行），按 Ctrl+Shift+V 只粘贴歌词。",
         "没写歌词的音，软件会猜：别的声部在唱 doo 就跟着唱 doo，节奏一样的声部写着词就借过来。猜的字是斜的小字，只是唱，不改谱子。写上歌词就用你写的；全部不要，点“歌词 → 没写歌词的音自动猜”；想留下来改，点“把猜的歌词写进谱子”。",
         "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。",
-        "一整段歌词可以先复制，再粘贴到第一个音上：一个音一个字地往后放。一个字要唱几个音，后面多写几个减号，例如 啊--。",
+        "一整段歌词可以先在别处复制，再点第一个音，按 Ctrl+V：一个音一个字地往后放。一个字要唱几个音，后面多写几个减号，例如 啊--。",
         "反复的段落有第二段歌词：写歌词时按下箭头，就写第二段，再按写第三段，上箭头回到上一段。",
         "找一句歌词：按 Ctrl+F。一个词分成几个音唱也找得到，字数一样的话可以把每一处都换掉。",
         "字后面的延长线：在字的末尾加上下划线 _ 就有，删掉 _ 就没有；也可以直接点那条线，按 Delete。",
@@ -82,8 +82,9 @@ HELP = (
         "要在 MuseScore、Sibelius、Dorico 这些打谱软件里打开，选“导出 → MusicXML”；要给 DAW 或者钢琴软件用，选“导出 → MIDI”。")),
     ("底栏", ("“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。",)),
     ("自动配和声", (
-        "“工具 → 自动配和声”：先在一个声部里写好旋律，选一下，就会写出女低、男高、男低。可以和旋律一起唱歌词，也可以唱长音铺在下面。",
-        "谱子上有和弦记号（Ctrl+K）就照着和弦写；没有的话，和弦是从旋律猜的，可能和你想的不一样：把和弦记号改好，撤回，再配一次就照新的写。它写的是一份规矩的草稿，出彩的地方还要自己改。",)),
+        "“工具 → 自动配和声”：先在一个声部里写好旋律，哪个声部都行，就会写出另外三个。可以和旋律一起唱歌词，也可以唱长音铺在下面。",
+        "谱子上有和弦记号（Ctrl+K）就照着和弦写；没有的话，和弦是从旋律猜的，可能和你想的不一样：把和弦记号改好，撤回，再配一次就照新的写。它写的是一份规矩的草稿，出彩的地方还要自己改。",
+        "“工具 → 自动写钢琴伴奏”照着和弦在空着的钢琴谱上写，有三种弹法。写了东西的小节不会动。",)),
     ("合唱排练", (
         "点工具栏右边的“排练和打分”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡。播放时可以突出自己的声部，只听自己的，或者不放自己的，自己来唱。",
         "“导出 → 练习包”：每个声部一个 MP3 和一个 PDF，自己的声部突出，一次全部存好，可以直接发给合唱团。",
@@ -163,7 +164,7 @@ def _contents(app):
                 (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words), None,
                 (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), (t("去掉所有和弦"), "", staff.clear_chords)])),
             (t("歌词"), only(editing, [
-                (t("写歌词"), "Ctrl+L", staff.write_words), (t("改读音…"), "", staff.edit_sound), (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),
+                (t("写歌词"), "Ctrl+L", staff.write_words), (t("改读音…"), "", staff.edit_sound), (t("粘贴歌词（先在别处复制好文字）"), "Ctrl+V", staff.paste_words),
                 (tick(settings.get("syllables") is not False, t("粘贴英文歌词时自动分音节")), "", staff.toggle_syllables),
                 (t("写上 ooh、ah、mm…（伴唱）"), "", staff.hum), (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), None,
                 (tick(guess.on, t("没写歌词的音自动猜（doo，或者借别的声部的词）")), "", app.toggle_guess),
@@ -183,6 +184,7 @@ def _contents(app):
             (t("工具"), only(free, [
                 (t("检查谱子（音域、换气、歌词、小节）…"), "", app.check), (t("和另一个版本比较（改了哪里）…"), "", lambda: compare.choose(app)), None,
                 (t("自动配和声（从旋律写成四部）…"), "", app.harmonize if idle else None),
+                (t("自动写钢琴伴奏（照着和弦）…"), "", app.accompany if idle else None),
                 (t("把和弦拆给几个声部"), "", staff.explode if editing else None),
                 (t("加一行钢琴缩谱（排练时弹）"), "", app.reduce if idle else None),
                 (t("听着谱子自动写和弦"), "", staff.guess_chords if editing else None), None,
@@ -254,7 +256,7 @@ def beside(app):
             (t("在后面加一个小节"), "", staff.add_measure), (t("插入几个小节…"), "", staff.insert_measures), (t("删掉这个小节"), "", staff.delete_measure),
             (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break), None]) + playing
     return clip + usable([
-        (t("写歌词"), "Ctrl+L", staff.write_words), (t("改读音…"), "", staff.edit_sound), (t("力度记号、踏板线、断音、装饰音…"), "", staff.show_marks), (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words),
+        (t("写歌词"), "Ctrl+L", staff.write_words), (t("粘贴歌词（先在别处复制好文字）"), "Ctrl+V", staff.paste_words), (t("改读音…"), "", staff.edit_sound), (t("力度记号、踏板线、断音、装饰音…"), "", staff.show_marks), (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words),
         (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), None,
         (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie), (t("符尾连起来或断开"), "", staff.join_beams), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
         (t("移高或移低一个音程…"), "", staff.transpose), (t("换一种写法（♯ 和 ♭）"), "J", staff.respell), None]) + playing

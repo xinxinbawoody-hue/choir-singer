@@ -374,15 +374,14 @@ ENGLISH = {
     "自动配和声": "Harmonize", "自动配和声（从旋律写成四部）…": "Harmonize a melody (four parts)…",
     "旋律在": "Melody in", "别的声部": "Other parts", "写出来": "Write",
     "和旋律一起唱歌词（四部合唱）": "Sing the words with the melody (chorale)", "唱长音铺在下面（呜——）": "Hold long notes underneath (ooh)",
-    "把用到的和弦也写在谱子上": "Also write the chords on the score",
-    "写出女低、男高、男低，旋律不动。空着的声部直接写进去，已经写了东西的声部不会改。谱子上有和弦记号就照着和弦写，想要什么和弦，先写上再来配。这是一份草稿，写完再自己改；不满意按 Ctrl+Z 撤回。":
-        "Writes alto, tenor and bass and leaves the melody alone. Empty parts are filled in, and parts that already have notes are not changed. If the score has chord symbols they are followed, so write the chords you want first. The result is a draft to edit. Ctrl+Z undoes it.",
+    "把猜的和弦也写在谱子上": "Also write the guessed chords on the score",
+    "旋律不动，写出另外三个声部，只写在空着的声部里。这是一份草稿，不满意按 Ctrl+Z 撤回。": "Writes the other three parts, only where a part is empty, and leaves the melody alone. The result is a draft. Ctrl+Z undoes it.",
     "这个声部还没有音，先写好旋律再配和声": "This part has no notes yet. Write the melody first",
     "先在一个声部里写好旋律，再来配和声": "Write a melody in one part first, then harmonize it",
-    "女低、男高、男低写好了，是一份草稿，可以接着改；按 Ctrl+Z 撤回": "Alto, tenor and bass are written. This is a draft to work on. Ctrl+Z undoes it",
+    "另外三个声部写好了，是一份草稿，可以接着改；按 Ctrl+Z 撤回": "The other three parts are written. This is a draft to work on. Ctrl+Z undoes it",
     "。旋律有点低，下面的声部挤在一起：把旋律移高几个音再配，会好听一些": ". The melody is rather low, so the parts below are crowded. Move it up a few notes and try again for a better result",
-    "“工具 → 自动配和声”：先在一个声部里写好旋律，选一下，就会写出女低、男高、男低。可以和旋律一起唱歌词，也可以唱长音铺在下面。":
-        "Tools → Harmonize a melody: write a melody in one part, choose it, and alto, tenor and bass are written for you. They can sing the words with the melody or hold long notes underneath.",
+    "“工具 → 自动配和声”：先在一个声部里写好旋律，哪个声部都行，就会写出另外三个。可以和旋律一起唱歌词，也可以唱长音铺在下面。":
+        "Tools → Harmonize a melody: write a melody in any part, and the other three are written for you. They can sing the words with the melody or hold long notes underneath.",
     "谱子上有和弦记号（Ctrl+K）就照着和弦写；没有的话，和弦是从旋律猜的，可能和你想的不一样：把和弦记号改好，撤回，再配一次就照新的写。它写的是一份规矩的草稿，出彩的地方还要自己改。":
         "Chord symbols on the score (Ctrl+K) are followed. Without them the chords are guessed from the melody and may differ from what you have in mind: write the chords you want and harmonize again. The result is a correct but plain draft. The special moments are up to you.",
     "每个声部再加一份简谱 PDF": "Also a PDF in numbered notation for each part",
@@ -600,6 +599,15 @@ ENGLISH = {
     "改读音…": "Change pronunciation…", "改读音": "Change pronunciation", "按字母读": "Spell it out", "唱成：{sound}": "Sung as: {sound}",
     "汉字写拼音，例如 de": "Type pinyin, such as de", "写一个读音一样的词，例如 red。空着就是自动": "Type a word that sounds the same, such as red. Leave it empty for automatic",
     "先点选一个有歌词的音": "First select a note with a lyric",
+    "自动写钢琴伴奏": "Write a piano accompaniment", "自动写钢琴伴奏（照着和弦）…": "Write a piano accompaniment (from the chords)…", "弹法": "Style",
+    "流行抒情（左手长音，右手一拍一下）": "Ballad (long bass notes, a chord on each beat)", "分解和弦（右手一个一个音弹）": "Broken chords (right hand note by note)", "柱式和弦（一起按下去）": "Block chords",
+    "照谱子上写的": "Follow the score", "不要谱子上的，重新猜": "Ignore the score and guess again", "谱子上没写，会从旋律猜": "None on the score, guessed from the melody",
+    "写在钢琴谱空着的小节里，别的都不动。这是一份简单的草稿，不满意按 Ctrl+Z 撤回。": "Fills only the empty piano bars. The result is a simple draft. Ctrl+Z undoes it.",
+    "先写好旋律或者和弦，再来写伴奏": "Write a melody or chords first", "还没有旋律，猜不出和弦": "There is no melody to guess chords from",
+    "钢琴每一小节都写了东西，没有空着的地方可以写伴奏": "Every piano bar already has something in it",
+    "伴奏写好了，和弦是从旋律猜的，写在谱子最上面。觉得不对就改和弦，撤回再写一次": "Accompaniment written. The chords were guessed from the melody and are shown above the score. To change them, undo, write your own and try again",
+    "伴奏照着谱子上的和弦写好了，按 Ctrl+Z 撤回": "Accompaniment written from the chords on the score. Ctrl+Z undoes it",
+    "“工具 → 自动写钢琴伴奏”照着和弦在空着的钢琴谱上写，有三种弹法。写了东西的小节不会动。": "Tools → Write a piano accompaniment follows the chords and fills the empty piano bars, in one of three styles. Bars with notes in them are not changed.",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
@@ -813,11 +821,11 @@ ENGLISH = {
     "翻转符干或连线（朝上或朝下）": "Flip stem or curve (up or down)",
     "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。": "Click any lyric to edit it. For a note without lyrics, double-click it, or select it and press Ctrl+L.",
     "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。": "Press Space or the right arrow for the next note, the left arrow for the previous one. To split a word over several notes, press the hyphen, as in fu-ture.",
-    "一整段歌词可以先复制，再粘贴到第一个音上：一个音一个字地往后放。一个字要唱几个音，后面多写几个减号，例如 啊--。":
+    "一整段歌词可以先在别处复制，再点第一个音，按 Ctrl+V：一个音一个字地往后放。一个字要唱几个音，后面多写几个减号，例如 啊--。":
         "Copy a whole passage of lyrics and paste it on the first note: it is spread over the notes, one syllable each. Split words with hyphens (fu-ture). "
         "To hold a syllable over more notes, add more hyphens, as in ah--.",
-    "粘贴一段歌词，一个音一个字": "Paste lyrics, one syllable per note",
-    "先复制一段歌词，再回来粘贴": "Copy some lyrics first, then paste them here",
+    "粘贴歌词（先在别处复制好文字）": "Paste lyrics (copy the text first)",
+    "先在别的地方复制一段歌词，再点第一个音，按 Ctrl+V": "Copy some lyrics first, then paste them here",
     "后面没有音符可以写歌词了": "There are no more notes for lyrics",
     "歌词比音符多，还剩 {count} 个字没有地方放": "There are more syllables than notes: {count} left over",
     "给 {count} 个音写上了歌词，不对的话按 Ctrl+Z 撤回": "Wrote lyrics on {count} notes. Press Ctrl+Z to undo",
@@ -1027,7 +1035,7 @@ ENGLISH = {
     "渐强  ＜": "Crescendo  ＜",
     "点谱上的 p、f 会变成蓝色，旁边的小窗口里可以换成别的；小窗口能拖开，点 ✕ 关掉。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。":
         "Click a p or f in the score: it turns blue and a small window lets you change it; drag that window aside or close it with ✕. Click a hairpin or pedal line and drag the dots at its ends to change the length. Delete removes it.",
-    "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 结束":
+    "空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Ctrl+V 粘贴一整段，Esc 结束":
         "Space or right arrow: next note. Left arrow: previous one. Hyphen: next syllable of the same word. _ at the end: extender line. Down arrow: second verse. Esc: finish",
     "正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 结束":
         "Writing verse {number}, sung on pass {number}. Space: next note. Up arrow: previous verse. Esc: finish",

@@ -1,0 +1,73 @@
+"""自动写钢琴伴奏。"""
+import unittest
+from fractions import Fraction
+from pathlib import Path
+
+from choir_singer import accompany, chords
+from choir_singer.blank import HIGH, KINDS, make
+from choir_singer.document import Document, EditError, midi_of
+from choir_singer.harmonize import arrange, forget
+from choir_singer.score import load_tree
+from tests.test_harmonize import tune
+
+EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
+
+
+class AccompanyTest(unittest.TestCase):
+    def write(self, document, *more):
+        found = []
+        document.change(lambda d: found.append(accompany.write(d, *more)) or [], document)
+        return found[0]
+
+    def hands(self, document, p, m):
+        unit = document.divisions(p, m)
+        return [[(Fraction(e.start, unit), Fraction(e.length, unit), [midi_of(n) for n in e.notes if n.find("pitch") is not None]) for e in document.events(document.measure(p, m), v)] for v in "15"]
+
+    def test_every_style_fills_every_bar(self):
+        for meter in ((4, 4), (3, 4), (2, 4), (6, 8), (5, 4)):
+            for style in accompany.STYLES:
+                document = tune(["C5", "E5", "G5", "E5", "D5", "B4", "C5"], parts=KINDS["女高、女低、男高、男低和钢琴"], bars=4, meter=meter)
+                _, guessed = self.write(document, style)
+                self.assertTrue(guessed)
+                bars = 0
+                for m in range(4):
+                    for hand in self.hands(document, 4, m):
+                        self.assertEqual(sum(x[1] for x in hand), document._long(4, m))
+                        bars += any(x[2] for x in hand)
+                    left = self.hands(document, 4, m)[1]
+                    self.assertFalse(len(left) > 4 and all(x[1] == Fraction(1, 2) for x in left))
+                self.assertGreater(bars, 2)
+                document.score()
+
+    def test_the_chords_on_the_score_are_followed(self):
+        document = tune(["C5"] * 8, parts=KINDS["女高、女低、男高、男低和钢琴"], bars=2)
+        document.change(lambda d: [chords.place(d, 0, "1", (m, 0), chords.parse(name)) for m, name in enumerate(("Am", "F/A"))] and [], document)
+        _, guessed = self.write(document, "block")
+        self.assertFalse(guessed)
+        for m, tones in enumerate(({9, 0, 4}, {5, 9, 0})):
+            right, left = self.hands(document, 4, m)
+            self.assertEqual({x % 12 for *_, notes in right for x in notes}, tones)
+            self.assertEqual(left[0][2][0] % 12, 9)
+
+    def test_bars_with_notes_are_kept(self):
+        document = tune(["C5"] * 8, parts=KINDS["女高、女低、男高、男低和钢琴"], bars=2)
+        name = document.measure(4, 0).find("note").get("id")
+        document.change(lambda d: d.write_note(name, "D", "quarter") and [], document)
+        before = self.hands(document, 4, 0)
+        self.write(document)
+        self.assertEqual(self.hands(document, 4, 0), before)
+        self.assertTrue(any(x[2] for x in self.hands(document, 4, 1)[1]))
+        with self.assertRaises(EditError):
+            document.change(lambda d: accompany.write(d)[0], document)
+
+    def test_a_piano_is_added_when_there_is_none(self):
+        document = Document(load_tree(EXAMPLE))
+        document.change(arrange, document, [0])
+        self.write(document, "broken")
+        self.assertEqual([document.title(p) for p in range(2)], ["Soprano", "Piano"])
+        self.assertTrue(forget(document))
+        self.assertRaises(EditError, accompany.write, Document(make([("女高", HIGH)], bars=2)))
+
+
+if __name__ == "__main__":
+    unittest.main()
