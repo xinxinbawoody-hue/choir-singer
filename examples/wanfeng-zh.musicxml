@@ -709,6 +709,9 @@
           <text>天</text>
           </lyric>
         </note>
+      <barline location="right">
+        <bar-style>light-heavy</bar-style>
+        </barline>
       </measure>
     </part>
   <part id="P2">
@@ -1258,6 +1261,9 @@
           <text>天</text>
           </lyric>
         </note>
+      <barline location="right">
+        <bar-style>light-heavy</bar-style>
+        </barline>
       </measure>
     </part>
   <part id="P3">
@@ -1804,6 +1810,9 @@
           <text>天</text>
           </lyric>
         </note>
+      <barline location="right">
+        <bar-style>light-heavy</bar-style>
+        </barline>
       </measure>
     </part>
   <part id="P4">
@@ -2367,6 +2376,9 @@
           <tied type="stop"/>
           </notations>
         </note>
+      <barline location="right">
+        <bar-style>light-heavy</bar-style>
+        </barline>
       </measure>
     </part>
   <part id="P5">
@@ -3718,6 +3730,9 @@
           </direction-type>
         <staff>2</staff>
         </direction>
+      <barline location="right">
+        <bar-style>light-heavy</bar-style>
+        </barline>
       </measure>
     </part>
   </score-partwise>
