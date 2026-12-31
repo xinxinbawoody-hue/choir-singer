@@ -478,6 +478,18 @@ class WindowTest(unittest.TestCase):
             self.assertTrue(self.wait(lambda: not staff.busy, 30))
             self.assertEqual(bars(), list(range(count + more)))
 
+    def test_the_chosen_size_is_remembered(self):
+        """自动挑好的大小，打开一次就记住：再打开这份谱子不用重新试几种。"""
+        app, staff = self.app, self.app.staff
+        self.assertTrue(self.wait(lambda: staff.pages and not staff.busy, 30))
+        app.close_work()
+        settings.put("fits", {})
+        app.load_score(EXAMPLE)
+        self.assertTrue(self.wait(lambda: app.score and app.staff.pages and not app.staff.busy, 30))
+        staff = app.staff
+        self.assertEqual(list(settings.get("fits").values()), [list(staff.fit)])
+        self.assertIn(staff._print_of(staff.look), settings.get("fits"))
+
     def test_keys_work_after_a_menu_closes(self):
         app = self.app
         app.staff.canvas.focus_force()

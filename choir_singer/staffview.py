@@ -2773,9 +2773,6 @@ class StaffView:
     def _put_pages(self, number, pages, fit):
         """整份谱子排好了：一次全部换上，正在看的地方留在原处。fit 是照多大排的。"""
         self.fit = fit
-        if self.unfit:
-            self.unfit = False
-            self.keep_fit()
         c, place = self.canvas, self.app.document.place
         held = self._held()
         kept = {tuple(bars): self.rows.get((i, r)) for i, page in enumerate(self.pages) for r, bars in enumerate(page.bars)}
@@ -2796,6 +2793,9 @@ class StaffView:
         if not self.pages:
             self.app.speed.note(f"score drawn, {len(pages)} pages")
         self.pages, self.crowd = pages, {}
+        if self.unfit:                       # 要等 pages 有了才记：头一次打开也要记住
+            self.unfit = False
+            self.keep_fit()
         if self.picked and self.picked[0].kind in ("dynamics", *LINES) and self.picked[0].text != "automatic":
             self._find_picked()
         else:
