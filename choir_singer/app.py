@@ -113,7 +113,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
         self.seeking = None                  # 开着的“找功能”窗口
-        self.waiting = None                  # 导出在等声音准备好，见 _not_yet
+        self.still_waiting = False           # 导出在等声音准备好，见 _not_yet
         self.rehearsal = None                # 开着的“跟唱练习”窗口
         self.midi_keys = midikeys.Keys()
         guess.on = settings.get("guess") is not False            # 没写歌词的音，猜它唱什么
@@ -1977,15 +1977,17 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         document, begun = self.document, time.monotonic()
 
         def look():
+            self.still_waiting = False
             if self.document is not document or self.working or not self.score or time.monotonic() - begun > 60:
                 return
             if ready():
                 self.tell("")
                 then()
             else:
+                self.still_waiting = True
                 self.after(150, look)
-        if not self.waiting or not self.waiting():           # 点了好几次，也只等一个
-            self.waiting = lambda: self.document is document and time.monotonic() - begun < 60 and not ready()
+        if not self.still_waiting:           # 点了好几次，也只等一个
+            self.still_waiting = True
             self.tell(t("声音正在准备，好了就会接着导出……"))
             self.after(150, look)
         return True
