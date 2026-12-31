@@ -613,7 +613,9 @@ class Ear {
   async open() {
     const ask = navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
     if (!ask) throw new Error("none");
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const plain = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: plain }); }
+    catch (e) { if (e.name === "NotAllowedError" || e.name === "NotFoundError") throw e; this.stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }          // 有的手机不肯给没处理过的声音
     this.context = new Sound();
     const source = this.context.createMediaStreamSource(this.stream), node = this.context.createScriptProcessor(2048, 1, 1), quiet = this.context.createGain();
     quiet.gain.value = 0; source.connect(node).connect(quiet).connect(this.context.destination);
@@ -692,6 +694,12 @@ function prepare() {                         // 打开评分：一个人只能�
 }
 function clear() { results = []; $("result").hidden = true; marks(); }
 function tell(words) { $("singhint").textContent = words || (state === "listening" ? W.listening : navigator.mediaDevices ? W.earphones : W.nomic); $("start").textContent = ear ? W.stop : W.start; $("start").classList.toggle("on", !!ear); }
+function why(e) {                             // 麦克风没拿到，说清楚是哪一种
+  if (e.message === "none") return W.nomic;
+  const agent = navigator.userAgent, android = /Android/.test(agent), chrome = android && /Chrome/.test(agent) && !/EdgA|OPR|SamsungBrowser|MicroMessenger|; wv\)|MiuiBrowser|HuaweiBrowser|QQBrowser|UCBrowser/.test(agent);
+  const said = e.name === "NotFoundError" ? W.unplugged : e.name === "NotReadableError" || e.name === "AbortError" ? W.busy : /dismiss/i.test(e.message) ? W.dismissed : chrome ? W.chrome : android ? W.android : W.denied;
+  return `${said} (${e.name}: ${e.message})`;       // 括号里是浏览器自己说的，截图给别人看就知道原因
+}
 async function start(from) {
   if (ear || !sounds.length || me === null) return;
   if (playing) await toggle(false);
@@ -700,7 +708,7 @@ async function start(from) {
   if (navigator.audioSession) navigator.audioSession.type = "play-and-record";
   const own = ear;
   try { await own.open(); } catch (e) {
-    own.close(); if (ear === own) { ear = null; state = "idle"; tell(e.message === "none" ? W.nomic : W.denied); }
+    own.close(); if (ear === own) { ear = null; state = "idle"; tell(why(e)); }
     return;
   }
   if (ear !== own) { own.close(); return; }
