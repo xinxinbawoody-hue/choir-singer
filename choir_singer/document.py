@@ -1081,11 +1081,13 @@ class Document:
         self._tie(note, kind, False)
 
     def _beam(self, p, m, voice):
-        """重新连符尾：一拍之内的八分音符和更短的音连在一起。"""
+        """重新连符尾：一拍之内的八分音符和更短的音连在一起；挨着的两拍都只有八分音符，就四个四个连，和别的打谱软件一样。"""
         beats, kind = self.meter(p, m)
         unit = Fraction(4 * self.divisions(p, m), kind)
         size = unit * (3 if kind == 8 and beats % 3 == 0 else 1 if kind <= 4 else 2)
-        groups, last = [], None
+        # 几拍可以连成一组：四拍子是半个小节，两拍、三拍的是整个小节
+        span = {2: 2, 3: 3, 4: 2, 6: 3}.get(beats, 1) if kind == 4 else 1
+        groups, last, plain, whole = [], None, None, []                     # plain：上一组是不是只有八分音符，而且正好占满整拍
         for event in self.events(self.measure(p, m), voice):
             for note in event.notes:
                 drop(note, "beam")
@@ -1095,9 +1097,17 @@ class Document:
                 last = None
             elif last == beat:
                 groups[-1].append((event.notes[0], flags))
+                plain = plain and event.length * 2 == size
             else:
+                even = event.length * 2 == size and event.start % size == 0
                 groups.append([(event.notes[0], flags)])
-                last = beat
+                last, plain = beat, even
+            if last is not None and plain and len(groups[-1]) == 2:
+                whole.append((beat, groups[-1]))
+        for (before, first), (beat, second) in reversed(list(zip(whole, whole[1:]))):
+            if beat == before + 1 and beat // span == before // span:
+                first.extend(second)
+                groups = [g for g in groups if g is not second]
         for group in groups:
             self._draw_beams(group)
 
