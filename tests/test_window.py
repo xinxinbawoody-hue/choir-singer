@@ -866,6 +866,38 @@ class WindowTest(unittest.TestCase):
             self.assertTrue(all(x.read_bytes().startswith(b"%PDF") for x in home.iterdir()))
             app.sent.destroy()
 
+    def test_wheel_turned_while_the_window_was_stuck(self):
+        """卡住的时候转了很多下，接着只先算两格；画面跟上以后照样能放大。"""
+        app, staff = self.app, self.app.staff
+        self.wait(lambda: not staff.busy and not staff.glide)
+        before = staff.scale
+        for _ in range(12):
+            staff._turn(1, (200, 200))
+        self.assertAlmostEqual(staff.scale / before, 1.15 ** 2, 3)
+        self.assertTrue(self.wait(lambda: not staff.glide))
+        staff._turn(-1, (200, 200))
+        self.assertAlmostEqual(staff.scale / before, 1.15, 3)
+        self.assertTrue(self.wait(lambda: not staff.glide))
+        self.assertIn("%", app.status.cget("text"))
+        staff.fit_width()
+        self.wait(lambda: False, .2)
+
+    def test_automatic_pedal_only_where_it_is_seen(self):
+        app, staff = self.app, self.app.staff
+        self.wait(lambda: not staff.busy and not staff.glide)
+        lines = [row.line for row in app.rows if row.line.piano]
+        with mock.patch.object(type(lines[0]), "drawn", property(lambda line: line.piano and bool(line.pedal))):
+            staff.draw_pedal()
+            self.assertTrue(staff.autos)
+            seen = {place for place in staff.autos if staff._in_sight(place[0])}
+            self.assertEqual(staff.autoed, seen)
+            self.assertEqual(len(staff.canvas.find_withtag("auto")), sum(len(staff.autos[place]) for place in seen))
+            self.assertEqual(sum(item in staff._items() for items in staff.autos.values() for item in items), sum(map(len, staff.autos.values())))
+            staff._to_end(1)
+            self.assertLessEqual({place for place in staff.autos if staff._in_sight(place[0])}, staff.autoed)
+            staff._to_end(0)
+        staff.draw_pedal()
+
     def test_empty_staves_left_out(self):
         """女高音整行休止：勾了以后 PDF 里那一行不印，窗口里和不勾的时候照旧。"""
         app, staff = self.app, self.app.staff
