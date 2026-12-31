@@ -583,6 +583,12 @@ def read_svg(text, moved={}, size=1):
                     size = min(float(re.sub("[^0-9.]", "", x.get("font-size") or "") or 405) for x in runs)
                     x, y = at(text.get("x"), text.get("y"))
                     page.marks.append(("chord", row, None, x, y - .8 * size * scale, x + sum(len(r.text.strip()) for r in runs) * .6 * size * scale, y + .2 * size * scale))
+            if kind == ["mNum"]:
+                text = g.find(SVG + "text")
+                if text is not None and text.get("x"):
+                    x, y = at(text.get("x"), text.get("y"))
+                    size = 405 * scale
+                    page.marks.append(("number", row, None, x - .4 * size, y - .8 * size, x + 1.5 * size, y + .2 * size))
             if kind in (["label"], ["labelAbbr"]):       # 左边的声部名字
                 text = g.find(SVG + "text")
                 runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip()] if text is not None and text.get("x") else []
@@ -594,11 +600,15 @@ def read_svg(text, moved={}, size=1):
                 text = g.find(SVG + "text")
                 runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip() and x.get("font-family") not in ("Leipzig", "Leland")] if text is not None and text.get("x") else []
                 said = " ".join("".join(x.text for x in runs).split())
-                if re.search(r"[^\W\d_]", said):
+                if said:
                     size = float(re.sub("[^0-9.]", "", runs[0].get("font-size") or "") or 405)
                     x, y = at(text.get("x"), text.get("y"))
                     wide = sum(1 if ord(c) > 0x2E80 else .5 for c in said) * size * scale
-                    page.marks.append(("words", row, said, x, y - .8 * size * scale, x + wide, y + .2 * size * scale))
+                    if re.search(r"[^\W\d_]", said):
+                        page.marks.append(("words", row, said, x, y - .8 * size * scale, x + wide, y + .2 * size * scale))
+                    if kind == ["tempo"]:    # 连同 ♩=80 一共占多宽
+                        wide = sum(1 if ord(c) > 0x2E80 else .6 for c in " ".join("".join(text.itertext()).split())) * size * scale
+                        page.marks.append(("metronome", row, None, x, y - 1.05 * size * scale, x + wide, y + .2 * size * scale))
             if kind == ["note"]:
                 words = next((x for x in g.iter(SVG + "text")), None)
                 if words is not None and words.get("x") and not hints.only_hint(words):

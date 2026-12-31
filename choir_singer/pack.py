@@ -39,13 +39,9 @@ def marked(pages, document, chosen):
         under, over = [], []
         for r in range(len(page.systems)):
             found = rehearse.bands(page, r, table, chosen, g)
-            at, low = rehearse.reach(page, r, g)
             for a, b in found:
                 under.append((0, a, page.width, b, TINT, 1))
-            for a, b in found + [(low, low)] if found else ():
-                if a > at:
-                    over.append((0, at, page.width, a, "#FFFFFF", PALE))
-                at = max(at, b)
+            over += [(*box, "#FFFFFF", PALE) for box in rehearse.veils(page, r, found, g)]
         made.append((under, over))
     return made
 

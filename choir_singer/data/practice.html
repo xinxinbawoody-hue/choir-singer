@@ -173,8 +173,9 @@ function paint() {
     const lit = [...glow].filter(r => line.heads[r]);
     line.box.classList.toggle("marked", bands.length > 0 || lit.length > 0);
     if (bands.length) {
-      const pale = (a, b) => { if (b > a) { const x = make("div", { className: "veil" }); x.style.top = a * 100 + "%"; x.style.height = (b - a) * 100 + "%"; line.box.append(x); } };
-      let at = Math.max(line.staff[0] - .02, 0);
+      const pale = (a, b, c = 0, d = 1) => { if (b > a) { const x = make("div", { className: "veil" }); x.style.top = a * 100 + "%"; x.style.height = (b - a) * 100 + "%"; x.style.left = c * 100 + "%"; x.style.right = (1 - d) * 100 + "%"; line.box.append(x); } };
+      let at = bands[0][0];
+      if (at >= line.begin) { for (const [x0, y0, x1, y1] of line.crown) pale(y0, y1, x0, x1); at = line.begin; }
       for (const [a, b] of bands) {
         const x = make("div", { className: "mine" }); x.style.top = a * 100 + "%"; x.style.height = (b - a) * 100 + "%"; line.box.prepend(x);
         pale(at, a); at = b;
