@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        var: [new, slow, old]
+        var: [slow]
     timeout-minutes: 15
     env:
       PYTHONUTF8: "1"

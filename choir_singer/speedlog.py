@@ -1,4 +1,5 @@
 """记下改谱子和界面停顿用了多久，查为什么卡的时候看。只存在自己电脑里（speed.txt），不会发到别处。"""
+import gc
 import os
 import sys
 import threading
@@ -15,7 +16,15 @@ class SpeedLog:
         self.lines, self.edits, self.last, self.starved = [], {}, None, 0
         self.note(f"start, {os.cpu_count()} cpus")
         self.main, self.during = threading.get_ident(), []
+        gc.callbacks.append(self._cleaning)
         threading.Thread(target=self._watch, daemon=True).start()
+
+    def _cleaning(self, phase, info):
+        """清理内存的时候别的线程都动不了。清理得久就记下来。"""
+        if phase == "start":
+            self.cleaning = time.monotonic()
+        elif time.monotonic() - self.cleaning > SLOW / 2:
+            self.note(f"cleaning memory took {(time.monotonic() - self.cleaning) * 1000:.0f} ms")
 
     def _watch(self):
         """界面停住的时候，看它停在哪一句，查起来才知道是什么在卡。"""

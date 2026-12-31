@@ -44,6 +44,7 @@ from .score import DRUMS, MIDIS, OTHERS, ScoreError, _find_musescore, band, load
 from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
+from .speaker import Belt, Speaker
 from .staffview import NoteKey, StaffView
 from .system import CTRL, MAC, Curtain, fill_back, in_front, keep_input_method_out, keep_still, no_black, open_path, reveal, sharp_icon, sweep, turned
 from .tabs import Tabs, Work, same_file
@@ -2928,7 +2929,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _poll(self):
         sweep()
-        while not self.messages.empty():
+        until = time.monotonic() + .03       # 一下子来了很多，就分几次收，中间让界面动一动
+        while not self.messages.empty() and time.monotonic() < until:
             kind, data = self.messages.get()
             if kind == "progress":
                 song, *song.progress = data
@@ -3441,6 +3443,13 @@ def check_parts():
         print("onnxruntime", onnxruntime.__version__, type(e).__name__)
     tinysoundfont.Synth(gain=0, samplerate=44100).generate(100)
     print("sounddevice", sounddevice.get_portaudio_version()[1], [d["name"] for d in sounddevice.query_devices()])
+    try:                                     # 放声音的进程开不开得起来；自动检查的机器上可能没有声卡
+        line = Speaker(Belt())
+        line.open()
+        print("speaker ok")
+    except OSError as e:
+        print("speaker", e)
+    line.close()
     print("https", urlopen("https://github.com", timeout=30, context=certificates()).status)
     print("language", i18n.current, "musescore", _find_musescore(), "voices", voices.voices_folder())
 

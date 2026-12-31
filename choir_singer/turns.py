@@ -1,8 +1,10 @@
 """谁先用处理器：界面和放声音的先，后台慢慢算的让一让。只用系统自带的东西，每个进程都能很快地读进来。"""
 import ctypes
+import gc
 import os
 import sys
 import threading
+from contextlib import contextmanager
 
 
 def hurry(process=False):
@@ -38,3 +40,22 @@ def give_way(threads=None):
                 os.setpriority(os.PRIO_PROCESS, thread, 10)
             except OSError:                  # 刚好结束了
                 pass
+
+
+reading, busy = [0], threading.Lock()
+
+
+@contextmanager
+def keeping():
+    """读几十万个会一直留着的小东西（词典）。清理内存要把每样东西看一遍，这时谁都动不了，所以读的时候先不清理，读好以后也不再看它们。"""
+    with busy:
+        reading[0] += 1
+        gc.disable()
+    try:
+        yield
+    finally:
+        with busy:
+            reading[0] -= 1
+            gc.freeze()
+            if not reading[0]:
+                gc.enable()

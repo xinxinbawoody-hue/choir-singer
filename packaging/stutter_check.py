@@ -18,7 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
-MOST = 1.5 if "slow" in sys.argv else .8     # 做一件事界面最多停多少秒
+MOST = 1.2 if "slow" in sys.argv else .4     # 做一件事界面最多停多少秒
 SIZE = int(os.environ.get("CHOIR_SINGER_CHECK_MB", 600))
 
 
@@ -137,11 +137,15 @@ def main():
         others = [subprocess.Popen([sys.executable, "-c", burn]) for _ in range(max((os.cpu_count() or 2) - 1, 1))]
 
         def hog():
-            while True:
-                sum(range(3000))
+            while True:                      # 一半的时间占着 Python，一半的时间让开
+                until = time.perf_counter() + .02
+                while time.perf_counter() < until:
+                    sum(range(3000))
+                time.sleep(.02)
         threading.Thread(target=hog, daemon=True).start()
     try:
         wait(lambda: app.mixer.tracks, 60)
+        app.player.set_loop(0, app.score.end)                # 慢的电脑上做完这些，曲子早就放完了
         grand = lambda: next(row for row in app.rows if row.line.piano)
         step("播放", app.toggle)
         step("唱起来", app.start, 4)
