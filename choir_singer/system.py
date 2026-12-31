@@ -221,39 +221,51 @@ def only_close(window):
 
 
 def no_black(window, color):
-    """Windows 上从最小化恢复时，窗口先是一整块黑的，部件再一个一个画上去。
+    """Windows 上，窗口变大（最大化、贴边）时新露出来的地方，还有从最小化恢复时的整个窗口，先是黑的，部件再一个一个画上去。
 
-    最小化期间给窗口和部件都定一个底色 color()（像 "#EEF1F7"），恢复时系统先涂这个颜色，再马上一次画完；画好就去掉，平时不会闪。
+    外面的窗口一直带着底色 color()（像 "#EEF1F7"）：系统一露出新的地方就先涂它，部件盖着的地方不涂，所以不会闪。
+    部件只在最小化期间带着底色，恢复以后马上一次画完就去掉。
     """
     if sys.platform != "win32":
         return
+    window.update_idletasks()
     user, gdi = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
     user.GetParent.restype = gdi.CreateSolidBrush.restype = user.SetClassLongPtrW.restype = ctypes.c_void_p
     user.SetClassLongPtrW.argtypes = ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p
-    brushes = []
+    brush, away = [None], []
 
-    def paper(brush):
-        for handle in user.GetParent(ctypes.c_void_p(window.winfo_id())), window.winfo_id():       # 窗口一类，里面的部件一类
-            user.SetClassLongPtrW(handle, -10, brush)
+    def paint(handle, brush):
+        user.SetClassLongPtrW(handle, -10, brush)
+
+    def outside():
+        """外面的窗口是单独的一类。换了深色、浅色就换一支笔。"""
+        old, (red, green, blue) = brush[0], (value >> 8 for value in window.winfo_rgb(color()))
+        brush[0] = gdi.CreateSolidBrush(red | green << 8 | blue << 16)
+        paint(user.GetParent(ctypes.c_void_p(window.winfo_id())), brush[0])
+        if away:
+            paint(window.winfo_id(), brush[0])
+        if old:
+            gdi.DeleteObject(ctypes.c_void_p(old))
 
     def hidden(event):
-        if event.widget is window and not brushes:
-            red, green, blue = (value >> 8 for value in window.winfo_rgb(color()))
-            brushes.append(gdi.CreateSolidBrush(red | green << 8 | blue << 16))
-            paper(brushes[0])
+        if event.widget is window and not away:
+            away.append(True)
+            paint(window.winfo_id(), brush[0])
 
     def shown(event):
-        if event.widget is window and brushes:
+        if event.widget is window and away:
             window.update_idletasks()
             user.RedrawWindow(ctypes.c_void_p(user.GetParent(ctypes.c_void_p(window.winfo_id()))), None, None, 0x181)     # 全部重画，马上就画
             window.after(300, done)
 
     def done():
-        if brushes and window.state() != "iconic":
-            paper(None)
-            gdi.DeleteObject(ctypes.c_void_p(brushes.pop()))
+        if away and window.state() != "iconic":
+            paint(window.winfo_id(), None)
+            away.clear()
+    outside()
     window.bind("<Unmap>", hidden, add="+")
     window.bind("<Map>", shown, add="+")
+    return outside
 
 
 def keep_still(window):

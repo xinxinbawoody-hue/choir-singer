@@ -153,7 +153,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.was = self.spot = None
         if sys.platform == "win32":
             self.bind("<Configure>", self._grown, add="+")
-            no_black(self, lambda: shade(PAGE))
+            on_recolor(self, no_black(self, lambda: shade(PAGE)))
             keep_still(self)
         if MAC:
             fill_back(self)
