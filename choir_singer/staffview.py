@@ -24,6 +24,7 @@ from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_
 from .drawing import Drawing, _rgb, copied, paint, picture_of, tinged, width_of
 from .engraving import GAP, SCALE, words_larger
 from .form import Form
+from .headers import fit
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, moment, step_from, add_line, add_words, change_dynamic, delete_mark, limits, marks, octaves_at, set_dynamic, set_strength, set_words, share,
                     strength, stretch, tempo_word, crew_word,
@@ -159,6 +160,8 @@ class StaffView:
         self._explain(self.rehearse_button, t("选自己的声部，跟着合唱一起唱：它会突出来，别的变淡变轻，还可以放慢、循环。麦克风听着，告诉你每个音唱得准不准"), "").pack(side="right", padx=(0, 8))
         self.about = ctk.CTkLabel(tools, text="", font=self.app._font(12), text_color=SOFT, anchor="w")
         self.about.pack(side="left", padx=(14, 8), fill="x", expand=True)
+        self.words_about = ""
+        self.about.bind("<Configure>", lambda e: self._fit_about(), add="+")
         tools.bind("<Configure>", lambda e: self._fit_tools(tools, e.width), add="+")
 
     def _fit_tools(self, tools, wide):
@@ -176,6 +179,12 @@ class StaffView:
             (x, how), fits = spare[i], sum(room[i:]) <= left
             if fits != bool(x.winfo_manager()):
                 x.pack(**how) if fits else x.pack_forget()
+
+    def _fit_about(self):
+        """选中了什么：放不下就省掉后面的，只剩一两个字的地方就不写。"""
+        font = self.about.cget("font")
+        room = self.about.winfo_width() / self.s - 14
+        self.about.configure(text=fit(self.words_about, font.measure, room) if room > 60 else "")
 
     def show_side(self, on):
         self.side_button.configure(fg_color=QUIET_PRESSED if on else QUIET)
@@ -832,7 +841,8 @@ class StaffView:
                 rows = list(dict.fromkeys(document.title(p) for p, _ in document.table()[a:b + 1]))
                 words = t("{part}，选中第 {first} 到 {last} 小节" if first < last else "{part}，选中第 {first} 小节", first=self._number(first), last=self._number(last),
                           part=rows[0] if len(rows) == 1 else t("{first} 到 {last}", first=rows[0], last=rows[-1]))
-        self.about.configure(text=words)
+        self.words_about = words
+        self._fit_about()
         for value, key in self.keys.items():
             key.press({"dot": self.dots, "tie": tied, "staccato": short}.get(value, value == self.value) if name else False)
         self._show_force()

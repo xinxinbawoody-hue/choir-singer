@@ -75,6 +75,28 @@ def _scan(document, p):
     return found
 
 
+def loose(document, p):
+    """只剩一头的线：[(direction, 它里面的那一项)]。"""
+    paired = {id(direction) for mark, directions in _scan(document, p) if mark.end for direction in directions}
+    return [(direction, item) for _, _, _, direction in _timed(document, p) if id(direction) not in paired
+            for item in direction.findall("direction-type/*") if item.tag in ("wedge", "pedal", "octave-shift") and item.get("type") not in ("continue", "change")]
+
+
+def drop_loose(document, p, before):
+    """去掉新出现的只剩一头的线。before 是改以前就有的那些项，原来的谱子就那样，不动。"""
+    known = {id(item) for item in before}
+    for direction, item in loose(document, p):
+        if id(item) in known:
+            continue
+        for box in direction.findall("direction-type"):
+            if item in list(box):
+                box.remove(item)
+                if not len(box):
+                    direction.remove(box)
+        if direction.find("direction-type") is None:
+            _remove(document, p, [direction])
+
+
 def marks(document, p):
     return [mark for mark, _ in _scan(document, p)]
 
@@ -232,6 +254,13 @@ def add_line(document, names, text):
     kind = "pedal" if text == "pedal" else "octave" if text in OCTAVES.values() else "wedge"
     if kind == "pedal":                      # 踏板写在钢琴最下面那条谱
         staff = str(document.staves(p))
+    make_room(document, p, staff, kind, start, end)
+    _write_line(document, p, staff, kind, text, start, end)
+    return names
+
+
+def make_room(document, p, staff, kind, start, end):
+    """这一段里同一种线让开：伸进来的只留下外面的部分。"""
     for mark, directions in _scan(document, p):
         if mark.kind != kind or mark.staff != staff or mark.end <= start or mark.start >= end:
             continue
@@ -239,8 +268,6 @@ def add_line(document, names, text):
         for a, b in ((mark.start, start), (end, mark.end)):
             if a < b:
                 _write_line(document, p, staff, kind, mark.text, a, b)
-    _write_line(document, p, staff, kind, text, start, end)
-    return names
 
 
 def share(document, names, others):

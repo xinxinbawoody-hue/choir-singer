@@ -6,7 +6,7 @@ from pathlib import Path
 from choir_singer import bars, blank, pickup
 from choir_singer.check import _split
 from choir_singer.document import Document, EditError
-from choir_singer.marks import marks, set_dynamic
+from choir_singer.marks import _write_line, loose, marks, set_dynamic
 from choir_singer.score import load_tree, read_tree
 from choir_singer.signatures import _length
 
@@ -45,6 +45,35 @@ class BarsTest(unittest.TestCase):
         self.assertEqual((loud(5), loud(1)), (["ff"], ["ff"]))
         self.paste(0, 5, clip)               # 再贴一次，记号不会变成两个
         self.assertEqual(loud(5), ["ff"])
+
+    def test_lines_make_room_for_pasted_bars(self):
+        d, row = self.d, self.rows - 1
+        p, staff = d.table()[row]
+        d.change(bars.delete_bars, d, (row, row, 0, len(d.parts[p].findall("measure")) - 1))
+        for start, end in (((0, 0), (1, 0)), ((2, 1), (6, 0))):
+            d.change(lambda: _write_line(d, p, staff, "pedal", "pedal", *((m, Fraction(b)) for m, b in (start, end))) or [])
+        self.paste(row, 3, bars.copy_bars(d, (row, row, 0, 0)))
+        self.assertEqual([(x.start, x.end) for x in marks(d, p) if x.kind == "pedal"], [((0, 0), (1, 0)), ((2, 1), (3, 0)), ((3, 0), (3, 4)), ((4, 0), (6, 0))])
+
+    def test_a_line_squeezed_to_nothing_leaves_with_its_bar(self):
+        d = self.d
+        d.change(lambda: _write_line(d, 0, "1", "wedge", "crescendo", (1, Fraction(0)), (2, Fraction(0))) or [])
+        before = [mark for mark in marks(d, 0) if mark.kind == "wedge"]
+        d.change(d.delete_measure, d.measure(0, 1).find("note").get("id"))
+        self.assertEqual((len([mark for mark in marks(d, 0) if mark.kind == "wedge"]), loose(d, 0)), (len(before) - 1, []))
+
+    def test_a_hairpin_stays_where_it_is_when_triplets_change(self):
+        d = self.d
+        name = next(n.get("id") for n in d.measure(0, 1).findall("note") if n.findtext("type") == "quarter")
+        _, _, _, event = d.event(name)
+        at = Fraction(event.start, d.divisions(0, 1)) + Fraction(1, 2)
+        d.change(d.triplet, name)
+        before = len([x for x in marks(d, 0) if x.kind == "wedge"])
+        d.change(lambda: _write_line(d, 0, "1", "wedge", "crescendo", (1, at), (2, Fraction(0))) or [])
+        for action in (lambda: d.set_length(name, "quarter", 0), lambda: d.triplet(name)):
+            d.change(action)
+            found = [x.start for x in marks(d, 0) if x.kind == "wedge"]
+            self.assertEqual((len(found), (1, at) in found), (before + 1, True))
 
     def test_bars_are_added_at_the_end(self):
         d, many = self.d, len(self.d.parts[0].findall("measure"))

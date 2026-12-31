@@ -84,7 +84,8 @@ def suffix(harmony):
         if name == kind.text and degrees == plain:
             return _pretty(words)
     base = next((words for words, (name, degrees) in KINDS.items() if name == kind.text and not degrees), "")
-    more = [("add" if what == "add" and not alter else "no" if what == "subtract" else "") + {1: "#", -1: "b"}.get(alter, "") + str(value) for value, alter, what in plain]
+    more = [("add" if what == "add" and not alter else "no" if what == "subtract" else "") + {1: "#", -1: "b"}.get(alter, "") + str(value) for value, alter, what in plain
+            if str(value) not in re.findall(r"\d+", kind.get("text") or "")]          # MuseScore 写的 add4、2 里已经有这个数了，不再说一遍
     return _pretty(kind.get("text") or base) + (_pretty(f"({','.join(more)})") if more else "")
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 from choir_singer import harmonize
 from choir_singer.blank import HIGH, KINDS, make
 from choir_singer.document import Document, EditError, midi_of
-from choir_singer.marks import marks
+from choir_singer.marks import marks, place
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
 
@@ -97,6 +97,19 @@ class HarmonizeTest(unittest.TestCase):
         document.change(lambda d: harmonize.write(d, 0), document)                 # 都写了东西：另外加三个
         self.assertEqual([document.title(p) for p in range(4)], ["女高", "女低 2", "男高 2", "男低 2"])
         self.assertEqual([midi_of(n) for n in document.parts[4].iter("note") if n.find("pitch") is not None], old)
+
+    def test_the_marks_of_the_other_parts_stay_on_their_beats(self):
+        document = tune(["C5"] * 8, parts=KINDS["女高、女低、男高、男低和钢琴"], bars=2)
+        written = [((0, 0), 'wedge type="crescendo"'), ((0, 3), 'wedge type="stop"'), ((1, 2), "dynamics")]
+        for at, x in written:
+            item = ET.fromstring(f"<direction><direction-type><{x}/></direction-type></direction>")
+            if x == "dynamics":
+                ET.SubElement(item.find("direction-type/dynamics"), "p")
+            document.change(lambda d: place(d, 1, "1", at, item) and [], document)
+        before = [(x.text, x.start, x.end) for x in marks(document, 1)]
+        document.change(lambda d: harmonize.write(d, 0) and [], document)
+        self.assertEqual([(x.text, x.start, x.end) for x in marks(document, 1)], before)
+        self.assertEqual(len(before), 2)
 
     def test_long_notes(self):
         document = tune("C5 D5 E5 C5 G5 F5 E5 D5 C5 R R R".split(), bars=3)

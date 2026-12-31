@@ -6,10 +6,11 @@ from fractions import Fraction
 
 from .document import EditError, put, staff_of, voice_of
 from .i18n import Text
-from .marks import _remove, _scan, place
+from .marks import _in_order, _remove, _scan, make_room, place
 from .score import tempo_of
 
 KINDS = "dynamics", "wedge", "pedal", "octave", "words", "chord"            # 跟着小节走的记号
+LINES = {"wedge": "wedge", "pedal": "pedal", "octave": "octave-shift"}
 
 
 @dataclass
@@ -99,6 +100,8 @@ def paste_bars(document, row, first, clip):
     for k, mark, directions in _marks(document, block):  # 贴过来的也有这种记号，原来的就换掉
         if any(kind == mark.kind for _, kind, _ in clip.marks) or room == clip.beats:
             _remove(document, table[k][0], directions)
+    for k, kind in {(k, kind) for k, kind, _ in clip.marks if kind in LINES}:            # 从外面伸进来的线让开
+        make_room(document, *table[row + k], kind, (first, Fraction(0)), (last + 1, Fraction(0)))
     homes = []
     for lane in clip.lanes:
         p, staff = table[row + lane.row - clip.lanes[0].row]
@@ -127,6 +130,9 @@ def paste_bars(document, row, first, clip):
         p, staff = table[row + k]
         for i, (at, direction) in reversed(list(enumerate(directions))):
             place(document, p, staff, where(at, bool(i)), copy.deepcopy(direction))
+    for k, kind in {(k, kind) for k, kind, _ in clip.marks if kind in LINES}:
+        for m in range(first, last + 1):
+            _in_order(document, *table[row + k], m, LINES[kind])
     document._index()
     for p, staff in table[row:row + below + 1]:
         for m in range(first, last + 1):

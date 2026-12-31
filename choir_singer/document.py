@@ -8,6 +8,7 @@ import re
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from fractions import Fraction
 
@@ -1672,6 +1673,10 @@ class Document:
         change = event.notes[0].find("time-modification")
         ratio = Fraction(int(change.findtext("normal-notes")), int(change.findtext("actual-notes")))
         size = self._cells(p, m, beats * ratio)
+        with self._steady(p, m):
+            return self._resize_inside(name, change, ratio, size, value, dots)
+
+    def _resize_inside(self, name, change, ratio, size, value, dots):
         p, m, voice, event = self.event(name)
         group = self._tuplet_of(p, m, voice, event)
         if not group or any(ET.tostring(e.notes[0].find("time-modification")) != ET.tostring(change) for e in group if e.tuplet) or not all(
@@ -1734,7 +1739,24 @@ class Document:
                 return group
         return None
 
+    @contextmanager
+    def _steady(self, p, m):
+        """里面改这一小节的音；改完以后力度、线这些记号还在原来的拍子上。"""
+        from .marks import place, timed
+        now = lambda: [(beat, x) for bar, beat, _, x in timed(self.parts[p]) if bar == m]
+        before = now()
+        yield
+        times = {id(x): beat for beat, x in now()}
+        for beat, item in before:
+            if times.get(id(item), beat) != beat:
+                self.measure(p, m).remove(item)
+                place(self, p, item.findtext("staff") or "1", (m, beat), item)
+
     def _join_triplet(self, p, m, voice, event):
+        with self._steady(p, m):
+            return self._joined(p, m, voice, event)
+
+    def _joined(self, p, m, voice, event):
         found = self._tuplet_of(p, m, voice, event)
         total = Fraction(sum(e.length for e in found or ()), self.divisions(p, m))
         value, dots = next(((v, d) for d in (0, 1) for v, size in VALUES.items() if size * (2 - Fraction(1, 2 ** d)) == total), (None, 0))
@@ -2148,6 +2170,8 @@ class Document:
         p, at = self.place[name]
         if len(self.parts[p].findall("measure")) < 2:
             raise EditError(Text("只剩一个小节了"))
+        from .marks import drop_loose, loose
+        before = [[item for _, item in loose(self, q)] for q in range(len(self.parts))]
         for part in self.parts:
             measures = part.findall("measure")
             if at >= len(measures):
@@ -2167,6 +2191,8 @@ class Document:
             part.remove(old)
         self._renumber()
         self._index()
+        for q, known in enumerate(before):           # 线的两头挤到了同一个地方，就没有这条线了
+            drop_loose(self, q, known)
         measure = self.measure(p, min(at, len(self.parts[p].findall("measure")) - 1))
         return [n.get("id") for n in measure.findall("note")][:1]
 

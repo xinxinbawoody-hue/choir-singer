@@ -28,6 +28,9 @@ class ChordsTest(unittest.TestCase):
                 item.attrib.clear()
             self.assertEqual(text_of(chord), f"E♭{kind.replace('#', '♯').replace('b', '♭')}/G")
         self.assertEqual([text_of(parse(x)) for x in ("F#-7", "CM7", "bb", "n.c.", "G+", "A min7")], ["F♯m7", "Cmaj7", "B♭", "N.C.", "Gaug", "Am7"])
+        import xml.etree.ElementTree as ET
+        written = "<harmony><root><root-step>C</root-step></root><kind text='{}'>major</kind><degree><degree-value>{}</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree></harmony>"
+        self.assertEqual([text_of(ET.fromstring(written.format(*x))) for x in (("add4", 4), ("2", 2), ("", 9))], ["Cadd4", "C2", "Cadd9"])          # MuseScore 导出的
         for wrong in ("", "H7", "hello", "C/", "和弦"):
             self.assertIsNone(parse(wrong))
 
