@@ -480,15 +480,13 @@ class WindowTest(unittest.TestCase):
 
     def test_the_chosen_size_is_remembered(self):
         """自动挑好的大小，打开一次就记住：再打开这份谱子不用重新试几种。"""
-        app, staff = self.app, self.app.staff
+        staff = self.app.staff
         self.assertTrue(self.wait(lambda: staff.pages and not staff.busy, 30))
-        app.close_work()
         settings.put("fits", {})
-        app.load_score(EXAMPLE)
-        self.assertTrue(self.wait(lambda: app.score and app.staff.pages and not app.staff.busy, 30))
-        staff = app.staff
-        self.assertEqual(list(settings.get("fits").values()), [list(staff.fit)])
-        self.assertIn(staff._print_of(staff.look), settings.get("fits"))
+        staff.pages, staff.unfit = [], True          # 和刚打开的时候一样
+        staff.engrave()
+        self.assertTrue(self.wait(lambda: staff.pages and not staff.busy, 30))
+        self.assertEqual(settings.get("fits"), {staff._print_of(staff.look): list(staff.fit)})
 
     def test_keys_work_after_a_menu_closes(self):
         app = self.app
@@ -644,7 +642,7 @@ class WindowTest(unittest.TestCase):
         bar._press(2)
         bar.enable(False)
         bar._press(0)
-        self.app.update()
+        self.wait(lambda: done, 2)
         self.assertEqual((bar.get(), done), ("c", ["c"]))
 
     def press(self, panel, words):

@@ -335,15 +335,10 @@ def _room(top, margin):
     return count, min(max((top - start - 14.256 * (count - 1)) / 3.426, 0), 24)
 
 
-def _make_room(root, count):
+def _make_room(text, count):
     """给谱头留位置。Verovio 只能用字把第一页往下推，所以放几个占位置的字，画的时候再去掉。"""
-    before = next(i for i, x in enumerate(root) if x.tag == "part-list")
-    for k in range(count):
-        credit = ET.Element("credit", page="1")
-        ET.SubElement(credit, "credit-words", {
-            "default-x": "600", "default-y": str(1500 - 80 * k), "justify": "center", "valign": "top"}).text = "x"
-        root.insert(before, credit)
-    return root
+    room = "".join(f'<credit page="1"><credit-words default-x="600" default-y="{1500 - 80 * k}" justify="center" valign="top">x</credit-words></credit>' for k in reversed(range(count)))
+    return text.replace("<part-list", room + "<part-list", 1)
 
 
 def _open_lines(measures):
@@ -1000,6 +995,7 @@ def _work(asked, done):
     music = tools.registerMusicFontBase64(given(OWN / "Leland.otf"), (OWN / "leland_metadata.json").read_text("utf-8")) or "Leipzig"
     plain = [tools.registerTextFontBase64(given(edwin(bold, italic))) for bold in (False, True) for italic in (False, True)][0] or "Tinos"
     held = [None, {}]                       # 收起空谱表的时候：交给 Verovio 的谱子（还没有搬过），和照什么搬的
+    ready = []                               # 见 _prepared：[哪一份谱子, 要求, 谱头上的字, 整理好的文字, 字搬去了哪里]
     resting = []                             # 合成一条的休止，每条第一个休止符的编号
     whole_lines, loaded = [{}, ({}, {})], [None]          # 整份谱子的歌词和弧线挪了多少，画每一页的时候要用；Verovio 里现在是哪一份、照什么排的
     layouts = {}                             # 第几次排的 -> ([Page], {(页, 行): (Sheet, 里面第几行, 往下移多少)})
@@ -1040,7 +1036,7 @@ def _work(asked, done):
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
             svgAdditionalAttribute=["tie@startid", "tie@endid", "slur@startid", "slur@endid", "staff@n", "measure@n"], multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "guesses", "solfege", "joined", "hidden", "unseen", "courtesy", "clip", "fit")} | options)
-        if not tools.loadData(ET.tostring(xml, encoding="unicode")):
+        if not tools.loadData(xml if isinstance(xml, str) else ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
     def system(number, xml, look, layout, place, first, last):
@@ -1094,6 +1090,7 @@ def _work(asked, done):
             load_whole(xml, look, big, places)
             made = _drawn(look, big, stop)
         loaded[0] = None
+        ready.clear()
         return made and (*made, fit)
 
     def _drawn(look, big, stop):
@@ -1113,26 +1110,42 @@ def _work(asked, done):
 
     def load_whole(xml, look, big, places=None):
         """把整份谱子交给 Verovio。places 见 _folded。"""
-        root = xml.tree()
         options = dict(look[0])
-        _more_words(root, options)
+        front, text = _prepared(xml, options, places)
         margin = options["pageMarginTop"]
-        top, moved, lines = heading.staff_top(root, (margin / big / TOP, options["heading"]), look[4][1] * SCALE / 100, big), words_down(root), curves.read(root)
-        if options.get("clip"):
-            top = None
+        top = None if options.get("clip") else heading.staff_top(front, (margin / big / TOP, options["heading"]), look[4][1] * SCALE / 100, big)
         count, below = _room(top, margin) if top else (0, 0)
-        tidy(root)
-        if options.get("clip"):              # 只要几个小节
-            snippet.cut(root, options["clip"], excerpt)
+        load(_make_room(text, count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below,
+             condenseFirstPage=True, condense="auto" if options.get("hidden") else "none")
+        loaded[0] = id(xml), look
+
+    def _prepared(xml, options, places):
+        """整理好的谱子：(谱头上的字, 交给 Verovio 的文字)。和排多大没有关系，所以试几种大小的时候只做一次。"""
+        kind = xml, [options.get(name) for name in ("unseen", "courtesy", "guesses", "hints", "solfege", "clip", "hidden", "joined")]
+        if not ready or ready[0] is not kind[0] or ready[1] != kind[1]:
+            ready.clear()
+            root = xml.tree()
+            _more_words(root, options)
+            front = ET.Element(root.tag)
+            front.extend(copy.deepcopy(x) for x in root if x.tag != "part")
+            whole_lines[:] = words_down(root), curves.read(root)
+            tidy(root)
+            if options.get("clip"):          # 只要几个小节
+                snippet.cut(root, options["clip"], excerpt)
+            if options.get("hidden"):
+                _wrapped(root)
+                _first_line(root)
+                held[0] = copy.deepcopy(root)
+        elif places == ready[4]:
+            return ready[2:4]
+        else:                                # 字搬去别的地方了
+            front, root = ready[2], copy.deepcopy(held[0])
         if options.get("hidden"):
-            _wrapped(root)
-            _first_line(root)
-            held[:] = copy.deepcopy(root), places or {}
+            held[1] = places or {}
             _lend(root, places)
         resting[:] = longrests.join(root) if options.get("joined") else []
-        load(_make_room(root, count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below,
-             condenseFirstPage=True, condense="auto" if options.get("hidden") else "none")
-        whole_lines[:], loaded[0] = (moved, lines), (id(xml), look)
+        ready[:] = *kind, front, ET.tostring(root, encoding="unicode"), places
+        return ready[2:4]
 
     def _best(xml, look, stop):
         """试几种大小，挑排出来最匀称的：(大小, 五线谱之间多宽)，都是百分之几。"""
