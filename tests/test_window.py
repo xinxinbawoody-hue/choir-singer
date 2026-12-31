@@ -167,6 +167,27 @@ class WindowTest(unittest.TestCase):
             self.assertEqual([self.app.document.lyric(n)[0] for n in self.notes[:3]], wanted)
         self.app.staff.toggle_syllables()
 
+    def test_words_copied_elsewhere_are_lyrics(self):
+        """在别处复制了文字，点一个音按 Ctrl+V：写成歌词。后来又复制了音，贴的就是音。"""
+        staff, lyrics = self.app.staff, lambda: [self.app.document.lyric(n)[0] for n in self.notes[:3]]
+        self.put_back()
+        self.app.clip = []
+        self.app.clipboard_clear()
+        self.app.clipboard_append("春 风 吹")
+        staff.select([self.notes[0]])
+        staff.paste()
+        self.assertEqual(lyrics(), list("春风吹"))
+        staff.select([self.notes[1]])
+        staff.copy()
+        staff.select([self.notes[0]])
+        staff.paste()
+        self.assertEqual(self.app.document.lyric(staff.selected[0])[0], "风")
+        self.app.clipboard_clear()
+        self.app.clipboard_append("夏 天")
+        staff.select([self.notes[2]])
+        staff.paste()
+        self.assertEqual(self.app.document.lyric(self.notes[2])[0], "夏")
+
     def word_at(self, name):
         """这个音的歌词在画面上的哪里。"""
         staff = self.app.staff
@@ -781,6 +802,41 @@ class WindowTest(unittest.TestCase):
         app.staff.repeat()
         self.assertIn(t("请先点选一个音符或休止符"), app.status.cget("text"))
 
+    def test_a_menu_inside_a_menu(self):
+        """指着带箭头的一项，旁边打开下一层；移过去还开着，移到别的一项就收起，点了里面的就都收起。"""
+        from choir_singer import menus, popup
+        app, done = self.app, []
+        menu = popup.Popup(app)
+        self.addCleanup(lambda: popup.close(app))
+        menu.rows([("甲", "", lambda: done.append("甲")), ("乙", "", [("丙", "", lambda: done.append("丙")), ("丁", "", None)]), ("戊", "", [("己", "", None)])])
+        menu.show(app.winfo_rootx() + 50, app.winfo_rooty() + 60)
+        self.assertIsNone(menu.spots[2:] or None)            # 里面都点不了的，打不开
+        middle = lambda window, k: ((window.spots[k][0][0] + window.spots[k][0][2]) // 2, (window.spots[k][0][1] + window.spots[k][0][3]) // 2)
+        menu._point(1)
+        self.assertTrue(self.wait(lambda: menu.child))
+        inner = menu.child[1]
+        self.assertTrue(menu.inside(inner.board))
+        menu._point(None)
+        inner._arrived(menu, 1)
+        self.assertEqual((menu.lit, menu.child[1]), (1, inner))
+        menu._point(0)
+        self.assertTrue(self.wait(lambda: not menu.child))
+        self.assertFalse(inner.winfo_exists())
+        x, y = middle(menu, 1)
+        menu._release(SimpleNamespace(x=x, y=y))             # 不等，直接点开
+        inner = menu.child[1]
+        x, y = middle(inner, 0)
+        inner._release(SimpleNamespace(x=x, y=y))
+        self.assertEqual((done, app.popup), (["丙"], None))
+        for title, items in menus._contents(app):            # 真的菜单里，每个子菜单都画得出来
+            menu = popup.Popup(app)
+            menu.rows(items)
+            for k, spot in enumerate(menu.spots):
+                if isinstance(spot[1], list):
+                    menu._unfold(k)
+                    self.assertTrue(menu.child[1].spots, title)
+            popup.close(app)
+
     def test_tall_menus_are_folded(self):
         """窗口矮的时候，长菜单分成几栏，一项也不少，点的地方也对。"""
         from choir_singer import menus
@@ -913,7 +969,7 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(set(counted[False]), {6})
         self.assertEqual((counted[True][0], set(counted[True][1:])), (6, {5}))      # 第一行还是列出所有声部
         # 屏幕上收起来以前，在空着的那一行上点右键，可以只收起空着的；有音的行没有这一项
-        labels = lambda name: (staff.select([name]), [x[0] for x in menus.beside(app) if x])[1]
+        labels = lambda name: (staff.select([name]), [y[0] for x in menus.beside(app) if x for y in (x[2] if isinstance(x[2], list) else [x])])[1]
         rest, sung = (next(n.get("id") for n in part.iter("note")) for part in app.document.parts[:2])
         self.assertIn("只收起空着的谱表", labels(rest))
         self.assertNotIn("只收起空着的谱表", labels(sung))

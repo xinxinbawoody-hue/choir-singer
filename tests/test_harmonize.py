@@ -44,7 +44,7 @@ class HarmonizeTest(unittest.TestCase):
     def check(self, document):
         """音域对，不交叉，声部之间没有平行五度、八度。"""
         parts = lines(document)
-        for line, (low, high) in zip(parts[1:], harmonize.RANGES):
+        for line, (low, high) in zip(parts[1:], harmonize.RANGES[1:]):
             self.assertTrue(all(low <= x.midi <= high for x in line))
         self.assertEqual(len({tuple((x.at, x.end) for x in line) for line in parts}), 1)
         for now in zip(*parts):
@@ -116,6 +116,33 @@ class HarmonizeTest(unittest.TestCase):
             events = document.events(document.measure(p, 0), "1")
             self.assertEqual([(e.rest, bool(e.tuplet)) for e in events], [(False, True), (True, True), (True, True)] + [(False, False)] * 3)
             self.assertEqual(sum(e.length for e in events), 4 * document.divisions(p, 0))
+
+    def test_the_melody_in_any_voice(self):
+        for lead, names in enumerate(("C5 D5 E5 F5 G5 E5 D5 C5", "G4 A4 G4 F4 E4 F4 D4 C4", "E4 F4 E4 D4 C4 D4 E4 C4", "C3 D3 E3 F3 G3 G3 F3 C3")):
+            document = tune(["C4"], parts=KINDS["女高、女低、男高、男低和钢琴"], bars=2)
+            first = document.parts[0].find("measure/note").get("id")
+            document.change(lambda d: d.set_length(first, "quarter") and [], document)
+            document.change(lambda d: d.delete([first]), document)
+            name = document.parts[lead].find("measure/note").get("id")
+            document.change(lambda d: _write(d, names.split(), "quarter", name), document)
+            before = [x.midi for x in harmonize.melody(document, lead)[0]]
+            document.change(lambda d: harmonize.write(d, lead), document)
+            self.assertEqual([document.title(p) for p in range(len(document.parts))], ["女高", "女低", "男高", "男低", "钢琴"])
+            self.assertEqual([x.midi for x in lines(document)[lead]], before)
+            self.assertEqual({len(x) for x in lines(document)}, {8})
+            for now in zip(*lines(document)):
+                self.assertEqual([x.midi for x in now], sorted((x.midi for x in now), reverse=True))
+
+    def test_guesses_where_nothing_is_written(self):
+        """只在开头写了几个和弦：后面隔得远的地方要猜，不能一个和弦拖到底。"""
+        document = tune("C5 E5 G5 E5".split() + "D5 G5 B4 D5".split() * 6 + "C5 C5 C5 C5".split(), bars=8)
+        document.change(lambda d: harmonize.place(d, 0, "1", (0, 0), harmonize.parse("C")) is None or [], document)
+        document.change(lambda d: harmonize.write(d, 0), document)
+        self.assertEqual(chords(document)[0], "C")
+        self.assertIn("G", " ".join(chords(document)[1:]))
+        self.assertEqual({x.midi % 12 for x in lines(document)[3][4:16]}, {0})          # 前四小节照着写的
+        document.change(lambda d: harmonize.write(d, 0, again=True) and [], document)
+        self.assertNotEqual(chords(document)[1], "C")
 
     def test_nothing_to_do(self):
         document = Document(make([("女高", HIGH)], bars=2))

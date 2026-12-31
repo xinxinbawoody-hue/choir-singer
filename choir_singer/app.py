@@ -21,7 +21,7 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, guess, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
+from . import (about, accompany, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, guess, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
                sendout, session, settings, showing, spacing, teams, video, voices, vowel, webpage)
 from .choice import Choice
 from .cache import Cache
@@ -81,7 +81,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.work = self.works[0]            # 正在看的是哪一份；self.score、self.rows 这些说的都是它，见下面的 _of_work
         self.waiting, self.loading = [], False       # 等着打开的文件 [(位置, 备份)]；是不是正在读一份
         self.linked = False                  # 别的软件能不能请这个窗口打开谱子
-        self.popup, self.tabs, self.clip = None, None, []            # clip：复制的音，可以贴到别的谱子里
+        self.popup, self.tabs, self.clip, self.clip_words = None, None, [], ""        # clip：复制的音，可以贴到别的谱子里；clip_words：那时候剪贴板里的文字
         self.engraver, self.staff_zoom = Engraver(), None
         self.paper = paper.saved()
         self.fonts, self.speed = fonts.saved(), SpeedLog()
@@ -932,12 +932,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             short.append(t("{count} 个词的读音是猜的", count=len(self.unknown)))
         count = len(guess.of_score(self.score))
         if count:
-            texts.append(t("有 {count} 个音没写歌词，唱的是猜的：接着唱 doo，或者借同样节奏的声部的词，在谱子上是斜着的小字。写上歌词就用你写的；全部不要，点“歌词 → 没写歌词的音自动猜”", count=count))
+            texts.append(t("有 {count} 个音没写歌词，唱的是猜的：接着唱 doo，或者借同样节奏的声部的词，在谱子上是斜着的小字。写上歌词就用你写的；全部不要，点“歌词 → 自动猜空着的歌词”", count=count))
             short.append(t("{count} 个音的歌词是猜的", count=count))
         same, near = teams.together(self.rows)
         if same or near:
             texts.append((t("同一批人，分开时平分：{names}。", names=same) if same else "") + (t("只印一行时一起唱：{names}。", names=near) if near else "")
-                         + t("不对的话，在“工具 → 分开又合起来的声部”里改"))
+                         + t("不对的话，在“工具 → 人数怎么分”里改"))
             short.append(t("有声部分开又合起来"))
         self.notice = texts
         self.hint.configure(text="▸  " + " · ".join(short) if short else "")
@@ -2132,7 +2132,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.exported(names, t("一共 {count} 页", count=len(pages)))
 
     def harmonize(self):
-        """从旋律写出女低、男高、男低，得到四部合唱的草稿。"""
+        """从旋律写出另外三个声部，得到四部合唱的草稿。"""
         if not self.score or self.blocked:
             return
         self.staff.close_entry()
@@ -2146,8 +2146,26 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         low = harmonize.too_low(self.document, chosen[0])
         if self.edit(lambda d: harmonize.write(d, *chosen), quick=False) is None:
             return
-        self.tell(t("女低、男高、男低写好了，是一份草稿，可以接着改；按 Ctrl+Z 撤回")
+        self.tell(t("另外三个声部写好了，是一份草稿，可以接着改；按 Ctrl+Z 撤回")
                   + (t("。旋律有点低，下面的声部挤在一起：把旋律移高几个音再配，会好听一些") if low else ""))
+
+    def accompany(self):
+        """照着和弦写一份简易的钢琴伴奏。"""
+        if not self.score or self.blocked:
+            return
+        self.staff.close_entry()
+        self._settle()
+        chosen, guessed = accompany.ask(self), []
+        if not chosen:
+            return
+
+        def write(document):
+            names, guess = accompany.write(document, *chosen)
+            guessed.append(guess)
+            return names
+        if self.edit(write, quick=False) is None:
+            return
+        self.tell(t("伴奏写好了，和弦是从旋律猜的，写在谱子最上面。觉得不对就改和弦，撤回再写一次") if guessed[-1] else t("伴奏照着谱子上的和弦写好了，按 Ctrl+Z 撤回"))
 
     def reduce(self):
         """把合唱并成一个钢琴声部，加在最下面，排练的时候弹。"""

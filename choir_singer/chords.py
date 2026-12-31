@@ -4,6 +4,7 @@ from fractions import Fraction
 
 import numpy as np
 
+from . import harmonize
 from .document import SEMITONES, STEPS, EditError
 from .form import Form
 from .harmony import parse, text_of
@@ -33,13 +34,7 @@ def _clear(document, at, p, staff):
 
 def clear(document):
     """去掉谱子上所有的和弦。"""
-    count = 0
-    for part in document.parts:
-        for measure in part.findall("measure"):
-            for item in measure.findall("harmony"):
-                measure.remove(item)
-                count += 1
-    if not count:
+    if not harmonize.forget(document):
         raise EditError(Text("谱子上没有和弦记号"))
     return []
 
@@ -92,6 +87,9 @@ def guess(document):
         if midi is not None:
             bass[i, midi % 12] = 1
     fit = 2.2 * share @ INSIDE.T + .55 * bass @ ROOT.T + .15 * bass @ THIRD.T + .25 * (share @ THIRD.T > .02) + .2 * (share @ ROOT.T > .02) - COST
+    for i, (_, _, (m, _), _) in enumerate(spots):            # 和弦里有调外的音，要更像才算
+        key = document.key(0, m)
+        fit[i] -= .12 * (INSIDE @ np.isin(np.arange(12), [(SEMITONES[s] + key.get(s, 0)) % 12 for s in STEPS], invert=True))
     fit[whole < .3] = 0
     best, back = fit[0].copy(), []
     for i in range(1, len(spots)):           # 换和弦有代价：经过音、倚音不会每一拍都换出一个新和弦来
@@ -121,10 +119,16 @@ def write_all(document):
     found = guess(document)
     if not found:
         raise EditError(Text("谱子里还没有音，听不出和弦"))
-    for part in document.parts:
-        for measure in part.findall("measure"):
-            for item in measure.findall("harmony"):
-                measure.remove(item)
+    harmonize.forget(document)
+    if _thin(document):                      # 只有一条旋律：听不出和弦，按常见的进行来配
+        sounds, begins = harmonize.tunes(document)
+        last = None
+        for span in harmonize.harmony(document, sounds, begins):
+            begin, (root, kind, _) = begins[span.bar], span.chord
+            if span.chord != last and any(x.at < begin + span.end and x.end > begin + span.start for x in sounds):
+                place(document, 0, "1", (span.bar, span.start), parse(root[0] + {1: "#", -1: "b"}.get(root[1], "") + kind))
+                last = span.chord
+        return []
     for at, root, kind, bass in found:
         key = document.key(0, at[0])
         up = not any(alter < 0 for alter in key.values())
@@ -134,6 +138,19 @@ def write_all(document):
         name = spelled(root)
         place(document, 0, "1", at, parse(name + kind + (f"/{_under(name, root, bass, kind) or spelled(bass)}" if bass != root else "")))
     return []
+
+
+def _thin(document):
+    """谱子里多半只有一两个不同的音一起响。"""
+    notes = [x for p in range(len(document.parts)) for x in _notes(document, p)[0]]
+    begins = sorted({x[0] for x in notes})
+    many, sounding, notes = [], [], sorted(notes, key=lambda x: x[0], reverse=True)
+    for at in begins:
+        sounding = [x for x in sounding if x[1] > at]
+        while notes and notes[-1][0] <= at:
+            sounding.append(notes.pop())
+        many.append(len({x[2] % 12 for x in sounding}))
+    return float(np.median(many)) < 2.5
 
 
 def _under(name, root, bass, kind):
