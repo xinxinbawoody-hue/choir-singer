@@ -932,12 +932,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             short.append(t("{count} 个词的读音是猜的", count=len(self.unknown)))
         count = len(guess.of_score(self.score))
         if count:
-            texts.append(t("有 {count} 个音没写歌词，唱的是猜的：接着唱 doo，或者借同样节奏的声部的词，在谱子上是斜着的小字。写上歌词就用你写的；全部不要，点“歌词 → 没写歌词的音自动猜”", count=count))
+            texts.append(t("有 {count} 个音没写歌词，唱的是猜的：接着唱 doo，或者借同样节奏的声部的词，在谱子上是斜着的小字。写上歌词就用你写的；全部不要，点“歌词 → 自动猜空着的歌词”", count=count))
             short.append(t("{count} 个音的歌词是猜的", count=count))
         same, near = teams.together(self.rows)
         if same or near:
             texts.append((t("同一批人，分开时平分：{names}。", names=same) if same else "") + (t("只印一行时一起唱：{names}。", names=near) if near else "")
-                         + t("不对的话，在“工具 → 分开又合起来的声部”里改"))
+                         + t("不对的话，在“工具 → 人数怎么分”里改"))
             short.append(t("有声部分开又合起来"))
         self.notice = texts
         self.hint.configure(text="▸  " + " · ".join(short) if short else "")

@@ -9,8 +9,8 @@ import numpy as np
 import skia
 
 from .drawing import MUSIC, _face, _image, _rgb
-from .popup import Sheet
-from .system import Picture, density, veil
+from .popup import Sheet, hint
+from .system import Picture, density
 from .theme import ACCENT, CARD, EDGE, FONT, INK, QUIET, SOFT, shade
 
 WIDE, EDGES, GAP = 236, 9, 4                 # 面板多宽，两边留多少，按钮之间空多少
@@ -162,26 +162,7 @@ class Palette(Sheet):
 
     def _explain(self, k):
         self.waiting, (name, tip) = None, self.tips[k]
-        px = lambda n: round(n * self.s)
-        box = self.hint = tk.Toplevel(self, background=shade(CARD), highlightthickness=1, highlightbackground=shade(EDGE))
-        box.withdraw()
-        box.overrideredirect(True)
-        box.transient(self.winfo_toplevel())
-        words = tk.Frame(box, background=shade(CARD))
-        words.pack(padx=px(9), pady=px(6))
-        for text, size, ink in (name, 12, INK), (tip, 11, SOFT):
-            if text:
-                tk.Label(words, text=text, font=(FONT, -px(size)), foreground=shade(ink), background=shade(CARD), justify="left", wraplength=px(230), borderwidth=0).pack(anchor="w", pady=1)
-        box.update_idletasks()
-        spot, left, top = self.spots[k][0], self.board.winfo_rootx(), self.board.winfo_rooty()
-        wide = box.winfo_reqwidth()
-        x = left - wide - px(8)              # 放在面板旁边，不挡住别的按钮
-        if x < self.winfo_vrootx():
-            x = left + self.board.winfo_width() + px(8)
-        box.geometry(f"+{x}+{top + spot[1]}")
-        veil(box)
-        box.deiconify()
-        box.lift()
+        self.hint = hint(self, ((name, 12, INK), (tip, 11, SOFT)), self.spots[k][0][1])         # 放在面板旁边，不挡住别的按钮
 
     def _release(self, event):
         self._quiet()

@@ -13,19 +13,19 @@ SHOWN = 9                                    # 一次列出几个
 PANEL = ("渐强  ＜", "渐弱  ＞", "加踏板线", "高八度 8va", "低八度 8vb", "渐慢 rit.", "渐快 accel.", "回原速 a tempo", "摇摆 Swing", "一个人唱 Solo", "大家一起唱 Tutti", "断音", "重音", "换气", "延长记号", "琶音（和弦）", "滑音", "念白 ×",
          "短倚音", "长倚音", "颤音", "上波音", "下波音", "回音")
 # 别的叫法
-ALSO = {"把选中的小节复制成图片": "截图 剪贴板 screenshot image capture picture",
+ALSO = {"复制成图片": "截图 剪贴板 screenshot image capture picture",
         "念白 ×": "说话 朗诵 speak spoken rap x notehead",
         "一个人唱 Solo": "独唱 领唱", "大家一起唱 Tutti": "合唱 齐唱 all",
-        "符尾连起来或断开": "beam join break 符杠", "提醒升降号（上一小节变过的音加括号）": "courtesy cautionary accidental 还原",
-        "只看几个声部…": "隐藏声部 藏起来 hide instruments parts visible","音符下面写唱名（do re mi）": "solfege solfa 视唱 首调 movable",
-        "收起空着的谱表": "隐藏谱面 空行 hide empty staves", "没写歌词的音自动猜（doo，或者借别的声部的词）": "补歌词 缺歌词 guess missing lyrics borrow",
+        "符尾连起来或断开": "beam join break 符杠", "提醒升降号": "courtesy cautionary accidental 还原",
+        "只看几个声部…": "隐藏声部 藏起来 hide instruments parts visible","唱名（do re mi）": "solfege solfa 视唱 首调 movable",
+        "收起空着的谱表": "隐藏谱面 空行 hide empty staves", "自动猜空着的歌词": "补歌词 缺歌词 guess missing lyrics borrow",
         "改读音…": "发音 念错 唱错 字母 pronunciation sound spell",
         "滑音": "glissando gliss portamento", "断音": "staccato", "重音": "accent", "延长记号": "fermata", "渐强  ＜": "crescendo hairpin", "渐弱  ＞": "diminuendo decrescendo hairpin",
         "颤音": "trill", "琶音（和弦）": "arpeggio",
-        "整首移调（移高或移低）…": "transpose 升调 降调 变调", "分开又合起来的声部（人数怎么分）…": "divisi", "抽出声部，做成分谱…": "extract part 分谱", "移高或移低一个音程…": "transpose 八度 octave",
-        "音频": "wav mp3 flac 保存音频 混音 音轨", "MIDI（全部声部）": "DAW 编曲软件", "MusicXML": "打谱软件 finale sibelius dorico", "打印…": "print pdf 打印机", "五线谱图片": "png 图片 picture", "简谱图片": "png jianpu", "简谱 PDF": "jianpu", "练习网页": "html 浏览器 web 打分", "放大": "zoom", "缩小": "zoom", "自动配和声（从旋律写成四部）…": "satb harmonize 女高 女低 和声", "自动写钢琴伴奏（照着和弦）…": "piano accompaniment 伴奏 编配", "粘贴歌词（先在别处复制好文字）": "lyrics paste 复制 文字", "加一行钢琴缩谱（排练时弹）": "reduction",
-        "反复、结尾和 D.C.…": "repeat volta coda segno 房子", "三连音（分成三个，或合回一个）": "tuplet triplet 连音", "合唱排练和跟唱打分…": "practice 练习 karaoke 录音 mic sing along score 音准",
-        "外观": "dark 深色 黑色 theme", "弱起和不完全小节…": "pickup anacrusis", "插入几个小节…": "insert bar measure", "在后面加一个小节": "add bar measure", "声部（改名、加、删、换顺序）…": "part instrument staff 乐器"}
+        "整首移调…": "transpose 升调 降调 变调", "人数怎么分…": "divisi", "抽出声部，做成分谱…": "extract part 分谱", "移高或移低…": "transpose 八度 octave",
+        "音频": "wav mp3 flac 保存音频 混音 音轨", "MIDI（全部声部）": "DAW 编曲软件", "MusicXML": "打谱软件 finale sibelius dorico", "打印…": "print pdf 打印机", "五线谱图片": "png 图片 picture", "简谱图片": "png jianpu", "简谱 PDF": "jianpu", "练习网页": "html 浏览器 web 打分", "放大": "zoom", "缩小": "zoom", "自动配和声…": "satb harmonize 女高 女低 和声", "自动写钢琴伴奏…": "piano accompaniment 伴奏 编配", "粘贴歌词": "lyrics paste 复制 文字", "加一行钢琴缩谱": "reduction",
+        "反复、结尾和 D.C.…": "repeat volta coda segno 房子", "三连音": "tuplet triplet 连音", "合唱排练和跟唱打分…": "practice 练习 karaoke 录音 mic sing along score 音准",
+        "外观": "dark 深色 黑色 theme", "弱起和不完全小节…": "pickup anacrusis", "插入几个小节…": "insert bar measure", "在后面加一个小节": "add bar measure", "声部…": "part instrument staff 乐器"}
 
 
 def _plain(words):
@@ -36,16 +36,21 @@ def everything(app):
     """[(在哪里, 叫什么, 快捷键, 做什么或者 None, 用来找的字)]。"""
     found, names = [], {english: chinese for chinese, english in ENGLISH.items()}
     other = lambda words: f"{words} {ENGLISH.get(words, '')} {names.get(words, '')} {ALSO.get(words, '') or ALSO.get(names.get(words), '')}"
-    for title, items in menus._contents(app):
-        group = title
+    def look(items, places):
+        """places 是在哪几层里：菜单、子菜单、小标题。"""
+        group = ()
         for item in items:
             if isinstance(item, str):
-                group = item
+                group = item,
             elif item is None:
-                group = title
+                group = ()
+            elif isinstance(item[2], list):
+                look(item[2], (*places, item[0]))
             elif item[0]:
-                words = item[0].removeprefix("✓")
-                found.append((title if group == title else f"{title} · {group}", words, item[1], item[2], _plain(other(words)) + _plain(other(group))))
+                words, where = item[0].removeprefix("✓"), (*places, *group)
+                found.append((" · ".join(where), words, item[1], item[2], _plain(" ".join(map(other, (words, *where[1:], *item[3:]))))))
+    for title, items in menus._contents(app):
+        look(items, (title,))
     if app.score:
         for group, items in menus.exports(app):
             for words, about, key, action in items:

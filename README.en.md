@@ -43,8 +43,8 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - `Shift` + click selects a range and `Ctrl` + click adds or removes one note. `Shift` + click on another staff selects the passage on every staff in between. `Ctrl` + `C`, `X`, `V` copy, cut and paste, with ties and slurs. `Shift` + `S` adds staccato.
 - Click a lyric to change it, or double-click a note to write one. Space goes to the next note, `-` continues the word on the next note and `_` at the end adds an extender line. The down arrow goes to the next verse.
 - Paste a whole passage of lyrics on a note and it is spread over the following notes, one syllable each. English words are split into syllables by themselves (`evening` becomes `eve-ning`; a tick in the Lyrics menu turns this off), and words you hyphenated stay as they are; more hyphens hold a syllable longer (`ah--`).
-- Notes without lyrics are guessed: they join in when another part sings doo, and borrow the words of a part with the same rhythm. Guessed words are small and slanted; they are only sung, the score is unchanged. Write your own to replace them, switch them off with Lyrics → Guess words for notes without lyrics, or keep them with Write the guessed words into the score.
-- Lyrics → Copy all lyrics as text writes the words out line by line, once for parts that sing the same. When changing the tempo you can also click a button along with the beat in your head.
+- Notes without lyrics are guessed: they join in when another part sings doo, and borrow the words of a part with the same rhythm. Guessed words are small and slanted; they are only sung, the score is unchanged. Write your own to replace them, switch them off with Lyrics → Guess missing lyrics, or keep them with Write the guessed words into the score.
+- Lyrics → Copy all lyrics writes the words out line by line, once for parts that sing the same. When changing the tempo you can also click a button along with the beat in your head.
 - Lyrics move away from stems by themselves. Drag a word up or down to move the whole line; select a few notes first to move only theirs. To add punctuation, click a word and type it.
 - Same words in several parts: copy the notes that have them, select the other staves and press `Ctrl` + `Shift` + `V` to paste only the lyrics.
 - If a word is sung with the wrong sound, right-click its note and choose Change pronunciation…; it shows how the word is sung now and can spell out letters (L and A on two notes are spelled out by themselves). You can also add an equals sign and the right one: a word that sounds the same (`read=red`), or pinyin for a Chinese character (`地=de`). The score does not show that part.
@@ -54,33 +54,33 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - `Ctrl` + `Z` undoes and `Ctrl` + `Y` redoes. `Ctrl` + `S` saves a project file (`.choir`) with the score and the mix. Unsaved changes are backed up automatically.
 - To print one part, choose Tools → Extract parts into a new score. The new score opens in its own tab with tempo and rehearsal marks; export it as a PDF. With a single staff, bars of rest in a row become one multi-bar rest in the PDF or picture.
 - Tools → Check the score lists notes outside a voice's usual range, phrases with no place to breathe, missing lyrics and bars of the wrong length; click one to go there. `Ctrl` + `G` jumps to a bar.
-- Click text on the score, such as dolce, to change or remove it. To add text, click a note and choose Notes → Add text (`Ctrl` + `T`), or use Marks. The singers follow rit., cresc., Andante and the like.
-- For practice, turn on the metronome next to the play buttons, choose Play → Count in one bar before playing, or slow playback down to 50–90% at the same pitch. None of this changes exported audio.
+- Click text on the score, such as dolce, to change or remove it. To add text, click a note and choose Notes → Text (`Ctrl` + `T`), or use Marks. The singers follow rit., cresc., Andante and the like.
+- For practice, turn on the metronome next to the play buttons, choose Play → Before playing → Count in one bar before playing, or slow playback down to 50–90% at the same pitch. None of this changes exported audio.
 - File → Print opens the score in your PDF viewer, where you choose the printer.
 - `Ctrl` + `P` exports a PDF that looks like the pages in the window. Export also has MusicXML for MuseScore, Sibelius, Dorico and other notation programs (choose `.mxl` for a much smaller file), and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
 
 - Parts can be added, removed, renamed and reordered (Score → Parts). Clefs can change at any bar. `V` switches to the second voice on the same staff.
 - Tuplets of other sizes are under Marks → Tuplets. The Notes menu transposes a selection by an interval and respells accidentals (`J`); `R` repeats the selection. The Score menu inserts bars, changes barlines and starts new pages.
 - `Ctrl` + `K` writes chord symbols such as C or Am7, and the app can also guess them from the notes. `Ctrl` + `F` finds and replaces lyrics.
-- Tools → Add a piano reduction (for rehearsals) puts all voices on two piano staves for rehearsal.
+- Tools → Add a piano reduction puts all voices on two piano staves for rehearsal.
 - Swing: click Swing in Marks. From there eighth notes are played long-short until Straight. Voices, piano and metronome swing together; beats with triplets or sixteenths stay as written.
 - With a MIDI keyboard, turn on Notes → Enter notes with a MIDI keyboard, choose a length and a rest, then play. Keys held together make a chord.
 - Paste at double or half length: in the Edit menu. Moving notes by an interval can also keep the original notes, for example to add parallel thirds.
 - Octave lines (8va, 8vb) are in Marks: select some notes, then click. The sound stays the same with far fewer ledger lines.
 - Slides: select a note and click Slide in Marks. A line is drawn to the next note and the voices glide up or down to it (on the piano it is drawn only).
-- Backing parts: select a passage and choose Lyrics → Write ooh, ah, mm… to sing it on one breath, again in every bar, or again on every note. `mm` is hummed with closed lips.
-- Tools → Add breath marks to long phrases puts them after punctuation and long notes, and the voices really breathe there. `Ctrl` + `A` selects the whole score.
+- Backing parts: select a passage and choose Lyrics → Fill in ooh, ah, mm… to sing it on one breath, again in every bar, or again on every note. `mm` is hummed with closed lips.
+- Tools → Add breath marks puts them after punctuation and long notes, and the voices really breathe there. `Ctrl` + `A` selects the whole score.
 - Right-click the score for the most used commands on that note, bar or mark.
 - Can't find a command? Press `Ctrl` + `Shift` + `F`, type a few letters and press Enter.
 - Score → Page setup can leave empty staves out of PDFs and pictures.
-- Write the dynamics once: select the passage, then Notes → Copy these dynamics to the other voices.
+- Write the dynamics once: select the passage, then Notes → Copy dynamics to other parts.
 - The transpose window works out the key that is easiest for all voices to reach.
-- Sight-singing: View → Show solfège under the notes writes movable-do syllables under every voice, in PDFs too.
+- Sight-singing: View → Also show → Solfège writes movable-do syllables under every voice, in PDFs too.
 - When a score has many parts, View → Show only some parts puts the others away; Rehearse & score can show only
 - In scores that also have SA or TB staves, staves that are empty for a whole line are hidden; View → Hide empty staves switches this. To hide a part in the whole score, right-click one of its notes; View → Show only some parts brings it back.
   your part and the piano. The parts put away are still sung and exported.
-- View → Courtesy accidentals writes a bracketed reminder where a note changed in the bar before goes back.
-  Notes → Join or break the beam groups the selected eighth notes; again to separate them.
+- View → Also show → Courtesy accidentals writes a bracketed reminder where a note changed in the bar before goes back.
+  Notes → Change notes → Join or break the beam groups the selected eighth notes; again to separate them.
 - Where the score says Solo one singer sings; at Tutti (or All) everybody joins again. Select some notes and
   choose Marks → One singer: Solo to add it. Set the number of singers of a part to 1 to hear a single voice.
 - Spoken words: select notes and choose Marks → Spoken ×. Notes with × heads are spoken, not sung, also in
@@ -88,11 +88,11 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Select some bars, right-click and choose “Copy the selected bars as a picture” to paste them into a chat
   or a document. Only the selected parts are shown.
 - Tools → Compare with another version lists the bars whose notes, words or dynamics changed. Click one to go there.
-- Write chords on one staff, then choose Tools → Split chords across parts; the highest notes go to the top staff.
+- Write chords on one staff, then choose Tools → Chord → Split chords across parts; the highest notes go to the top staff.
 - Tools → Harmonize a melody writes the other three parts around a melody in any voice, either with the same words or as long held notes. Chord symbols on the score are followed; without them the chords are guessed from the melody. The result is a draft to edit.
 - Tools → Write a piano accompaniment fills the empty piano bars from the chords, as a ballad, broken chords or block chords.
 
-Changes are played at once with a simple sound. A second or two after you stop writing, the piano and the voices (once downloaded) are rendered in the background, starting where you are writing, and each finished phrase replaces the simple sound. You can turn this off in the Play menu. You can also play and go on editing while **Sing** is working; what you changed is sung last. Lyric size, the space between words, verses, notes and staves are set in View → Spacing and Lyric Size. Click the title to choose its font, the font of the credits, and whether “Words”, “Music” and “Arr.” are written in Chinese, in English or not at all.
+Changes are played at once with a simple sound. A second or two after you stop writing, the piano and the voices (once downloaded) are rendered in the background, starting where you are writing, and each finished phrase replaces the simple sound. You can turn this off in the Play menu. You can also play and go on editing while **Sing** is working; what you changed is sung last. Lyric size, the space between words, verses, notes and staves are set in Score → Spacing and text size. Click the title to choose its font, the font of the credits, and whether “Words”, “Music” and “Arr.” are written in Chinese, in English or not at all.
 
 ## Rehearsing
 
@@ -106,15 +106,15 @@ Changes are played at once with a simple sound. A second or two after you stop w
   use it; use Chrome or Edge on a computer then.
 - **Practice video** (Export): an MP4 in which the score follows the singing. The first time, FFmpeg is downloaded from PyPI (about 39 MB on Windows, 23 MB on a Mac).
 - **Numbers** at the top of the window shows the voices in numbered notation (jianpu) and follows playback. Export → Numbers PDF or Numbers pictures saves it. Curves can be dragged (double-click puts one back) without changing the staff notation. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores.
-- View → Pronunciation under the lyrics writes pinyin under Chinese and IPA under English and Latin.
+- View → Also show → How words are said writes pinyin under Chinese and IPA under English and Latin.
 - `F8` lays the pages side by side and turns them like a book.
 
 ## Mixing
 
 - Every part has volume, mute, solo and a number of singers. The number only changes the loudness, so nothing has to be sung again.
-- When a part divides into several staves and joins again later, the same people sing it throughout: Tenor 1 keeps its total while it is spread over several staves, and when only one tenor staff is left, all the tenors sing it. This is recognised when a score is opened; Tools → Parts that divide and join lets you choose which staves share their people.
+- When a part divides into several staves and joins again later, the same people sing it throughout: Tenor 1 keeps its total while it is spread over several staves, and when only one tenor staff is left, all the tenors sing it. This is recognised when a score is opened; Tools → Divide the singers lets you choose which staves share their people.
 - Scores with several parts on one staff (SA on one, TB on the other) can be sung as they are: the upper note goes to S, the lower one to A, a single note is sung by both, and a part with a rest stays silent. If the score also has Soprano and Alto staves, the same singers go on when the music moves to the SA staff, with the same head-count and voice. The app goes by the part's name, such as SA, S/A, TB or Tenor 1/2.
-- To see more of the score, click “Hide bottom bar” in the lower right corner (or press `F9`); click it again to bring the bar back. The View menu can also hide just the quality row or the hint line. Meanwhile Space still plays, and Sing is in the Play menu.
+- To see more of the score, click “Hide bottom bar” in the lower right corner (or press `F9`); click it again to bring the bar back. View → Window layout can also hide just the quality row or the hint line. Meanwhile Space still plays, and Sing is in the Play menu.
 - Light or dark: choose Light, Dark or Same as the system in the View menu. At first it follows your computer.
 - The curve under each part is its loudness: click to add a point, drag it, right-click to delete it.
 - The piano follows the pedal marks in the score. **Pedal** turns it on or off; without marks it changes with the harmony and lifts early in busy passages. This automatic pedal is drawn under the piano as a coloured dashed line; it is not written into the score or the PDF. Click a dashed line and drag its dots, or press `Delete`, and the pedal is written in the score for you to edit. If the score has its own pedal marks, you can still choose Automatic under **…**. To write pedal yourself, select piano notes and use Marks → Add pedal line. **Human** adds the rise and fall of a real player without changing the score. The **…** beside it opens Piano options: rise and fall, contrast between sections, which hand stands out, timing, how long the pedal is held, and reverb. You can switch back and forth while the music plays. You can load your own SF2 piano sound.
