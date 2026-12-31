@@ -79,6 +79,12 @@ def of_score(score, latin):
     return found
 
 
+def only_hint(words):
+    """画出来的这几个字是不是发音提示。猜的歌词不算：它写在歌词的位置上，点得到，也能改。"""
+    words = "".join(words.itertext()).strip()
+    return words.startswith(SIGN) and not words.startswith(SIGN * 2)
+
+
 def put_guesses(root, found):
     """猜的歌词写在第一行歌词的位置上：前面两个看不见的字，画的时候就小一点、斜一点，看得出不是谱上写的。"""
     chord = None                             # 和弦里的歌词写在第一个音上
