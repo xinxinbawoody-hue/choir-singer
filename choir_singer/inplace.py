@@ -3,18 +3,19 @@
 鼠标指着，字后面有浅蓝色的底；点一下选中；双击就在原来的地方改，回车确定，Esc 不改。
 """
 import tkinter as tk
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field as part
 from tkinter import font as tkfont
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 from . import chords, fonts, heading
-from .drawing import width_of
+from .drawing import picture_of, width_of
 from .harmony import parse, text_of
 from .i18n import t
 from .marks import set_rehearsal, set_words
 from .system import Picture, density
-from .theme import ACCENT, CARD, INK, NOTES, ON_ACCENT, blend, shade
+from .theme import ACCENT, CARD, NOTES, blend, shade
 
 WRITTEN = "words", "chord", "rehearsal"
 
@@ -23,11 +24,49 @@ WRITTEN = "words", "chord", "rehearsal"
 class Spot:
     kind: str                                # heading、label、words、chord 或 rehearsal
     key: tuple                               # 是哪一个：重新排过以后，照它再找出来
-    box: tuple = field(compare=False)        # 画布上的 左、上、右、下
-    text: str = field(compare=False)         # 能改的字
-    size: float = field(compare=False)
-    side: str = field(compare=False, default="start")        # start 左边不动，往右变长；middle；end
-    face: tuple = field(compare=False, default=(None, None))
+    box: tuple = part(compare=False)        # 画布上的 左、上、右、下
+    text: str = part(compare=False)         # 能改的字
+    size: float = part(compare=False)
+    side: str = part(compare=False, default="start")        # start 左边不动，往右变长；middle；end
+    face: tuple = part(compare=False, default=(None, None))
+    place: tuple = part(compare=False, default=None)         # 在第几页、第几行
+    drawn: tuple = part(compare=False, default=None)         # 标题和作者：(整行字, 粗不粗, 画布上的 x, 中间的 y, 对齐)
+
+
+def field(canvas, typed, face, s, justify="left"):
+    """谱子上打字用的输入框：和谱子一样的底和字，没有边，外面的框由 Frame 画。"""
+    entry = tk.Entry(canvas, textvariable=typed, font=face, relief="flat", borderwidth=0, highlightthickness=0, background=shade(CARD), foreground=shade(ACCENT),
+                     insertbackground=shade(ACCENT), insertwidth=max(round(1.5 * s), 2), selectbackground=blend(shade(ACCENT), shade(CARD), .8),
+                     selectforeground=shade(ACCENT), justify=justify)
+    entry.face = face                        # Font 对象没人留着就失效了
+    return entry
+
+
+class Frame:
+    """输入框外面的圆角框，带一点影子。"""
+
+    def __init__(self, canvas, old, size, s):
+        """old 是原来的字在哪里，先盖掉。"""
+        self.canvas, self.size, self.s, self.picture = canvas, size, s, None
+        left, top, right, bottom = old
+        canvas.create_rectangle(left - 1, top, right + 1, bottom, fill=shade(CARD), width=0, tags="entry")
+        self.item = canvas.create_image(0, 0, anchor="nw", tags="entry")
+
+    def fit(self, x, y, wide):
+        """框住从 x 开始、中间在 y、这么宽的输入框。"""
+        n = density()
+        side, up, soft = .45 * self.size + 3 * self.s, .72 * self.size + 2 * self.s, 6 * self.s
+        w, h = round((wide + 2 * (side + soft)) * n), round(2 * (up + soft) * n)
+        box = [soft * n, soft * n, w - soft * n, h - soft * n]
+        image = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ImageDraw.Draw(image).rounded_rectangle([box[0], box[1] + 1.5 * n, box[2], box[3] + 1.5 * n], 6 * self.s * n, fill=(20, 28, 60, 70))
+        image = image.filter(ImageFilter.GaussianBlur(2.2 * self.s * n))
+        big = Image.new("RGBA", (w * 3, h * 3), (0, 0, 0, 0))
+        ImageDraw.Draw(big).rounded_rectangle([v * 3 for v in box], 6 * self.s * n * 3, fill=shade(CARD), outline=shade(ACCENT), width=max(round(1.2 * self.s * n * 3), 3))
+        image.alpha_composite(big.resize((w, h), Image.LANCZOS))
+        self.picture = Picture(image, self.canvas)
+        self.canvas.itemconfigure(self.item, image=self.picture)
+        self.canvas.coords(self.item, round(x - side - soft), round(y - up - soft))
 
 
 class Texts:
@@ -35,7 +74,7 @@ class Texts:
         self.view = view
         self.over = self.chosen = None       # 鼠标指着的、选中的
         self.entry = None                    # 正在改：(输入框, Spot)
-        self.pictures = {}
+        self.pictures, self.shown = {}, None
 
     # ---------- 找 ----------
     def at(self, event):
@@ -57,7 +96,7 @@ class Texts:
     def headings(self):
         """标题和作者每一行字。"""
         view, values = self.view, heading.read(self.view.app.document.root)
-        for (_, (x, y), *_, (words, size, side, face, _)), line in zip(view.heads, view.titles[1]):
+        for (_, (x, y), *_, (words, size, side, face, bold)), line in zip(view.heads, view.titles[1]):
             lines = heading.written(values, line.kind)
             if line.row >= len(lines):       # 谱子刚改过，画面还没有跟上
                 continue
@@ -67,7 +106,7 @@ class Texts:
             if words != text and words.endswith(text):       # 前面自动写上的“作曲：”不能在这里改
                 left += width_of(words[:-len(text)], size, face)
             yield Spot("heading", (line.kind, line.row), (left, top - .65 * size, x - {"middle": wide / 2, "end": wide}.get(side, 0) + wide, top + .65 * size), text, size,
-                       side, face)
+                       side, face, drawn=(words, bold, x, top, side))
 
     def labels(self, i):
         """第 i 页左边声部的名字。"""
@@ -79,7 +118,7 @@ class Texts:
             if staff:
                 size = y1 - y0
                 wide, middle = width_of(said, size, view.app.fonts), page.top + (y0 + y1) / 2
-                yield Spot("label", (staff[0], i, row), (x1 - wide, middle - .65 * size, x1, middle + .65 * size), said, size, "end", view.app.fonts)
+                yield Spot("label", (staff[0], i, row), (x1 - wide, middle - .65 * size, x1, middle + .65 * size), said, size, "end", view.app.fonts, (i, row))
 
     def _written(self, mark, i, drawn):
         view = self.view
@@ -87,17 +126,29 @@ class Texts:
         top, size = view.pages[i].top, y1 - y0
         if mark.kind == "rehearsal":
             size = min(size * .72, 2.6 * view.gap)
-            return Spot("rehearsal", (mark, i), (x0, top + y0, x1, top + y1), mark.text, size, "middle", view.app.fonts)
+            return Spot("rehearsal", (mark, i), (x0, top + y0, x1, top + y1), mark.text, size, "middle", view.app.fonts, (i, drawn[1]))
         if mark.kind == "words":
             x1 = x0 + 1.08 * width_of(said, size, view.app.fonts)         # 谱子上是粗的斜体
         middle = top + (y0 + y1) / 2
-        return Spot(mark.kind, (mark, i), (x0, middle - .65 * size, x1, middle + .65 * size), mark.text, size, "start", view.app.fonts)
+        return Spot(mark.kind, (mark, i), (x0, middle - .65 * size, x1, middle + .65 * size), mark.text, size, "start", view.app.fonts, (i, drawn[1]))
+
+    def lyric(self, name, verse):
+        """一个音的第 verse 段歌词。"""
+        view, i = self.view, self.view._page_of(name)
+        if i is None or name not in view.app.document.notes:
+            return None
+        x, y, size = view._word_place(i, name, verse)
+        text = view.app.document.lyric(name, verse)[0] or view._guess(name)
+        wide = width_of(text.partition("=")[0], size, view.app.fonts)
+        return Spot("lyric", (name, verse), (x, y - .65 * size, x + wide, y + .65 * size), text, size, "start", view.app.fonts, (i, view.pages[i].spots[name][2]))
 
     def _again(self, spot):
         """重新排过或者放大以后，它现在在哪里。"""
         view = self.view
         if spot.kind == "heading":
             return next((new for new in self.headings() if new == spot), None)
+        if spot.kind == "lyric":
+            return self.lyric(*spot.key)
         i = spot.key[1]
         if i >= len(view.pages):
             return None
@@ -109,7 +160,9 @@ class Texts:
     # ---------- 指着、选中 ----------
     def hover(self, spot):
         """字后面垫上浅蓝色，看得出能改。"""
-        if spot and self.over and spot == self.over and spot.box == self.over.box:
+        if spot and spot == self.chosen:     # 已经是蓝的了
+            spot = None
+        if spot and self.over and spot.box == self.over.box:
             return
         self.over = spot
         c = self.view.canvas
@@ -121,7 +174,11 @@ class Texts:
             if key not in self.pictures:
                 n = density()
                 color = tuple(v // 257 for v in c.winfo_rgb(shade(ACCENT)))
-                self.pictures = {key: Picture(Image.new("RGBA", (wide * n, high * n), (*color, 38)), c)}
+                shape = Image.new("L", (wide * n * 3, high * n * 3), 0)
+                ImageDraw.Draw(shape).rounded_rectangle([0, 0, wide * n * 3 - 1, high * n * 3 - 1], 5 * self.view.s * n * 3, fill=30)
+                tint = Image.new("RGBA", (wide * n, high * n), (*color, 0))
+                tint.putalpha(shape.resize(tint.size, Image.LANCZOS))
+                self.pictures = {key: Picture(tint, c)}
             c.create_image(left, top, image=self.pictures[key], anchor="nw", tags="over")
 
     def _around(self, spot):
@@ -132,10 +189,13 @@ class Texts:
     def pick(self, spot):
         view = self.view
         view.typing = False
+        if not spot:
+            return
         view.select([])
         view._unpick()
         view.bow.clear()
         self.chosen = spot
+        self.hover(None)
         view.app.tell(t("双击改字") if spot.kind == "label" else t("双击改字，按 Delete 去掉"))
         view._mark()
 
@@ -148,8 +208,23 @@ class Texts:
         if self.chosen and not self.entry:
             now = self._again(self.chosen)
             if now:
-                left, top, right, bottom = self._around(now)
-                self.view.canvas.create_rectangle(left, top, right, bottom, outline=shade(ACCENT), width=max(1.5 * self.view.s, 1), tags="mark")
+                self._blue(now)
+
+    def _blue(self, spot):
+        """选中的字自己变成蓝色。"""
+        view, (left, top, right, bottom), size = self.view, spot.box, spot.size
+        if spot.kind == "heading":
+            words, bold, x, y, side = spot.drawn
+            n = density()
+            self.shown = Picture(picture_of(words, size * n, spot.face, bold, shade(ACCENT), shade(CARD)), view.canvas)
+            view.canvas.create_image(x + {"start": -2, "end": 2}.get(side, 0), y, image=self.shown, tags="mark", anchor={"start": "w", "middle": "center", "end": "e"}[side])
+            return
+        base = (top + bottom) / 2 + .33 * size           # 字的底线
+        area = (left - .4 * size, base - .45 * size, right + .4 * size, base + .45 * size) if spot.kind != "rehearsal" else spot.box
+        words = view._words_in(spot.place, area, spot.kind == "lyric")
+        view._patch(spot.place, (left - .5 * size, top - .1 * size, right + .8 * size, bottom + .15 * size), words=words)
+        if spot.kind == "rehearsal":
+            view.canvas.create_rectangle(*spot.box, outline=shade(ACCENT), width=max(.15 * view.gap, 1), tags="mark")
 
     # ---------- 改 ----------
     def edit(self, spot=None):
@@ -161,30 +236,32 @@ class Texts:
         if view.app.blocked:
             view.app.tell(t("正在忙，等一下或者先点“停止”再改"))
             return
+        if spot.kind == "lyric":
+            view.select([spot.key[0]])
+            view.write_words(spot.key[1])
+            return
         view.close_entry()
         self.chosen = spot
         self.hover(None)
         c, text = view.canvas, spot.text.replace("♯", "#").replace("♭", "b") if spot.kind == "chord" else spot.text
-        look, paper = (fonts.face(spot.face, text), -max(round(spot.size), 9)), blend(shade(ACCENT), shade(CARD), .86)
-        measure, typed = tkfont.Font(c, look).measure, tk.StringVar(c, text)
-        left, _, right, _ = spot.box
-        middle, edge = (spot.box[1] + spot.box[3]) / 2, self._edge(spot)
-        entry = tk.Entry(c, textvariable=typed, font=look, relief="flat", borderwidth=0, highlightthickness=0, background=paper, foreground=shade(INK),
-                         insertbackground=shade(ACCENT), insertwidth=max(round(1.5 * view.s), 2), selectbackground=shade(ACCENT), selectforeground=shade(ON_ACCENT),
-                         justify={"start": "left", "middle": "center", "end": "right"}[spot.side])
+        look = fonts.face(spot.face, text), -max(round(spot.size), 9)
+        look = tkfont.Font(c, look)
+        measure, typed = look.measure, tk.StringVar(c, text)
+        left, top, right, bottom = spot.box
+        middle, edge = (top + bottom) / 2, self._edge(spot)
+        entry = field(c, typed, look, view.s, {"start": "left", "middle": "center", "end": "right"}[spot.side])
         entry.select_range(0, "end")
         entry.icursor("end")
+        frame = Frame(c, (left, top, right, bottom), spot.size, view.s)
         box = c.create_window(0, middle, window=entry, anchor="w", tags="entry")
-        line = c.create_line(0, 0, 0, 0, fill=shade(ACCENT), width=2 * view.s, tags="entry")
 
         def fit(*_):
-            """框跟着字变宽，下面一条细线。"""
-            wide = max(measure(typed.get()), right - left, 2 * spot.size) + .6 * spot.size
-            start = {"start": left - 2, "middle": (left + right - wide) / 2, "end": right - wide + 2}[spot.side]
-            start = max(start, edge)
-            c.itemconfigure(box, width=round(wide))
+            """框跟着字变宽。"""
+            wide = round(max(measure(typed.get()), .8 * spot.size)) + 3
+            start = max({"start": left, "middle": (left + right - wide) / 2, "end": right - wide + 2}[spot.side], edge)
+            c.itemconfigure(box, width=wide)
             c.coords(box, start, middle)
-            c.coords(line, start, middle + .68 * spot.size, start + wide, middle + .68 * spot.size)
+            frame.fit(start, middle, wide)
         typed.trace_add("write", fit)
         entry.typed = typed
         fit()
@@ -233,6 +310,11 @@ class Texts:
         spot = self.chosen and self._again(self.chosen)
         if spot and spot.kind == "label":
             self.view.app.tell(t("要去掉声部，用“谱子 → 声部”"))
+        elif spot and spot.kind == "lyric":
+            name, verse = spot.key
+            self.view._edit([name], lambda d: d.set_lyric(name, "", False, False, verse) and [], sound=False)
+            self.clear()
+            self.view._mark()
         elif spot:
             self._change(spot, "")
 

@@ -41,11 +41,11 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Slurs and ties can be moved with the mouse: click one, then drag it whole, drag an end, or drag the dot on top to bend it. X flips it to the other side, a double-click puts it back, Delete removes it.
 - To write notes, press `N`, choose a length and click on the staff. Click above or below an existing note to make a chord.
 - `Shift` + click selects a range and `Ctrl` + click adds or removes one note. `Shift` + click on another staff selects the passage on every staff in between. `Ctrl` + `C`, `X`, `V` copy, cut and paste, with ties and slurs. `Shift` + `S` adds staccato.
-- Click a lyric to change it, or double-click a note to write one. Space goes to the next note, `-` continues the word on the next note and `_` at the end adds an extender line. The down arrow goes to the next verse.
+- Double-click a lyric to change it (one click selects it), or double-click a note to write one. Space goes to the next note, `-` continues the word on the next note and `_` at the end adds an extender line. The down arrow goes to the next verse.
 - Paste a whole passage of lyrics on a note and it is spread over the following notes, one syllable each. English words are split into syllables by themselves (`evening` becomes `eve-ning`; a tick in the Lyrics menu turns this off), and words you hyphenated stay as they are; more hyphens hold a syllable longer (`ah--`).
 - Notes without lyrics are guessed: they join in when another part sings doo, and borrow the words of a part with the same rhythm. Guessed words are small and slanted; they are only sung, the score is unchanged. Write your own to replace them, switch them off with Lyrics → Guess missing lyrics, or keep them with Write the guessed words into the score.
 - Lyrics → Copy all lyrics writes the words out line by line, once for parts that sing the same. When changing the tempo you can also click a button along with the beat in your head.
-- Lyrics move away from stems by themselves. Drag a word up or down to move the whole line; select a few notes first to move only theirs. To add punctuation, click a word and type it.
+- Lyrics move away from stems by themselves. Drag a word up or down to move the whole line; select a few notes first to move only theirs. To add punctuation, double-click a word and type it.
 - Same words in several parts: copy the notes that have them, select the other staves and press `Ctrl` + `Shift` + `V` to paste only the lyrics.
 - If a word is sung with the wrong sound, right-click its note and choose Change pronunciation…; it shows how the word is sung now and can spell out letters (L and A on two notes are spelled out by themselves). You can also add an equals sign and the right one: a word that sounds the same (`read=red`), or pinyin for a Chinese character (`地=de`). The score does not show that part.
 - Marks opens a small window with dynamics, hairpins, pedal lines, slurs, articulations, triplets, ornaments and breath marks. The icons on top are the common ones; click a heading to open the rest, and rest the mouse on a button to see what it does.
@@ -107,7 +107,7 @@ Changes are played at once with a simple sound. A second or two after you stop w
 - **Practice video** (Export): an MP4 in which the score follows the singing. The first time, FFmpeg is downloaded from PyPI (about 39 MB on Windows, 23 MB on a Mac).
 - **Numbers** at the top of the window shows the voices in numbered notation (jianpu) and follows playback. Export → Numbers PDF or Numbers pictures saves it. Curves can be dragged (double-click puts one back) without changing the staff notation. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores.
 - View → Also show → How words are said writes pinyin under Chinese and IPA under English and Latin.
-- `F8` lays the pages side by side and turns them like a book, in staff and in numbered notation. Scores of more than one page have page numbers, also in PDFs, pictures and print.
+- `F8` lays the pages side by side and turns them like a book, in staff and in numbered notation. From the second page on there are page numbers in the top corners, also in PDFs, pictures and print.
 
 ## Mixing
 

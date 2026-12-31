@@ -777,9 +777,10 @@ def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999
         sheet = Sheet(recorder.beginRecording(skia.Rect.MakeWH(width, height)), pen, ink)
         found.append(Page(width, height, em))
 
-    def finish(more=True):
-        if more or len(found) > 1:           # 只有一页就不写页数
-            sheet.text(str(len(found)), width / 2 / em, (height - 24) / em, .7)
+    def finish():
+        n = len(found)
+        if n > 1:                            # 和五线谱一样：双数页写在左上角，单数页写在右上角，第一页不写
+            sheet.text(str(n), (EDGE if n % 2 == 0 else width - EDGE) / em, 28 / em, .8, "start" if n % 2 == 0 else "end")
         found[-1].picture = recorder.finishRecordingAsPicture()
     begin()
     for x, middle, high, anchor, words, bold, place in spots:
@@ -811,7 +812,7 @@ def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999
         page.systems.append(Box((y + system.top) * em, (y + system.high) * em, (left + room) * em))
         y += system.high + .75
         first = False
-    finish(False)
+    finish()
     return found
 
 

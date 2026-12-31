@@ -5,7 +5,7 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from .system import keys, only_close, veil
+from .system import in_front, keys, only_close, veil
 from .theme import ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, PAGE, QUIET, SOFT, shade
 
 
@@ -316,6 +316,54 @@ class SubMenu(Popup):
         self.update_idletasks()
         x, left = parent.winfo_rootx() + parent.winfo_width() - 3, parent.winfo_rootx() - self.winfo_reqwidth() + 3
         self.show(left if x + self.winfo_reqwidth() > app.winfo_rootx() + app.winfo_width() and left > app.winfo_rootx() else x, parent.winfo_rooty() + box[1] - round(5 * self.s))
+
+
+class Tip:
+    """鼠标在按钮上停一会儿，旁边出来一句话说明它是做什么的。above 是出在按钮上面，不然在下面。"""
+
+    def __init__(self, widget, text, above=False):
+        self.widget, self.text, self.above, self.waiting, self.box = widget, text, above, None, None
+        widget.bind("<Enter>", self.come, add="+")
+        for event in "<Leave>", "<Button-1>", "<Destroy>", "<Unmap>":
+            widget.bind(event, self.go, add="+")
+
+    def come(self, event=None):
+        self.go()
+        self.waiting = self.widget.after(450, self.show)
+
+    def go(self, event=None):
+        if self.waiting:
+            self.widget.after_cancel(self.waiting)
+        if self.box:
+            self.box.destroy()
+        self.waiting = self.box = None
+
+    def show(self):
+        self.waiting, w = None, self.widget
+        x, y = w.winfo_pointerxy()
+        left, top, wide, high = w.winfo_rootx(), w.winfo_rooty(), w.winfo_width(), w.winfo_height()
+        if not w.winfo_viewable() or not in_front() or not (left <= x < left + wide and top <= y < top + high):
+            return
+        scale = ctk.ScalingTracker.get_widget_scaling(w)
+        px = lambda n: round(n * scale)
+        box = self.box = tk.Toplevel(w, background=shade(EDGE))
+        box.withdraw()
+        box.overrideredirect(True)
+        box.transient(w.winfo_toplevel())
+        name, extra = self.text if isinstance(self.text, tuple) else (self.text, "")
+        inside = tk.Frame(box, background=shade(CARD))
+        inside.pack(padx=1, pady=1)
+        for k, (words, size, ink) in enumerate(((name, 12, INK), (extra, 11, SOFT))):
+            if words:
+                tk.Label(inside, text=words, font=(FONT, -px(size)), foreground=shade(ink), background=shade(CARD), justify="left", wraplength=px(260),
+                         borderwidth=0).pack(anchor="w", padx=px(9), pady=(px(6) if not k else 0, px(6) if k or not extra else px(1)))
+        box.update_idletasks()
+        window = w.winfo_toplevel()
+        x = min(max(left + (wide - box.winfo_reqwidth()) // 2, window.winfo_rootx() + 4), window.winfo_rootx() + window.winfo_width() - box.winfo_reqwidth() - 4)
+        box.geometry(f"+{x}+{top - box.winfo_reqheight() - px(7) if self.above else top + high + px(7)}")
+        veil(box)
+        box.deiconify()
+        box.lift()
 
 
 def hint(window, lines, y, right=False):

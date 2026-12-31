@@ -616,6 +616,9 @@ ENGLISH = {
     "要去掉声部，用“谱子 → 声部”": "To remove a part, use Score → Parts", "字体、位置和作者前面的字": "Fonts, and the words before the names",
     "谱子上的字（标题、作者、左边的声部名字、dolce 这样的文字、和弦、排练记号）都是双击就在原地改，回车确定，Esc 不改。点一下只是选中，点右键有别的选择，例如标题的字体。":
         "Any text on the score (title, credits, part names on the left, words such as dolce, chords, rehearsal marks) can be edited in place: double-click it, type, press Enter; Esc cancels. One click only selects it. Right-click for more, such as the title's fonts.",
+    "快捷键 {press}": "Shortcut: {press}", "翻到正在播放的地方": "Shows where playback is",
+    "先选中一段：点第一个音，按住 Shift 点最后一个音，再点这里": "Select a passage first: click the first note, Shift-click the last, then click here",
+    "播放时打拍子，导出的音频里没有": "Clicks along during playback; never in exported audio",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
@@ -717,7 +720,6 @@ ENGLISH = {
     "删除": "Delete",
     "加小节": "Add bar",
     "删掉选中的小节，所有声部一起删": "Delete the selected bar in every part",
-    "（快捷键 {shortcut}）": " (shortcut: {shortcut})",
     "复制了 {count} 个音，选好位置按 Ctrl+V 粘贴；按 Ctrl+Shift+V 只粘贴歌词":
         "Copied {count} notes. Select a place and press Ctrl+V to paste, or Ctrl+Shift+V to paste only the lyrics",
     "只粘贴歌词": "Paste lyrics only",
@@ -725,8 +727,8 @@ ENGLISH = {
         "When you pause while writing, singing starts in the background and each phrase is swapped in when ready. You can play and go on editing while it sings; the rest has a simple sound, and what you changed is sung last. Turn this off in the Play menu.",
     "钢琴的“踏板”打开后画出来的蓝色虚线也能改：点它，拖两头的圆点或者按 Delete，整条踏板就写进谱子，由你接着改。":
         "The blue dashed lines of the automatic pedal can be changed too: click one, drag its dots or press Delete, and the whole pedal is written in the score for you to edit.",
-    "按住歌词上下拖，那一行的歌词就一起挪；先按住 Shift 选中几个音，就只挪它们的。字后面加标点：点开就直接打。":
-        "Drag a word up or down to move all lyrics of that line; select a few notes with Shift first to move only theirs. To add punctuation, click a word and just type it.",
+    "按住歌词上下拖，那一行的歌词就一起挪；先按住 Shift 选中几个音，就只挪它们的。字后面加标点：双击以后直接打。":
+        "Drag a word up or down to move all lyrics of that line; select a few notes with Shift first to move only theirs. To add punctuation, double-click a word and just type it.",
     "几个声部歌词一样：选中写好的那一段按 Ctrl+C，再选中别的行（可以一次选好几行），按 Ctrl+Shift+V 只粘贴歌词。":
         "Same words in several parts: select the notes that have them, press Ctrl+C, select the other staves (several at once is fine) and press Ctrl+Shift+V to paste only the lyrics.",
     "休止符也一样改长短。按 Shift+S 或者工具栏里带小圆点的音符，加上跳音（断音）。":
@@ -794,8 +796,8 @@ ENGLISH = {
     "后台唱好了": "Finished singing in the background",
     "下面没有这么多行谱，放不下。请从更上面的一行开始粘贴": "There are not enough staves below. Paste from a higher staff",
     "那里的五线谱上没有第二个声部，放不下": "There is no second voice on that staff to paste into",
-    "点音符改音，点歌词改歌词": "Click a note to change it, click lyrics to edit them",
-    "点音符改音，点歌词改歌词；要写新的音，点“写音”": "Click a note to change it, click lyrics to edit them. To add notes, click “Write”",
+    "点音符改音，双击歌词改歌词": "Click a note to change it, double-click lyrics to edit them",
+    "点音符改音，双击歌词改歌词；要写新的音，点“写音”": "Click a note to change it, double-click lyrics to edit them. To add notes, click “Write”",
     "换调号": "Change key signature",
     "换拍号": "Change time signature",
     "谱子里现在是：": "In the score now:",
@@ -825,7 +827,7 @@ ENGLISH = {
     "要换长短，先点那个音，再点工具栏里的音符，或者按数字键 3 到 7。一个一个往后写的时候，按 0 是休止符，按 T 把刚写的音接着延长。按 X 让符干朝上或者朝下。":
         "To change the length, click the note, then a note value in the toolbar, or press 3 to 7. While writing note after note, 0 is a rest and T holds the last note longer. X flips the stem up or down.",
     "翻转符干": "Flip stem",
-    "直接点歌词就能改。没有歌词的音，双击它，或者选中后按 Ctrl+L。": "Click any lyric to edit it. For a note without lyrics, double-click it, or select it and press Ctrl+L.",
+    "双击歌词就能改，点一下是选中。没有歌词的音，双击它，或者选中后按 Ctrl+L。": "Double-click any lyric to edit it; one click selects it. For a note without lyrics, double-click it, or select it and press Ctrl+L.",
     "写完按空格或右箭头到下一个音，左箭头回到上一个。一个单词分几个音唱，中间按减号，例如 fu-ture。": "Press Space or the right arrow for the next note, the left arrow for the previous one. To split a word over several notes, press the hyphen, as in fu-ture.",
     "一整段歌词可以先在别处复制，再点第一个音，按 Ctrl+V：一个音一个字地往后放。一个字要唱几个音，后面多写几个减号，例如 啊--。":
         "Copy a whole passage of lyrics and paste it on the first note: it is spread over the notes, one syllable each. Split words with hyphens (fu-ture). "
@@ -883,10 +885,6 @@ ENGLISH = {
     "拆成小窗口": "Pop out",
     "音量控制拆成小窗口": "Mixer in its own window",
     "回到光标": "Back to the playhead",
-    "回到光标：翻到播放到的地方": "Back to the playhead: show where playback is",
-    "从头播放（快捷键 Home）": "Play from the start (Home)",
-    "播放或暂停（快捷键 空格）": "Play or pause (Space)",
-    "循环：先选中一段（点第一个音，按住 Shift 点最后一个音），再点这里": "Loop: select a passage (click the first note, Shift-click the last), then click here",
     "第 {number} 小节": "Bar {number}",
     "不再循环": "Loop off",
     "循环播放选中的一段": "Looping the selected passage",
@@ -898,7 +896,6 @@ ENGLISH = {
     "合唱工程": "Choir project",
     "工程已保存成“{name}”，下次打开它就能接着改": "Project saved as “{name}”. Open it next time to carry on",
     "导出 MusicXML": "Export MusicXML",
-    "节拍器：播放时打拍子，导出的音频里没有": "Metronome: clicks along during playback; never in exported audio",
     "节拍器": "Metronome",
     "点节拍器，播放时会打拍子。“播放 → 播放以前”里还可以选先数一小节。这些声音不会进导出的音频。":
         "Click the metronome to hear the beat while playing. Play → Before playing can also count in one bar first. Neither goes into exported audio.",
