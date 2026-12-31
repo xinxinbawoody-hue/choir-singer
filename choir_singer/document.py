@@ -1187,6 +1187,8 @@ class Document:
                     for item in note.findall("lyric") + note.findall("beam"):
                         given = put(heir, item.tag, item.text, **item.attrib)
                         given.extend(list(item))
+                    if heir.find("duration") is not None:         # 有的文件里和弦音自己写着别的长度，照它小节就变长了
+                        heir.find("duration").text = note.findtext("duration")
                     self._bequeath(note, heir)
                 self.measure(p, m).remove(note)
                 left = under[0].get("id")    # 接着选中下面那个音；去掉的是最低音，就是现在的最低音
@@ -1269,7 +1271,7 @@ class Document:
         """在选中的地方写一个休止符，盖住原来的音，最多到小节末尾。返回它的编号，接着写就从它后面开始。"""
         p, m, voice, event = self.event(name)
         if event.tuplet:
-            return self.delete([name]) if not event.rest else [name]
+            return self.delete([n.get("id") for n in event.notes]) if not event.rest else [name]
         length = self._cells(p, m, VALUES[value] * (2 - Fraction(1, 2 ** dots)))
         event = self.event(name)[3]
         end = min(event.start + length, self.events(self.measure(p, m), voice)[-1].end)

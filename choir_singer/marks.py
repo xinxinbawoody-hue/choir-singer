@@ -432,10 +432,27 @@ def next_rehearsal(document, m):
     before = [text for (bar, _), text in rehearsals(document).items() if bar < m]
     if not before:
         return "A"
-    number = re.search(r"\d+$", before[-1])
+    return _after(before[-1])
+
+
+def _after(text):
+    """A 后面是 B，E1 后面是 E2；猜不出来就是空的。"""
+    number = re.search(r"\d+$", text)
     if number:
-        return before[-1][:number.start()] + str(int(number[0]) + 1)
-    return chr(ord(before[-1]) + 1) if re.fullmatch("[A-Ya-y]", before[-1]) else ""
+        return text[:number.start()] + str(int(number[0]) + 1)
+    return chr(ord(text) + 1) if re.fullmatch("[A-Ya-y]", text) else ""
+
+
+def pushed_rehearsals(document, at, text):
+    """在 at 写上 text 以后，后面同名的和跟着它的要依次往后排：[(在哪里, 改成什么)]。后面没有同名的就是空的。"""
+    found = []
+    for place, there in rehearsals(document).items():
+        if place > tuple(at) and there == text:
+            text = _after(there)
+            if not text:
+                return []                    # 排到 Z 还不够，就都不动
+            found.append((place, text))
+    return found
 
 
 def set_rehearsal(document, at, text):

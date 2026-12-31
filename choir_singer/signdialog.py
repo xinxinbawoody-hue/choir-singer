@@ -8,7 +8,7 @@ from .check import best_shift, reach, too_high
 from .document import pitch_name
 from . import i18n
 from .i18n import t
-from .marks import next_rehearsal, rehearsals, set_rehearsal, set_tempo, tempo_at, tempos
+from .marks import next_rehearsal, pushed_rehearsals, rehearsals, set_rehearsal, set_tempo, tempo_at, tempos
 from .popup import Dialog
 from .signatures import KEY_NAMES, METERS, set_key, set_time, plain, shift, signs, transpose
 from .theme import ACCENT, CARD, EDGE, INK, PRESSED, SOFT
@@ -365,7 +365,21 @@ def ask_rehearsal(app, document, chosen, first, there=None):
     app._label(page, t("就是谱子上带方框的 A、B、C1，排练时说“从 B 开始”。也可以写“副歌”这样的字。"), 12, color=SOFT, wraplength=400, justify="left").pack(anchor="w")
     problem = app._label(page, size=12, color=SOFT)
     problem.pack(anchor="w")
+    push = ctk.CTkCheckBox(page, font=app._font(), text_color=INK, border_color=EDGE, fg_color=ACCENT, hover_color=PRESSED, border_width=1,
+                           checkbox_width=20, checkbox_height=20, corner_radius=5)
+    push.select()
     filled = [None]
+
+    def follow():
+        """中间插进一个，后面有同名的：问要不要依次往后排。"""
+        at = place()
+        later = pushed_rehearsals(document, at, typed.get().strip()) if at else []
+        if later:
+            push.configure(text=t("后面的依次往后排：{first} 改成 {then}，一共改 {count} 个", first=typed.get().strip(), then=later[0][1], count=len(later)))
+            push.pack(anchor="w", pady=(10, 0), before=problem)
+        else:
+            push.pack_forget()
+        return later if push.get() else []
 
     def place():
         """记号在哪个时间：这个小节里已经有的那个，没有就是小节开头。"""
@@ -380,6 +394,7 @@ def ask_rehearsal(app, document, chosen, first, there=None):
             words.select_range(0, "end")
         problem.configure(text="" if at else t("没有这个小节，请看一下小节号"))
         go.configure(state="normal" if at and typed.get().strip() else "disabled")
+        follow()
         clear.configure(state="normal" if at in now else "disabled")
 
     def finish(text):
@@ -389,7 +404,8 @@ def ask_rehearsal(app, document, chosen, first, there=None):
         name = next(n for n, where in document.place.items() if where == (0, at[0]))
         said = (t("第 {number} 小节写上了排练记号 {text}，双击它可以改", number=number(at[0]), text=text) if text else
                 t("第 {number} 小节的排练记号去掉了", number=number(at[0])))
-        answer.append((said, name, lambda d: set_rehearsal(d, at, text) or [name]))
+        later = follow() if text else []
+        answer.append((said, name, lambda d: [set_rehearsal(d, *each) for each in [(at, text), *later]] and [name]))
         box.destroy()
 
     buttons = ctk.CTkFrame(page, fg_color="transparent")
@@ -400,7 +416,7 @@ def ask_rehearsal(app, document, chosen, first, there=None):
     clear = app._button(buttons, t("去掉这个记号"), lambda: finish(None), width=120)
     clear.pack(side="left")
     show()
-    typed.trace_add("write", lambda *_: go.configure(state="normal" if place() and typed.get().strip() else "disabled"))
+    typed.trace_add("write", lambda *_: (go.configure(state="normal" if place() and typed.get().strip() else "disabled"), follow()))
     box.bind("<Return>", lambda e: finish(typed.get().strip()))
     box.bind("<Escape>", lambda e: box.destroy())
     box.ask(words, whole=True)

@@ -4,7 +4,8 @@ import tkinter as tk
 import customtkinter as ctk
 
 from .document import _short
-from .i18n import t
+from . import i18n
+from .i18n import ENGLISH, t
 from .parts import KINDS, free_name
 from .popup import Dialog
 from .theme import CARD, EDGE, FONT, INK, PAGE, QUIET, QUIET_PRESSED, SOFT, blend, shade
@@ -111,9 +112,14 @@ def ask(app, document, chosen=0):
             item[2].destroy()
             show()
 
+    def english():
+        """别的声部都写着英文名字，新加的也写英文；反过来也一样。还看不出来就跟着界面的语言。"""
+        names = "".join(field.get() for _, field, *_ in rows)
+        return names.isascii() if names else i18n.current == "en"
+
     def more():
         kind = kinds[new[0]]
-        item = add((KINDS[kind],), free_name(t(kind).capitalize(), {field.get().strip() for _, field, *_ in rows}))
+        item = add((KINDS[kind],), free_name((ENGLISH[kind] if english() else kind).capitalize(), {field.get().strip() for _, field, *_ in rows}))
         voices = [x for x in rows[:-1] if x[0] != (None,) and (not isinstance(x[0], int) or document.staves(x[0]) < 2)]
         if KINDS[kind] and voices:           # 人声加在最后一个人声下面，不要跑到钢琴下面去
             rows.insert(rows.index(voices[-1]) + 1, rows.pop())

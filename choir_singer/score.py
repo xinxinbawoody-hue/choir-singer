@@ -193,7 +193,66 @@ def load_tree(path):
             lyric.set("number", verse[1])
     for measure in root.iter("measure"):
         _name_chord_voices(measure)
+    fill_empty(root)
     return root
+
+
+def _reaches(measure):
+    """一个小节里写到了哪里，走完又停在哪里（文件里的单位）。"""
+    now = most = 0
+    for el in measure:
+        if el.tag in ("note", "forward", "backup") and el.find("chord") is None and el.find("grace") is None:
+            now += int(float(el.findtext("duration") or 0)) * (-1 if el.tag == "backup" else 1)
+            most = max(most, now)
+    return most, now
+
+
+def fill_empty(root):
+    """有的软件（比如 Finale）空小节里什么也不写，有的声部小节少几个：补上整小节的休止符，这样才点得到、写得进去。"""
+    parts = [(part, part.findall("measure")) for part in root.findall("part")]
+    longest = max((measures for _, measures in parts), key=len, default=[])
+    if not any(len(measures) < len(longest) or any(m.find("note") is None for m in measures) for _, measures in parts):
+        return
+    for part, measures in parts:
+        for model in longest[len(measures):] if measures else ():
+            measures.append(ET.SubElement(part, "measure", number=model.get("number", "")))
+    units, lasts, full = [1] * len(parts), {}, Fraction(4)
+    empty = []
+    for m in range(len(longest)):
+        here = 0
+        for p, (part, measures) in enumerate(parts):
+            if not measures:
+                continue
+            units[p] = int(measures[m].findtext("attributes/divisions") or units[p])
+            time = measures[m].find("attributes/time")
+            if time is not None and (time.findtext("beats") or "").isdigit() and (time.findtext("beat-type") or "").isdigit():
+                full = Fraction(int(time.findtext("beats")) * 4, int(time.findtext("beat-type")))
+            here = max(here, Fraction(_reaches(measures[m])[0], units[p]))
+            if measures[m].find("note") is None:
+                empty.append((p, measures[m], units[p], m))
+        lasts[m] = here or full
+    for p, measure, unit, m in empty:
+        part = parts[p][0]
+        at = next((i for i, x in enumerate(measure) if x.tag == "barline" and x.get("location", "right") == "right"), len(measure))
+        while at and measure[at - 1].tag in ("forward", "backup"):
+            at -= 1
+            measure.remove(measure[at])
+        now, size = _reaches(measure)[1], int(lasts[m] * unit)
+        for staff in range(1, int(part.findtext("measure/attributes/staves") or 1) + 1):
+            beside = next((n for n in part.iter("note") if (n.findtext("staff") or "1") == str(staff)), None)
+            if now > 0:
+                back = ET.Element("backup")
+                ET.SubElement(back, "duration").text = str(now)
+                measure.insert(at, back)
+                at += 1
+            rest = ET.Element("note")
+            ET.SubElement(rest, "rest", measure="yes")
+            ET.SubElement(rest, "duration").text = str(size)
+            ET.SubElement(rest, "voice").text = (beside.findtext("voice") if beside is not None else None) or str(4 * staff - 3)
+            if part.find("measure/attributes/staves") is not None:
+                ET.SubElement(rest, "staff").text = str(staff)
+            measure.insert(at, rest)
+            at, now = at + 1, size
 
 
 def keep_away(measure):

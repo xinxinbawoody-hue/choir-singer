@@ -1,5 +1,6 @@
 """整个小节复制粘贴，弱起和不完全的最后一小节。"""
 import unittest
+import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
 
@@ -7,7 +8,7 @@ from choir_singer import bars, blank, pickup
 from choir_singer.check import _split
 from choir_singer.document import Document, EditError
 from choir_singer.marks import _write_line, loose, marks, set_dynamic
-from choir_singer.score import load_tree, read_tree
+from choir_singer.score import fill_empty, load_tree, read_tree
 from choir_singer.signatures import _length
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
@@ -203,6 +204,25 @@ class PickupTest(unittest.TestCase):
                 score = read_tree(d.root)
                 self.assertEqual((score.warnings, len(score.bars)), ([], 6))
                 self.assertEqual(d.meter(0, 3), meter)
+
+
+class EmptyBarsTest(unittest.TestCase):
+    def test_bars_with_nothing_in_them(self):
+        """空小节里什么也没写、有的声部少几个小节：打开时补上休止符，才点得到。"""
+        bar = '<measure number="%d">%s</measure>'
+        head = "<attributes><divisions>2</divisions><time><beats>3</beats><beat-type>4</beat-type></time>%s</attributes>"
+        note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>%d</duration><voice>1</voice></note>"
+        root = ET.fromstring('<score-partwise><part-list><score-part id="A"><part-name>A</part-name></score-part><score-part id="B">'
+                             '<part-name>B</part-name></score-part></part-list><part id="A">'
+                             + bar % (0, head % "" + note % 2) + bar % (1, "<forward><duration>6</duration></forward>") + bar % (2, note % 6)
+                             + '</part><part id="B">' + bar % (0, head % "<staves>2</staves>") + bar % (1, "") + "</part></score-partwise>")
+        fill_empty(root)
+        d = Document(root)
+        self.assertEqual({d.place[n] for n in d.notes}, {(p, m) for p in (0, 1) for m in (0, 1, 2)})
+        self.assertEqual([d._long(1, m) for m in range(3)], [1, 3, 3])
+        self.assertEqual([n.findtext("staff") for n in d.measure(1, 2).iter("note")], ["1", "2"])
+        self.assertIsNone(d.measure(0, 1).find("forward"))
+        self.assertEqual(len([n for line in d.score().lines for n in line.notes]), 2)
 
 
 if __name__ == "__main__":
