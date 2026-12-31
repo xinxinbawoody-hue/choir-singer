@@ -396,6 +396,30 @@ class WindowTest(unittest.TestCase):
             app.undo(-1)
         self.assertTrue(self.wait(lambda: not staff.busy))
 
+    def test_automatic_pedal_written_down(self):
+        """整条自动踏板写进谱子：声音不变，虚线换成真的踏板线，撤回又是自动的。右键点虚线或者下面的字都找得到。"""
+        from choir_singer import menus
+        app, staff = self.app, self.app.staff
+        piano = lambda: next(r for r in app.rows if r.line.piano)
+        self.wait(lambda: not staff.busy)
+        app._own_pedal(piano(), True)
+        (i, row), (p, y) = min(staff.unders.items())
+        x = min(s[1] for s in staff._auto_spans(i, row, p))
+        for down in 0, 1.6 * staff.gap:
+            mark = staff._auto_at(x + 2 * staff.gap, y + down, i)
+            staff._pick(*mark)
+            self.assertEqual(menus.beside(app)[0][0], t("把自动踏板写进谱子"))
+        pressed, before = list(piano().line.pedal), [m for m in marks(app.document, p) if m.kind == "pedal"]
+        app.keep_pedal()
+        self.assertEqual(piano().line.pedal, piano().line.own)
+        self.assertEqual([[round(v, 2) for v in x] for x in piano().line.pedal], [[round(v, 2) for v in x] for x in pressed])
+        self.assertFalse(staff.canvas.find_withtag("auto") or app.auto_drawn())
+        self.assertEqual(app.document.xml.tree().findall(".//pedal") != [], True)
+        app.undo(-1)
+        self.assertEqual([m for m in marks(app.document, p) if m.kind == "pedal"], before)
+        self.assertTrue(app.auto_drawn())
+        app.undo(-1)
+
     def test_automatic_pedal_changed_by_hand(self):
         app, staff = self.app, self.app.staff
         piano = lambda: next(r for r in app.rows if r.line.piano)

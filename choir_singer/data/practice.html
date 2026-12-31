@@ -17,7 +17,8 @@ h1 { font-size: 24px; line-height: 1.25; margin: 0 0 4px; overflow-wrap: anywher
 .row > b { font-weight: 500; font-size: 14px; color: var(--soft); min-width: 3em }
 button { font: inherit; color: var(--ink); background: var(--quiet); border: 0; border-radius: 8px; padding: 6px 14px; min-height: 40px; cursor: pointer }
 button[aria-pressed=true], #play { background: var(--accent); color: #fff }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+:focus { outline: none }
+.keys :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
 .line { position: relative; background: #fff; margin: 0; overflow: hidden; cursor: pointer }
 #score { background: #fff; border-radius: 10px; padding: 8px 0; margin-top: 16px; overflow: hidden }
 .line img { display: block; width: 100%; position: relative }
@@ -35,23 +36,36 @@ input[type=range] { accent-color: var(--accent) }
 label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px }
 input[type=number] { font: inherit; width: 4.2em; padding: 4px 6px; border: 1px solid var(--edge); border-radius: 6px; background: var(--card); color: inherit }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent) }
-#volumes { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 10px; max-height: 38vh; overflow: auto; padding: 10px 0 4px }
-#volumes label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; background: var(--page); border: 1px solid var(--edge); border-radius: 10px; padding: 7px 12px 9px }
+#volumes { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; max-height: 38vh; overflow: auto; padding: 10px 0 4px }
+#volumes > div { display: grid; grid-template-columns: 1fr 32px 32px; align-items: center; gap: 4px 6px; background: var(--page); border: 1px solid var(--edge); border-radius: 10px; padding: 8px 12px 9px }
+#volumes > .every { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 12px; background: none; border: 0; padding: 0; font-size: 13px; color: var(--soft) }
+#volumes .every button { font-size: 14px }
+#volumes .tick { min-height: 0; width: 32px; height: 32px; padding: 0; border-radius: 7px; border: 1px solid var(--edge); background: var(--card); font-size: 14px; font-weight: 700 }
+#volumes .m[aria-pressed=true] { background: #CF3F4F; border-color: #CF3F4F; color: #fff }
+#volumes .s[aria-pressed=true] { background: #E0A100; border-color: #E0A100; color: #1B2330 }
+#volumes .off span, #volumes .off output, #volumes .off input { opacity: .38 }
+#mixer { display: inline-flex; align-items: center; gap: 8px; font-weight: 600 }
+#mixer svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round }
 #volumes span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600 }
 #volumes output { color: var(--soft); font-variant-numeric: tabular-nums }
-#volumes input { grid-column: 1 / -1; width: 100%; margin: 0 }
+#volumes input { width: 100%; margin: 0 }
+#volumes output { grid-column: 2 / -1; text-align: right }
+#volumes #letters { font-weight: 400 }
 #volumes .own { border-color: var(--accent) }
 [hidden] { display: none !important }
-@media (max-width: 600px) { main { padding: 16px 0 } main > :not(#score) { margin-left: 12px; margin-right: 12px } #score { border-radius: 0 } footer { padding: 6px 12px calc(6px + env(safe-area-inset-bottom)) } button { padding: 6px 11px } #play { min-width: 76px } }
+@media (max-width: 600px) { main { padding: 16px 0 } main > :not(#score) { margin-left: 12px; margin-right: 12px } #score { border-radius: 0 } footer { padding: 6px 12px calc(6px + env(safe-area-inset-bottom)) } button { padding: 6px 11px } #play { min-width: 76px } #speed { width: 64px !important } footer .row { gap: 6px } #range { gap: 4px !important } #range input { width: 3.2em } }
 @media (max-height: 480px) { footer { padding-top: 4px } footer > div { display: flex; flex-wrap: wrap; gap: 4px 14px } #seek { margin: 0 } footer .row { margin: 0 !important; flex: 1 1 auto; flex-wrap: nowrap } #volumes { flex: 1 1 100% } body { padding-bottom: 130px } html { scroll-padding-bottom: 110px } }
 header { display: flex; align-items: flex-start; gap: 12px }
-header h1 { flex: 1 }
-#language { display: flex; background: var(--quiet); border-radius: 9px; padding: 3px; flex: none }
-#language button { min-height: 32px; padding: 3px 11px; font-size: 14px; background: none; color: var(--soft) }
-#language button[aria-pressed=true] { background: var(--card); color: var(--ink) }
+header { flex-wrap: wrap }
+header h1 { flex: 1 1 260px }
+.switch { display: flex; background: var(--quiet); border-radius: 9px; padding: 3px; flex: none }
+.switch button { min-height: 32px; padding: 3px 11px; font-size: 14px; background: none; color: var(--soft) }
+.switch button[aria-pressed=true] { background: var(--card); color: var(--ink) }
 #score.alone { max-width: 760px; margin-left: auto; margin-right: auto; padding: 14px 0 }
 .head { position: absolute; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none }
 .glow { width: 2.6%; aspect-ratio: 1.25; background: #FFD66B }
+.broad .glow { width: 1.4% }
+.broad .mark { width: 1.05% !important }
 .mark { width: 1.9%; aspect-ratio: 1.25; border: 2.5px solid; transform: translate(-50%, -50%) rotate(-20deg) }
 #sing { background: var(--card); border: 1px solid var(--edge); border-radius: 12px; padding: 14px 16px; margin-top: 12px }
 #lane { display: block; width: 100%; height: 170px; border-radius: 8px; background: var(--page); margin-top: 12px }
@@ -79,11 +93,24 @@ button:disabled { opacity: .45; cursor: default }
 #share p { margin: 8px 0 0; font-size: 14px; color: var(--soft) }
 #worst { flex: 1 1 100%; font-size: 14px }
 #worst .row { margin-top: 6px }
+/* 横版：谱子一行更宽、小节更多。屏幕够大，控制的东西放在右边，不挡谱子 */
+.broad main { max-width: 1900px }
+.broad #score.alone { max-width: none }
+.side { padding: 0 332px 0 0 }
+.side main { padding: 20px 24px }
+.side footer { left: auto; top: 0; width: 332px; border-top: 0; border-left: 1px solid var(--edge); padding: 20px 20px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto }
+.side footer .row { gap: 10px }
+.side #play { flex: 1 }
+.side #mixer { display: none }
+.side #speeds { margin: 6px 0 0; flex: 1 1 100% }
+.side #speed { flex: 1 }
+.side #volumes { grid-template-columns: 1fr; max-height: none; overflow: visible; gap: 8px; padding-top: 16px; margin-top: 14px; border-top: 1px solid var(--edge) }
+html:has(.side) { scroll-padding: 24px 0 }
 </style>
 </head>
 <body>
 <main>
-  <header><h1></h1><div id="language"></div></header>
+  <header><h1></h1><div id="shape" class="switch"></div><div id="language" class="switch"></div></header>
   <p class="hint" id="hint"></p>
   <div class="row" id="who"></div>
   <div class="row" id="which" style="margin-top:8px" hidden></div>
@@ -108,10 +135,11 @@ button:disabled { opacity: .45; cursor: default }
   <div class="row">
     <button id="play" disabled></button>
     <span id="clock"></span>
-    <label class="push"><span id="speedword"></span> <input id="speed" type="range" min="50" max="110" step="5" value="100" style="width:100px"> <span id="speedvalue" style="min-width:3em">100%</span></label>
+    <button id="mixer" class="push" aria-pressed="false" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v7M5 17v3M12 4v3M12 13v7M19 4v9M19 19v1"/><circle cx="5" cy="14" r="2.5"/><circle cx="12" cy="10" r="2.5"/><circle cx="19" cy="16" r="2.5"/></svg><span></span></button>
   </div>
-  <div class="row bars" style="margin-top:6px"><label><input id="loop" type="checkbox"> <span id="loopword"></span></label><span class="row" id="range" style="font-size:14px;gap:6px"></span><button id="mixer" class="push" aria-pressed="false"></button></div>
-  <div id="volumes" hidden></div>
+  <div class="row bars" style="margin-top:6px"><label><input id="loop" type="checkbox"> <span id="loopword"></span></label><span class="row" id="range" style="font-size:14px;gap:6px"></span>
+    <label class="push" id="speeds"><span id="speedword"></span> <input id="speed" type="range" min="50" max="110" step="5" value="100" style="width:100px"> <span id="speedvalue" style="min-width:3em">100%</span></label></div>
+  <div id="volumes" hidden><div class="every"><button id="quiet"></button><span id="letters"></span></div></div>
 </div></footer>
 <script>
 "use strict";
@@ -136,11 +164,13 @@ $("seek").max = D.end;
 
 // ---------- 谱子 ----------
 const cursor = make("div", { id: "cursor", hidden: true });
-const views = {};
+const views = {}, wideViews = {};
+let broad = false;                           // 横版：每行更宽，另外排的
 let lines = [], path = [];
 function build(name) {                       // 摆好一种谱子：all 是总谱，别的是只有一个声部的
-  if (views[name]) return views[name];
-  const sheet = make("div"), made = D.views[name].map(line => {
+  const kept = broad ? wideViews : views;
+  if (kept[name]) return kept[name];
+  const sheet = make("div"), made = (broad ? D.wide : D.views)[name].map(line => {
     const image = make("img", { src: "data:image/png;base64," + line.image, width: line.size[0], height: line.size[1], alt: "", draggable: false });
     image.style.height = "auto";
     const box = make("div", { className: "line" }, image);
@@ -154,7 +184,7 @@ function build(name) {                       // 摆好一种谱子：all 是总�
     line.image = null;
     return { ...line, box };
   });
-  return views[name] = { sheet, lines: made, path: made.flatMap((line, k) => line.path.map(p => [p[0], k, p[1]])).sort((a, b) => a[0] - b[0]) };
+  return kept[name] = { sheet, lines: made, path: made.flatMap((line, k) => line.path.map(p => [p[0], k, p[1]])).sort((a, b) => a[0] - b[0]) };
 }
 
 function paint() {
@@ -210,7 +240,7 @@ function place() {
   cursor.style.left = x * 100 + "%";
 }
 function follow(box) {
-  const r = box.getBoundingClientRect(), low = innerHeight - document.querySelector("footer").offsetHeight;
+  const r = box.getBoundingClientRect(), low = innerHeight - (document.body.classList.contains("side") ? 0 : document.querySelector("footer").offsetHeight);
   if (r.top < 0 || r.bottom > low) scrollBy({ top: r.top - Math.max((low - r.height) / 4, 8), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
 const clock = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
@@ -258,15 +288,57 @@ function mix() {
   $("how").querySelectorAll("button.one").forEach(x => x.disabled = !$("sing").hidden);
   D.sounds.forEach((x, k) => volumes[k] = me === null ? 1 : !$("sing").hidden ? (own.includes(k) ? ($("guide").checked ? .3 : 0) : 1) :
     own.includes(k) ? (mode === "without" ? 0 : 1) : mode === "only" ? 0 : mode === "without" ? 1 : x.piano ? .4 : .25);
-  sliders.forEach((show, k) => show(own.includes(k)));
+  muted.clear(); solo.clear();             // 换了声部或者听法，就从头来，不然会什么都听不见
+  levels();
 }
+// M 是静音，S 是只听这个（可以点好几个）。拉条不动，恢复以后还是原来那么响
+const muted = new Set(), solo = new Set(), loud = k => solo.size ? solo.has(k) ? volumes[k] : 0 : muted.has(k) ? 0 : volumes[k];
+function levels() {
+  const own = mine();
+  sliders.forEach((show, k) => show(own.includes(k)));
+  $("quiet").textContent = muted.size || solo.size ? W.restore : W.quiet;
+}
+function flip(set, other, k) { if (!set.delete(k)) { set.add(k); other.delete(k); } levels(); }
+$("quiet").onclick = () => { const some = muted.size || solo.size; muted.clear(); solo.clear(); if (!some) D.sounds.forEach((x, k) => muted.add(k)); levels(); };
 const sliders = D.sounds.map((x, k) => {       // 每条线一个框：名字在自己的拉条正上方，不会和旁边的看混
   const slide = make("input", { type: "range", min: 0, max: 100, value: 100, oninput: () => { volumes[k] = slide.value / 100; said.textContent = slide.value + "%"; } }), said = make("output");
-  const box = make("label", {}, make("span", { textContent: x.name }), said, slide);
+  const m = make("button", { className: "tick m", textContent: "M", onclick: () => flip(muted, solo, k) }), s = make("button", { className: "tick s", textContent: "S", onclick: () => flip(solo, muted, k) });
+  slide.setAttribute("aria-label", x.name);
+  const box = make("div", {}, make("span", { textContent: x.name, title: x.name }), m, s, slide, said);
   $("volumes").append(box);
-  return own => { slide.value = Math.round(volumes[k] * 100); said.textContent = slide.value + "%"; box.classList.toggle("own", own); };
+  return own => {
+    slide.value = Math.round(volumes[k] * 100); said.textContent = slide.value + "%"; box.classList.toggle("own", own);
+    const colon = tongue === "zh" ? "：" : ": "; m.title = x.name + colon + W.mute; s.title = x.name + colon + W.solo; m.setAttribute("aria-label", m.title); s.setAttribute("aria-label", s.title);
+    m.setAttribute("aria-pressed", muted.has(k)); s.setAttribute("aria-pressed", solo.has(k)); box.classList.toggle("off", solo.size ? !solo.has(k) : muted.has(k));
+  };
 });
-$("mixer").onclick = () => { $("volumes").hidden = !$("volumes").hidden; $("mixer").setAttribute("aria-pressed", !$("volumes").hidden); };
+let opened = false;
+function unfold() {
+  const side = document.body.classList.contains("side");
+  $("volumes").hidden = !side && !opened;
+  $("mixer").setAttribute("aria-pressed", opened); $("mixer").setAttribute("aria-expanded", opened);
+}
+$("mixer").onclick = () => { opened = !opened; unfold(); };
+
+// ---------- 横版和竖版 ----------
+const shapes = ["auto", "wide", "tall"];
+let shape = "auto";
+try { shape = shapes.find(x => x === localStorage.getItem("shape")) || "auto"; } catch (e) {}
+shapes.forEach((x, k) => $("shape").append(make("button", { className: "one", onclick: () => { shape = x; try { localStorage.setItem("shape", x); } catch (e) {} press($("shape"), k); arrange(); } })));
+press($("shape"), shapes.indexOf(shape));
+function arrange() {                         // 自动：屏幕横着就用横版，手机转过来也跟着变
+  const typing = document.activeElement && document.activeElement.type === "number" && matchMedia("(hover: none)").matches;     // 手机键盘出来，屏幕也会变矮
+  const now = shape === "auto" ? typing ? broad : innerWidth > innerHeight : shape === "wide";
+  document.body.classList.toggle("broad", now);
+  document.body.classList.toggle("side", now && innerWidth >= 1000 && innerHeight >= 480);
+  unfold();
+  if (now === broad) return;
+  const opening = broad === null;
+  broad = now;
+  if (opening) return;                       // 刚打开：选声部的时候会画
+  paint();
+  if (position > 0 && lines[shown]) follow(lines[shown].box);
+}
 
 // ---------- 循环 ----------
 const first = make("input", { type: "number", min: 0, step: 1 }), last = make("input", { type: "number", min: 0, step: 1 });
@@ -314,7 +386,7 @@ function match(want) {                       // 在 want 附近找一个和上�
   return want - SEEK + best;
 }
 function step() {
-  volumes.forEach((v, k) => gains[k] += (v - gains[k]) * .35);
+  volumes.forEach((v, k) => gains[k] += (loud(k) - gains[k]) * .35);
   if (loop && head >= loop[1] * RATE) head = Math.round(loop[0] * RATE);
   let at = Math.round(head);
   if (tail === null) { L2.fill(0); R2.fill(0); }
@@ -629,7 +701,9 @@ function lane() {                            // 要唱的音一格一格走过�
 $("start").onclick = () => ear ? finish() : start(position >= D.end - .05 ? 0 : undefined);
 $("again").onclick = () => { finish(); start(0); };
 $("guide").onchange = mix;
-addEventListener("resize", lane);
+addEventListener("resize", () => { arrange(); lane(); });
+addEventListener("keydown", e => { if (e.key === "Tab" || e.key.startsWith("Arrow")) document.body.classList.add("keys"); }, true);          // 用键盘的时候才画出现在在哪里
+addEventListener("pointerdown", () => document.body.classList.remove("keys"), true);
 
 // ---------- 中文和英文 ----------
 $("language").append(...["zh", "en"].map(x => make("button", { className: "one", textContent: x === "zh" ? "中文" : "English", onclick: () => { tongue = x; try { localStorage.setItem("language", x); } catch (e) {} speak(); } })));
@@ -637,7 +711,7 @@ function speak() {
   Object.assign(W, D.words[tongue]);
   document.documentElement.lang = tongue === "zh" ? "zh-CN" : "en";
   press($("language"), tongue === "zh" ? 0 : 1);
-  $("speedword").textContent = W.speed; $("loopword").textContent = W.loop; $("mixer").textContent = W.volumes; $("play").textContent = playing ? W.pause : W.play;
+  $("speedword").textContent = W.speed; $("loopword").textContent = W.loop; $("mixer").querySelector("span").textContent = W.volumes; $("letters").textContent = W.letters; shapes.forEach((x, k) => $("shape").children[k].textContent = W[x]); levels(); $("play").textContent = playing ? W.pause : W.play;
   $("seek").setAttribute("aria-label", W.play); $("speed").setAttribute("aria-label", W.speed);
   some.textContent = W.choose; $("who").querySelector("button").textContent = W.all;
   modes.forEach((x, k) => $("how").querySelectorAll("button.one")[k].textContent = W[x]);
@@ -666,7 +740,7 @@ async function open() {
 let before = null;
 try { before = localStorage.getItem("part " + D.title); } catch (e) {}
 const [who, row] = (before === null ? D.first || "" : before).split("\n"), again = singers.find(k => D.parts[k].name === who);
-speak();
+broad = null; speak(); arrange();
 choose(again === undefined ? null : again, again !== undefined && row !== undefined && +row < D.parts[again].sounds.length ? +row : null);
 open().catch(e => { console.error(e); told = () => W.failed; news(); });
 </script>

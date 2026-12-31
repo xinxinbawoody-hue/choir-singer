@@ -34,7 +34,16 @@ def _notes(document, p, chosen=None):
                                   note.find("notations/articulations/staccato") is not None, (m, begin), (m, end)))
         bars.append(now)
         now += Fraction(long, unit)
-    return sorted(found, key=lambda n: (n[0], n[2])), bars
+    whole, open_ = [], {}                    # 延音线连着的算一个长音，和放出来的时候一样，不然写进谱子的和听到的、画出来的会差几条
+    for n in sorted(found, key=lambda n: (n[0], n[2])):
+        k = open_.get((n[0], n[2])) if n[3] else None
+        if k is None:
+            k = len(whole)
+            whole.append(n)
+        else:
+            whole[k] = (whole[k][0], n[1], *whole[k][2:6], n[6])
+        open_[n[1], n[2]] = k
+    return whole, bars
 
 
 def _cost(notes):

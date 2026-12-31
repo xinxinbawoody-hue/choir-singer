@@ -633,9 +633,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.folder_button = self._button(bottom, t("打开文件夹"), lambda: reveal(self.result), width=110)
         self.save_button = self._button(bottom, t("导出"), self.show_exports, width=110)
         self.save_button.pack(side="right")
+        self.sliding = self.slide_wait = None            # 正在拖进度条：拖到了第几秒
         self.slider = ctk.CTkSlider(bottom, from_=0, to=1, height=18, command=self._slide, fg_color=EDGE, progress_color=ACCENT,
                                     button_color=ACCENT, button_hover_color=PRESSED)
         self.slider.pack(side="left", fill="x", expand=True, padx=(0, 16))
+        self.slider.bind("<ButtonRelease-1>", lambda e: self._slid())
         middle = ctk.CTkFrame(self.page, fg_color="transparent")
         middle.grid(row=4, sticky="ew", pady=(10, 0))
         self.status = self._label(middle, anchor="w", height=20, size=12, color=SOFT,
@@ -2076,15 +2078,15 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         title = heading.read(document.root)["title"].replace("\n", " ") or self.path.stem
 
         # 总谱，再给每个声部单独排一份
-        views, wanted = {}, ["all"] + list(dict.fromkeys(p for _, p, piano, _ in found if not piano))
+        views, wanted = {}, [(name, wide) for name in ["all"] + list(dict.fromkeys(p for _, p, piano, _ in found if not piano)) for wide in (False, True)]
         also = {self._part_of(row): self._parts_of(row) for row in self.rows}
         shares, together = self._shares, {x for row in self.rows for x in row.line.also} | {row.line.part[0] for row in self.rows if row.line.named}
         together = {p for p, x in enumerate(document.parts) if x.get("id") in together}
         silent = document.silent()
 
         def ask():
-            name = wanted[len(views)]
-            size = webpage.SHEET if name == "all" else webpage.OWN
+            name, wide = wanted[len(views)]              # 竖版的和横版的各排一份
+            size = (webpage.WIDE if wide else webpage.SHEET) if name == "all" else webpage.WIDE_OWN if wide else webpage.OWN
             self.staff.print_out(finish, units=paper.Paper("", width=size[0], height=size[1]).units, only=None if name == "all" else also[name], joined=name != "all",
                                  hidden=shares if name == "all" else len(also[name]) > 1)
 
@@ -2102,8 +2104,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 give_way()
                 mixer.measure()
                 table = [p for p in range(len(document.parts)) for _ in range(document.staves(p))]
-                webpage.write(path, title, views, table, score, faces, found, also, {name for name, (p, *_) in document.place.items() if p in together}, mixer.length, mixer.master, lambda fraction: self.messages.put(
-                    ("progress", (song, fraction, t("正在做练习网页……")))), stop.is_set, first, silent)
+                tall, wide = ({name: pages for (name, x), pages in views.items() if x == on} for on in (False, True))
+                webpage.write(path, title, tall, table, score, faces, found, also, {name for name, (p, *_) in document.place.items() if p in together}, mixer.length, mixer.master, lambda fraction: self.messages.put(
+                    ("progress", (song, fraction, t("正在做练习网页……")))), stop.is_set, first, silent, wide)
                 return "saved", path
             self._work(work)
         mixer = self._exporting(t("正在做练习网页……"))
@@ -2580,7 +2583,24 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.tell(t("循环播放选中的一段") if len(times) > 1 else t("循环播放整首；先选中一段音，就只循环那一段"))
 
     def _slide(self, fraction):
-        self._seek(fraction * self.score.end)
+        """拖进度条：圆点和时间马上跟着鼠标走。翻谱子、换到那里去唱都慢，等手停一下或者松开再做，中间经过的地方跳过。"""
+        self.sliding = fraction * self.score.end
+        self._write_time(self.sliding)
+        if self.slide_wait:
+            self.after_cancel(self.slide_wait)
+        self.slide_wait = self.after(150, self._slide_there)
+
+    def _slide_there(self):
+        if self.slide_wait:
+            self.after_cancel(self.slide_wait)
+            self.slide_wait = None
+            if self.score and self.sliding is not None:
+                self._seek(min(self.sliding, self.score.end))
+
+    def _slid(self):
+        """松开了。"""
+        self._slide_there()
+        self.sliding = None
 
     def go_to(self, seconds, name=None):
         """翻到某个时间；name 是那里要选中的音。"""
@@ -2642,10 +2662,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _show_time(self):
         now = self.timeline.position
-        text = t("第 {number} 小节", number=self.score.bars[self._bar_at(now)][1]) + f"   {clock(now)} / {clock(self.score.end)}"
-        if text != self.time.cget("text"):
-            self.time.configure(text=text)
+        if self._write_time(now):
             self.slider.set(now / max(self.score.end, .1))
+
+    def _write_time(self, now):
+        """写上第几小节、几分几秒。返回变了没有。"""
+        text = t("第 {number} 小节", number=self.score.bars[self._bar_at(now)][1]) + f"   {clock(now)} / {clock(self.score.end)}"
+        if text == self.time.cget("text"):
+            return False
+        self.time.configure(text=text)
+        return True
 
     def live_time(self):
         """正在看的谱子唱到第几秒。"""
@@ -2670,7 +2696,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.player.pause()
             self.status.configure(text=t("声音设备断开了。请再按一次播放"))
         playing = self.player.playing
-        if self.score and self.on_air is self.work and (playing or self.was_playing):
+        if self.score and self.on_air is self.work and (playing or self.was_playing) and self.sliding is None:       # 正在拖进度条的时候，不要把圆点拉回去
             for view in (self.timeline, self.staff, *([self.numbers] if self.view == "numbers" else [])):
                 view.move_to(min(self.player.seconds, self.score.end), follow=playing)
             self._show_time()
@@ -2875,6 +2901,34 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.draw_pedal()
         self.tell(t("自动踏板写进谱子里了，每一段都可以改。按 Ctrl+Z 就变回自动的"))
         return True
+
+    def auto_drawn(self):
+        """哪几行钢琴现在踩的是自动踏板，谱子上画着蓝色虚线。"""
+        return [row for row in self.rows if row.line.drawn and not row.line.tool]
+
+    def keep_pedal(self):
+        """把画着虚线的自动踏板写进谱子：以后和自己画的一样，能一段一段地改，存成 MusicXML、PDF 里都有。"""
+        if not self.score or self.blocked:
+            return
+        self.staff.close_entry()
+        self._settle()
+        rows = self.auto_drawn()
+        if not rows:
+            self.tell(t("现在没有自动踏板：在“播放”菜单里打开“钢琴踩踏板”，谱子上会先画出蓝色虚线"))
+            return
+        over, count = [row.line.over for row in rows], []
+        for row in rows:
+            row.line.use_auto(False)         # 写上去了，就按写的弹
+
+        def change(document):
+            count.extend(pedal.add(document, p, None, True) for p in {self._part_of(row) for row in rows})
+            return list(self.staff.selected)
+        if self.edit(change, quick=False) is None:
+            for row, was in zip(rows, over):
+                row.line.use_auto(was)
+            return
+        self.staff.draw_pedal()
+        self.tell(t("自动踏板写进谱子里了：{count} 条踏板线，存成 MusicXML、PDF 里都有。按 Ctrl+Z 就变回自动的", count=sum(count)))
 
     def clear_pedal(self):
         """去掉钢琴的踏板线。"""

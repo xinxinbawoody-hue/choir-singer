@@ -820,7 +820,7 @@ def _guess_pedal(notes, bars):
     exact = lambda at: Fraction(at).limit_denominator(960)
     timed = [(exact(n.start), exact(n.end)) for n in notes]
     return [(float(a), float(b)) for a, b in pedal.plan(
-        sorted((a, b, n.midi, False, n.staccato, a, b) for n, (a, b) in zip(notes, timed)), [exact(at) for at in sorted(bars)]) if b > a]
+        sorted(((a, b, n.midi, False, n.staccato, a, b) for n, (a, b) in zip(notes, timed)), key=lambda x: (x[0], x[2])), [exact(at) for at in sorted(bars)]) if b > a]
 
 
 SHORT = .125                                 # 颤音、波音里的一个音有几拍
