@@ -532,6 +532,28 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(self.wait(ask, 5))
         self.assertEqual((ask(), len(tries)), ("sound", 2))
 
+    def test_turning_the_page_after_a_bar(self):
+        """选中的小节后面换页：后面的真的到下一页去，每一行还是那么多小节，改音符也不变，再点一次就回来。"""
+        app, staff = self.app, self.app.staff
+        self.assertTrue(self.wait(lambda: staff.pages and not staff.busy, 30))
+        look = lambda: [[len(s.measures) for s in page.systems] for page in staff.pages]
+        name = next(n for n, x in app.document.notes.items() if x.find("pitch") is not None and app.document.place[n][1] == 1)
+        before = look()
+        staff.select([name])
+        staff.toggle_page()
+        self.assertTrue(self.wait(lambda: not staff.busy and look() != before, 30))
+        now = look()
+        self.assertEqual((sum(now[0]), sum(map(sum, now))), (2, sum(map(sum, before))))
+        app.edit(lambda d: d.move([name], 1))
+        self.assertTrue(self.wait(lambda: not staff.busy, 30))
+        self.assertEqual(look(), now)
+        app.undo(-1)
+        staff.select([name])
+        staff.toggle_page()
+        self.assertTrue(self.wait(lambda: not staff.busy and look() == before, 30))
+        while app.history.can_undo:
+            app.undo(-1)
+
     def test_marks_of_the_sung_notes_sit_above_them(self):
         """跟唱的记号对准自己的音符：横着一页一页摆、放大以后也一样。"""
         app, staff = self.app, self.app.staff
@@ -1043,7 +1065,8 @@ class WindowTest(unittest.TestCase):
         self.wait(lambda: False, .1)
         self.assertTrue(app.staff.canvas.find_withtag("sung"))
         app.staff.select([])
-        app.staff._escape()
+        for _ in range(3):                   # 先关掉开着的面板这些
+            app.staff._escape()
         self.assertFalse(app.staff.sung or app.staff.canvas.find_withtag("sung"))
         app.rehearse(())
         app.open_rehearsal()
