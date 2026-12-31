@@ -144,11 +144,11 @@ def _sentences(notes):
 
 
 def _given(notes):
-    """用户自己定的读音：地=de，read=red。返回 (去掉等号的音符, {第几个音: 汉字的拼音})。"""
+    """用户自己定的读音：地=de，read=red，月=つき。返回 (去掉等号的音符, {第几个音: 汉字的拼音})。"""
     plain, given = [], {}
     for i, n in enumerate(notes):
         written, _, sound = (n.lyric or "").partition("=")
-        if sound and HANZI.search(written):
+        if sound and HANZI.search(written) and not languages.KANA.search(sound):
             given[i] = _letters(sound).replace("ü", "v")
         plain.append(replace(n, lyric=(written if i in given else sound)) if sound else n)
     return plain, given
@@ -183,6 +183,8 @@ def to_sounds(notes, bank, latin="english"):
             count = _stutter(parts, bank)
             if count:
                 stutters[_letters(parts[0])] = "".join(parts[count:])
+    written = "".join(n.lyric or "" for n in notes)
+    foreign = len(languages.KANA.findall(written)) > len(HANZI.findall(written))           # 日文歌里的汉字不能照中文念，要用户写上假名
     i = 0
     while i < len(notes):
         text = notes[i].lyric
@@ -190,21 +192,26 @@ def to_sounds(notes, bank, latin="english"):
             i += 1
             continue
         if HANZI.search(text):
-            key = next(pinyin)
-            for _ in HANZI.findall(text)[1:]:
-                next(pinyin)
-            sounds[i] = _syllable(given.get(i, key), text, bank, unknown)
+            keys = [next(pinyin) for _ in HANZI.findall(text)]
+            sounds[i] = _syllable(given[i], text, bank, unknown) if i in given else _crowded(text, keys, notes[i], latin, bank, unknown)
+            if foreign and i not in given:
+                unknown.append(text)
             if said:
                 heard = [next(said, 0) for _ in HANZI.findall(text)]
                 if notes[i].spoken and sounds[i]:
                     sounds[i].tone = heard[0]
+            i += 1
+        elif languages.KANA.search(text):    # 小小的っ和长音：接着唱前一个音
+            kana = languages.japanese(text, bank)
+            sounds[i] = _spread(kana, 1, bank)[0] if any(p.rpartition("/")[2] not in ("cl", "n", "N") for p in kana) else (
+                Sound([], [getattr(bank, "hum", None) or bank.english_symbol("n")]) if kana and not kana[0].endswith("cl") else None)
             i += 1
         elif latin == "pinyin":
             sounds[i] = _syllable(_letters(text).replace("ü", "v"), text, bank, unknown)
             i += 1
         else:
             where, j = [i], i + 1            # 收集同一个单词的所有音节
-            while j < len(notes) and (not notes[j].lyric or not HANZI.search(notes[j].lyric) and (
+            while j < len(notes) and (not notes[j].lyric or not HANZI.search(notes[j].lyric) and not languages.KANA.search(notes[j].lyric) and (
                     notes[j].joined or _letters(notes[j - 1].lyric or "").endswith("'") and _letters(notes[j].lyric) == "t")):
                 if notes[j].lyric:
                     where.append(j)
@@ -289,7 +296,7 @@ def _letters(text):
     """只留字母和撇号；é、ñ 当成 e、n，拼音里的 ü 留着。"""
     text = text.lower().replace("’", "'")
     if not text.isascii():
-        text = unicodedata.normalize("NFC", re.sub("(?<!u)[\u0300-\u036f]|[\u0300-\u0307\u0309-\u036f]", "", unicodedata.normalize("NFD", text)))
+        text = unicodedata.normalize("NFC", re.sub("(?<!u)[\u0300-\u036f]|[\u0300-\u0307\u0309-\u036f]", "", unicodedata.normalize("NFKD", text)))
     return re.sub(r"[^a-zü']", "", text)
 
 
@@ -350,6 +357,22 @@ def _syllable(key, text, bank, unknown):
         unknown.append(text)
         phonemes = bank.chinese["a"]
     return _cut(phonemes, bank)
+
+
+def _crowded(text, keys, note, latin, bank, unknown):
+    """一个音上写了几个字，或者夹着英文（卡拉OK）：连着唱。音太短、放不下的就不唱了。"""
+    said, keys = [], iter(keys)
+    for piece in re.findall(HANZI.pattern + "|[A-Za-z][A-Za-z'’]*", re.sub(r"(?<=.)[(（\[].*", "", text) if HANZI.match(text) else text):
+        if HANZI.match(piece):
+            sound = bank.chinese.get(next(keys))
+            if not sound:
+                unknown.append(piece)
+            said.append(sound or bank.chinese["a"])
+        elif latin == "english":
+            said.append([bank.english_symbol(p) for p in _phonemes(piece, 1, bank, unknown, ("", ""))])
+    room = max(1, int((note.end - note.start) / .15))
+    first = _cut(said[0], bank)
+    return Sound(first.before, first.body + [p for more in said[1:room] for p in more])
 
 
 def _cut(phonemes, bank):

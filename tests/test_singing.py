@@ -15,9 +15,9 @@ import numpy as np
 import soundfile as sf
 
 from choir_singer.lyrics import _spoken, church, guess_reading, to_sounds
-from choir_singer import draft, piano, teams
+from choir_singer import draft, languages, piano, teams
 from choir_singer.app import Row
-from choir_singer.document import Document
+from choir_singer.document import Document, syllables
 from choir_singer.cache import Cache
 from choir_singer.feel import Style
 from choir_singer.exporting import file_names, practices
@@ -120,6 +120,21 @@ class SingerTest(unittest.TestCase):
         ns = notes("长", "-")
         ns[1].start, ns[1].end = 2, 3
         self.assertEqual(split_phrases(ns, to_sounds(ns, BANK)[0])[1][1][0].body, ["ang"])
+
+    def test_two_characters_on_one_note(self):
+        bank = SimpleNamespace(**vars(BANK) | {"chinese": {"a": ["a"], "ni": ["n", "iy"], "hao": ["h", "ao"], "la": ["l", "a"]}})
+        said = lambda *items: [s and " ".join(s.before + s.body) for s in to_sounds(notes(*items), bank)[0]]
+        self.assertEqual(said("你好", "OK啦", "你/好", "好(hao)"), ["n iy h ao", "ow k ey l a", "n iy h ao", "h ao"])
+        self.assertEqual(said("你好" * 9)[0].count("n iy"), 3)          # 一拍里放不下那么多
+
+    def test_japanese(self):
+        said = lambda *items: [s and " ".join(s.before + s.body) for s in to_sounds(notes(*items), BANK)[0]]
+        self.assertEqual(said("さ", "く", "ら", "ー", "っ", "きゃ", "チ", "ふぁ"), ["s aa", "k uw", "~r aa", None, None, "k y aa", "ch iy", "f aa"])
+        self.assertEqual(spell("さ", "く", "月", "月=つき", "が")[1], ["月"])
+        self.assertEqual(said("月=つき"), ["t s uw k iy"])
+        self.assertEqual([x for x, _ in syllables("さくらー、きょう がっこう")], ["さ", "く", "ら", "ー、", "きょ", "う", "がっ", "こ", "う"])
+        bank = SimpleNamespace(**vars(BANK) | {"tokens": {"dur": {"ja/s", "ja/a", "ja/ky", "ja/o"}}})
+        self.assertEqual([languages.japanese(x, bank) for x in ("さ", "きょ")], [["ja/s", "ja/a"], ["ja/ky", "ja/o"]])
 
     def test_syllables_missing_from_a_dictionary(self):
         made = completed({"cang": ["ts", "aa", "ng"], "zong": ["dz", "oo", "ng"], "han": ["hx", "a", "xn"], "zou": ["dz", "ow"], "cou": ["own"]})

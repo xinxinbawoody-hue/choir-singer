@@ -120,6 +120,36 @@ def italian(word):
     return sounds or ["aa"]
 
 
+KANA = re.compile("[\u3041-\u3096\u30a1-\u30fa\u30fc]")
+ROWS = dict(zip("かがさざただなはばぱまら", "k g s z t d n h b p m r".split()))            # 每一行的辅音；一行五个，按 a i u e o
+KANAS = {chr(ord(first) + (2 if first in "かがさざただ" else 1 if first in "なまら" else 3) * k + (first in "ただ" and k > 1)): [sound, vowel]
+         for first, sound in ROWS.items() for k, vowel in enumerate("aiueo")}
+KANAS |= {char: sounds.split() for char, sounds in zip("あいうえおやゆよわゐゑをんゔしじちぢつづふっ", "a|i|u|e|o|y a|y u|y o|w a|i|e|o|N|b u|sh i|j i|ch i|j i|ts u|z u|f u|cl".split("|"))}
+SMALL = dict(zip("ぁぃぅぇぉゃゅょゎ", "a i u e o ya yu yo a".split()))
+NEAR = {"a": ["aa"], "i": ["iy"], "u": ["uw"], "e": ["~e"], "o": ["~o"], "N": ["n"], "cl": [], "h": ["hh"], "r": ["~r"], "j": ["jh"], "ts": ["t", "s"]}
+
+
+def japanese(text, bank):
+    """假名怎么读。有日文音素的声库用日文的，没有的用最接近的。"""
+    sounds = []
+    for char in text:
+        char = chr(ord(char) - 0x60) if "ァ" <= char <= "ヶ" else char
+        if char in SMALL and sounds:         # きゃ、ふぁ：换掉前面的元音
+            small = SMALL[char]
+            sounds.pop()
+            if small[0] == "y" and sounds and sounds[-1] not in ("sh", "ch", "j"):
+                sounds[-1] += "y"
+            sounds.append(small[-1])
+        else:
+            sounds += KANAS.get(char) or ([SMALL[char][-1]] if char in SMALL else [])
+    have = getattr(bank, "tokens", {}).get("dur", ())
+    made = []
+    for p in sounds:
+        plain = p[:-1] if len(p) == 2 and p[1] == "y" else p
+        made += ["ja/" + p] if "ja/" + p in have else fitted(NEAR.get(plain, [plain]) + (["y"] if plain != p else []), bank)
+    return made
+
+
 def fitted(sounds, bank):
     """换成这个声库里有的音。英文的 o 张得太大，像 a，这里都用圆的 o。"""
     if not hasattr(bank, "tokens"):          # 只是查读音

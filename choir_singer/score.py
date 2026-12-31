@@ -29,6 +29,7 @@ TOOL = re.compile(r"violin|viola|cello|(contra|double|string|electric|acoustic) 
 AFTER_STAFF = ("beam", "notations", "lyric", "play", "listen")
 AFTER_VOICE = ("type", "dot", "accidental", "time-modification", "stem", "notehead", "notehead-text", "staff") + AFTER_STAFF
 HANZI = re.compile(r"[\u3400-\u9fff]")
+SINGLE = re.compile(r"[\u3041-\u30fa\u30fc-\u30ff\u3400-\u9fff]")          # 一个字就是一个音节的：汉字和假名
 SAID = "read as "                            # 用户定的读音写在 <lyric name="read as de"> 里，别的软件会当作没看见
 
 
