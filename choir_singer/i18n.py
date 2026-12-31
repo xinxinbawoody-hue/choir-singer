@@ -622,6 +622,8 @@ ENGLISH = {
     "自动（排得最匀称）": "Automatic (best balance)", "自动排版": "Tidy the pages",
     "挑合适的大小和疏密，让每一页都匀称": "Chooses the size and spacing that fill the pages evenly",
     "谱子的大小和疏密重新排好了。想自己定，用“谱子 → 页面设置”": "Size and spacing are set again. To choose them yourself, use Score → Page setup",
+    "打印、发给别人": "To print or send", "MP4，谱子跟着声音走": "MP4, the score follows the sound", "MuseScore 等打谱软件": "MuseScore, Sibelius, Dorico",
+    "DAW、钢琴软件": "For a DAW or a piano app", "只有伴奏": "Accompaniment only",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

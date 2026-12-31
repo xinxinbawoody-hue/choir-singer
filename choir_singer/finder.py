@@ -53,7 +53,7 @@ def everything(app):
         look(items, (title,))
     if app.score:
         for group, items in menus.exports(app):
-            for words, about, key, action in items:
+            for words, about, key, action, *_ in items:
                 found.append((f"{t('导出')} · {group}", words, key, action, _plain(other(words)) + _plain(other(group)) + _plain(other(about)) + _plain(other("导出"))))
         ready = app.view == "staff" and not app.blocked
         for words in PANEL:

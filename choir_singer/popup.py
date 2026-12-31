@@ -437,7 +437,7 @@ class ToolWindow(tk.Toplevel):
         x = max(min(x, left + max(self.winfo_vrootwidth(), self.winfo_screenwidth()) - wide), left)
         y = max(min(y, up + max(self.winfo_vrootheight(), self.winfo_screenheight()) - high - round(80 * self.inside.s)), up)
         self.geometry(f"{wide}x{high}+{x}+{y}" if self.tall else f"+{x}+{y}")
-        self._dark()
+        title_bar(self)
         veil(self)
         self.deiconify()
         self.after(300, self._settled)
@@ -449,17 +449,6 @@ class ToolWindow(tk.Toplevel):
         if event.widget is self and self.ready:
             places[self.name] = self.winfo_x() - self.app.winfo_rootx(), self.winfo_y() - self.app.winfo_rooty()
 
-    def _dark(self):
-        """深色界面时，标题栏也用深色。"""
-        if sys.platform == "win32":
-            try:
-                import ctypes
-                on = ctypes.c_int(ctk.get_appearance_mode() == "Dark")
-                handle = ctypes.windll.user32.GetParent(self.winfo_id())
-                ctypes.windll.dwmapi.DwmSetWindowAttribute(handle, 20, ctypes.byref(on), 4)
-            except (OSError, AttributeError):
-                pass
-
     def _pass_on(self, event):
         """点过这个小窗口以后，方向键、空格这些快捷键还是管五线谱。"""
         if isinstance(event.widget, tk.Entry) or self.app.view != "staff":
@@ -468,6 +457,19 @@ class ToolWindow(tk.Toplevel):
         canvas.focus_force()
         canvas.event_generate(f"<KeyPress-{event.keysym}>", state=event.state)
         return "break"
+
+
+def title_bar(window):
+    """标题栏跟着界面：深色时用深色；Windows 11 上和窗口里面同一个颜色，看起来是一整块。"""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            handle = ctypes.c_void_p(ctypes.windll.user32.GetParent(ctypes.c_void_p(window.winfo_id())))
+            red, green, blue = (value >> 8 for value in window.winfo_rgb(shade(PAGE)))
+            for what, value in ((20, ctk.get_appearance_mode() == "Dark"), (35, red | green << 8 | blue << 16)):
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(handle, what, ctypes.byref(ctypes.c_int(value)), 4)
+        except (OSError, AttributeError):
+            pass                             # 老一点的系统没有
 
 
 class Dialog(ctk.CTkToplevel):
@@ -494,6 +496,7 @@ class Dialog(ctk.CTkToplevel):
         if tries > 50 or self.winfo_viewable() and size == before and size[0] >= size[2] and size[1] >= size[3]:
             if not self.put:
                 self._centre()
+            title_bar(self)
             veil(self, self._settled, fade=True)
         else:
             self.after(10, self._reveal, tries + 1, size)
