@@ -814,11 +814,14 @@ class WindowTest(unittest.TestCase):
         app.undo(-1)
         self.wait(lambda: False, .2)
         with tempfile.TemporaryDirectory() as folder, mock.patch("choir_singer.app.filedialog.asksaveasfilename", return_value=f"{folder}/a.pdf"):
+            shown = lambda: getattr(app, "sent", None) and app.sent.winfo_exists()
             app.export_numbers()
+            self.assertTrue(self.wait(shown, 20))
+            app.sent.destroy()
             self.assertTrue((Path(folder) / "a.pdf").stat().st_size > 1000)
             app.export_numbers(True)         # 要的是图片：名字后面是 .pdf 也存成图片
+            self.assertTrue(self.wait(shown, 20))
             self.assertTrue(list(Path(folder).glob("a.pdf*.png")))
-            self.assertTrue(app.sent.winfo_exists())
             app.sent.destroy()
 
     def test_export_window(self):
@@ -1130,7 +1133,13 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(self.wait(lambda: all(row.track or not row.voice for row in app.rows) and not app.working and not app.staff.busy, 30))
         with tempfile.TemporaryDirectory() as folder, mock.patch("choir_singer.webpage.ask", return_value=""), \
                 mock.patch("choir_singer.app.filedialog.asksaveasfilename", return_value=str(Path(folder) / "a")):
+            row = next(row for row in app.rows if row.voice)
+            track, row.track = row.track, None               # 声音还没好：等一下，好了自己接着导出
             app.export_web()
+            app.export_web()
+            self.assertFalse(app.working)
+            row.track = track
+            self.assertTrue(self.wait(lambda: app.working, 10))
             self.assertTrue(self.wait(lambda: not app.working, 40))
             page = (Path(folder) / "a.html").read_text("utf-8")
             app.sent.destroy()

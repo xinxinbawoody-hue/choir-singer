@@ -505,7 +505,7 @@ ENGLISH = {
     "戴上耳机跟着唱，每个音准不准马上看得见，唱完有分数。": "Sing with the choir: the microphone checks every note, and you get a score at the end.", "你唱哪个声部？": "Which part do you sing?", "试一试": "Try it",
     "iPhone 没有声音的话，看看侧面的静音开关。": "No sound on an iPhone? Check the silent switch on its side.",
     "循环": "Repeat",
-    "有的声部声音还没准备好，请过几秒再导出": "Some parts are still being prepared. Please export again in a few seconds",
+    "声音正在准备，好了就会接着导出……": "The sound is being prepared, the export goes on by itself…",
     "给我起音": "My first note",
     "工具": "Tools",
     "声音和练唱": "Sound and practice",

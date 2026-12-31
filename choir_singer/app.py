@@ -113,6 +113,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
         self.seeking = None                  # 开着的“找功能”窗口
+        self.still_waiting = False           # 导出在等声音准备好，见 _not_yet
         self.rehearsal = None                # 开着的“跟唱练习”窗口
         self.midi_keys = midikeys.Keys()
         guess.on = settings.get("guess") is not False            # 没写歌词的音，猜它唱什么
@@ -1968,14 +1969,36 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.print_out(finish, hidden=self._shares)
         self.staff.engrave_soon()
 
+    def _not_yet(self, then):
+        """刚打开的谱子、刚加的声部还没有声音：说一声，等好了自己接着做 then，不要用户再点一次。要等就返回 True。"""
+        ready = lambda: self.mixer.tracks and not any(row.voice and not row.track for row in self.rows)
+        if ready():
+            return False
+        document, begun = self.document, time.monotonic()
+
+        def look():
+            self.still_waiting = False
+            if self.document is not document or self.working or not self.score or time.monotonic() - begun > 60:
+                return
+            if ready():
+                self.tell("")
+                then()
+            else:
+                self.still_waiting = True
+                self.after(150, look)
+        if not self.still_waiting:           # 点了好几次，也只等一个
+            self.still_waiting = True
+            self.tell(t("声音正在准备，好了就会接着导出……"))
+            self.after(150, look)
+        return True
+
     def export_video(self):
         """练习视频：谱子跟着歌声走。"""
-        if not self.score or self.working or not self.mixer.tracks:
+        if not self.score or self.working or self._not_yet(self.export_video):
             return
         self.staff.close_entry()
         self._settle()
-        if any(row.voice and not row.track for row in self.rows):        # 刚打开的谱子，或者刚加的声部
-            self.tell(t("有的声部声音还没准备好，请过几秒再导出"))
+        if self._not_yet(self.export_video):          # 刚加的声部
             return
         chosen = video.ask(self)
         if not chosen:
@@ -2009,12 +2032,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def export_web(self):
         """练习网页：一个文件，团员用浏览器打开就能练。"""
-        if not self.score or self.working or not self.mixer.tracks:
+        if not self.score or self.working or self._not_yet(self.export_web):
             return
         self.staff.close_entry()
         self._settle()
-        if any(row.voice and not row.track for row in self.rows):        # 刚打开的谱子，或者刚加的声部
-            self.tell(t("有的声部声音还没准备好，请过几秒再导出"))
+        if self._not_yet(self.export_web):          # 刚加的声部
             return
         found = webpage.parts(self)
         first = webpage.ask(self, found)
@@ -2123,6 +2145,26 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.staff.print_out(finish, joined=True, hidden=self._leave_empty)
         self.staff.engrave_soon()            # 只改过几行时别处没有重排，这里一起排新，两边就完全一样
 
+    def _aside(self, job, done, failed):
+        """在旁边做一件画图、存文件的事，窗口照常能用。做完叫 done(结果)，没做成叫 failed(原因)。"""
+        found = []
+
+        def run():
+            try:
+                found.append((done, job()))
+            except Exception as e:
+                if not isinstance(e, OSError):
+                    about.remember(*sys.exc_info())
+                found.append((failed, e))
+
+        def look():
+            if found:
+                found[0][0](found[0][1])
+            else:
+                self.after(40, look)
+        threading.Thread(target=run, daemon=True).start()
+        look()
+
     def export_png(self):
         """把谱子存成图片，一页一张，可以直接发给别人看。"""
         if not self.score or self.working:
@@ -2136,16 +2178,18 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         chosen, heads = self.fonts, self._heads()
 
         def finish(pages):
-            try:
-                if pages is None:
-                    raise OSError(t("五线谱没有排出来"))
-                names = [path if len(pages) == 1 else path.with_name(f"{path.stem}-{k + 1}.png") for k in range(len(pages))]
-                for name, picture in zip(names, page_pictures(pages, heads(pages), chosen)):
-                    save_picture(picture, name)
-            except OSError as e:
-                messagebox.showerror(t("合唱谱演唱"), t("图片没有存成。") + f"\n\n{e}")
+            if pages is None:
+                failed(t("五线谱没有排出来"))
                 return
-            self.exported(names, t("一共 {count} 页", count=len(pages)))
+            names, tops = [path if len(pages) == 1 else path.with_name(f"{path.stem}-{k + 1}.png") for k in range(len(pages))], heads(pages)
+
+            def draw():
+                for name, picture in zip(names, page_pictures(pages, tops, chosen)):
+                    save_picture(picture, name)
+            self._aside(draw, lambda _: self.exported(names, t("一共 {count} 页", count=len(pages))), failed)
+
+        def failed(reason):
+            messagebox.showerror(t("合唱谱演唱"), t("图片没有存成。") + f"\n\n{reason}")
         self.tell(t("正在导出图片……"))
         self.staff.print_out(finish, joined=True, hidden=self._leave_empty)
         self.staff.engrave_soon()
@@ -2165,12 +2209,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if not path:
             return
         path = Path(path) if path.lower().endswith(ending) else Path(path + ending)
-        try:
-            names = jianpu.save(path, pages, heading.read(self.document.root)["title"].replace("\n", " ") or path.stem)
-        except OSError as e:
-            messagebox.showerror(t("合唱谱演唱"), t("简谱没有存成。如果同名的文件正开着，请先关掉它再试。") + f"\n\n{e}")
-            return
-        self.exported(names, t("一共 {count} 页", count=len(pages)))
+        title = heading.read(self.document.root)["title"].replace("\n", " ") or path.stem
+        self.tell(t("正在导出图片……") if pictures else t("正在导出 PDF……"))
+        self._aside(lambda: jianpu.save(path, pages, title), lambda names: self.exported(names, t("一共 {count} 页", count=len(pages))),
+                    lambda e: messagebox.showerror(t("合唱谱演唱"), t("简谱没有存成。如果同名的文件正开着，请先关掉它再试。") + f"\n\n{e}"))
 
     def harmonize(self):
         """从旋律写出另外三个声部，得到四部合唱的草稿。"""
