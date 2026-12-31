@@ -327,6 +327,7 @@ class Document:
         self.kept = {}                       # 号码 -> Snapshot，撤回时用
         self.chosen = {}                     # 号码 -> 那时选着的音
         self.texts = {}                      # 小节内容的指纹 -> 它的文字
+        self.number_size = {}                # 简谱自动挑好的大小，见 jianpu.pages
         self.numbers = itertools.count(1)
         self.reader = Reader()
         self._index()

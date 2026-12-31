@@ -755,7 +755,7 @@ def of_app(app, ink="#000000", mine=(), paper="#FFFFFF"):
     faces = {place: heading.font_of(place, app.fonts) for place in ("title", "people")}
     song = read(app.document, parts)
     song.shares = app._shares
-    return pages(song, app.document.root, app.paper, app.fonts, faces, app.spacing.air, ink, blend(ink, paper, .6), mine)
+    return pages(song, app.document.root, app.paper, app.fonts, faces, app.spacing.air, ink, blend(ink, paper, .6), mine, app.document.number_size)
 
 
 SIZES = 1, .94, .88, .82                     # 自动排版时试哪几种大小
@@ -791,8 +791,10 @@ def _apart(blank, count, last):
     return 0 if last or count < 2 else min(blank / (count - 1), 2.6)
 
 
-def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999999", mine=()):
-    """排成一页一页：[Page]，大小是 paper.points。faces 是标题和作者的字体，air 是 (页边距, 标题上下的距离)。"""
+def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999999", mine=(), kept=None):
+    """排成一页一页：[Page]，大小是 paper.points。faces 是标题和作者的字体，air 是 (页边距, 标题上下的距离)。
+
+    kept 是上次自动挑好的大小 {(纸, 几小节, ……): 大小}：改音符的时候照旧用它，谱子不会忽大忽小，也不用重新试。"""
     width, height = paper.points
     edge = EDGE * air[0]
     unit = paper.mm[0] * 4.9 * 100 / paper.size                 # 标题按五线谱那一页的单位排
@@ -800,8 +802,14 @@ def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999
     spots = heading.spots(heads, unit, air[0], lambda words, size: _lay(_split(words, size, faces["people"], False), faces["people"])[1])
     start = max((line.y + line.size for line in heads), default=0) * width / unit
     sizes = SIZES if getattr(paper, "auto", False) and len(song.bars) < 400 else (1,)
+    same = paper, air, len(song.bars), len(song.rows)
+    if kept and same in kept:
+        sizes = kept[same],
     plans = [_plan(song, Pen(fonts, EM * paper.size / 100 * k), width, height, edge, start) for k in sizes]
     k = min(range(len(sizes)), key=lambda k: _cost(plans[k], sizes[k]))
+    if kept is not None:
+        kept.clear()
+        kept[same] = sizes[k]
     pen, left, room, systems, sheets = plans[k] if k == len(sizes) - 1 else _plan(song, Pen(fonts, EM * paper.size / 100 * sizes[k]), width, height, edge, start)
     em = pen.em
     y = max(start, MARGIN) / em + 1.9

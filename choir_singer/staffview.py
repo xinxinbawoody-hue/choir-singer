@@ -2583,6 +2583,7 @@ class StaffView:
         """重新挑最合适的大小和疏密。fresh 是不管以前挑过的。"""
         if fresh:
             settings.put("fits", {})
+            self.app.document.number_size.clear()
         self.unfit = True
         self.engrave_soon()
 

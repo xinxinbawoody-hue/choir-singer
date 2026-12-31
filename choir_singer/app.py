@@ -1929,6 +1929,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.paper = replace(self.paper, size=100, auto=True)
             paper.save(self.paper)
             self.staff.fit_again(fresh=True)
+            self.numbers.key = None          # 简谱也重新挑
+            if self.view == "numbers":
+                self.numbers.refresh()
             self.tell(t("谱子的大小和疏密重新排好了。想自己定，用“谱子 → 页面设置”"))
 
     def _use_paper(self, new):
