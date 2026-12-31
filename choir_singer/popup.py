@@ -18,6 +18,7 @@ class Choices:
     blocks = ()
     room = 0                                 # 小标题最宽多少，再长就换行；0 是不换
     board = None
+    tips = {}                                # 第几个选项停上去要说明什么
 
     def font(self, size=13, **kw):
         return FONT, -round(size * self.s), *kw.get("style", ())
@@ -25,7 +26,7 @@ class Choices:
     def rows(self, items):
         """一行一个选项。items 是 (文字, 快捷键, 做什么)，None 是分隔线，只有文字的是小标题。
 
-        做什么是 None 就点不了；文字前面有 ✓ 的是现在的选择。"""
+        做什么是 None 就点不了，是一列就是子菜单；文字前面有 ✓ 的是现在的选择。第四样是停上去才出来的说明。"""
         self._add(self._draw_rows, items)
 
     def grid_of(self, items, columns, title="", picked=None, plain=False):
@@ -48,11 +49,11 @@ class Choices:
             self.board.bind("<Leave>", lambda e: self._point(None))
             self.board.bind("<ButtonRelease-1>", self._release)
             self.blocks = []
-        self.spots, self.lit = [], None
+        self.spots, self.tips, self.lit = [], {}, None
         self.blocks.append(block)
         wide, high = max(draw(0, 0, *rest)[0] for draw, *rest in self.blocks), 0        # 先画一遍量宽度，再按最宽的那块画
         self.board.delete("all")
-        self.spots, self.lit = [], None      # spots：[(框, 做什么, 平时的底色, 指着时的底色, 文字)]
+        self.spots, self.tips, self.lit = [], {}, None      # spots：[(框, 做什么, 平时的底色, 指着时的底色, 文字)]
         for draw, *rest in self.blocks:
             high += draw(high, wide, *rest)[1]
         self.board.configure(width=wide, height=high)
@@ -86,7 +87,7 @@ class Choices:
             if max(sum(high for _, (_, high) in column) for column in columns) <= limit:
                 break
         self.board.delete("all")
-        self.spots, self.lit, left, low = [], None, 0, 0
+        self.spots, self.tips, self.lit, left, low = [], {}, None, 0, 0
         for column in columns:
             wide, y, seen, had = max(need for _, (need, _) in column), 0, set(self.board.find_all()), len(self.spots)
             for (draw, *rest), _ in column:
@@ -118,13 +119,21 @@ class Choices:
                 need = max(need, c.bbox(text)[2] + px(14))
                 y += head
             else:
-                name, key, action = item
+                name, key, action, *tip = item
+                inner = isinstance(action, list)
+                if inner and not any(isinstance(x, tuple) and x[2] for x in action):
+                    action = None            # 里面一样都点不了，就不用打开了
                 middle, bare = y + tall / 2, name.lstrip("✓")
                 if action:
                     self._button((px(5), y, wide - px(5), y + tall), action, CARD, QUIET, bare)
+                    if tip:
+                        self.tips[len(self.spots) - 1] = tip[0]
                 if bare != name:
                     c.create_text(px(16), middle, text="✓", font=self.font(12), fill=shade(ACCENT))
                 c.create_text(px(28), middle, text=bare, font=self.font(), fill=shade(INK if action else EDGE), anchor="w")
+                if inner:
+                    x, ink = wide - px(20), shade(SOFT if action else EDGE)
+                    c.create_line(x - px(4), middle - px(4), x, middle, x - px(4), middle + px(4), fill=ink, width=max(px(1.4), 1))
                 c.create_text(wide - px(18), middle, text=keys(key), font=self.font(12), fill=shade(SOFT if action else EDGE), anchor="e")
                 need = max(need, px(28) + words.measure(bare) + px(38) + small.measure(keys(key)) + px(18))
                 y += tall
@@ -173,6 +182,7 @@ class Choices:
         k = self._spot(event.x, event.y)
         if k is not None:
             self.choose(self.spots[k][1])
+
     def choose(self, action):
         close(self.app)
         action()
@@ -204,6 +214,58 @@ class Popup(Choices, tk.Toplevel):
         self.s = ctk.ScalingTracker.get_widget_scaling(app)
         self.on_close = lambda: None
         app.popup = self
+        self._begin()
+
+    def _begin(self):
+        self.child = self.waiting = self.hint = None         # 打开着的子菜单：(第几个选项, 窗口)；等着做的事；说明
+
+    # ---------- 子菜单和说明 ----------
+    def _point(self, k):
+        if k == self.lit:
+            return
+        super()._point(k)
+        self._quiet()
+        if k is None or self.child and self.child[0] == k:
+            return                           # 指到子菜单里去了：开着
+        inner = isinstance(self.spots[k][1], list)
+        if inner or self.child:              # 斜着移过去会经过别的选项，等一下再换
+            self.waiting = self.after(220 if self.child else 90, self._unfold, k)
+        elif k in self.tips:
+            self.waiting = self.after(600, self._tell, k)
+
+    def _quiet(self):
+        if self.waiting:
+            self.after_cancel(self.waiting)
+        if self.hint:
+            self.hint.destroy()
+        self.waiting = self.hint = None
+
+    def _tell(self, k):
+        self.waiting = None
+        self.hint = hint(self, ((self.tips[k], 12, INK),), self.spots[k][0][1], right=True)
+
+    def _unfold(self, k):
+        """收起开着的子菜单；第 k 个选项有子菜单就打开。"""
+        self.waiting = None
+        if self.child and self.child[0] == k:
+            return
+        if self.child:
+            self.child[1].destroy()
+            self.child = None
+        if isinstance(self.spots[k][1], list):
+            opened = SubMenu(self, k)
+            self.child = k, opened
+            opened.rows(self.spots[k][1])
+            opened.show_beside(self.spots[k][0])
+        elif k in self.tips:
+            self.waiting = self.after(400, self._tell, k)
+
+    def choose(self, action):
+        if isinstance(action, list):
+            self._quiet()
+            self._unfold(next(k for k, spot in enumerate(self.spots) if spot[1] is action))
+        else:
+            super().choose(action)
 
     def show(self, x, y):
         """x 和 y 是屏幕上的位置；靠边放不下就往里挪。"""
@@ -225,8 +287,59 @@ class Popup(Choices, tk.Toplevel):
             before.destroy()
 
     def destroy(self):
+        self._quiet()
         self._alone()
         super().destroy()
+
+
+class SubMenu(Popup):
+    """菜单里再打开的一层。它算在上一层里面：上一层收起，它也收起。"""
+
+    def __init__(self, parent, k):
+        tk.Toplevel.__init__(self, parent, background=shade(CARD), highlightthickness=1, highlightbackground=shade(EDGE), highlightcolor=shade(EDGE))
+        self.withdraw()
+        self.overrideredirect(True)
+        self.transient(parent)
+        self.app, self.owner, self.s, self.before, self.on_close = parent.app, None, parent.s, None, lambda: None
+        self._begin()
+        self.bind("<Enter>", lambda e: self._arrived(parent, k))
+
+    def _arrived(self, parent, k):
+        """鼠标到这里来了：上一层不要再换，还亮着打开它的那一项。"""
+        parent._quiet()
+        Choices._point(parent, k)
+
+    def show_beside(self, box):
+        """box 是上一层里打开它的那一项在哪里。"""
+        parent, app = self.master, self.app
+        self.fold(app.winfo_height() - 12)
+        self.update_idletasks()
+        x, left = parent.winfo_rootx() + parent.winfo_width() - 3, parent.winfo_rootx() - self.winfo_reqwidth() + 3
+        self.show(left if x + self.winfo_reqwidth() > app.winfo_rootx() + app.winfo_width() and left > app.winfo_rootx() else x, parent.winfo_rooty() + box[1] - round(5 * self.s))
+
+
+def hint(window, lines, y, right=False):
+    """面板旁边的小说明，返回那个小窗口。lines 是 (文字, 多大, 颜色)，y 是面板里的高度；right 是先放右边，放不下再放左边。"""
+    px = lambda n: round(n * window.s)
+    box = tk.Toplevel(window, background=shade(CARD), highlightthickness=1, highlightbackground=shade(EDGE))
+    box.withdraw()
+    box.overrideredirect(True)
+    box.transient(window.winfo_toplevel())
+    words = tk.Frame(box, background=shade(CARD))
+    words.pack(padx=px(9), pady=px(6))
+    for text, size, ink in lines:
+        if text:
+            tk.Label(words, text=text, font=(FONT, -px(size)), foreground=shade(ink), background=shade(CARD), justify="left", wraplength=px(230), borderwidth=0).pack(anchor="w", pady=1)
+    box.update_idletasks()
+    board, wide = window.board, box.winfo_reqwidth()
+    before, after = board.winfo_rootx() - wide - px(8), board.winfo_rootx() + board.winfo_width() + px(8)
+    beyond = window.winfo_vrootx() + max(window.winfo_vrootwidth(), window.winfo_screenwidth())
+    x = (before if after + wide > beyond else after) if right else after if before < window.winfo_vrootx() else before
+    box.geometry(f"+{x}+{board.winfo_rooty() + y}")
+    veil(box)
+    box.deiconify()
+    box.lift()
+    return box
 
 
 class Sheet(Choices, tk.Frame):

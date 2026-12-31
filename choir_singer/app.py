@@ -21,14 +21,14 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, guess, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
+from . import (about, accompany, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, guess, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
                sendout, session, settings, showing, spacing, teams, video, voices, vowel, webpage)
 from .choice import Choice
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
 from .drawing import page_pictures, paint, save as save_picture, save_pdf, width_of
-from .engraving import Engraver, hurry
+from .engraving import Engraver
 from .feel import Style
 from .headers import WIDTH, Headers, has_pedal
 from .history import History
@@ -36,6 +36,7 @@ from .i18n import Text, t
 from .lyrics import english_words, guess_reading, has_latin
 from .mixer import SR, Practice, safe_name
 from .numberview import Numbers
+from .pianist import Pianist
 from .player import BLOCK, Player
 from .popup import Dialog
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
@@ -44,11 +45,12 @@ from .singer import Bank
 from .speedlog import SpeedLog
 from .signdialog import low_high
 from .staffview import NoteKey, StaffView
-from .system import CTRL, MAC, Curtain, fill_back, give_way, in_front, keep_input_method_out, keep_still, no_black, open_path, reveal, sharp_icon, sweep, turned
+from .system import CTRL, MAC, Curtain, fill_back, in_front, keep_input_method_out, keep_still, no_black, open_path, reveal, sharp_icon, sweep, turned
 from .tabs import Tabs, Work, same_file
 from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, fold, on_recolor, set_look, shade)
 from .timeline import ROW, RULER, Timeline
+from .turns import give_way, hurry
 
 SKIP, SKIP_PIANO = "不唱", "不弹"            # 这几个表里的文字显示时再翻译
 # 每条线叠几层声音、声音细节计算几步、其中几层是真的分别唱的（最费时间）
@@ -81,7 +83,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.work = self.works[0]            # 正在看的是哪一份；self.score、self.rows 这些说的都是它，见下面的 _of_work
         self.waiting, self.loading = [], False       # 等着打开的文件 [(位置, 备份)]；是不是正在读一份
         self.linked = False                  # 别的软件能不能请这个窗口打开谱子
-        self.popup, self.tabs, self.clip = None, None, []            # clip：复制的音，可以贴到别的谱子里
+        self.popup, self.tabs, self.clip, self.clip_words = None, None, [], ""        # clip：复制的音，可以贴到别的谱子里；clip_words：那时候剪贴板里的文字
         self.engraver, self.staff_zoom = Engraver(), None
         self.paper = paper.saved()
         self.fonts, self.speed = fonts.saved(), SpeedLog()
@@ -104,6 +106,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.hums, self.humming = {}, Errands()                       # 每个歌手唱好的“啊”，见 _vowel
         self.touches = {}                       # 每架钢琴单独弹每个键的声音，见 _keys
         self.play_turn, self.spare_wait, self.piano_box = 0, None, None            # 钢琴重弹：第几次、排着队的预备、高级选项的窗口
+        piano.helper = Pianist()
         self.player, self.on_air = Player(self.mixer), self.work           # on_air：player 里放的是哪一份谱子，不一定是正在看的
         self.eager = settings.get("eager") is not False      # 写谱子的时候在后台唱
         self.clicking, self.counting = settings.get("clicks") is True, settings.get("count_in") is True
@@ -932,12 +935,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             short.append(t("{count} 个词的读音是猜的", count=len(self.unknown)))
         count = len(guess.of_score(self.score))
         if count:
-            texts.append(t("有 {count} 个音没写歌词，唱的是猜的：接着唱 doo，或者借同样节奏的声部的词，在谱子上是斜着的小字。写上歌词就用你写的；全部不要，点“歌词 → 没写歌词的音自动猜”", count=count))
+            texts.append(t("有 {count} 个音没写歌词，唱的是猜的：接着唱 doo，或者借同样节奏的声部的词，在谱子上是斜着的小字。写上歌词就用你写的；全部不要，点“歌词 → 自动猜空着的歌词”", count=count))
             short.append(t("{count} 个音的歌词是猜的", count=count))
         same, near = teams.together(self.rows)
         if same or near:
             texts.append((t("同一批人，分开时平分：{names}。", names=same) if same else "") + (t("只印一行时一起唱：{names}。", names=near) if near else "")
-                         + t("不对的话，在“工具 → 分开又合起来的声部”里改"))
+                         + t("不对的话，在“工具 → 人数怎么分”里改"))
             short.append(t("有声部分开又合起来"))
         self.notice = texts
         self.hint.configure(text="▸  " + " · ".join(short) if short else "")
@@ -2132,7 +2135,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.exported(names, t("一共 {count} 页", count=len(pages)))
 
     def harmonize(self):
-        """从旋律写出女低、男高、男低，得到四部合唱的草稿。"""
+        """从旋律写出另外三个声部，得到四部合唱的草稿。"""
         if not self.score or self.blocked:
             return
         self.staff.close_entry()
@@ -2146,8 +2149,26 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         low = harmonize.too_low(self.document, chosen[0])
         if self.edit(lambda d: harmonize.write(d, *chosen), quick=False) is None:
             return
-        self.tell(t("女低、男高、男低写好了，是一份草稿，可以接着改；按 Ctrl+Z 撤回")
+        self.tell(t("另外三个声部写好了，是一份草稿，可以接着改；按 Ctrl+Z 撤回")
                   + (t("。旋律有点低，下面的声部挤在一起：把旋律移高几个音再配，会好听一些") if low else ""))
+
+    def accompany(self):
+        """照着和弦写一份简易的钢琴伴奏。"""
+        if not self.score or self.blocked:
+            return
+        self.staff.close_entry()
+        self._settle()
+        chosen, guessed = accompany.ask(self), []
+        if not chosen:
+            return
+
+        def write(document):
+            names, guess = accompany.write(document, *chosen)
+            guessed.append(guess)
+            return names
+        if self.edit(write, quick=False) is None:
+            return
+        self.tell(t("伴奏写好了，和弦是从旋律猜的，写在谱子最上面。觉得不对就改和弦，撤回再写一次") if guessed[-1] else t("伴奏照着谱子上的和弦写好了，按 Ctrl+Z 撤回"))
 
     def reduce(self):
         """把合唱并成一个钢琴声部，加在最下面，排练的时候弹。"""
@@ -2528,7 +2549,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _follow(self):
         """每秒约 30 次，让播放线跟着声音走。"""
-        self.speed.tick()
+        self.speed.tick(self.player.starved)
         self._hear_keys()
         if self.popup and (not in_front() or self.state() == "iconic"):      # 换到别的软件去了，菜单不能还浮在上面
             popup.close(self)
@@ -2617,9 +2638,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._swap_piano(row, base)
 
     def _swap_piano(self, row, base):
-        """换上另一份弹好的钢琴。正在播放就接着放，两份之间很快地淡入淡出。"""
-        if self.sounding:
-            self.mixer.leaving = [copy.copy(track) for track in self.mixer.tracks]
+        """换上另一份弹好的钢琴。正在播放就接着放，两份之间的淡入淡出由 player 来做。"""
         row.base = base
         row.fit()
         self._refresh_mixer()
@@ -3069,6 +3088,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.speed.save()
         self.engraver.close()
         self.player.close()
+        if piano.helper:
+            piano.helper.close()
+            piano.helper = None
         super().destroy()
 
 

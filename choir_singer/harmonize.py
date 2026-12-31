@@ -1,10 +1,12 @@
-"""自动配和声：给一条旋律写出女低、男高、男低，得到一份四部合唱的草稿。
+"""自动配和声：旋律在哪个声部都行，写出另外三个，得到一份四部合唱的草稿。
 
 先定和弦：谱子上写了和弦记号就照着写；没有就看旋律里的音，按常见的和弦进行挑最合适的一串（动态规划）。
 再给每个声部挑音：都在好唱的音域里，尽量少跳，和弦的三音不缺，外声部和旋律之间不出现平行五度、八度。
 """
 import copy
+import itertools
 import math
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -24,10 +26,11 @@ from .reduce import Beat, _full, _write
 from .score import HANZI, PIANO
 from .theme import ACCENT, EDGE, INK, PRESSED, SOFT
 
-VOICES = (("女低", "Alto", HIGH), ("男高", "Tenor", TENOR), ("男低", "Bass", LOW))
-RANGES = (55, 74), (48, 67), (41, 62)        # 三个声部最低到最高
-EASY = (59, 70), (52, 64), (45, 57)          # 唱着舒服的地方
-MARKS = {"A.": 0, "T.": 1, "B.": 2}
+VOICES = (("女高", "Soprano", HIGH), ("女低", "Alto", HIGH), ("男高", "Tenor", TENOR), ("男低", "Bass", LOW))
+RANGES = (60, 79), (55, 74), (48, 67), (41, 62)          # 四个声部最低到最高
+EASY = (62, 74), (59, 70), (52, 64), (45, 57)            # 唱着舒服的地方
+MARKS = {"S.": 0, "A.": 1, "T.": 2, "B.": 3}
+HOLD = 4                                     # 谱子上写的和弦最多管几小节，再后面没写就要猜
 # 和弦：根音比主音高几个半音、种类、平常有多少见
 MAJOR = [(0, "", 0), (2, "m", .3), (4, "m", .85), (5, "", .05), (7, "", .05), (7, "7", .3), (9, "m", .15)]
 MINOR = [(0, "m", 0), (2, "dim", .8), (3, "", .3), (5, "m", .1), (7, "", .15), (7, "7", .35), (8, "", .15), (10, "", .3), (7, "m", .6)]
@@ -59,6 +62,7 @@ class Span:
     start: Fraction
     end: Fraction
     chord: tuple = None                      # (根音的写法, 种类, 低音的写法或 None)
+    given: bool = False                      # 是谱子上写着的，不是猜的
 
 
 def melody(document, p):
@@ -129,18 +133,41 @@ def _written(document):
     return found
 
 
+def forget(document):
+    """去掉谱子上所有的和弦，返回去掉了几个。"""
+    found = [(measure, item) for part in document.parts for measure in part.findall("measure") for item in measure.findall("harmony")]
+    for measure, item in found:
+        measure.remove(item)
+    return len(found)
+
+
 def harmony(document, sounds, begins):
-    """每一段用什么和弦：[Span]。"""
-    spans, written = [], _written(document)
+    """每一段用什么和弦：[Span]。谱子上写了就照着写，没写的地方猜。"""
+    written, guessed = _written(document), _guess(document, sounds, begins)
+    if not written:
+        return guessed
+    spans, now, since = [], None, 0
     for m, (begin, end) in enumerate(zip(begins, begins[1:])):
-        long = end - begin
-        cuts = sorted({beat for bar, beat in written if bar == m and beat < long} | {Fraction(0)}) if written else _cuts(document, m, long)
-        spans += [Span(m, a, b) for a, b in zip(cuts, cuts[1:] + [long]) if b > a]
-    if written:
-        now = written[min(written)]
-        for span in spans:
-            now = span.chord = written.get((span.bar, span.start), now)
-        return spans
+        here = sorted(beat for bar, beat in written if bar == m and beat < end - begin)
+        if now and m - since >= HOLD:
+            now = None
+        until = here[0] if here else end - begin             # 这一小节里第一个写着的和弦以前
+        if until and now:
+            spans.append(Span(m, Fraction(0), until, now, True))
+        elif until:
+            spans += [Span(m, x.start, min(x.end, until), x.chord) for x in guessed if x.bar == m and x.start < until]
+        for a, b in zip(here, here[1:] + [end - begin]):
+            now, since = written[m, a], m
+            spans.append(Span(m, a, b, now, True))
+    return spans
+
+
+def _guess(document, sounds, begins):
+    """从旋律猜每一段用什么和弦：[Span]。"""
+    spans = []
+    for m, (begin, end) in enumerate(zip(begins, begins[1:])):
+        cuts = _cuts(document, m, end - begin)
+        spans += [Span(m, a, b) for a, b in zip(cuts, cuts[1:] + [end - begin]) if b > a]
     last, costs, states = sounds[-1].midi if sounds else None, [], []
     for span in spans:
         tonic, minor = _tonic(document, span.bar, last)
@@ -188,73 +215,74 @@ def harmony(document, sounds, begins):
 
 
 # ---------- 给每个声部挑音 ----------
-def _voicings(top, chord, tonic):
-    """旋律是 top 的时候，另外三个声部有哪些唱法：[(女低, 男高, 男低)] 和各有多不好。"""
+def _voicings(tune, lead, chord, tonic, given=False):
+    """旋律在第 lead 个声部，唱 tune，四个声部有哪些唱法：[(女高, 女低, 男高, 男低)] 和各有多不好。given 是和弦写在谱子上：低音要唱根音。"""
     root, kind, bass = chord
     shape = [_class(x) for x in tones(root, kind)]
     low = _class(bass) if bass else None
-    inside = [[m for m in range(a, b + 1) if m % 12 in shape or k == 2 and m % 12 == low] for k, (a, b) in enumerate(RANGES)]
+    inside = [[m for m in range(a, b + 1) if m % 12 in shape or k == 3 and m % 12 == low] for k, (a, b) in enumerate(RANGES)]
+    inside = [[tune] if k == lead else [m for m in line if (m >= tune if k < lead else m <= tune)] for k, line in enumerate(inside)]
+    turned = 5 if kind.startswith("sus") else 3 if given else 1.4            # 低音唱三音
     leading = (_class(tonic) - 1) % 12
     found, costs = [], []
-    for b in inside[2]:
-        for tenor in inside[1]:
-            if tenor < b:
-                continue
-            for alto in inside[0]:
-                if alto < tenor or alto > top:
-                    continue
-                cost = 0.0
-                have = {alto % 12, tenor % 12, b % 12}
-                whole = have | {top % 12}
-                if low is not None:
-                    cost += 0 if b % 12 == low else 6
-                elif b % 12 != shape[0]:
-                    cost += 1.4 if b % 12 == shape[1] else 5 if b % 12 == shape[2] else 3
-                cost += (0 if shape[0] in whole else 4) + (0 if shape[1] in whole else 4) + (0 if shape[2] in whole else .5) + (0 if len(shape) < 4 or shape[3] in whole else 1.5)
-                voices = [top % 12, alto % 12, tenor % 12, b % 12]
-                cost += .9 * (voices.count(shape[1]) > 1) + 2.5 * (voices.count(leading) > 1) + 2 * (len(shape) > 3 and voices.count(shape[3]) > 1)
-                cost += 1.5 * (top - alto > 12) + 1.5 * (alto - tenor > 12) + .8 * (tenor - b > 19)
-                cost += 1.2 * (alto == top) + 1.2 * (alto == tenor) + 1.2 * (tenor == b) + 1.5 * any(0 < x - y < 2 for x, y in ((top, alto), (alto, tenor), (tenor, b)))
-                cost += .4 * any((top - x) % 12 in (1, 11) for x in (alto, tenor))
-                cost += sum(.12 * max(lo - x, x - hi, 0) for x, (lo, hi) in zip((alto, tenor, b), EASY))
-                found.append((alto, tenor, b))
-                costs.append(cost)
-    return np.array(found, int).reshape(-1, 3), np.array(costs, float)
+    for b, tenor, alto, top in itertools.product(*reversed(inside)):
+        if not b <= tenor <= alto <= top:
+            continue
+        cost = 0.0
+        have = {alto % 12, tenor % 12, b % 12}
+        whole = have | {top % 12}
+        if low is not None:
+            cost += 0 if b % 12 == low else 6
+        elif lead != 3 and b % 12 != shape[0]:
+            cost += turned if b % 12 == shape[1] else 5 if b % 12 == shape[2] else 3
+        cost += (0 if shape[0] in whole else 4) + (0 if shape[1] in whole else 4) + (0 if shape[2] in whole else .5) + (0 if len(shape) < 4 or shape[3] in whole else 1.5)
+        voices = [top % 12, alto % 12, tenor % 12, b % 12]
+        cost += .9 * (voices.count(shape[1]) > 1) + 2.5 * (voices.count(leading) > 1) + 2 * (len(shape) > 3 and voices.count(shape[3]) > 1)
+        cost += 1.5 * (top - alto > 12) + 1.5 * (alto - tenor > 12) + .8 * (tenor - b > 19)
+        cost += 1.2 * (alto == top) + 1.2 * (alto == tenor) + 1.2 * (tenor == b) + 1.5 * any(0 < x - y < 2 for x, y in ((top, alto), (alto, tenor), (tenor, b)))
+        cost += .4 * any((tune - x) % 12 in (1, 11) for x in ((alto, tenor) if not lead else (top, alto, tenor)) if x != tune)
+        cost += sum(.12 * max(lo - x, x - hi, 0) for k, (x, (lo, hi)) in enumerate(zip((top, alto, tenor, b), EASY)) if k != lead)
+        found.append((top, alto, tenor, b))
+        costs.append(cost)
+    return np.array(found, int).reshape(-1, 4), np.array(costs, float)
 
 
-def _between(a, b, tops, same):
-    """从唱法 a 走到唱法 b 的代价，a 和 b 都是 _voicings 给的一整张表。tops 是旋律的前后两个音；same 是和弦没有换。"""
-    move = np.abs(b[None] - a[:, None])                      # 前面几种 × 后面几种 × 三个声部
-    cost = (move * np.array([.1, .1, .05])).sum(2) + (np.maximum(move - np.array([4, 4, 7]), 0) * .35).sum(2) + 1.5 * (move == 6).sum(2)
+def _between(a, b, same):
+    """从唱法 a 走到唱法 b 的代价，a 和 b 都是 _voicings 给的一整张表。same 是和弦没有换。"""
+    move = np.abs(b[None] - a[:, None])                      # 前面几种 × 后面几种 × 四个声部
+    cost = (move * np.array([.1, .1, .1, .05])).sum(2) + (np.maximum(move - np.array([4, 4, 4, 7]), 0) * .35).sum(2) + 1.5 * (move == 6).sum(2)
     if same:
         cost += .25 * (move > 0).sum(2)
-    before = np.concatenate([np.full((len(a), 1), tops[0]), a], 1)
-    after = np.concatenate([np.full((len(b), 1), tops[1]), b], 1)
     for i in range(4):
         for j in range(i + 1, 4):
-            old, new = (before[:, i] - before[:, j])[:, None], (after[:, i] - after[:, j])[None]
-            moved = after[None, :, i] - before[:, None, i], after[None, :, j] - before[:, None, j]
+            old, new = (a[:, i] - a[:, j])[:, None], (b[:, i] - b[:, j])[None]
+            moved = b[None, :, i] - a[:, None, i], b[None, :, j] - a[:, None, j]
             both = (moved[0] != 0) & (moved[1] != 0)
             for perfect in 0, 7:             # 平行八度、平行五度
                 cost += 3.0 * (both & (old % 12 == perfect) & (new % 12 == perfect))
     return cost
 
 
-def voices(sounds, spans, begins, tonics):
-    """旋律每个音下面的三个声部：[(女低, 男高, 男低)]，还有各用哪个和弦。"""
+def voices(sounds, spans, begins, tonics, lead=0):
+    """旋律在第 lead 个声部，它的每个音那里四个声部各唱什么：[(女高, 女低, 男高, 男低)]，还有各用哪个和弦。"""
     starts = [begins[s.bar] + s.start for s in spans]
     tables, chords = [], []
     for sound in sounds:
         both = [min(sound.end, begins[s.bar] + s.end) - max(sound.at, at) for s, at in zip(spans, starts)]
-        chord = spans[max(range(len(spans)), key=lambda i: (both[i], i))].chord          # 跨过换和弦的地方：占得多的那个，一样多就用后面的
-        found, costs = _voicings(sound.midi, chord, tonics[sound.bar])
-        if not len(found):                   # 旋律太低，下面放不下：那几个音一起唱旋律下面的八度
-            found, costs = np.array([[sound.midi, sound.midi - 12 if sound.midi - 12 >= 45 else sound.midi, sound.midi - 12 if sound.midi - 12 >= 38 else sound.midi]]), np.zeros(1)
+        span = spans[max(range(len(spans)), key=lambda i: (both[i], i))]                 # 跨过换和弦的地方：占得多的那个，一样多就用后面的
+        found, costs = _voicings(sound.midi, lead, span.chord, tonics[sound.bar], span.given)
+        if not len(found):                   # 旋律太低或者太高，放不下：那几个音跟着旋律唱，够得着就差一个八度
+            line = [sound.midi] * 4
+            for k in range(lead + 1, 4):
+                line[k] = next((x for x in (line[k - 1] - 12, line[k - 1]) if x >= (45, 45, 45, 38)[k]), line[k - 1])
+            for k in range(lead - 1, -1, -1):
+                line[k] = next((x for x in (line[k + 1] + 12, line[k + 1]) if x <= RANGES[k][1]), line[k + 1])
+            found, costs = np.array([line]), np.zeros(1)
         tables.append((found, costs))
-        chords.append(chord)
+        chords.append(span.chord)
     best, back = tables[0][1].copy() if tables else None, []
     for i in range(1, len(sounds)):
-        steps = best[:, None] + _between(tables[i - 1][0], tables[i][0], (sounds[i - 1].midi, sounds[i].midi), chords[i] == chords[i - 1])
+        steps = best[:, None] + _between(tables[i - 1][0], tables[i][0], chords[i] == chords[i - 1])
         back.append(steps.argmin(0))
         best = steps.min(0) + tables[i][1]
     if not tables:
@@ -274,9 +302,19 @@ def _pitch(midi, chord, key):
     return letter, alter, (midi - SEMITONES[letter] - alter) // 12 - 1
 
 
-def _targets(document, p):
-    """女低、男高、男低写在哪里：第几个声部，或者 None（要新加）。只用整条都空着的声部，写了东西的不动。"""
-    found = [None] * 3
+def role(document, p):
+    """第 p 个声部是四部里的第几个。名字看不出来就看唱得多高。"""
+    named = re.match(r"([SATB])\.? ?\d*$", document.short(p))
+    if named:
+        return "SATB".index(named[1])
+    height = _height(document, p)
+    return 0 if height >= 64 else 1 if height >= 60 else 2 if height >= 50 else 3
+
+
+def _targets(document, p, lead):
+    """四个声部写在哪里：第几个声部，或者 None（要新加）。旋律是第 lead 个。只用整条都空着的声部，写了东西的不动。"""
+    found = [None] * 4
+    found[lead] = p
     for q in range(len(document.parts)):
         k = MARKS.get(document.short(q))
         if k is not None and q != p and found[k] is None and document.staves(q) == 1 and all(n.find("pitch") is None for n in document.parts[q].iter("note")):
@@ -291,8 +329,19 @@ def singers(document):
 
 
 def too_low(document, p):
-    """旋律低得下面三个声部放不开。"""
-    return float(np.median([x.midi for x in melody(document, p)[0]] or [72])) < 64
+    """旋律在女高，低得下面三个声部放不开。"""
+    return not role(document, p) and _height(document, p) < 64
+
+
+def _height(document, p):
+    return float(np.median([x.midi for x in melody(document, p)[0]] or [72]))
+
+
+def tunes(document):
+    """所有人声的音放在一起，猜和弦用；最后面是最低的那条线，它停在哪里最说明是什么调。没有人声就是别的乐器。"""
+    lines = [x for p in ([p for _, p in singers(document)] or range(len(document.parts))) if (x := melody(document, p)[0])]
+    lines.sort(key=lambda line: -np.median([x.midi for x in line]))
+    return [x for line in lines for x in line], melody(document, 0)[1]
 
 
 def _long_notes(sounds, spans, begins):
@@ -307,41 +356,41 @@ def _long_notes(sounds, spans, begins):
     return made
 
 
-def write(document, p, held=False, chords=True):
-    """给第 p 个声部的旋律配上女低、男高、男低。held 是唱长音铺底，不然每个字都一起唱；chords 是把和弦也写上。返回写了哪些音。"""
+def write(document, p, held=False, chords=True, again=False):
+    """给第 p 个声部的旋律配上另外三个声部。held 是唱长音铺底，不然每个字都一起唱；chords 是把猜的和弦也写上；again 是去掉谱子上的和弦重新猜。返回写了哪些音。"""
     sounds, begins = melody(document, p)
     if not sounds:
         raise EditError(Text("这个声部还没有音，先写好旋律再配和声"))
+    if again:
+        forget(document)
     spans = harmony(document, sounds, begins)
     tonics = [_tonic(document, m, sounds[-1].midi)[0] for m in range(len(begins) - 1)]
     lines = _long_notes(sounds, spans, begins) if held else sounds
-    chosen, used = voices(lines, spans, begins, tonics)
-    english, targets = document.title(p).isascii(), _targets(document, p)
+    leading = role(document, p)
+    chosen, used = voices(lines, spans, begins, tonics, leading)
+    english, targets = document.title(p).isascii(), _targets(document, p, leading)
     lead, taken = document.parts[p], [document.title(q) for q in range(len(document.parts))]
-    wanted = []
-    empty = [q for q in targets if q is not None]
-    for q in range(len(document.parts)):
-        if q not in empty:
-            wanted.append(q)
-        if q == p:
-            for (zh, en, clef), target in zip(VOICES, targets):
-                wanted.append(target if target is not None else (free_name(en if english else zh, taken), clef))
-    written = _written(document)
+    wanted = [q for q in range(len(document.parts)) if q not in targets]
+    at = sum(q < p for q in wanted)          # 四个声部从高到低排在旋律原来的地方
+    wanted[at:at] = [q if q is not None else (free_name(en if english else zh, taken), clef) for (zh, en, clef), q in zip(VOICES, targets)]
     arrange(document, wanted)
     p = document.parts.index(lead)
-    order = [p + 1, p + 2, p + 3]            # 从高到低接在旋律下面
+    order = [(k, at + k) for k in range(4) if k != leading]
     unit = math.lcm(*(int(x.text) for part in document.parts for x in part.iter("divisions")), 4)
     chinese = any(HANZI.search(x.text or "") for x in lead.iter("text"))
-    for k, q in enumerate(order):
+    for k, q in order:
         _line(document, p, q, k, lines, chosen, used, unit, None if not held else "呜" if chinese or not english else "ooh")
         for m, beat, _, item in timed(lead):                 # 力度和渐强渐弱跟着旋律
             if item.tag == "direction" and (item.find("direction-type/dynamics") is not None or item.find("direction-type/wedge") is not None):
                 new = copy.deepcopy(item)
                 new.attrib.pop("id", None)
                 place(document, q, "1", (m, beat), new)
-    if chords and not written:
+    if chords:
         last = None
         for span in spans:
+            if span.given:
+                last = span.chord
+                continue
             root, kind, _ = span.chord
             begin = begins[span.bar]
             if not any(x.at < begin + span.end and x.end > begin + span.start for x in sounds):
@@ -350,11 +399,11 @@ def write(document, p, held=False, chords=True):
                 place(document, 0, "1", (span.bar, span.start), parse(root[0] + {1: "#", -1: "b"}.get(root[1], "") + kind))
             last = span.chord
     document._index()
-    return [n.get("id") for q in order for n in document.parts[q].iter("note") if n.find("pitch") is not None]
+    return [n.get("id") for _, q in order for n in document.parts[q].iter("note") if n.find("pitch") is not None]
 
 
 def _line(document, p, q, k, lines, chosen, used, unit, vowel):
-    """写第 q 个声部，它是女低、男高、男低里的第 k 个。"""
+    """写第 q 个声部，它是四个声部里的第 k 个。"""
     by_bar = {}
     for i, sound in enumerate(lines):
         by_bar.setdefault(sound.bar, []).append(i)
@@ -453,8 +502,19 @@ def _tail(document, q, note):
     return note
 
 
+def choose_chords(app, page, row):
+    """选照谱子上的和弦写，还是重新猜。谱子上没有和弦就只说一声是猜的。返回 [是不是重新猜]。"""
+    again = [0]
+    app._label(page, t("和弦")).grid(row=row, column=0, sticky="e", padx=(0, 12), pady=7)
+    if _written(app.document):
+        app._menu(page, [t("照谱子上写的"), t("不要谱子上的，重新猜")], 0, 250, lambda i: again.__setitem__(0, i)).grid(row=row, column=1, sticky="w")
+    else:
+        app._label(page, t("谱子上没写，会从旋律猜")).grid(row=row, column=1, sticky="w")
+    return again
+
+
 def ask(app):
-    """选旋律在哪个声部、怎么配。返回 (第几个声部, 是不是长音铺底, 要不要写和弦)；取消是 None。"""
+    """选旋律在哪个声部、怎么配。返回 (第几个声部, 是不是长音铺底, 要不要写和弦, 是不是重新猜和弦)；取消是 None。"""
     found, chosen = singers(app.document), []
     box = Dialog(app)
     box.title(t("自动配和声"))
@@ -468,18 +528,19 @@ def ask(app):
     ways = [t("和旋律一起唱歌词（四部合唱）"), t("唱长音铺在下面（呜——）")]
     app._label(page, t("别的声部")).grid(row=1, column=0, sticky="e", padx=(0, 12), pady=7)
     app._menu(page, ways, int(pick[1]), 250, lambda i: pick.__setitem__(1, bool(i))).grid(row=1, column=1, sticky="w")
-    tick = ctk.CTkCheckBox(page, text=t("把用到的和弦也写在谱子上"), font=app._font(), text_color=INK, border_color=EDGE, fg_color=ACCENT, hover_color=PRESSED,
+    again = choose_chords(app, page, 2)
+    tick = ctk.CTkCheckBox(page, text=t("把猜的和弦也写在谱子上"), font=app._font(), text_color=INK, border_color=EDGE, fg_color=ACCENT, hover_color=PRESSED,
                            checkbox_width=20, checkbox_height=20, corner_radius=5, border_width=2)
     tick.select()
-    tick.grid(row=2, column=1, sticky="w", pady=7)
-    app._label(page, t("写出女低、男高、男低，旋律不动。空着的声部直接写进去，已经写了东西的声部不会改。谱子上有和弦记号就照着和弦写，想要什么和弦，先写上再来配。这是一份草稿，写完再自己改；不满意按 Ctrl+Z 撤回。"),
-               12, color=SOFT, wraplength=390, justify="left").grid(row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
+    tick.grid(row=3, column=1, sticky="w", pady=7)
+    app._label(page, t("旋律不动，写出另外三个声部，只写在空着的声部里。这是一份草稿，不满意按 Ctrl+Z 撤回。"),
+               12, color=SOFT, wraplength=390, justify="left").grid(row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
     buttons = ctk.CTkFrame(page, fg_color="transparent")
-    buttons.grid(row=4, column=0, columnspan=2, sticky="e", pady=(14, 0))
+    buttons.grid(row=5, column=0, columnspan=2, sticky="e", pady=(14, 0))
 
     def go():
         settings.put("harmonize", "held" if pick[1] else "words")
-        chosen.append((found[pick[0]][1], bool(pick[1]), bool(tick.get())))
+        chosen.append((found[pick[0]][1], bool(pick[1]), bool(tick.get()), bool(again[0])))
         box.destroy()
     app._button(buttons, t("取消"), box.destroy, width=90).pack(side="left", padx=(0, 10))
     app._button(buttons, t("写出来"), go, main=True, width=110).pack(side="left")

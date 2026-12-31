@@ -12,7 +12,7 @@ SLOW = .25                                   # 界面停了这么久（秒）就
 
 class SpeedLog:
     def __init__(self):
-        self.lines, self.edits, self.last = [], {}, None
+        self.lines, self.edits, self.last, self.starved = [], {}, None, 0
         self.note(f"start, {os.cpu_count()} cpus")
         self.main, self.during = threading.get_ident(), []
         threading.Thread(target=self._watch, daemon=True).start()
@@ -25,20 +25,34 @@ class SpeedLog:
             began = self.last
             if began and time.monotonic() - began > SLOW and (began != noted or time.monotonic() - looked > 1):
                 noted, looked = began, time.monotonic()
-                frame, where = sys._current_frames().get(self.main), []
-                while frame and len(where) < 4:
-                    code = frame.f_code
-                    if "tkinter" not in code.co_filename and "threading" not in code.co_filename:
-                        where.append(f"{Path(code.co_filename).stem}.{code.co_name}:{frame.f_lineno}")
-                    frame = frame.f_back
-                self.during.append(" < ".join(where))
+                for thread, frame in sys._current_frames().items():
+                    waiting = Path(frame.f_code.co_filename).stem in ("threading", "queue", "selectors", "connection", "player")
+                    where = self._where(frame) if thread == self.main or not waiting else ""
+                    if thread == self.main:
+                        self.during.append(where)
+                    elif where and thread != threading.get_ident():          # 后台在忙什么，说不定是它占着
+                        self.during.append("(also) " + where)
+
+    @staticmethod
+    def _where(frame):
+        """停在哪一句。"""
+        where = []
+        while frame and len(where) < 4:
+            code = frame.f_code
+            if "tkinter" not in code.co_filename and "threading" not in code.co_filename:
+                where.append(f"{Path(code.co_filename).stem}.{code.co_name}:{frame.f_lineno}")
+            frame = frame.f_back
+        return " < ".join(where)
 
     def note(self, words):
         self.lines.append(f"{time.strftime('%m-%d %H:%M:%S')} {words}")
 
-    def tick(self):
-        """界面每隔几十毫秒来一次。隔得太久，就是中间停了。"""
+    def tick(self, starved=0):
+        """界面每隔几十毫秒来一次。隔得太久，就是中间停了。starved 是声音一共断过多少次。"""
         now = time.monotonic()
+        if starved > self.starved + 3:       # 刚按下播放时，头一两段还没混好，不算
+            self.note(f"sound ran dry {starved - self.starved} times")
+        self.starved = starved
         if self.last and now - self.last > SLOW:
             during, self.during = self.during, []
             self.note(f"window paused {(now - self.last) * 1000:.0f} ms" + "".join(f"\n    in {where}" for where in dict.fromkeys(during)))

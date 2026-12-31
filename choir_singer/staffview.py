@@ -1088,10 +1088,10 @@ class StaffView:
         if self.selected:
             try:
                 if self.block:
-                    self.app.clip = copy_bars(self.app.document, self.block)
+                    self.app.clip, self.app.clip_words = copy_bars(self.app.document, self.block), self._words_copied()
                     self.app.tell(t("复制了 {count} 个小节，点一下要贴的小节，按 Ctrl+V 粘贴；按 Ctrl+Shift+V 只粘贴歌词", count=self.app.clip.count))
                     return True
-                self.app.clip = self.app.document.copy(self.selected)
+                self.app.clip, self.app.clip_words = self.app.document.copy(self.selected), self._words_copied()
                 self.app.tell(t("复制了 {count} 个音，选好位置按 Ctrl+V 粘贴；按 Ctrl+Shift+V 只粘贴歌词", count=sum(len(lane.items) for lane in self.app.clip)))
                 return True
             except EditError as e:
@@ -1101,8 +1101,19 @@ class StaffView:
         if self.copy():
             self.delete()
 
+    def _words_copied(self):
+        """剪贴板里的文字。"""
+        try:
+            return self.canvas.clipboard_get()
+        except tk.TclError:
+            return ""
+
     def paste(self):
         self.typing = False
+        words = self._words_copied()
+        if self.selected and len(syllables(words)) > 1 and (not self.app.clip or words != self.app.clip_words):      # 后来又在别处复制了文字：贴的是歌词
+            self.paste_words()
+            return
         if isinstance(self.app.clip, Bars) and self.selected and (self.block or self._starts_bar(self.selected[0])):
             clip, found = self.app.clip, []
             row, first = (self.block[0], self.block[2]) if self.block else (self._row_of(self.selected[0]), self.app.document.place[self.selected[0]][1])
@@ -1177,7 +1188,10 @@ class StaffView:
     def paste_lyrics(self):
         """只把复制的音上的歌词贴过来，音不动。"""
         self.typing, names, result = False, list(self.selected), []
-        clip = getattr(self.app.clip, "lanes", self.app.clip)
+        clip = getattr(self.app.clip, "lanes", self.app.clip) or []
+        if not clip and len(syllables(self._words_copied())) > 1:
+            self.paste_words()
+            return
         if not any(notes[0].find("lyric") is not None for lane in clip for *_, inner in lane.items for _, notes in inner):
             self.app.tell(t("先选中有歌词的一段音（按住 Shift 点头尾），按 Ctrl+C，再点另一行的第一个音"))
             return
@@ -2131,7 +2145,7 @@ class StaffView:
         entry.bind("<<Paste>>", pasted)
         entry.bind("<Escape>", lambda e: (self.close_entry(save=not words), "break")[1])         # 新写的字留下；改原来的字，就不改了
         entry.bind("<FocusOut>", lambda e: self.close_entry())
-        self.app.tell(t("空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Esc 结束") if verse == 1 else
+        self.app.tell(t("空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Ctrl+V 粘贴一整段，Esc 结束") if verse == 1 else
                       t("正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 结束", number=verse))
 
     def _words_beside(self, name, among=None):
@@ -2207,12 +2221,9 @@ class StaffView:
     def paste_words(self):
         """把剪贴板里的一段歌词从选中的音开始，一个音一个字地写上。"""
         verse, name = self.entry[4] if self.entry else 1, self.entry[1] if self.entry else self._first()
-        try:
-            text = self.canvas.clipboard_get()
-        except tk.TclError:
-            text = ""
+        text = self._words_copied()
         if not syllables(text):
-            self.app.tell(t("先复制一段歌词，再回来粘贴"))
+            self.app.tell(t("先在别的地方复制一段歌词，再点第一个音，按 Ctrl+V"))
         elif name:
             self.close_entry(save=False)
             cut = syllab.hyphened(text) if self.app.latin_way == "english" and settings.get("syllables") is not False else text
