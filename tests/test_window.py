@@ -1237,6 +1237,11 @@ class WindowTest(unittest.TestCase):
         self.assertIn("8va", first("8VA")[1])
         self.assertEqual(finder.search(items, "  ") + finder.search(items, "qqqq"), [])
         self.assertTrue(all(callable(x[3]) or x[3] is None for x in items))
+        with mock.patch("choir_singer.finder.settings.get", return_value=[first("移调")[1], "没有这个"]):
+            offered = [x[1] for x in finder.offered(items)]
+        self.assertEqual(offered[0], first("移调")[1])                      # 最近找过的在最前面，不重复
+        self.assertEqual(len(offered), len(set(offered)))
+        self.assertGreater(len(offered), 5)
         done = []
         with mock.patch("choir_singer.finder.everything", return_value=[("a", "bee", "", None, "bee"), ("a", "beetle", "", lambda: done.append(1), "beetle")]):
             app.find_feature()

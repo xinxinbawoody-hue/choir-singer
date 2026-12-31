@@ -3,7 +3,7 @@ import re
 
 import customtkinter as ctk
 
-from . import menus
+from . import menus, settings
 from .i18n import ENGLISH, t
 from .popup import Dialog
 from .theme import ACCENT, CARD, EDGE, INK, ON_ACCENT, SOFT
@@ -12,6 +12,8 @@ SHOWN = 9                                    # 一次列出几个
 # 在“记号”面板里的，菜单里看不到
 PANEL = ("渐强  ＜", "渐弱  ＞", "加踏板线", "高八度 8va", "低八度 8vb", "渐慢 rit.", "渐快 accel.", "回原速 a tempo", "摇摆 Swing", "一个人唱 Solo", "大家一起唱 Tutti", "断音", "重音", "换气", "延长记号", "琶音（和弦）", "滑音", "念白 ×",
          "短倚音", "长倚音", "颤音", "上波音", "下波音", "回音")
+# 还没打字的时候列这些：最近找过的在前，后面是常用又藏得比较深的
+OFTEN = ("跟唱练习…", "整首移调…", "自动排版", "检查谱子…", "查找和替换歌词…", "自动加踏板", "抽出声部，做成分谱…", "标题和作者…", "新手引导")
 # 别的叫法
 ALSO = {"复制成图片": "截图 剪贴板 screenshot image capture picture",
         "念白 ×": "说话 朗诵 speak spoken rap x notehead",
@@ -74,6 +76,22 @@ def search(items, words):
     return [items[i] for _, _, i in sorted(ranked)]
 
 
+def offered(items):
+    """还没打字的时候列哪几个：最近找过的，再加上常用的；现在不能用的不列。"""
+    recent = [x for x in settings.get("found") or [] if isinstance(x, str)] if isinstance(settings.get("found"), list) else []
+    by_name = {}
+    for item in items:
+        if item[3] is not None:
+            by_name.setdefault(item[1], item)
+    return [by_name[x] for x in dict.fromkeys([*recent, *map(t, OFTEN)]) if x in by_name][:SHOWN]
+
+
+def used(words):
+    """记住用过哪几个，下次打开先列出来。"""
+    old = settings.get("found")
+    settings.put("found", [words, *(x for x in (old if isinstance(old, list) else []) if x != words)][:4])
+
+
 def show(app):
     """找功能的窗口。返回这个窗口。"""
     box = Dialog(app)
@@ -110,8 +128,9 @@ def show(app):
             place.configure(text="   ".join(x for x in (item[2], item[0]) if x) if item else "", text_color=ON_ACCENT if on else SOFT)
 
     def look(*_):
-        state.update(found=search(items, field.get())[:SHOWN], at=0)
-        said.configure(text=t("没有找到，换个说法试试") if field.get().strip() and not state["found"] else t("打几个字，例如：移调、踏板、breath") if not state["found"] else
+        some = field.get().strip()
+        state.update(found=(search(items, some) if some else offered(items))[:SHOWN], at=0)
+        said.configure(text=t("没有找到，换个说法试试") if some and not state["found"] else t("打几个字，例如：移调、踏板、breath") if not some else
                        t("回车就用，上下方向键换一个。灰色的现在不能用"))
         paint()
 
@@ -134,10 +153,12 @@ def show(app):
         if action is None:
             said.configure(text=t("这个现在不能用：可能要先打开谱子、切到五线谱，或者等演唱完"))
             return
+        used(state["found"][k][1])
         box.destroy()
         app.focus_force()
         app.after(60, action)
 
+    look()
     typed.trace_add("write", look)           # 看字变没变，不看按键：用输入法打中文时，按键和字对不上
     field.bind("<Up>", lambda e: move(-1))
     field.bind("<Down>", lambda e: move(1))
