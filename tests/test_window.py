@@ -462,6 +462,22 @@ class WindowTest(unittest.TestCase):
             app.close_work(two)
             self.wait(lambda: app.work is one and app.staff.pages)
 
+    def test_a_new_bar_shows_before_the_whole_score_is_laid_out(self):
+        """加、删小节：先画那一行，后面每一行的小节也往后数好了；撤回也一样。"""
+        app, staff = self.app, self.app.staff
+        self.assertTrue(self.wait(lambda: staff.pages and not staff.busy, 30))
+        bars = lambda: [m for page in staff.pages for here in page.bars for m in here]
+        count, name = len(bars()), next(iter(app.document.notes))
+        for step, more in ((lambda: app.edit(lambda d: d.add_measure(name)), 1), (lambda: app.undo(-1), 0), (lambda: app.edit(lambda d: d.delete_measure(name)), -1), (lambda: app.undo(-1), 0)):
+            asked, before = [], app.document.xml
+            with mock.patch.object(staff.engraver, "ask_system", side_effect=lambda *a: asked.append(a[3:]) or 10 ** 9):
+                step()
+            self.assertEqual(app.document.xml.grown(before)[2], len(app.document.xml.parts[0][1]) - len(before.parts[0][1]))
+            self.assertEqual((bars(), asked[-1][0]), (list(range(count + more)), (0, 0)))
+            staff.heights.clear()
+            self.assertTrue(self.wait(lambda: not staff.busy, 30))
+            self.assertEqual(bars(), list(range(count + more)))
+
     def test_keys_work_after_a_menu_closes(self):
         app = self.app
         app.staff.canvas.focus_force()

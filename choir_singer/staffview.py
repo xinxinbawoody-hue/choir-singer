@@ -2617,9 +2617,12 @@ class StaffView:
         if not self.pages:
             self._message(t("正在排五线谱……"))
 
-    def changed(self, bars, began=None):
-        """谱子改了：重排第 bars 小节所在的那几行，别的地方不动。小节数也变了时，bars 是 None，要排整份。began 是什么时候开始改的。"""
+    def changed(self, bars, began=None, old=None):
+        """谱子改了：重排第 bars 小节所在的那几行，别的地方不动。小节数也变了时，bars 是 None，要排整份：长谱子要两秒，
+        所以先照 old（改以前的样子）看是哪一行多了小节，把那一行画出来。began 是什么时候开始改的。"""
         document = self.app.document
+        if bars is None and old is not None and self.pages:
+            self._grow(old)
         if bars == set():
             return
         if bars and self.app.courtesy:       # 后面一小节的提醒升降号跟着变
@@ -2636,6 +2639,26 @@ class StaffView:
         self.heights = {k: v for k, v in self.heights.items() if k > self.latest - 40}
         if not quick or self.whole > self.layout:            # 正在排的整份已经旧了，也要重排
             self.engrave_soon()
+
+    def _grow(self, old):
+        """多了或者少了几个小节：先重排那一行；小节线两边的音连着，旁边一行也变了，就一起排。"""
+        found = self.app.document.xml.grown(old)
+        if not found or abs(found[2]) > 4 or [m for page in self.pages for here in page.bars for m in here] != list(range(len(old.parts[0][1]))):
+            return                           # 最后一样：上一次多了小节，还没有排好
+        first, end, more = found
+        changed = set(range(first, end)) or {max(first - 1, 0)}
+        rows = [((i, r), here) for i, page in enumerate(self.pages) for r, here in enumerate(page.bars) if changed & set(here)]
+        if not 0 < len(rows) < 4 or len(rows[0][1]) + more < 1:
+            return
+        (i, r), here = rows[0]
+        for k, page in enumerate(self.pages):                # 后面每一行的小节往后数
+            page.bars = [[m + more for m in bars] if (k, row) > (i, r) else bars for row, bars in enumerate(page.bars)]
+        self.pages[i].bars[r] = list(range(here[0], here[-1] + more + 1))            # 多出来的都算在第一行里
+        for (k, row), _ in reversed(rows):   # 最后要的最先排
+            here = self.pages[k].bars[row]
+            self.latest = self.engraver.ask_system(self.app.document.xml, self.look, self.layout, (k, row), here[0], here[-1])
+            self.heights[self.latest] = self._looks()
+        self.beats = {}
 
     def print_out(self, done, joined=False, hidden=False, clip=None, units=None, only=None):
         """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印，猜的歌词也不印，units 是换一种大小的纸，only 是只排哪几个声部。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
@@ -2923,7 +2946,9 @@ class StaffView:
         self._mark(self.drag[1] if self.drag else 0)
         # 这一行长高了压到下一行，或者音多了很多挤不下：再重排整份
         notes = sum(spot[2] == r for spot in page.spots.values())
-        if notes > 1.6 * self.crowd.setdefault(place, notes) or page.systems[r].bottom > page.floor(r):
+        if self.whole > self.layout:         # 整份已经在排了
+            self.crowd.pop(place, None)
+        elif notes > 1.6 * self.crowd.setdefault(place, notes) or page.systems[r].bottom > page.floor(r):
             self.engrave_soon(1500)
 
     def _put_row(self, place, drawing, down):

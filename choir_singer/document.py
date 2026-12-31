@@ -215,6 +215,23 @@ class Snapshot:
             return None
         return {i for (_, a), (_, b) in zip(self.parts, other.parts) for i, (x, y) in enumerate(zip(a, b)) if x is not y and x != y}
 
+    def grown(self, other):
+        """和另一版比，中间多了或者少了几个小节：(从第几小节开始不一样, 另一版到第几小节为止, 多了几个)；看不出来就是 None。
+
+        小节号跟着变不算不一样。"""
+        if self.head != other.head or not self.parts:
+            return None
+        more = {len(a) - len(b) for (_, a), (_, b) in zip(self.parts, other.parts)}
+        if len(more) != 1 or not (n := more.pop()) or len({len(a) for _, a in self.parts}) != 1:
+            return None
+        inside = lambda bar: bar[bar.index(">"):]
+        same = lambda x, y: x is y or inside(x) == inside(y)
+        count = len(other.parts[0][1])
+        most = min(count, count + n)
+        first = min(next((i for i in range(most) if not same(a[i], b[i])), most) for (_, a), (_, b) in zip(self.parts, other.parts))
+        after = min(next((i for i in range(most - first) if not same(a[-1 - i], b[-1 - i])), most - first) for (_, a), (_, b) in zip(self.parts, other.parts))
+        return first, count - after, n
+
 
 def _close_pedals(part):
     """踏板没松开又踩下一次时，补上“松开”。
