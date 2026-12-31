@@ -45,6 +45,7 @@ class Board(tk.Canvas):
         self.s = s = ctk.ScalingTracker.get_widget_scaling(app)
         px, font = lambda n: round(n * s), lambda size, *more: (FONT, -round(size * s), *more)
         super().__init__(box, background=shade(PAGE), highlightthickness=0, borderwidth=0)
+        self.drawn = []                   # 要画的先攒着，一次交给 Tk
         self.app, self.box, self.rows, self.lit, self.icons = app, box, [], None, []         # rows：[(框, 名字, 做什么)]
 
         def item(spot, round_, words, about, action, picture, size, middle):
@@ -80,10 +81,18 @@ class Board(tk.Canvas):
                 y = top + 34 + i * ROW
                 spot = px(left + 5), px(y), px(left + COLUMN - 5), px(y + ROW)
                 item(spot, 8, words, about, action, picture, 20, (spot[1] + spot[3]) // 2)
+        self.tk.eval("\n".join(self.drawn))
+        self.drawn = None
         self.configure(width=px(across + 2 * SIDE), height=px(top + high + SIDE))
         self.bind("<Motion>", lambda e: self._point(self._at(e.x, e.y)))
         self.bind("<Leave>", lambda e: self._point(None))
         self.bind("<ButtonRelease-1>", lambda e: self._go(self._at(e.x, e.y)))
+
+    def _create(self, kind, args, kw):
+        """后台在唱的时候，每叫一次 Tk 都要排一次队，六十样东西分开画会停一下。"""
+        if self.drawn is None:
+            return super()._create(kind, args, kw)
+        self.drawn.append(tk._join((self._w, "create", kind, *tk._flatten(args), *self._options({}, kw))))
 
     def _round(self, x0, y0, x1, y1, r, **look):
         """圆角的方块：每个角的点写两遍，直的边就不会弯。"""
