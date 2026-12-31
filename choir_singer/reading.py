@@ -73,7 +73,7 @@ def read(text):
 
 def toned(text):
     """每个汉字带声调的拼音。读音和 read 的一样，只是写上声调；对不上的（轻声）就不写。"""
-    text = re.sub("[^\u2e80-\u9fff\uf900-\ufaff ]", " ", text)
+    text = re.sub("[^\u3400-\u9fff\uf900-\ufaff ]", " ", text)
     simple, bare, found = text.translate(_simple()), read(text), []
     marked = [x for piece in simple.split() for x in lazy_pinyin(piece, style=Style.TONE)]
     letters = "".join(simple.split())

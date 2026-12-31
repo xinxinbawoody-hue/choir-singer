@@ -33,7 +33,7 @@ from .palette import Palette
 from .piano import pressed
 from .pieces import SPACE, shift
 from .popup import Popup, Tip, ToolWindow, close as close_popup
-from .score import HANZI
+from .score import SINGLE
 from .signdialog import INTERVALS, ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_words
 from .system import CTRL, MAC, RIGHT, Picture, alone, density, own_clicks, put_pixels, turned
 from .inplace import Frame, Texts, field
@@ -498,7 +498,7 @@ class StaffView:
                 verses = document.verses(name) or [1]            # 没有的是猜的歌词
                 if verses[0] + down in verses:
                     text = (document.lyric(name, verses[0] + down)[0] or self._guess(name)).partition("=")[0]
-                    if x - wx < max(4, sum(2.5 if HANZI.match(c) else 1.2 for c in text)) * g:
+                    if x - wx < max(4, sum(2.5 if SINGLE.match(c) else 1.2 for c in text)) * g:
                         near.append((x < wx, abs(x - wx), name, verses[0] + down))      # 先看从左边开始的字，再看离得近的
         return min(near)[2:] if near else None
 
@@ -2418,7 +2418,7 @@ class StaffView:
         entry.destroy()
         self.canvas.focus_set()
         joined = was_joined if joined is None else joined
-        if save and name in self.app.document.notes and len(HANZI.findall(text)) > 1 >= len(HANZI.findall(words)):
+        if save and name in self.app.document.notes and len(SINGLE.findall(text)) > 1 >= len(SINGLE.findall(words)) and len(syllables(text)) > 1:
             return self._fill_words(name, text, verse)
         extend, text = text.endswith("_"), text.rstrip("_")
         if save and name in self.app.document.notes and (text + "_" * extend, joined and bool(text)) != (words, was_joined):

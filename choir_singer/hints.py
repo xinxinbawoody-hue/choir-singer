@@ -57,9 +57,9 @@ def of_line(notes, latin):
         if not sound or not n.ref or n.ref in found:
             continue
         if words:
-            found[n.ref] = given[i] if i in given and _letters(marks[0]) != given[i] else marks[0]
+            found[n.ref] = given[i] if i in given and _letters(marks[0]) != given[i] else " ".join(marks)
         elif latin != "pinyin":
-            found[n.ref] = "".join(IPA.get(p, p) for p in made[i])
+            found[n.ref] = "".join(IPA.get(p, p.replace("zh:", " ")) for p in made[i]).strip()
     return found
 
 

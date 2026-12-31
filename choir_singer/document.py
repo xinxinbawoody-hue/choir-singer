@@ -148,13 +148,13 @@ def pitch_name(midi, fifths=0):
 
 
 PIECES = re.compile(r"(?P<gap>\s+)|(?P<hold>[-_\u2010-\u2015]+)|"
-                    r"(?P<word>[\u3400-\u9fff]|[^\W_\u3400-\u9fff][^\s\-_\u2010-\u2015\u3400-\u9fff]*)|(?P<mark>.)")
+                    r"(?P<word>[\u3400-\u9fff]|[\u3041-\u30fa\u30fc-\u30ff][ぁぃぅぇぉゃゅょゎっァィゥェォャュョヮッ]*|[^\W_\u3041-\u9fff][^\s\-_\u2010-\u2015\u3041-\u9fff]*)|(?P<mark>.)")
 
 
 def syllables(text):
     """把一段歌词拆成一个音唱一个的：[(字, 后面是不是同一个词)]。字是空的，表示接着唱前一个字。
 
-    汉字一个一个拆，标点跟着前面的字；字母按空格拆，同一个词的音节之间写减号（eve-ning）。
+    汉字和假名一个一个拆（きゃ 算一个），标点跟着前面的字；字母按空格拆，同一个词的音节之间写减号（eve-ning）。
     多写的减号和下划线，每个多唱一个音：啊--、a--men。
     """
     pieces, result, ahead = [(m.lastgroup, m[0]) for m in PIECES.finditer(text)], [], ""
@@ -169,7 +169,7 @@ def syllables(text):
                 result[-1] = result[-1][0] + piece, False
         elif kind == "hold" and result:
             inside = "-" in piece and i + 1 < len(pieces) and pieces[i + 1][0] == "word" and pieces[i - 1][0] == "word" and all(
-                word[-1] < "\u3400" for word in (pieces[i - 1][1], pieces[i + 1][1]))
+                word[-1] < "\u3041" for word in (pieces[i - 1][1], pieces[i + 1][1]))
             if inside:
                 result[-1] = result[-1][0], True
             result += [("", False)] * (len(piece) - inside)

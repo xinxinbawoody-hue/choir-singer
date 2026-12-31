@@ -4,14 +4,14 @@ from fractions import Fraction
 
 from .document import voice_of
 from .marks import rehearsals
-from .score import HANZI
+from .score import SINGLE
 
 
 def _joined(pieces):
     """一个个音节拼回句子：汉字挨着写，英文单词中间空一格。"""
     text, inside, last = "", False, ""
     for words, joined in pieces:
-        close = inside or text and (HANZI.match(words) and re.search(r"[\u3400-\u9fff，。、！？；：”）]$", text))
+        close = inside or text and (SINGLE.match(words) and re.search(r"[\u3041-\u30ff\u3400-\u9fff，。、！？；：”）]$", text))
         again = inside and last and words.lower().startswith(last.lower())            # ri-ri-rise、la-la-la 留着减号
         text, inside, last = text + ("-" if again else "" if close or not text else " ") + words, joined, words
     return re.sub(r"\s+", " ", text).strip()
@@ -39,7 +39,7 @@ def _passages(document, p, voice, verse, marks):
                 if pieces and not pieces[-1][1]:
                     ended = re.search(r"[.,;:!?，。、；：！？—…”\"]$", pieces[-1][0])
                     full = re.search(r"[.!?。！？]$", pieces[-1][0])
-                    turned = bool(HANZI.match(words)) != bool(HANZI.search(pieces[-1][0]))             # 中文唱完接英文
+                    turned = bool(SINGLE.match(words)) != bool(SINGLE.search(pieces[-1][0]))             # 中文唱完接英文
                     if quiet >= 1 or turned and len(pieces) > 5 or quiet and (ended or len(pieces) > 7) or full and len(pieces) > 3 or ended and len(pieces) > 15:
                         close()
                 pieces.append((words, joined)), bars.append(m)
