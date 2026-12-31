@@ -52,7 +52,7 @@ if __name__ == "__main__":
     def wait(s):
         until = time.time() + s
         while time.time() < until: app.update(); time.sleep(.003)
-    app.load_score(Path("perf.musicxml")); wait(12); app.lift(); app.attributes("-topmost", True); wait(1)
+    app.load_score(Path("perf.musicxml")); wait(12); app.lift(); app.attributes("-topmost", True); wait(.5); app.attributes("-topmost", False); app.focus_force(); wait(.5)
     print("open", bool(app.score), "variant", V, flush=True)
     user = ctypes.windll.user32; user.GetParent.restype = ctypes.c_void_p
     top = ctypes.c_void_p(user.GetParent(ctypes.c_void_p(app.winfo_id())))
@@ -62,9 +62,20 @@ if __name__ == "__main__":
             while True: sum(range(3000))
         for _ in range(2): threading.Thread(target=hog, daemon=True).start()
         wait(2)
+    from choir_singer.system import Curtain
+    born, gone, grown = Curtain.__init__, Curtain.close, A.App._grown
+    clock = lambda: f"{(time.perf_counter() - T[0]) * 1000:.0f}"
+    T, notes = [0], []
+    def init(self, *a):
+        notes.append("cover " + clock())
+        try: born(self, *a); notes.append(f"up {clock()}")
+        except Exception as e: notes.append(f"{e!r} {ctypes.get_last_error()}"); raise
+    def close(self): notes.append("off " + clock()); gone(self)
+    Curtain.__init__, Curtain.close = init, close
+    app.bind("<Configure>", lambda e: e.widget is app and notes.append(f"configure {e.width}x{e.height} " + clock()), add="+")
     go = lambda code: lambda: user.PostMessageW(top, 0x112, code, 0)
     for k in range(2):
         for name, act in (("maximize", go(0xF030)), ("restore", go(0xF120))):
-            here.send(f"{name} {k}"); wait(.12); act(); wait(3.5); here.recv(); wait(.3)
-            print("  visible", bool(user.IsWindowVisible(top)), flush=True)
+            here.send(f"{name} {k}"); wait(.12); T[0] = time.perf_counter(); notes.clear(); act(); wait(3.5); here.recv(); wait(.3)
+            print("  visible", bool(user.IsWindowVisible(top)), "after act:", *notes, flush=True)
     here.send(None); os._exit(0)
