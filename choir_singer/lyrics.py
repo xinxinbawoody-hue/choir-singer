@@ -320,6 +320,16 @@ def _count(n):
     return " ".join(ONES[int(c)] for c in str(n))
 
 
+def _chinese_count(digits):
+    """中文怎么念：十、二十一、一百；再大的（年份）一个一个地念。"""
+    n, said = int(digits), "零一二三四五六七八九"
+    if n == 100:
+        return "一百"
+    if len(digits) != 2 or n < 10:
+        return "".join(said[int(c)] for c in digits)
+    return (said[n // 10] if n > 19 else "") + "十" + (said[n % 10] if n % 10 else "")
+
+
 def _spoken(text):
     """数字和 & 这样的符号写成英文：1st 是 first，24/7 是 twenty four seven。"""
     words = []
@@ -343,7 +353,7 @@ def _worded(notes, latin):
             continue
         number = re.search(r"\d", text)
         if number and any(HANZI.search(words[j]) for j in sung[max(0, k - 1):k + 2] if j != i):
-            notes[i] = replace(notes[i], lyric="".join("零一二三四五六七八九"[int(c)] for c in re.findall(r"[0-9]", text)).replace("一零", "十") or None)
+            notes[i] = replace(notes[i], lyric="".join(map(_chinese_count, re.findall("[0-9]+", text))) or None)
         elif latin == "english" and _spoken(text):
             notes[i] = replace(notes[i], lyric=_spoken(text))
         elif not number:

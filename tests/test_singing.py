@@ -14,7 +14,7 @@ from unittest import mock
 import numpy as np
 import soundfile as sf
 
-from choir_singer.lyrics import _spoken, church, guess_reading, to_sounds
+from choir_singer.lyrics import _chinese_count, _spoken, church, guess_reading, to_sounds
 from choir_singer import draft, languages, piano, teams
 from choir_singer.app import Row
 from choir_singer.document import Document, syllables
@@ -147,6 +147,8 @@ class SingerTest(unittest.TestCase):
             self.assertEqual(" ".join(_spoken(written).split()), " ".join(wanted))
         self.assertEqual(said("1", "&", "2"), said("one", "and", "two"))
         self.assertEqual([s[1] for s in spell("长", "2", "长")[0]], ["ang", "a", "ang"])          # 二不在这个小词典里
+        self.assertEqual([_chinese_count(x) for x in ("7", "10", "12", "20", "21", "100", "2010", "07")],
+                         ["七", "十", "十二", "二十", "二十一", "一百", "二零一零", "零七"])
         self.assertEqual(spell("长", "…", "—")[0][1:], [None, None])
         self.assertEqual(said("café"), said("cafe"))
         self.assertTrue(said("rosé")[0].endswith("z ey") and said("rose")[0].endswith("z"))
