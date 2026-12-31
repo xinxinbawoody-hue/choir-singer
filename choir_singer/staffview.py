@@ -32,12 +32,13 @@ from .pieces import SPACE, shift
 from .popup import Popup, ToolWindow, close as close_popup
 from .score import HANZI
 from .signdialog import INTERVALS, ask_rehearsal, ask_sign, ask_tempo, ask_transpose, ask_words
-from .system import CTRL, MAC, RIGHT, Picture, alone, density, own_clicks, turned
+from .system import CTRL, MAC, RIGHT, Picture, alone, density, own_clicks, put_pixels, turned
 from .theme import ACCENT, CARD, EDGE, FONT, INK, NOTES, ON_ACCENT, PAGE, PRESSED, QUIET, QUIET_PRESSED, SOFT, blend, on_recolor, shade
 
 LYRIC = 15.4                                 # 歌词有多大（没放大时的像素）
 TURN = .32                                   # 翻一页用多久（秒）
-FRAME, EASE = 1 / 75, .05                    # 放大缩小的动画：一帧多久，多久走完剩下的六成（秒）
+FRAME, EASE = 1 / 75, .04                    # 放大缩小的动画：一帧多久，多久走完剩下的六成（秒）
+REST = .25                                   # 到了以后等这么久再摆好：接着转滚轮的话，不用每一格都停下来重摆、再重新开始
 MARGIN = 18                                  # 纸和纸之间、纸和窗口边之间留多少空
 LENGTHS = ["whole", "half", "quarter", "eighth", "16th", "32nd"]
 NAMES = {"whole": "全音符", "half": "二分音符", "quarter": "四分音符", "eighth": "八分音符", "16th": "十六分音符", "32nd": "三十二分音符"}
@@ -404,6 +405,8 @@ class StaffView:
     def _hover(self, event):
         """写音时，鼠标下面先显示音符会写在哪里；指着歌词时换成输入文字的光标。"""
         c = self.canvas
+        if self.glide:                       # 正在缩放，画布上的东西还是原来的大小
+            return
         c.delete("ghost")
         if not self.writing:
             picked = self._end_at(event)
@@ -2894,11 +2897,13 @@ class StaffView:
         self._stop_turning()
         if self.zooming:
             c.after_cancel(self.zooming)
+        began = time.perf_counter()
         self.glide = Glide(self, at)
+        self.glide.asked, self.glide.prepared = began, time.perf_counter() - began
         self.zooming = c.after(1, self._glide_on)
 
     def _glide_on(self):
-        glide, self.turns = self.glide, 0.0
+        glide, self.turns, began = self.glide, 0.0, time.perf_counter()
         self.zooming = None
         going = False
         try:
@@ -2908,8 +2913,13 @@ class StaffView:
                 self._land()
         if not going:
             return
-        self.zooming = self.canvas.after(max(1, round(1000 * (glide.last + FRAME - time.perf_counter()))), self._glide_on)
         self.canvas.update_idletasks()
+        now = time.perf_counter()
+        if not glide.rested:
+            glide.took.append(now - began)
+        if glide.waited is None:
+            glide.waited = now - glide.asked
+        self.zooming = self.canvas.after(max(1, round(1000 * (glide.last + FRAME - time.perf_counter()))), self._glide_on)
 
     def _land(self):
         """动画停下来：按最后的大小把所有东西摆好。"""
@@ -2918,7 +2928,7 @@ class StaffView:
             return
         if self.zooming:
             self.canvas.after_cancel(self.zooming)
-        self.zooming = None
+        self.zooming, began = None, time.perf_counter()
         try:
             self._rescale(glide.at, glide.anchor)
             self._tell_zoom()
@@ -2926,6 +2936,9 @@ class StaffView:
                 self.move_to(self.app.live_time())
         finally:
             glide.close()
+            self.canvas.update_idletasks()
+            if glide.took:
+                self.app.speed.zoomed(glide.waited, glide.prepared, glide.took, time.perf_counter() - began, glide.size)
 
     def _items(self):
         """画布上除了谱子以外的东西（标题、选中的蓝色、踏板线……），给 copied 用。"""
@@ -3197,6 +3210,8 @@ class Glide:
         self.tops = [page.top for page in view.pages]
         self.lefts = [0] * len(view.pages)
         self.n, self.photo = density(), None
+        self.rested = None                   # 什么时候到了要的大小
+        self.asked, self.prepared, self.waited, self.took = self.last, 0, None, []               # 计时，见 speedlog.zoomed
         self.measure()
 
     def measure(self):
@@ -3236,14 +3251,18 @@ class Glide:
     def step(self):
         """画下一帧。已经到了就返回 False。"""
         view, now = self.view, time.perf_counter()
-        passed, self.last = min(now - self.last, .05), now
+        passed, self.last = min(now - self.last, .5), now     # 照真的时间走：画得慢的电脑上，帧数少一些，但一样快到
         if self.size != (view.canvas.winfo_width(), view.canvas.winfo_height()):
             self.measure()
         if len(self.tops) != len(view.pages) or view.drawn != self.begun:
             return False
         away = log(view.scale / self.scale)
         if abs(away) < .0006:
-            return False
+            self.rested = self.rested or now
+            if self.view.app.sounding:       # 光标还要接着走
+                self.draw()
+            return now - self.rested < REST
+        self.rested = None
         self.scale = view.scale * exp(-away * exp(-max(passed, .008) / EASE))
         self.draw()
         return True
@@ -3275,6 +3294,8 @@ class Glide:
         picture = paint((wide * n, high * n), shade(PAGE), sheets, rows, view.app.fonts,
                         (self.over, (self.lefts[i] - left - view.pages[i].left * k) * n, (tops[i] - top - view.pages[i].top * k) * n, k * n), self.room, [(*placed(*box), color, part) for *box, color, part in view._veils(0, 0)])
         self._playhead(left, top, tops, k)
+        if put_pixels(c, self.room):
+            return
         if self.photo is None or self.photo.size != picture.size:
             self.photo = Picture(picture, c)
             c.delete("glide")

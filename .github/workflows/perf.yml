@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        var: [slow]
+        var: [zoom]
     timeout-minutes: 15
     env:
       PYTHONUTF8: "1"
@@ -20,9 +20,12 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python packaging/stutter_check.py
-        if: matrix.var == 'new'
-      - run: python packaging/stutter_check.py slow
-        if: matrix.var == 'slow'
-      - run: python packaging/stutter_old.py
-        if: matrix.var == 'old'
+      - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        shell: powershell
+        continue-on-error: true
+      - run: python packaging/zoom_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-new
+          path: shots
