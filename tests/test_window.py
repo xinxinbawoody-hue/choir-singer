@@ -12,7 +12,7 @@ from unittest import mock
 import numpy as np
 from PIL import ImageGrab
 
-from choir_singer import ghost, harmonize, heading, i18n, menus, piano, popup, rehearse, settings, singalong, staffview
+from choir_singer import ghost, harmonize, heading, i18n, menus, pastsings, piano, pitch, popup, rehearse, settings, singalong, staffview
 from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
@@ -396,6 +396,30 @@ class WindowTest(unittest.TestCase):
             app.undo(-1)
         self.assertTrue(self.wait(lambda: not staff.busy))
 
+    def test_automatic_pedal_written_down(self):
+        """整条自动踏板写进谱子：声音不变，虚线换成真的踏板线，撤回又是自动的。右键点虚线或者下面的字都找得到。"""
+        from choir_singer import menus
+        app, staff = self.app, self.app.staff
+        piano = lambda: next(r for r in app.rows if r.line.piano)
+        self.wait(lambda: not staff.busy)
+        app._own_pedal(piano(), True)
+        (i, row), (p, y) = min(staff.unders.items())
+        x = min(s[1] for s in staff._auto_spans(i, row, p))
+        for down in 0, 1.6 * staff.gap:
+            mark = staff._auto_at(x + 2 * staff.gap, y + down, i)
+            staff._pick(*mark)
+            self.assertEqual(menus.beside(app)[0][0], t("把自动踏板写进谱子"))
+        pressed, before = list(piano().line.pedal), [m for m in marks(app.document, p) if m.kind == "pedal"]
+        app.keep_pedal()
+        self.assertEqual(piano().line.pedal, piano().line.own)
+        self.assertEqual([[round(v, 2) for v in x] for x in piano().line.pedal], [[round(v, 2) for v in x] for x in pressed])
+        self.assertFalse(staff.canvas.find_withtag("auto") or app.auto_drawn())
+        self.assertEqual(app.document.xml.tree().findall(".//pedal") != [], True)
+        app.undo(-1)
+        self.assertEqual([m for m in marks(app.document, p) if m.kind == "pedal"], before)
+        self.assertTrue(app.auto_drawn())
+        app.undo(-1)
+
     def test_automatic_pedal_changed_by_hand(self):
         app, staff = self.app, self.app.staff
         piano = lambda: next(r for r in app.rows if r.line.piano)
@@ -507,6 +531,28 @@ class WindowTest(unittest.TestCase):
         app.again["x"] = 0
         self.assertTrue(self.wait(ask, 5))
         self.assertEqual((ask(), len(tries)), ("sound", 2))
+
+    def test_turning_the_page_after_a_bar(self):
+        """选中的小节后面换页：后面的真的到下一页去，每一行还是那么多小节，改音符也不变，再点一次就回来。"""
+        app, staff = self.app, self.app.staff
+        self.assertTrue(self.wait(lambda: staff.pages and not staff.busy, 30))
+        look = lambda: [[len(s.measures) for s in page.systems] for page in staff.pages]
+        name = next(n for n, x in app.document.notes.items() if x.find("pitch") is not None and app.document.place[n][1] == 1)
+        before = look()
+        staff.select([name])
+        staff.toggle_page()
+        self.assertTrue(self.wait(lambda: not staff.busy and look() != before, 30))
+        now = look()
+        self.assertEqual((sum(now[0]), sum(map(sum, now))), (2, sum(map(sum, before))))
+        app.edit(lambda d: d.move([name], 1))
+        self.assertTrue(self.wait(lambda: not staff.busy, 30))
+        self.assertEqual(look(), now)
+        app.undo(-1)
+        staff.select([name])
+        staff.toggle_page()
+        self.assertTrue(self.wait(lambda: not staff.busy and look() == before, 30))
+        while app.history.can_undo:
+            app.undo(-1)
 
     def test_marks_of_the_sung_notes_sit_above_them(self):
         """跟唱的记号对准自己的音符：横着一页一页摆、放大以后也一样。"""
@@ -1012,6 +1058,32 @@ class WindowTest(unittest.TestCase):
         self.assertGreaterEqual(len(scorer.results), 11)
         self.assertTrue(scorer.places.winfo_children())
         self.assertFalse(app.player.playing)
+        past = pastsings.of(app.path.stem)[0]                # 自己存好了
+        self.assertEqual((past["part"], past["total"], len(past["notes"])), (own.line.name, pitch.total(scorer.results), len(scorer.results)))
+        marked = dict(app.staff.sung)
+        panel.destroy()                      # 叉掉窗口：记号还在，按 Esc 收起
+        self.wait(lambda: False, .1)
+        self.assertTrue(app.staff.canvas.find_withtag("sung"))
+        app.staff.select([])
+        for _ in range(3):                   # 先关掉开着的面板这些
+            app.staff._escape()
+        self.assertFalse(app.staff.sung or app.staff.canvas.find_withtag("sung"))
+        app.rehearse(())
+        app.open_rehearsal()
+        panel, scorer = app.rehearsal, app.rehearsal.scorer
+        self.addCleanup(lambda: panel.winfo_exists() and panel.destroy())
+        scorer.look_back(past)               # 再看一次
+        self.assertEqual((app.staff.sung, scorer.row), (marked, own))
+        self.assertTrue(scorer.places.winfo_children())
+        changed = next(iter(marked))
+        app.edit(lambda d: d.move([changed], 2), quick=False)
+        self.assertTrue(self.wait(lambda: not app.staff.busy and not app.settle_wait))
+        scorer.look_back(past)               # 改过的音对不上了，不画
+        self.assertEqual(set(app.staff.sung), set(marked) - {changed})
+        app.undo(-1)
+        pastsings.forget(app.path.stem)
+        self.assertEqual(pastsings.of(app.path.stem), [])
+        own = scorer.row
         self.assertEqual((own.back, {row.back for row in app.rows if row is not own}), (1, {rehearse.SOFTER}))
         panel._leave()
         self.assertEqual({row.back for row in app.rows}, {1})

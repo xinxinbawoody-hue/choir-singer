@@ -287,8 +287,12 @@ class StaffView:
             self._place_words(False)
         elif self.writing:
             self.toggle_writing()
-        elif not self.close_marks():
+        elif self.close_marks():
+            pass
+        elif self.selected or not self.sung:
             self.select([])
+        elif not self.app.rehearsal or not self.app.rehearsal.winfo_exists() or not self.app.rehearsal.scorer.ear:        # 跟唱留下的记号
+            self.show_sung([])
 
     # ---------- 用鼠标写音 ----------
     def toggle_writing(self):
@@ -1517,6 +1521,11 @@ class StaffView:
                 for mark, x0, x1 in self._auto_spans(i, row, p):
                     if x0 - .5 * self.gap <= x <= x1:
                         return mark, i, ("pedal", row, -1, x0, under - .9 * self.gap, x1, under)
+            size = max(round(1.5 * self.gap), 8)
+            if at == i and .7 * self.gap < y - under <= .6 * self.gap + 1.2 * size and (spans := self._auto_spans(i, row, p)):       # “自动踏板”几个字，写在第一段下面
+                mark, x0, x1 = min(spans, key=lambda s: s[1])
+                if x0 <= x <= x0 + 1.1 * size * len(t("自动踏板")) * (1 if t("自动踏板") == "自动踏板" else .55):
+                    return mark, i, ("pedal", row, -1, x0, under - .9 * self.gap, x1, under)
         return None
 
     def _auto_spans(self, i, row, p):
@@ -1607,7 +1616,7 @@ class StaffView:
             self.app.tell(t("选中了力度记号：在面板里换，或者按 Delete 去掉"))
             self._open_choice(mark, i, drawn)
         elif mark.text == "automatic":
-            self.app.tell(t("这是自动踏板。左右拖它、按 Shift+←→ 或者 Delete 改这一段，整条踏板就会写进谱子，由你来改"))
+            self.app.tell(t("这是自动踏板。左右拖就能改这一段；右键点它，可以整条写进谱子"))
         else:
             self.app.tell(t("左右拖改长短，或者按 Shift+←→ 一个音一个音地改；按 Delete 去掉"))
         self._mark()

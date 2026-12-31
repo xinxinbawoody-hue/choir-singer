@@ -10,7 +10,7 @@ import customtkinter as ctk
 import numpy as np
 import skia
 
-from . import pitch, settings
+from . import pastsings, pitch, settings
 from .drawing import _image, _rgb
 from .i18n import t
 from .system import Picture, density
@@ -105,27 +105,28 @@ def kind_of(off):
     return "right" if abs(off) <= pitch.RIGHT else "wrong" if abs(off) > pitch.WRONG else "high" if off > 0 else "low"
 
 
-def report(s, results):
-    """唱完了：左边一个圈里是分数，右边是准的、偏高偏低的各有多少。"""
+def report(s, results, past=None):
+    """唱完了：左边一个圈里是分数，右边是准的、偏高偏低的各有多少。past 是以前存下来的那一次。"""
     pixels, c = _board(s)
-    score = pitch.total(results)
+    score = past["total"] if past else pitch.total(results)
     color = shade(COLORS["right" if score >= 80 else "high" if score >= 60 else "wrong"])
     ring = skia.Rect.MakeXYWH(20, 22, 96, 96)
     c.drawOval(ring, _ink(shade(EDGE), Style=skia.Paint.kStroke_Style, StrokeWidth=9))
     c.drawArc(ring, -90, 3.6 * score, False, _ink(color, Style=skia.Paint.kStroke_Style, StrokeWidth=9, StrokeCap=skia.Paint.kRound_Cap))
     _said(c, str(score), 68, 79, 30, shade(INK), True)
     _said(c, t("分"), 68, 95, 11, shade(SOFT))
-    count = {kind: sum(r.kind == kind for r in results) for kind in pitch.KINDS}
+    kinds = [x[4] for x in past["notes"]] if past else [r.kind for r in results]
+    count = {kind: kinds.count(kind) for kind in pitch.KINDS}
     count = {kind: n for kind, n in count.items() if n}
     left, wide = 142, WIDE - 142 - 20
-    lean = pitch.lean(results)
+    lean = past["lean"] if past else pitch.lean(results)
     said = abs(lean) >= 15
     top = 22 if said else 32
     c.save()
     c.clipRRect(skia.RRect.MakeRectXY(skia.Rect.MakeXYWH(left, top, wide, 11), 5.5, 5.5), True)
     at = left
     for kind, n in count.items():
-        size = wide * n / len(results)
+        size = wide * n / len(kinds)
         c.drawRect(skia.Rect.MakeXYWH(at, top, size - 1.5, 11), _ink(shade(COLORS[kind])))
         at += size
     c.restore()
@@ -136,6 +137,13 @@ def report(s, results):
     if said:
         _said(c, (t("整体偏高 {cents} 音分", cents=lean) if lean > 0 else t("整体偏低 {cents} 音分", cents=-lean)), left, HIGH - 12, 12, shade(SOFT), middle=False)
     return _image(pixels)
+
+
+def when(past, short=False):
+    """这次是哪天几点唱的。"""
+    year, month, day, clock = pastsings.when(past)
+    said = t("{month} 月 {day} 日 {clock}", month=month, day=day, clock=clock)
+    return said if short else t("{when}，{part}。", when=said, part=past["part"])
 
 
 # ---------- 界面 ----------
@@ -270,15 +278,32 @@ class Scorer(ctk.CTkFrame):
         self.work.hush = None
         if app.work is self.work:
             self.panel.level_out()
-        if self.gone:                        # 窗口已经关掉了：不用再写分数
-            return
-        self.button.configure(text=t("开始跟唱"))
         self.results, frames, notes = [], list(ear.frames), self.notes
         if notes:
             self._late(notes, frames)
             self.results = pitch.judge(notes, frames, self.late * app.player.speed)
             app.staff.show_sung(self.results)
+            if pastsings.save(app.document, app.path.stem, self.row.line, self.results):
+                app.tell(t("成绩存好了，记号留在谱子上，按 Esc 收起。想再看，点“以前的成绩”"))
+        if self.gone:                        # 窗口已经关掉了：不用再写分数
+            return
+        self.button.configure(text=t("开始跟唱"))
         self._report()
+
+    def look_back(self, past):
+        """看以前的一次：分数、该练的地方，记号画到谱子上。"""
+        self.stop()
+        rows = [row for row in self.app.rows if not row.line.piano and row.line.name == past["part"]]
+        if not rows:
+            self.words.configure(text=t("现在的谱子里没有“{part}”这个声部了", part=past["part"]))
+            return
+        self.panel.be(rows[0].line.key)
+        self.clear()
+        self.results = pastsings.again(self.app.document, rows[0].line, past)
+        if self.app.view != "staff":
+            self.app.show_view("staff")
+        self.app.staff.show_sung(self.results)
+        self._report(past)
 
     def _late(self, notes, frames):
         """听出来晚多少，下次一开始就用。谱子上的时间放慢了，晚的也跟着变少。"""
@@ -289,9 +314,7 @@ class Scorer(ctk.CTkFrame):
 
     def destroy(self):
         self.gone = True
-        self.stop()
-        if self.app.winfo_exists() and self.app.score and self.app.work is self.work:
-            self.app.staff.show_sung([])
+        self.stop()                          # 记号留在谱子上，按 Esc 收起
         super().destroy()
 
     def _tick(self):
@@ -358,20 +381,25 @@ class Scorer(ctk.CTkFrame):
         else:
             self.photo.paste(picture)
 
-    def _report(self):
-        """唱完了：分数，和最该练的几个地方。"""
+    def _report(self, past=None):
+        """唱完了：分数，和最该练的几个地方。past 是以前存下来的那一次。"""
         results = self.results
+        if past and not results:
+            self._put(report(self.s, results, past))
+            self.words.configure(text=when(past) + t("谱子改过了，那次的记号对不上，只剩分数。"))
+            self.panel.after(1, self.panel.grow)
+            return
         if not results:
             self.words.configure(text=t("还没有听到你唱的音。跟着放出来的声音唱久一点再停。"))
             self.drawn = None
             return
-        self._put(report(self.s, results))
+        self._put(report(self.s, results, past))
         bars = {}                            # 每小节丢了多少分
         for r in results:
             if r.kind != "right":
                 bars.setdefault(self.app.document.place.get(r.note.ref, (0, -1))[1], []).append(r)
         worst = sorted((m for m in bars if m >= 0), key=lambda m: -sum((1 - r.points) * min(r.note.end - r.note.start, 2) for r in bars[m]))[:4]
-        self.words.configure(text=t("先练这几个地方（点一下就翻过去）：") if worst else t("每个音都准！"))
+        self.words.configure(text=(when(past) if past else "") + (t("先练这几个地方（点一下就翻过去）：") if worst else t("每个音都准！")))
         for k, m in enumerate(sorted(worst)):
             kinds = [r.kind for r in bars[m]]
             most = max(set(kinds), key=kinds.count)

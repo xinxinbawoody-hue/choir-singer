@@ -54,6 +54,7 @@ HELP = (
         "点谱上的 p、f 会变成蓝色，旁边的小窗口里可以换成别的；小窗口能拖开，点 ✕ 关掉。渐强渐弱和踏板线左右拖就能改长短，按 Delete 删掉。",
         "让软件自己加踏板线：“工具 → 踏板 → 自动加踏板”，或者先选中钢琴的一段再点“记号”里的那个。它按和声换踏板，加完可以像自己画的一样改，不满意就撤回。",
         "改踏板最快的办法：选中一段音按 P，这一段就踩一个踏板；踏板线左右拖改长短，挨着的那条跟着走，也可以点它再按 Shift+←→。“踏板”打开后画出来的蓝色虚线一样能改，改了整条踏板就写进谱子。",
+        "想把自动踏板直接变成真正的踏板线，右键点蓝色虚线，选“把自动踏板写进谱子”；“工具 → 踏板”里也有。",
         "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。")),
     ("小节、拍号、调号和速度", ("都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。换谱号要先点那一行谱里的音。",)),
     ("和弦记号", (
@@ -192,7 +193,8 @@ def _contents(app):
                 (t("自动配和声…"), "", app.harmonize if idle else None, t("从一条旋律写成四部")),
                 (t("自动写钢琴伴奏…"), "", app.accompany if idle else None, t("照着和弦写在空着的钢琴谱上")),
                 (t("和弦"), "", only(editing, [(t("听着谱子自动写和弦"), "", staff.guess_chords), (t("把和弦拆给几个声部"), "", staff.explode), (t("去掉所有和弦"), "", staff.clear_chords)])),
-                (t("踏板"), "", only(editing, [(t("选中的音踩一个踏板"), "P", staff.pedal_here), (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])), None,
+                (t("踏板"), "", only(editing, [(t("选中的音踩一个踏板"), "P", staff.pedal_here), (t("自动加踏板"), "", app.auto_pedal),
+                                                 (t("把自动踏板写进谱子"), "", app.keep_pedal if app.auto_drawn() else None, t("蓝色虚线变成真正的踏板线")), (t("去掉所有踏板线"), "", app.clear_pedal)])), None,
                 (t("检查谱子…"), "", app.check, t("音域、换气、歌词、小节长短")), (t("自动写换气记号"), "", app.auto_breaths if editing else None, t("写在太长的句子里")),
                 (t("和另一个版本比较…"), "", lambda: compare.choose(app)), None,
                 (t("抽出声部，做成分谱…"), "", app.extract if idle and several else None),
@@ -250,7 +252,8 @@ def beside(app):
     staff, editing, one = app.staff, not app.blocked, app.staff._one()
     usable = lambda items: _only(editing, items)
     if staff.picked:
-        return usable([(t("删除这个记号"), "Delete", staff.delete)])
+        auto = [(t("把自动踏板写进谱子"), "", app.keep_pedal, t("整条都变成真正的踏板线，能改，存出去也有"))] if staff.picked[0].text == "automatic" else []
+        return usable(auto + [(t("删除这个记号"), "Delete", staff.delete)])
     chosen = staff.texts.chosen
     if chosen:
         more = {"heading": [(t("标题和作者…"), "", staff.edit_heading, t("字体、位置和作者前面的字"))],

@@ -2,14 +2,16 @@
 
 只影响看和听，不改谱子，也不进导出的音频。
 """
+from tkinter import messagebox
+
 import customtkinter as ctk
 import numpy as np
 
-from . import draft, settings, showing, singalong
+from . import draft, pastsings, settings, showing, singalong
 from .choice import Choice
 from .i18n import t
 from .mixer import SR
-from .popup import Dialog, close
+from .popup import Dialog, Popup, close
 from .theme import ACCENT, EDGE, INK, ON_ACCENT, PRESSED, QUIET, QUIET_PRESSED, SOFT
 
 SOFTER = .35                                 # 别的声部先放多响
@@ -225,6 +227,8 @@ class Panel(Dialog):
         buttons.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(10, 0))
         app._button(buttons, t("播放或暂停"), app.toggle, width=120).pack(side="right")
         app._button(buttons, t("结束练习"), self._leave, width=100).pack(side="left")
+        self.past = app._button(buttons, t("以前的成绩"), self._past, width=110)
+        self.past.pack(side="left", padx=10)
         self.bind("<Escape>", lambda e: close(app) or self.destroy())
         self.bind("<space>", lambda e: (app.toggle(), "break")[1])
         self.refresh()
@@ -272,6 +276,31 @@ class Panel(Dialog):
         self.scorer.words.configure(text_color=SOFT, font=self.app._font(12))
         if asked and i:
             self.scorer.start()
+
+    def be(self, key):
+        """换成唱这条线的人。"""
+        i = next((i for i, (_, keys) in enumerate(self.found) if keys == (key,)), None)
+        if i is None:                        # 名单里只有几条线合在一起的
+            self.scorer.stop()
+            self.app.rehearse((key,))
+            self.refresh()
+        elif self.app.work.mine != (key,):
+            self._pick(i)
+
+    def _past(self):
+        """以前的成绩：这份谱子最近的十几次，点一次就看那次的分数和记号。"""
+        name, found = self.app.path.stem, pastsings.of(self.app.path.stem)
+        if not found:
+            self.scorer.words.configure(text=t("这份谱子还没有成绩。跟唱一次，停下来的时候会自动存好，关了软件也在。"))
+            return
+
+        def forget():
+            if messagebox.askyesno(t("以前的成绩"), t("删掉这份谱子以前的 {count} 次成绩吗？删掉就找不回来了。", count=len(found)), parent=self):
+                pastsings.forget(name)
+        menu = Popup(self.app, self.past)
+        menu.rows([(singalong.when(x, True) + f"   {x['part']}", t("{score} 分", score=x["total"]), lambda x=x: self.scorer.look_back(x)) for x in found[:14]]
+                  + [None, (t("收起谱子上的记号"), "Esc", self.scorer.clear if self.app.staff.sung else None), (t("删掉以前的成绩…"), "", forget)])
+        menu.show(self.past.winfo_rootx(), self.past.winfo_rooty() + self.past.winfo_height() + 2)
 
     def calm(self):
         """“我是”那一行：还没选声部就是蓝的，看得出要先选它；选好了和别的一样。"""
@@ -351,6 +380,7 @@ class Panel(Dialog):
     def _leave(self):
         """什么都恢复原样。"""
         self.scorer.stop()
+        self.app.staff.show_sung([])
         self.app.rehearse(())
         if self.app.player.speed != 1:
             self.app.set_speed(100)

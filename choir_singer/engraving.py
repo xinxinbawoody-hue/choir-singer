@@ -951,6 +951,56 @@ def _measure(svg):
     return found
 
 
+def _rows(svg):
+    """一页上每一行谱：[(从第几小节起, 最上面一条线, 最下面一条线)]。第几小节先从 0 数，见 _turns。"""
+    found, at = [], 0
+    for row in svg.split('class="system"')[1:]:
+        tops = sorted({int(y) for y in STAFF.findall(row)})
+        found.append((at, tops[0] if tops else 0, tops[-1] + 4 * SPACE if tops else 0))
+        at += len(re.findall('class="measure"', row))
+    return [(*row, at) for row in found]
+
+
+def _turns(pages, leaves, high):
+    """自己定了在 leaves 这几小节换页：每一行从哪里起，哪几行到新的一页去。返回 (行首的小节, 页首的小节)。"""
+    rows, before = [], 0
+    for page in pages:
+        for k, (at, top, low, count) in enumerate(page):
+            tall = page[k + 1][1] - top if k + 1 < len(page) else None               # 到下一行有多远；一页的最后一行不知道，照别的行估
+            rows.append([before + at, top, low, tall, not k])
+        before += page[-1][3] if page else 0
+    gaps = [tall - (low - top) for _, top, low, tall, _ in rows if tall]
+    gap = sorted(gaps)[len(gaps) // 2] if gaps else 9 * SPACE
+    begin = min((page[0][1] for page in pages[1:] if page), default=rows[0][1] if rows else 0)
+    turns, y, moved = set(), 0, False
+    for at, top, low, tall, new in rows:
+        if at and (at in leaves or (y + low - top > high - 4 * SPACE if moved else new)):
+            turns.add(at)
+            y, moved = begin, moved or at in leaves          # 自己定的换页以后，后面的都要重新分页
+        elif not at:
+            y = top
+        y += tall or low - top + gap
+    return {row[0] for row in rows}, turns
+
+
+def _as_lines(text):
+    """换页的地方至少要换行。"""
+    return re.sub(r'(<print\b[^>]*?) new-page="yes"', r'\1 new-page="yes" new-system="yes"', text)
+
+
+def _broken(text, starts, turns):
+    """每一处换行、换页都写在谱子里。"""
+    parts = re.split(r"(?=<part )", text)
+    for i, part in enumerate(parts[1:], 1):
+        count = iter(range(10 ** 6))
+
+        def write(found):
+            m = next(count)
+            return found[0] + (f'<print new-{"page" if m in turns else "system"}="yes"/>' if m and (m in starts or m in turns) else "")
+        parts[i] = re.sub(r"<measure\b[^>]*(?<!/)>", write, re.sub(r"<print\b[^>]*new-(page|system)[^>]*/>", "", part))
+    return "".join(parts)
+
+
 def _spare(rows, high):
     """一页还空着多少：(空的占几分之几, 摊到每两行谱之间是几分之几)。high 是最低能排到哪里。"""
     room = high - rows[0][0]
@@ -1115,8 +1165,21 @@ def _work(asked, done):
         margin = options["pageMarginTop"]
         top = None if options.get("clip") else heading.staff_top(front, (margin / big / TOP, options["heading"]), look[4][1] * SCALE / 100, big)
         count, below = _room(top, margin) if top else (0, 0)
-        load(_make_room(text, count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below,
-             condenseFirstPage=True, condense="auto" if options.get("hidden") else "none")
+        text = _make_room(text, count)
+        how = dict(header="encoded" if top else "none", bottomMarginHeader=below, condenseFirstPage=True, condense="auto" if options.get("hidden") else "none")
+        leaves = set() if options.get("clip") or options.get("joined") else xml.pages()
+        load(_as_lines(text) if leaves else text, look, breaks="smart", breaksSmartSb=0, **how)
+        if leaves:                           # Verovio 自动换行的时候不理自己写的换页：先看自动排成哪几行，再把每一处换行、换页都写明了重排
+            high = 10 * look[4][1] - BOTTOM * 1000 / SCALE - 10 * margin
+            pages = [_rows(tools.renderToSVG(i + 1)) for i in range(tools.getPageCount())]
+            for _ in range(4):
+                starts, turns = _turns(pages, leaves, high)
+                load(_broken(text, starts, turns), look, breaks="encoded", **how)
+                pages = [_rows(tools.renderToSVG(i + 1)) for i in range(tools.getPageCount())]
+                over = {rows[-1][0] for rows in pages if len(rows) > 1 and rows[-1][2] > high}
+                if not over:
+                    break
+                leaves = leaves | turns | over           # 有一页放不下：最后一行挪到下一页，再来一遍
         loaded[0] = id(xml), look
 
     def _prepared(xml, options, places):
