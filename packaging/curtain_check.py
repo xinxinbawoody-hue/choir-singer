@@ -67,7 +67,9 @@ if __name__ == "__main__":
     clock = lambda: f"{(time.perf_counter() - T[0]) * 1000:.0f}"
     T, notes = [0], []
     def init(self, *a):
-        notes.append("cover " + clock())
+        b, c = (ctypes.c_long * 4)(), (ctypes.c_long * 4)()
+        user.GetClientRect(top, b); user.GetWindowRect(top, c); i = (ctypes.c_long * 4)(); user.GetWindowRect(ctypes.c_void_p(app.winfo_id()), i)
+        notes.append(f"cover {clock()} client {list(b)[2:]} window {list(c)} inside {list(i)} was {app.was} zoomed {user.IsZoomed(top)} seen {user.IsWindowVisible(top)}")
         try: born(self, *a); notes.append(f"up {clock()}")
         except Exception as e: notes.append(f"{e!r} {ctypes.get_last_error()}"); raise
     def close(self): notes.append("off " + clock()); gone(self)
