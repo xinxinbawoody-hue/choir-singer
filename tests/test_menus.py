@@ -34,7 +34,7 @@ class Any:
 
 def listed(language):
     app = Any()
-    app.working = app.blocked = False
+    app.working = app.blocked = app.silent = False
     app.view, app.works, app.rows, app.score, app.staff = "staff", [1], [Any()], Any(), Any()
     app.staff.sideways = False
     app.score.lines = [mock.Mock(piano=True)]
@@ -63,7 +63,7 @@ class MenuTest(unittest.TestCase):
             self.assertGreater(seen, 20)
             with mock.patch.object(i18n, "current", language):
                 app = Any()
-                app.view, app.working, app.blocked, app.rows, app.score = "staff", False, False, [Any()], Any()
+                app.view, app.working, app.blocked, app.silent, app.rows, app.score = "staff", False, False, False, [Any()], Any()
                 app.score.lines = [mock.Mock(piano=True)]
                 names = [x[0] for _, items in menus.exports(app) for x in items]
             self.assertEqual(len(names), len(set(names)))

@@ -158,8 +158,8 @@ def tidy(root):
     _short_names(root)
     for part in root.findall("part"):
         _closing_words(part)
-        _end_lines(part)
         _own_line(part)
+        _end_lines(part)
     for measure in root.iter("measure"):
         for item in measure.findall("print"):
             if not own_break(item):
@@ -220,31 +220,75 @@ def _even(root):
 
 
 def _own_line(part):
-    """同一行谱上两个声部都写了歌词，第二个声部的写在下面一行，不然会叠在一起。"""
-    rows, clash = {}, set()                  # (谱, 声部) -> 有歌词的音
-    for measure in part.findall("measure"):
-        here, now = {}, 0
+    """同一行谱上两个声部都写了歌词：同时唱的词一样，就只写一遍；真的唱不同的词，第二个声部的那一句写到下面一行，不然会叠在一起。"""
+    rows = {}                                # 谱 -> 声部 -> [句子]，一句是中间没有休止的 [(第几小节, 从哪里开始, 音)]，只记有歌词的
+    for m, measure in enumerate(part.findall("measure")):
+        now, seen = 0, set()
         for note in measure:
-            if note.tag == "note" and note.find("lyric") is not None:
-                key = note.findtext("staff") or "1", note.findtext("voice") or "1"
-                rows.setdefault(key, []).append(note)
-                here.setdefault(key[0], {}).setdefault(key[1], []).append(now)
+            size = float(note.findtext("duration") or 0)
+            if note.tag == "note" and note.find("chord") is None:
+                key = note.findtext("voice") or "1"
+                lines = rows.setdefault(note.findtext("staff") or "1", {}).setdefault(key, [[]])
+                if note.find("rest") is not None or key not in seen and now > 0:
+                    lines.append([])
+                seen.add(key)
+                if note.find("lyric") is not None:
+                    lines[-1].append((m, now, note))
             if note.tag in ("backup", "forward") or note.tag == "note" and note.find("chord") is None:
-                now += float(note.findtext("duration") or 0) * (-1 if note.tag == "backup" else 1)
-        for staff, voices in here.items():               # 一个唱完另一个才唱的，写在一行里也不会碰到
-            spans = sorted((min(at), max(at)) for at in voices.values())
-            if any(a[1] >= b[0] for a, b in zip(spans, spans[1:])):
-                clash.add(staff)
+                now += size * (-1 if note.tag == "backup" else 1)
     number = lambda lyric: int(lyric.get("number")) if (lyric.get("number") or "").isdigit() else 1
-    for staff in clash:
-        down = 0
-        for key in sorted((key for key in rows if key[0] == staff), key=lambda key: (len(key[1]), key[1])):
-            words = [lyric for note in rows[key] for lyric in note.findall("lyric")]
-            deep = max(map(number, words))
-            if down:
-                for lyric in words:
-                    lyric.set("number", str(number(lyric) + down))
-            down += deep
+    for voices in rows.values():
+        voices = [lines for _, lines in sorted(voices.items(), key=lambda x: (len(x[0]), x[0])) if any(lines)]
+        if len(voices) < 2:
+            continue
+        top, down = {}, 0                    # top：第几小节 -> {(从哪里开始, 第几段): 写在上面一行的字}
+        for lines in voices:
+            deep = max(number(lyric) for line in lines for *_, note in line for lyric in note.findall("lyric"))
+            low, upper, tips = False, [], []
+            for line in lines:
+                said = {}
+                for m, at, note in line:
+                    for lyric in note.findall("lyric"):
+                        said.setdefault(m, {})[at, number(lyric)] = "".join(x.text or "" for x in lyric.findall("text"))
+                if any(_clash(top.get(m, {}), words) for m, words in said.items()):
+                    low = True
+                    for *_, note in line:
+                        for lyric in note.findall("lyric"):
+                            lyric.set("number", str(number(lyric) + down))
+                    continue
+                for m, at, note in line:
+                    for lyric in note.findall("lyric"):
+                        words, above = said[m][at, number(lyric)], top.get(m, {}).get((at, number(lyric)))
+                        if above is None:
+                            upper.append((m, (at, number(lyric)), words))
+                        elif _plain_word(above) == _plain_word(words):
+                            note.remove(lyric)
+                        else:
+                            tips.append(lyric)               # 词一样，下面的读音或唱名不一样：都写到最下面去
+            for m, key, words in upper:
+                top.setdefault(m, {})[key] = words
+            for lyric in tips:
+                lyric.set("number", str(number(lyric) + down))
+            if low or tips or not down:
+                down += deep
+
+
+def _plain_word(words):
+    """比较两个声部唱的是不是一样，不管标点和大小写。"""
+    return re.sub(r"[^\w']|_", "", words).lower() or words.strip()
+
+
+def _clash(above, words):
+    """一小节里，两个声部的词能不能写在一行：above 是上面一行已经有的，都是 {(从哪里开始, 第几段): 字}。"""
+    tip = lambda text: text.startswith(hints.SIGN) and not text.startswith(hints.SIGN * 2)
+    above, words = ({key: text for key, text in x.items() if text and not tip(text)} for x in (above, words))
+    if not above or not words:
+        return False
+    both = [key for key in words if key in above]
+    if both:
+        return any(_plain_word(above[key]) != _plain_word(words[key]) for key in both)
+    a, b = [at for at, _ in above], [at for at, _ in words]
+    return min(a) <= max(b) and min(b) <= max(a)             # 一个唱完另一个才唱的，写在一行里也不会碰到
 
 
 def _end_lines(part):

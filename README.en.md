@@ -97,7 +97,7 @@ Changes are played at once with a simple sound. A second or two after you stop w
 
 - **Rehearse & score** in the toolbar: choose your part. It stands out on the score while the others fade. Playback can make it louder, play only your part, or leave it out so that you sing it. You can slow down, loop some bars and hear the starting notes first.
 - **Sing along** (in the same window): put on headphones, press Start and sing your part with the others. The notes to sing move towards you and your voice is drawn as a line. The score shows which notes were in tune, sharp or flat, and you get a score and the bars to practise first. The sound is only used to find the pitch; it is not recorded or uploaded.
-- **Practice pack** (Export): one MP3 and one PDF per part, with that part standing out.
+- **Practice pack** (Export): one MP3 and one PDF per part, with that part standing out, plus the full score as a PDF to print.
 - **Practice web page** (Export): one HTML file to send to your singers. They need no app: in a browser they choose
   their part (Tenor 1 or Tenor 2 where it divides), sing along and get a score, show only their own staff, slow down without changing the pitch, repeat bars, hear their first note and
   set the volume of every part. On a phone, open it in the browser; previews inside chat apps may have no sound. The page switches

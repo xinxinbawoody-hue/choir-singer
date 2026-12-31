@@ -222,3 +222,30 @@ def of_score(score):
                 if n.guessed and n.lyric:
                     found.setdefault(n.ref, n.lyric)
     return found
+
+
+def write(document, found):
+    """把猜的歌词写进谱子。found 是 {音的编号: (歌词, 是不是和前一个音节连着)}。返回写了几个字。
+
+    同一条五线谱上别的声部同时唱一样的词，就不重复写：谱上印一遍，两个声部都照着唱。
+    """
+    sung = lambda: {n.ref: n for line in reversed(document.score(document.look()).lines) if not line.piano for n in reversed(line.notes)}
+    before = {name: plain(n.lyric) for name, n in sung().items()}
+    shared, count = {}, 0
+    for name, (word, joined) in found.items():
+        if any(plain(document.lyric(other)[0] or found.get(other, ("",))[0]) == plain(word) and other not in shared for _, other in document.twins(name)):
+            shared[name] = word, joined
+        else:
+            document.set_lyric(name, word, joined)
+            count += 1
+    for _ in range(4):                       # 写了这些以后，剩下的会不会猜得和刚才不一样；不一样的写清楚
+        wrong = [name for name, n in sung().items() if plain(n.lyric) != before.get(name)]
+        for name in wrong:
+            if name in shared:
+                document.set_lyric(name, *shared.pop(name))
+                count += 1
+            elif name not in found and (owner := document.sung_at(name)):
+                document.extend(owner, True)             # 原来是拖着唱的：画上延长线
+        if not wrong:
+            break
+    return count

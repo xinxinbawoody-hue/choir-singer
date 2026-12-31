@@ -29,6 +29,7 @@ class Work:
         self.mixer = Mixer()
         self.stop = threading.Event()        # 让正在进行的演唱停下来
         self.working = self.singing = False  # 正忙着，不能改；其中 singing 是在演唱，这时可以去看别的谱子
+        self.exporting = False               # 正在导出声音、视频或网页：不能改，可以播放
         self.progress = None                 # 唱到哪里了：(多少, 说明)
         self.news = None                     # 去看别的谱子时，这一份唱完了或者出错了：回来时要说的话
         self.eager = False                   # 改过谱子了：停手的时候在后台唱，不用等用户点“开始演唱”

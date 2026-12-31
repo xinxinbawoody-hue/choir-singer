@@ -1118,6 +1118,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """正忙着，也不能播放。演唱的时候可以播放：没唱好的地方先放简单音色。"""
         return self.working and not self.work.singing
 
+    @property
+    def silent(self):
+        """忙得连播放也不行，例如正在重新读谱。演唱和导出的时候都可以播放。"""
+        return self.blocked and not self.work.exporting
+
     def next_work(self, step=1):
         if len(self.works) > 1:
             self.switch_to(self.works[(self.works.index(self.work) + step) % len(self.works)])
@@ -1903,30 +1908,42 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         chosen = pack.ask(self)
         if not chosen:
             return
-        folder, whole, picked, numbers = chosen
+        folder, whole, picked, numbers, full = chosen
         files, names = pack.sounds(folder, whole, picked, self.rows, self._title_of), pack.names(picked, [True] * len(picked))
         song, size, faces, heads, document = self.work, self.paper.points, self.fonts, self._heads(), self.document
         picked = [(name, set().union(*(self._parts_of(row) for row in rows)), rows) for name, _, rows in picked]       # 要在谱子上突出哪几行
         numbered = [jianpu.of_app(self, mine=p) for _, p, _ in picked] if numbers else []
+        printed, about = [], heading.read(document.root)
 
         def finish(pages):
             """五线谱排好了：先存每个声部的 PDF，再到后台存声音。"""
+            if full and pages is not None and not printed:           # 完整的总谱和“导出 PDF”的一样，要另外排一份
+                printed.append(pages)
+                self.staff.print_out(finish, joined=True, hidden=self._leave_empty)
+                self.staff.engrave_soon()
+                return
+            whole_score, pages = pages, printed[0] if printed and pages is not None else pages
+
             def work():
+                give_way()
                 folder.mkdir(parents=True, exist_ok=True)
+                sheets = [folder / f"0_{t('总谱')}.pdf"] if full else []
+                for path in sheets:
+                    save_pdf(path, whole_score, size, heads(whole_score), faces, about["title"].replace("\n", " ") or song.path.stem, about["composer"].replace("\n", " "))
                 for (name, p, _), (_, pdf) in zip(picked, names):
                     save_pdf(folder / pdf, pages, size, heads(pages), faces, f"{song.path.stem} {name}", marked=pack.marked(pages, document, p))
                 for (name, *_), (_, pdf), drawn in zip(picked, names, numbered):
                     jianpu.save(folder / pdf.replace(".pdf", f"_{t('简谱')}.pdf"), drawn, f"{song.path.stem} {name}")
                 if files:
-                    song.mixer.export(files, lambda fraction: self.messages.put(("progress", (song, fraction, t("正在导出练习包……")))))
-                return "saved", [folder / pdf for _, pdf in names] + sorted(files, key=lambda path: path.name)
+                    mixer.export(files, lambda fraction: self.messages.put(("progress", (song, fraction, t("正在导出练习包……")))), song.stop.is_set)
+                return "saved", sheets + [folder / pdf for _, pdf in names] + sorted(files, key=lambda path: path.name)
             if pages is None:
                 self._busy(False)
                 self.tell(t("五线谱没有排出来"))
                 return
             self._work(work)
-        self.status.configure(text=t("正在导出练习包……"))
-        self._busy(True)
+        mixer = self._exporting(t("正在导出练习包……"))
+        files = mixer.still_files(files)
         self.staff.print_out(finish, hidden=self._shares)
         self.staff.engrave_soon()
 
@@ -1944,7 +1961,6 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         own = set().union(*(self._parts_of(row) for row in chosen[1][2])) if chosen[1] else set()
         (path, part), song, stop, heads, document, score, faces = chosen, self.work, self.stop, self._heads(), self.document, self.score, self.fonts
-        stop.clear()
 
         def finish(pages):
             progress = lambda text: lambda fraction: self.messages.put(("progress", (song, fraction, t(text) + f" {fraction:.0%}")))
@@ -1952,9 +1968,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             def work():
                 if not video.tool():
                     video.install(progress("正在下载 FFmpeg……"), stop.is_set)
-                mixer = song.mixer
                 mixer.measure()
-                how = Practice([row.track for row in part[2]]) if part else None
                 if how:
                     mixer.balance(how)
                 block = (lambda at: mixer.part(how, at, SR)) if how else (lambda at: mixer.block(at, SR))
@@ -1967,8 +1981,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.tell(t("五线谱没有排出来"))
                 return
             self._work(work)
-        self.status.configure(text=t("正在做视频……"))
-        self._busy(True)
+        mixer = self._exporting(t("正在做视频……"))
+        how = Practice([mixer.twin(row.track) for row in part[2]]) if part else None
         self.staff.print_out(finish)
         self.staff.engrave_soon()
 
@@ -1992,7 +2006,6 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         path = Path(path) if path.lower().endswith((".html", ".htm")) else Path(path + ".html")
         song, stop, document, score, faces = self.work, self.stop, self.document, self.score, self.fonts
         title = heading.read(document.root)["title"].replace("\n", " ") or self.path.stem
-        stop.clear()
 
         # 总谱，再给每个声部单独排一份
         views, wanted = {}, ["all"] + list(dict.fromkeys(p for _, p, piano, _ in found if not piano))
@@ -2018,19 +2031,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
             def work():
                 give_way()
-                song.mixer.measure()
+                mixer.measure()
                 table = [p for p in range(len(document.parts)) for _ in range(document.staves(p))]
-                webpage.write(path, title, views, table, score, faces, found, also, {name for name, (p, *_) in document.place.items() if p in together}, song.mixer.length, song.mixer.master, lambda fraction: self.messages.put(
+                webpage.write(path, title, views, table, score, faces, found, also, {name for name, (p, *_) in document.place.items() if p in together}, mixer.length, mixer.master, lambda fraction: self.messages.put(
                     ("progress", (song, fraction, t("正在做练习网页……")))), stop.is_set, first)
                 return "saved", path
             self._work(work)
-        self.status.configure(text=t("正在做练习网页……"))
-        self._busy(True)
+        mixer = self._exporting(t("正在做练习网页……"))
+        found = [(name, p, piano, [(said, mixer.twin(track)) for said, track in rows]) for name, p, piano, rows in found]
         ask()
         self.staff.engrave_soon()
 
     def stop_export(self):
-        """不要这个视频了。"""
+        """不要这次导出的东西了。"""
         self.stop.set()
         self.status.configure(text=t("正在停止……"))
 
@@ -2067,6 +2080,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._make_pdf(next(name for name in names if not name.exists()), show)
         self.tell(t("正在准备打印……"))
 
+    @property
+    def _leave_empty(self):
+        """印出来的总谱里，空着的谱表收不收起来。"""
+        return settings.get("hide_empty") is True or showing.condensed(self)
+
     def _make_pdf(self, path, done):
         """排好整份谱子，存成 PDF，再叫 done(path, 几页)。"""
         size, chosen, words, heads = self.paper.points, self.fonts, heading.read(self.document.root), self._heads()
@@ -2080,7 +2098,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 messagebox.showerror(t("合唱谱演唱"), t("PDF 没有存成。如果同名的 PDF 正开着，请先关掉它再试。") + f"\n\n{e}")
                 return
             done(path, len(pages))
-        self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True or showing.condensed(self))
+        self.staff.print_out(finish, joined=True, hidden=self._leave_empty)
         self.staff.engrave_soon()            # 只改过几行时别处没有重排，这里一起排新，两边就完全一样
 
     def export_png(self):
@@ -2107,7 +2125,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 return
             self.exported(names, t("一共 {count} 页", count=len(pages)))
         self.tell(t("正在导出图片……"))
-        self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True or showing.condensed(self))
+        self.staff.print_out(finish, joined=True, hidden=self._leave_empty)
         self.staff.engrave_soon()
 
     def export_numbers(self, pictures=False):
@@ -2287,7 +2305,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.mixer.tracks = [row.track for row in self.rows if row.track]
         ready = bool(self.mixer.tracks)
         for name, key in self.transport.items():
-            key.enable(ready and not self.blocked or name == "play" and self.player.playing)
+            key.enable(ready and not self.silent or name == "play" and self.player.playing)
         self.save_button.configure(state="normal" if self.score else "disabled")
 
     def toggle(self):
@@ -2295,7 +2313,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if self.player.playing or self.player.starting:
             self.player.pause()
             return
-        if not self.score or not self.mixer.tracks or self.blocked:
+        if not self.score or not self.mixer.tracks or self.silent:
             return
         self._settle()
         self._take_air()
@@ -2403,14 +2421,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def play_from_here(self):
         """从选中的第一个音开始播放。"""
         names = [n for n in self.staff.selected if n in self.score.times] if self.score else []
-        if names and self.mixer.tracks and not self.blocked:
+        if names and self.mixer.tracks and not self.silent:
             self._take_air()
             self._seek(min(self.score.times[n][0] for n in names), show=False)
             if not (self.player.playing or self.player.starting):
                 self.toggle()
 
     def play_from_start(self):
-        if not self.score or self.blocked or not self.mixer.tracks:
+        if not self.score or self.silent or not self.mixer.tracks:
             return
         if self.looping:                     # 从头播放就是要听整首
             self.toggle_loop()
@@ -2421,7 +2439,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def skip_bar(self, step):
         """跳到前一小节或后一小节的开头。刚过小节线时，往前就是再前一小节。"""
-        if self.score and not self.blocked:
+        if self.score and not self.silent:
             bars, now = self.score.bars, self.timeline.position
             i = self._bar_at(now)
             if step > 0 or now - bars[i][0] < .6:
@@ -2819,13 +2837,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         # 下次打开窗口时，还是这次的文件夹
         self.export_choice = next(iter(files)).parent, name
-        self.status.configure(text=t("正在导出……"))
-        self._busy(True)
-
-        song = self.work
+        mixer = self._exporting(t("正在导出……"))
+        song, stop, taken = self.work, self.stop, mixer.still_files(files)
 
         def work():
-            song.mixer.export(files, lambda fraction: self.messages.put(("progress", (song, fraction, t("正在导出……")))))
+            give_way()
+            mixer.export(taken, lambda fraction: self.messages.put(("progress", (song, fraction, t("正在导出……")))), stop.is_set)
             return "saved", list(files)
         self._work(work)
 
@@ -2880,8 +2897,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         fail = lambda reason: self.messages.put((failed, (song, reason)) if failed != "error" else ("finished", (song, "error", reason)))
         threading.Thread(target=run, daemon=True).start()
 
+    def _exporting(self, words):
+        """开始导出：不能改谱子，可以接着播放。返回这一刻的混音，导出的就是它。"""
+        self.status.configure(text=words)
+        self.stop.clear()
+        self.work.exporting = True
+        self._busy(True)
+        return self.mixer.still()
+
     def _busy(self, busy):
-        self.working = busy
+        self.working, self.work.exporting = busy, busy and self.work.exporting
         state = "disabled" if busy else "normal"
         self.language.enable(not busy)
         if self.score:
@@ -3050,7 +3075,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             if not row.recipe:
                 row.fit()
         song.mixer.tracks = [row.track for row in song.rows if row.track]
-        song.singing = song.working = False
+        song.singing = song.working = song.exporting = False
         self.tabs.refresh()
         if self.score and not self.working and kind != "saved":
             self.tell(t("“{name}”唱好了", name=song.name) if kind == "mixed" else t("“{name}”没有唱完", name=song.name))

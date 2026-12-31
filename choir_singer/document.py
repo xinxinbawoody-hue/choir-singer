@@ -556,8 +556,11 @@ class Document:
 
     # ---------- 撤回和保存 ----------
     def _keep(self):
-        self.kept[self.version] = Snapshot(self.head, tuple(
-            (part.get("id"), tuple(self._text(measure) for measure in part.findall("measure"))) for part in self.parts))
+        self.kept[self.version] = self.look()
+
+    def look(self):
+        """现在这一刻的样子。"""
+        return Snapshot(self.head, tuple((part.get("id"), tuple(self._text(measure) for measure in part.findall("measure"))) for part in self.parts))
 
     def _text(self, measure):
         """一个小节的文字。写成文字很慢，所以先算指纹，内容没变就用上次的。"""
@@ -2026,6 +2029,8 @@ class Document:
         if note.find("pitch") is None:
             raise EditError(Text("休止符上不能写歌词"))
         found = self._verse(note, verse)
+        for other in self._followers(name, verse):           # 下面的声部唱一样的词，谱上只写着一遍，跟着一起改
+            self.set_lyric(other, text + ("=" + sound if sound else ""), joined, extend, verse)
         if not text:
             if found is not None:
                 note.remove(found)
@@ -2057,6 +2062,18 @@ class Document:
         if extend:
             found.insert(2, ET.Element("extend"))
         return [name]
+
+    def twins(self, name):
+        """同一条五线谱上，和这个音同时开始的别的声部的音：[(排在它下面吗, 编号)]。"""
+        p, m, voice, event = self.event(name)
+        voices = self._voices(p, m, event)
+        return [(voices.index(v) > voices.index(voice), e.notes[0].get("id")) for v in voices if v != voice
+                for e in self.events(self.measure(p, m), v) if e.start == event.start and e.notes[0].find("pitch") is not None]
+
+    def _followers(self, name, verse):
+        """下面的声部里，同时唱着一样的词的音。"""
+        old = self.lyric(name, verse)[0]
+        return [other for below, other in self.twins(name) if below and self.lyric(other, verse)[0] == old] if old else []
 
     def shift_words(self, names, by):
         """这些音的歌词往下挪 by 格（负数是往上）。"""

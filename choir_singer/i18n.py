@@ -320,7 +320,7 @@ ENGLISH = {
     "同一个小窗口里可以放慢（音高不变）、循环选中的几小节、播放以前给起音（从低到高，选了自己的声部就只给自己的）、打节拍、横着翻页。这些都不改谱子，也不进导出的音频。":
         "The same window slows playback down without changing the pitch, loops the selected bars, gives the starting notes (low to high, or only yours once you chose a part), turns on the metronome and lays the pages side by side. None of this changes the score or the exported audio.",
     "比上面的{name}还高（{own} 和 {other}），两个声部交叉了": "higher than the {name} above it ({own} against {other}): the parts cross",
-    "导出练习包（每个声部的 MP3 和 PDF）…": "Export practice pack (MP3 and PDF for every part)…", "练习包": "Practice pack", "总混音 MP3": "Full mix MP3", "总混音": "Full_mix",
+    "导出练习包（每个声部的 MP3 和 PDF）…": "Export practice pack (MP3 and PDF for every part)…", "练习包": "Practice pack", "总混音 MP3": "Full mix MP3", "完整的总谱 PDF（所有声部都清楚，可以直接打印）": "Full score PDF (all parts clear, ready to print)", "总谱": "Full_score", "总混音": "Full_mix",
     "每个声部一个 MP3（自己的声部响，别的轻）和一个 PDF（自己的声部突出，别的变淡），放在同一个文件夹里，可以直接发给大家。":
         "An MP3 for every part (that part loud, the others soft) and a PDF (that part stands out, the others faded), all in one folder, ready to send to the choir.",
     "还没唱好的声部只有 PDF，没有 MP3：{names}。想要 MP3，先点“开始演唱”。": "Parts that have not been sung yet get a PDF but no MP3: {names}. Click Sing first if you want the MP3s.",
