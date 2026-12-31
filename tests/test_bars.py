@@ -62,6 +62,19 @@ class BarsTest(unittest.TestCase):
         d.change(d.delete_measure, d.measure(0, 1).find("note").get("id"))
         self.assertEqual((len([mark for mark in marks(d, 0) if mark.kind == "wedge"]), loose(d, 0)), (len(before) - 1, []))
 
+    def test_a_hairpin_stays_where_it_is_when_triplets_change(self):
+        d = self.d
+        name = next(n.get("id") for n in d.measure(0, 1).findall("note") if n.findtext("type") == "quarter")
+        _, _, _, event = d.event(name)
+        at = Fraction(event.start, d.divisions(0, 1)) + Fraction(1, 2)
+        d.change(d.triplet, name)
+        before = len([x for x in marks(d, 0) if x.kind == "wedge"])
+        d.change(lambda: _write_line(d, 0, "1", "wedge", "crescendo", (1, at), (2, Fraction(0))) or [])
+        for action in (lambda: d.set_length(name, "quarter", 0), lambda: d.triplet(name)):
+            d.change(action)
+            found = [x.start for x in marks(d, 0) if x.kind == "wedge"]
+            self.assertEqual((len(found), (1, at) in found), (before + 1, True))
+
     def test_bars_are_added_at_the_end(self):
         d, many = self.d, len(self.d.parts[0].findall("measure"))
         clip, before = bars.copy_bars(d, (0, 0, 0, 2)), sounds(d, 0, 0, 2)
