@@ -5,7 +5,7 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from . import about, compare, guess, i18n, settings, showing, spacing
+from . import about, compare, guess, guide, i18n, settings, showing, spacing
 from .i18n import t
 from .popup import Dialog, Popup, close
 from .headers import has_pedal
@@ -51,9 +51,9 @@ HELP = (
         "唱错了读音，在那个音上点右键，选“改读音…”；也可以直接在歌词后面写等号和读音：汉字写拼音，例如 地=de；英文写一个读音一样的词，例如 read=red。谱子上不会显示等号后面的部分。")),
     ("力度、渐强渐弱和踏板", (
         "选中音，点“记号”，再选 p、f、渐强渐弱或者踏板线。要画在一段音下面，先点第一个音，按住 Shift 点最后一个音。",
-        "点谱上的 p、f 会变成蓝色，旁边的小窗口里可以换成别的；小窗口能拖开，点 ✕ 关掉。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。",
+        "点谱上的 p、f 会变成蓝色，旁边的小窗口里可以换成别的；小窗口能拖开，点 ✕ 关掉。渐强渐弱和踏板线左右拖就能改长短，按 Delete 删掉。",
         "让软件自己加踏板线：“工具 → 踏板 → 自动加踏板”，或者先选中钢琴的一段再点“记号”里的那个。它按和声换踏板，加完可以像自己画的一样改，不满意就撤回。",
-        "钢琴的“踏板”打开后画出来的蓝色虚线也能改：点它，拖两头的圆点或者按 Delete，整条踏板就写进谱子，由你接着改。",
+        "改踏板最快的办法：选中一段音按 P，这一段就踩一个踏板；踏板线左右拖改长短，挨着的那条跟着走，也可以点它再按 Shift+←→。“踏板”打开后画出来的蓝色虚线一样能改，改了整条踏板就写进谱子。",
         "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。")),
     ("小节、拍号、调号和速度", ("都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。换谱号要先点那一行谱里的音。",)),
     ("和弦记号", (
@@ -87,20 +87,20 @@ HELP = (
         "“工具 → 自动配和声”：先在一个声部里写好旋律，哪个声部都行，就会写出另外三个。可以和旋律一起唱歌词，也可以唱长音铺在下面。",
         "谱子上有和弦记号（Ctrl+K）就照着和弦写；没有的话，和弦是从旋律猜的，可能和你想的不一样：把和弦记号改好，撤回，再配一次就照新的写。它写的是一份规矩的草稿，出彩的地方还要自己改。",
         "“工具 → 自动写钢琴伴奏”照着和弦在空着的钢琴谱上写，有三种弹法。写了东西的小节不会动。",)),
-    ("合唱排练", (
-        "点工具栏右边的“排练和打分”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡。播放时可以突出自己的声部，只听自己的，或者不放自己的，自己来唱。",
+    ("跟唱练习", (
+        "点工具栏右边的“跟唱练习”，选“我是男低音”：自己的声部在谱子上垫一条浅蓝色，别的声部变淡。播放时可以突出自己的声部，只听自己的，或者不放自己的，自己来唱。",
         "“导出 → 练习包”：每个声部一个 MP3 和一个 PDF，自己的声部突出，一次全部存好，可以直接发给合唱团。",
         "“导出 → 练习网页”：一个文件发给团员，不用装软件，用浏览器打开就能选自己的声部，放慢，循环几小节，调每个声部的音量。",
         "“导出 → 练习视频”：谱子跟着歌声往下走，存成 MP4，可以是完整的合唱，也可以突出一个声部。",
-        "同一个小窗口里可以放慢（音高不变）、循环选中的几小节、播放以前给起音（从低到高，选了自己的声部就只给自己的）、打节拍、横着翻页。这些都不改谱子，也不进导出的音频。",
-        "跟唱打分也在这个窗口里：戴上耳机，选自己的声部，点“开始跟唱”，跟着别的声部唱。要唱的音一格一格走过来，自己唱的画成一条线。谱子上绿点是准，▲ 是偏高，▼ 是偏低，叉是唱成了别的音，空心的圈是没唱到。停下来就有分数，还会列出最该练的几小节。声音只用来听音高，不录下来，也不上传。",)),
+        "同一个小窗口里可以放慢（音高不变）、循环选中的几小节、开始前给起音（从低到高，选了自己的声部就只给自己的）、打节拍、横着翻页。这些都不改谱子，也不进导出的音频。",
+        "想知道自己唱得准不准，也在这个窗口里：戴上耳机，选自己的声部，点“开始跟唱”，跟着别的声部唱。要唱的音一格一格走过来，自己唱的画成一条线。谱子上绿点是准，▲ 是偏高，▼ 是偏低，叉是唱成了别的音，空心的圈是没唱到。停下来就有分数，还会列出最该练的几小节。声音只用来听音高，不录下来，也不上传。",)),
     ("翻页", (
         "“视图 → 横着一页一页翻”（F8）：纸从左往右摆，一次看见整页，窗口够宽就并排放两页。播放到下一页会自己翻过去；自己翻用 PageUp、PageDown 或滚轮。再选一次就回到从上往下。",
         "左上角选“简谱”，人声就排成简谱（钢琴不写）。小调从 6 开始；男声照合唱谱的习惯写高八度。点一个音就从那里开始放，按住 Ctrl 滚轮放大。改谱子在五线谱上改，简谱会跟着变。“导出 → 简谱 PDF”或“简谱图片”可以存下来。",)),
     ("音量", ("点“音量控制”（或按 F10），右边会出现每个声部的音量、静音 M、独奏 S、人数和声音。再点一次收起来。",)),
     ("播放", ("空格是播放和暂停，Home 从头播放。从选中的音开始放。选中一段再点循环，就只重复这一段。",
             "写谱子停手一会儿，后台就自己开始唱，唱好一句换上一句；演唱的时候也能播放、能改谱子，还没唱好的地方是简单音色，改过的地方最后会补唱。不想要就在“播放”菜单里关掉。",
-            "点节拍器，播放时会打拍子。“播放 → 播放以前”里还可以选先数一小节。这些声音不会进导出的音频。")),
+            "点节拍器，播放时会打拍子。“播放 → 开始前提示”里还可以选先数一小节。这些声音不会进导出的音频。")),
 )
 
 
@@ -192,7 +192,7 @@ def _contents(app):
                 (t("自动配和声…"), "", app.harmonize if idle else None, t("从一条旋律写成四部")),
                 (t("自动写钢琴伴奏…"), "", app.accompany if idle else None, t("照着和弦写在空着的钢琴谱上")),
                 (t("和弦"), "", only(editing, [(t("听着谱子自动写和弦"), "", staff.guess_chords), (t("把和弦拆给几个声部"), "", staff.explode), (t("去掉所有和弦"), "", staff.clear_chords)])),
-                (t("踏板"), "", only(editing, [(t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])), None,
+                (t("踏板"), "", only(editing, [(t("选中的音踩一个踏板"), "P", staff.pedal_here), (t("自动加踏板"), "", app.auto_pedal), (t("去掉所有踏板线"), "", app.clear_pedal)])), None,
                 (t("检查谱子…"), "", app.check, t("音域、换气、歌词、小节长短")), (t("自动写换气记号"), "", app.auto_breaths if editing else None, t("写在太长的句子里")),
                 (t("和另一个版本比较…"), "", lambda: compare.choose(app)), None,
                 (t("抽出声部，做成分谱…"), "", app.extract if idle and several else None),
@@ -216,16 +216,16 @@ def _contents(app):
             (t("播放"), [(t("停止导出"), "", app.stop_export) if app.blocked and not app.silent else (t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.silent, [
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start),
                 (t("移动光标"), "", [(t("上一小节"), "", lambda: app.skip_bar(-1)), (t("下一小节"), "", lambda: app.skip_bar(1)), (t("回到光标"), "", app.find_playhead)]), None,
-                (tick(bool(app.work.mine), t("合唱排练和跟唱打分…")), "", app.open_rehearsal if free else None),
+                (tick(bool(app.work.mine), t("跟唱练习…")), "", app.open_rehearsal if free else None),
                 *marks_of((app.looping, "循环选中的一段", app.toggle_loop), (app.clicking, "节拍器", app.toggle_clicks))]) + only(idle, [
                     (t("放慢练习"), "", [(tick(round(app.player.speed * 100) == k, f"{k}%"), "", lambda k=k: app.set_speed(k)) for k in (100, 90, 80, 70, 60, 50)]),
-                    (t("播放以前"), "", marks_of((app.pitching, "播放以前给起音", app.toggle_pitching), (app.counting, "播放以前先数一小节", app.toggle_counting))), None,
+                    (t("开始前提示"), "", marks_of((app.pitching, "开始前给起音", app.toggle_pitching, t("每个声部先听到自己的第一个音")), (app.counting, "开始前先数一小节", app.toggle_counting, t("先听一小节拍子再开始")))), None,
                     *([(t("钢琴"), "", marks_of(*((on, words, lambda row=row, change=change: change(row)) for row in pedals
                                                 for on, words, change in ((row.line.lively, "钢琴弹得更像真人", app._lively), (row.line.pedalled, "钢琴踩踏板", app._pedal))),
                                               *((not row.line.over, "踏板照谱上写的", lambda row=row: app._own_pedal(row, not row.line.over)) for row in pedals if row.line.own))
                         + [(t("钢琴高级选项…"), "", app.piano_options)])] if pedals else []),
                     *marks_of((app.eager, "写谱子时在后台演唱", app.toggle_eager))]))]
-    return found + [(t("帮助"), [(t("找功能…"), "Ctrl+Shift+F", app.find_feature), (t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]
+    return found + [(t("帮助"), [(t("找功能…"), "Ctrl+Shift+F", app.find_feature), (t("新手引导"), "", lambda: guide.start(app), t("跟着示范曲走一遍，一分钟")), (t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]
 
 
 def _notes(staff):

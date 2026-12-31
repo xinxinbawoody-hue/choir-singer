@@ -25,13 +25,15 @@ def main():
     shots = ROOT / "shots"; shots.mkdir(exist_ok=True)
     import tkinter as tk
     print("windows", sys.getwindowsversion(), flush=True)
-    for name, go in (("export", app.show_exports), ("transpose", app.staff.change_transpose if hasattr(app.staff, "change_transpose") else app.show_exports), ("find", app.find_command if hasattr(app, "find_command") else app.show_exports)):
+    from choir_singer import guide
+    for name, go in (("guide", lambda: guide.start(app)), ("guide3", lambda: (guide.start(app), app.guide.go(1), app.guide.go(1))), ("rehearse", app.open_rehearsal), ("advanced", app.piano_options), ("spacing", lambda: __import__("choir_singer.spacing", fromlist=["x"]).show(app)), ("page", lambda: app.after(1, app.set_page)), ("parts", lambda: app.after(1, app.rename_part)), ("fonts", lambda: app.after(1, app.choose_fonts))):
         before = set(app.winfo_children())
         start = time.monotonic()
         try:
             go()
         except Exception as error:
             print("zoomed", name, repr(error)); continue
+        wait(1.5, lambda: [w for w in app.winfo_children() if w not in before and isinstance(w, tk.Toplevel)])
         new = [w for w in app.winfo_children() if w not in before and isinstance(w, tk.Toplevel)]
         if not new:
             print("zoomed none", name); continue
@@ -40,7 +42,8 @@ def main():
         print("zoomed", name, round((time.monotonic() - start) * 1000), "ms", flush=True)
         wait(.6)
         ImageGrab.grab().save(shots / f"{name}.png")
-        box.destroy()
+        guide.stop(app)
+        box.winfo_exists() and box.destroy()
         wait(.3)
     app.destroy()
 if __name__ == "__main__":

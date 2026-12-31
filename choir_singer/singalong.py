@@ -1,4 +1,4 @@
-"""跟唱打分的那一块，放在“合唱排练”窗口里：要唱的音一格一格走过来，自己唱的画成一条线，唱完有分数。
+"""跟唱打分的那一块，放在“跟唱练习”窗口里：要唱的音一格一格走过来，自己唱的画成一条线，唱完有分数。
 
 声音只用来听音高，不录下来，也不上传。
 """
@@ -150,7 +150,7 @@ class Scorer(ctk.CTkFrame):
         self.seen, self.tries, self.waiting, self.reach, self.drawn, self.gone, self.photo = 0, 1, 0, None, None, False, None
         top = ctk.CTkFrame(self, fg_color="transparent")
         top.pack(fill="x", padx=14, pady=(10, 8))
-        app._label(top, t("跟唱打分"), 14, True).pack(side="left")
+        app._label(top, t("听我唱得准不准"), 14, True).pack(side="left")
         self.names, self.mic = [t("电脑默认的")], settings.get("microphone")
         self.mics = app._menu(top, self.names, 0, 200, self._listen_to)
         self.mics.pack(side="right")
@@ -360,7 +360,7 @@ class Scorer(ctk.CTkFrame):
         """唱完了：分数，和最该练的几个地方。"""
         results = self.results
         if not results:
-            self.words.configure(text=t("还没有听到能打分的音。跟着放出来的声音唱久一点再停。"))
+            self.words.configure(text=t("还没有听到你唱的音。跟着放出来的声音唱久一点再停。"))
             self.drawn = None
             return
         self._put(report(self.s, results))

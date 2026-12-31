@@ -33,7 +33,7 @@ class Track:
     def __init__(self, line, sound, pan=0.0, balance=None):
         self.line, self.draft = line, False  # draft：还不是真唱，只是简单的音色
         self.volume, self.people, self.muted, self.solo = 1.0, PEOPLE, False, False
-        self.back = 1.0                      # 合唱排练时，别的声部放轻多少。只有播放时算，不进导出的音频
+        self.back = 1.0                      # 跟唱练习时，别的声部放轻多少。只有播放时算，不进导出的音频
         self.share = [(0.0, 1.0)]            # 这一行在每个时刻占这一批人的几分之几：[(秒, 比例)]
         plain = sound
         if line.piano:
@@ -243,7 +243,7 @@ class Mixer:
         return [track for track in tracks if not track.muted and (track.solo or not solo)]
 
     def block(self, start, count, heard=False):
-        """heard 是正在播放给人听的，合唱排练时别的声部轻一些。"""
+        """heard 是正在播放给人听的，跟唱练习时别的声部轻一些。"""
         gain = (lambda track: track.back) if heard else (lambda track: 1)
         return self._sum(self.audible(), start, count, gain) * self.master
 

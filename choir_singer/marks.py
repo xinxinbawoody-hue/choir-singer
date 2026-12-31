@@ -153,6 +153,36 @@ def _write_line(document, p, staff, kind, text, start, end):
     where = "below" if kind == "pedal" else ("above" if way == "down" else "below") if kind == "octave" else _beside(document, p)
     _put(document, p, staff, end, stop, where)
     _put(document, p, staff, start, begin, where)
+    for m in {start[0], end[0]}:
+        _in_order(document, p, staff, m, begin.tag)
+
+
+def _in_order(document, p, staff, m, tag):
+    """一小节里同一种线的开头和结尾，写的先后要和时间一样：排版和别的软件都是照写的先后配对的。
+
+    有的谱子把它们单独写在小节最后面，新的写在音符旁边，先后就乱了。
+    """
+    later = lambda x: x.get("type") not in ("stop", "discontinue")
+    found = [(beat, later(direction.find(f"direction-type/{tag}")), direction) for bar, beat, _, direction in _timed(document, p)
+             if bar == m and (direction.findtext("staff") or "1") == staff and direction.find(f"direction-type/{tag}") is not None]
+    measure = document.measure(p, m)
+    right, written = sorted(found, key=lambda x: x[:2]), {id(x): i for i, x in enumerate(measure)}
+    if all(written[id(a[2])] < written[id(b[2])] for a, b in zip(right, right[1:])):
+        return
+    for *_, direction in found:
+        measure.remove(direction)
+    first = next((i for i, x in enumerate(measure) if x.tag == "note" and staff_of(x) == staff), len(measure))
+    now = sum(int(x.findtext("duration")) * (-1 if x.tag == "backup" else 1) for x in measure[:first]
+              if x.tag in ("backup", "forward") or x.tag == "note" and x.find("chord") is None and x.find("grace") is None)
+    for beat, _, direction in reversed(right):               # 都写在这条谱最前面，再说明往后挪多少
+        for item in direction.findall("offset"):
+            direction.remove(item)
+        cells = document._cells(p, m, beat) - now
+        if cells:
+            offset = ET.Element("offset")
+            offset.text = str(cells)
+            direction.insert(next((i for i, x in enumerate(direction) if x.tag in ("footnote", "level", "voice", "staff", "sound", "listening")), len(direction)), offset)
+        measure.insert(first, direction)
 
 
 def _write_dynamic(document, p, staff, at, text):
@@ -251,22 +281,76 @@ def octaves_at(found, staff, at):
     return {"8va": 1, "8vb": -1, "15ma": 2, "15mb": -2}.get(way, 0)
 
 
+def moment(document, p, at):
+    """小节最后面和下一小节最前面是同一个时间：都说成下一小节的开头，才好比较。"""
+    m, beat = at
+    measure = document.measure(p, m)
+    ends = [e.end for voice in {n.findtext("voice") or "1" for n in measure.findall("note")} for e in document.events(measure, voice)] if measure is not None else []
+    return (m + 1, Fraction(0)) if ends and beat * document.divisions(p, m) >= max(ends) else (m, Fraction(beat))
+
+
+def neighbours(document, others, mark, start, end):
+    """mark 的两头改成 start、end 以后，旁边的线怎么让：[(原来的线, 新的开头, 新的结尾)]，整条被盖住的开头是 None。
+
+    踏板一个接一个，中间那个地方是两条共用的：拖它，挨着的那条跟着走，不用再去改一次。渐强渐弱只在盖住了的时候才让。
+    """
+    when = lambda at: moment(document, mark.part, at)
+    begin, stop, a, b = when(mark.start), when(mark.end), when(start), when(end)
+    found = []
+    for other in others:
+        low, high = when(other.start), when(other.end)
+        first, last = low, high
+        if high <= begin:
+            last = a if mark.kind == "pedal" and high == begin else min(high, a)
+        elif low >= stop:
+            first = b if mark.kind == "pedal" and low == stop else max(low, b)
+        if (first, last) != (low, high):
+            found.append((other, *((None, None) if first >= last else (other.start if first == low else start if last != high else end, other.end if last == high else start))))
+    return found
+
+
+def alike(document, mark):
+    """同一条谱上，和它同一种的别的线。"""
+    return [m for m in marks(document, mark.part) if m.kind == mark.kind and m.staff == mark.staff and m != mark]
+
+
 def limits(document, mark):
-    """这条线最多能拉到哪里：前一条的结尾，和后一条的开头。"""
-    others = [m for m in marks(document, mark.part) if m.kind == mark.kind and m.staff == mark.staff and m != mark]
+    """这条线最多能拉到哪里。踏板和渐强渐弱哪里都行，旁边的会让开；八度线只能到前一条的结尾和后一条的开头：盖住了，那里的音就要改写。"""
+    others = alike(document, mark) if mark.kind == "octave" else []
     return (max((m.end for m in others if m.end <= mark.start), default=(0, Fraction(0))),
             min((m.start for m in others if m.start >= mark.end), default=(10 ** 6, Fraction(0))))
 
 
 def stretch(document, mark, start, end):
-    """把一条线的两头挪到新的位置。"""
+    """把一条线的两头挪到新的位置，挡着的线让开。"""
     low, high = limits(document, mark)
     start, end = max(start, low), min(end, high)
     if start >= end:
         raise EditError(Text("这条线太短了"))
-    _remove(document, mark.part, _find(document, mark))
-    _write_line(document, mark.part, mark.staff, mark.kind, mark.text, start, end)
+    aside = neighbours(document, alike(document, mark), mark, start, end) if mark.kind != "octave" else []
+    for old in mark, *(m for m, _, _ in aside):
+        _remove(document, mark.part, _find(document, old))
+    for old, a, b in aside + [(mark, start, end)]:
+        if a is not None:
+            _write_line(document, mark.part, mark.staff, mark.kind, old.text, a, b)
     return []
+
+
+def step_from(document, p, at, way):
+    """从 at 往前（way 是 1）或往后（-1）数一个音是哪里：这个声部里随便哪条谱上有音开始的地方，还有最后一个小节的结尾。"""
+    at, count = moment(document, p, at), len(document.parts[p].findall("measure"))
+    m = min(at[0], count - 1)
+    while 0 <= m < count:
+        measure, unit = document.measure(p, m), document.divisions(p, m)
+        events = [e for voice in {n.findtext("voice") or "1" for n in measure.findall("note")} for e in document.events(measure, voice)]
+        spots = {(m, Fraction(e.start, unit)) for e in events if not e.rest} | {(m, Fraction(0))}
+        if m == count - 1 and events:
+            spots.add((m, Fraction(max(e.end for e in events), unit)))
+        there = [x for x in spots if (x > at if way > 0 else x < at) and moment(document, p, x) != at]
+        if there:
+            return min(there) if way > 0 else max(there)
+        m += way
+    return None
 
 
 # ---------- 速度 ----------
