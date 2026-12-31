@@ -1856,8 +1856,8 @@ class StaffView:
 
     def _show_pedal(self):
         """自动踏板只把看得见的几页放到画布上：长的谱子有上千条线，全放上去，放大一下就要等一两秒。"""
-        c = self.canvas
-        for place in [place for place in self.autos if place not in self.autoed and self._in_sight(place[0])]:
+        c, sight = self.canvas, self.autos and self._sight()
+        for place in [place for place in self.autos if place not in self.autoed and self._in_sight(place[0], sight)]:
             self.autoed.add(place)
             for kind, spots, color, _, wide, more in self.autos[place]:
                 if kind == "line":
@@ -1904,9 +1904,9 @@ class StaffView:
         """自己的声部在画布上占哪里：[(第几页, 左, 右, 这一行谱的上边, 下边, [(上, 下)])]，没在排练是空的。"""
         if not self.mine or not self.app.score:
             return
-        g = self.gap
+        g, sight = self.gap, self._sight()
         for i, page in enumerate(self.pages):
-            if not self.glide and not self._in_sight(i):
+            if not self.glide and not self._in_sight(i, sight):
                 continue
             for r in range(len(page.systems)):
                 found = rehearse.bands(page, r, [p for p, _ in self.table(page.systems[r])], self.mine, g)
@@ -2761,10 +2761,15 @@ class StaffView:
             if self._in_sight(place[0]):
                 self._show(fresh=True)
 
-    def _in_sight(self, i):
-        c, page = self.canvas, self.pages[i]
-        return page.top < c.canvasy(c.winfo_height()) and page.top + page.height > c.canvasy(0) and (
-            not self.sideways or page.left < c.canvasx(c.winfo_width()) and page.left + page.width > c.canvasx(0))
+    def _sight(self):
+        """画布上现在看得见哪一块：(左, 上, 右, 下)。"""
+        c = self.canvas
+        return c.canvasx(0), c.canvasy(0), c.canvasx(c.winfo_width()), c.canvasy(c.winfo_height())
+
+    def _in_sight(self, i, sight=None):
+        """第 i 页看不看得见。要问很多页的时候，先问一次 _sight()。"""
+        page, (left, top, right, bottom) = self.pages[i], sight or self._sight()
+        return page.top < bottom and page.top + page.height > top and (not self.sideways or page.left < right and page.left + page.width > left)
 
     def _show(self, fresh=False, spare=0, repaint=False):
         """把看得见的那一块画出来。翻到别处、改了大小或者谱子变了（fresh）才要重画。spare 是下面多画多高。"""
@@ -2774,9 +2779,9 @@ class StaffView:
         wide, high = c.winfo_width(), c.winfo_height() + spare
         view = left, top, *_ = round(c.canvasx(0)), round(c.canvasy(0)), wide, high
         if fresh or repaint or not self.shown or view[:3] != self.shown[:3] or high > self.shown[3]:
-            sheets, rows = [], []
+            sheets, rows, sight = [], [], self._sight()
             for i, page in enumerate(self.pages):
-                if not self._in_sight(i):
+                if not self._in_sight(i, sight):
                     continue
                 x, y = page.left - left, page.top - top
                 sheets.append((round(x), round(y), round(x + page.width), round(y + page.height), shade(CARD), shade(EDGE)))
@@ -2847,7 +2852,13 @@ class StaffView:
         self.close_entry()
         self.zoom = self.app.staff_zoom = min(max(self.scale / self.s * factor, .3), 3)
         self._glide_to(self.zoom * self.s, at)
-        self.app.tell(t("大小 {percent}", percent=f"{self.zoom:.0%}"))
+        if not self.glide:
+            self._tell_zoom()
+
+    def _tell_zoom(self):
+        """动画停下来再说：写一句话要改好几个部件，正在演唱的时候会让第一帧晚出来。"""
+        if self.zoom:
+            self.app.tell(t("大小 {percent}", percent=f"{self.zoom:.0%}"))
 
     def fit_width(self):
         """恢复成一页纸和窗口一样宽。"""
@@ -2899,6 +2910,7 @@ class StaffView:
         self.zooming = None
         try:
             self._rescale(glide.at, glide.anchor)
+            self._tell_zoom()
             if self.canvas.find_withtag("playhead"):
                 self.move_to(self.app.live_time())
         finally:

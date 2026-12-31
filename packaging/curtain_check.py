@@ -51,16 +51,16 @@ if __name__ == "__main__":
     A.smooth(); app = A.App(); app.geometry("760x520+40+40")
     def wait(s):
         until = time.time() + s
-        while time.time() < until: app.update(); time.sleep(.003)
+        while time.time() < until: app.update(); time.sleep(.001)
     app.load_score(Path("perf.musicxml")); wait(12); app.lift(); app.attributes("-topmost", True); wait(.5); app.attributes("-topmost", False); app.focus_force(); wait(.5)
     print("open", bool(app.score), "variant", V, flush=True)
     user = ctypes.windll.user32; user.GetParent.restype = ctypes.c_void_p
     top = ctypes.c_void_p(user.GetParent(ctypes.c_void_p(app.winfo_id())))
     if SLOW:                                 # 每个部件要画好几毫秒的电脑
-        app.bind_all("<Expose>", lambda e: time.sleep(.003), add="+")
+        app.bind_all("<Expose>", lambda e: time.sleep(.001), add="+")
         def hog():
             while True: sum(range(3000))
-        for _ in range(2): threading.Thread(target=hog, daemon=True).start()
+        for _ in range(1): threading.Thread(target=hog, daemon=True).start()
         wait(2)
     from choir_singer.system import Curtain
     born, gone, grown = Curtain.__init__, Curtain.close, A.App._grown

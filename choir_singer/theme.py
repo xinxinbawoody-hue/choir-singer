@@ -34,6 +34,38 @@ def _ours(self, widget, check=ctk.CTkScrollableFrame._check_if_valid_scroll):
 ctk.CTkScrollableFrame._check_if_valid_scroll = _ours
 
 
+def _quietly(draw):
+    """滚动条和下拉框每画一次，都会让整个窗口当场全部摆好、画好：拉大窗口或者翻页时，同样的事做了好多遍，还看得见画到一半的样子。"""
+    def drawn(self, no_color_updates=False):
+        self._canvas.update_idletasks = lambda: None
+        draw(self, no_color_updates)
+    return drawn
+
+
+def _set(self, start, end):
+    """滚动条的位置没变就不用画，变了也只是挪一挪，颜色不变。"""
+    if (float(start), float(end)) != (self._start_value, self._end_value):
+        self._start_value, self._end_value = float(start), float(end)
+        self._draw(no_color_updates=True)
+
+
+def _frame(self, no_color_updates=False, draw=ctk.CTkFrame._draw):
+    """透明的框变了大小，看上去什么也没变。"""
+    if not (no_color_updates and self._fg_color == "transparent" and not self._border_width and self._background_corner_colors is None):
+        draw(self, no_color_updates)
+
+
+def _measured(self, event=None, measure=ctk.CTk._update_dimensions_event):
+    """里面每个部件变了大小都会来叫一次，只有窗口自己的才算。"""
+    if event is None or event.widget is self:
+        measure(self, event)
+
+
+ctk.CTk._update_dimensions_event = _measured
+ctk.CTkScrollbar._draw, ctk.CTkOptionMenu._draw = _quietly(ctk.CTkScrollbar._draw), _quietly(ctk.CTkOptionMenu._draw)
+ctk.CTkScrollbar.set, ctk.CTkFrame._draw = _set, _frame
+
+
 def _tell_all(cls):
     """换颜色时通知每个控件。通知到一半可能有控件关掉，customtkinter 原来的写法会漏掉后面的。"""
     for draw in list(cls.callback_list):
