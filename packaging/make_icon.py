@@ -13,12 +13,17 @@ BACK = "#2B3A8F"
 BARS = ("#FF7F9D", 0, .5), ("#F6B74A", .3, 1), ("#4FC9AE", 0, .7), ("#7FAEFF", .42, 1)     # (颜色, 从哪里到哪里)，四个声部
 
 
+def heights(size):
+    """(色条多高, 中间空多少)，都是整数，粗细的比例在每种大小里都尽量一样：标题栏和任务栏上看起来才是同一个图标。"""
+    return min(((h, g) for h in range(2, size // 4) for g in range(1, size // 8 + 1)), key=lambda x: 2 * abs(x[0] / size - .105) + abs(x[1] / size - .07))
+
+
 def draw(size):
     big = 8                                  # 圆角先画成八倍大再缩小；直的边在整数上，缩小以后还是清楚的
     image = Image.new("RGBA", (size * big, size * big))
     pen = ImageDraw.Draw(image)
     pen.rounded_rectangle((0, 0, size * big - 1, size * big - 1), .22 * size * big, BACK)
-    high, gap = max(round(.12 * size), 2), max(round(.06 * size), 1)
+    high, gap = heights(size)
     top, left = (size - 4 * high - 3 * gap) // 2, round(.19 * size)
     wide = size - 2 * left
     for k, (color, a, b) in enumerate(BARS):

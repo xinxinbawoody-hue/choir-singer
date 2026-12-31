@@ -545,7 +545,7 @@ def read_svg(text, moved={}, size=1):
                     page.marks.append(("words", row, said, x, y - .8 * size * scale, x + wide, y + .2 * size * scale))
             if kind == ["note"]:
                 words = next((x for x in g.iter(SVG + "text")), None)
-                if words is not None and words.get("x") and not "".join(words.itertext()).strip().startswith(hints.SIGN):
+                if words is not None and words.get("x") and not hints.only_hint(words):
                     page.words[name] = at(words.get("x"), float(words.get("y")) + notes.get(name, 0))
             if kind and kind[0] == "verse":
                 verse = verses.get(name, 0)
@@ -560,7 +560,7 @@ def read_svg(text, moved={}, size=1):
         for g in (g for g in system.iter(SVG + "g") if g.get("class", "").split()[:1] == ["chord"]):
             words = next((x for x in g.iter(SVG + "text")), None)
             first = next((n.get("id") for n in g.iter(SVG + "g") if n.get("class", "").split()[:1] == ["note"]), None)
-            if words is not None and words.get("x") and not "".join(words.itertext()).strip().startswith(hints.SIGN) and first:
+            if words is not None and words.get("x") and not hints.only_hint(words) and first:
                 page.words[first] = at(words.get("x"), float(words.get("y")) + notes.get(first, 0))
         if xs:
             rows = [k for _, k in sorted(staves.items())]
@@ -726,6 +726,7 @@ def _more_words(root, options):
         showing.keep(root, options["unseen"])
     if options.get("courtesy"):
         courtesy.add(root)
+    hints.put_guesses(root, options.get("guesses"))
     hints.put(root, options.get("hints"))
     hints.put(root, options.get("solfege"), alone=True)
 
@@ -813,7 +814,7 @@ def _work(asked, done):
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            svgAdditionalAttribute=["tie@startid", "tie@endid", "slur@startid", "slur@endid", "staff@n"], multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "solfege", "joined", "hidden", "unseen", "courtesy", "clip")} | options)
+            svgAdditionalAttribute=["tie@startid", "tie@endid", "slur@startid", "slur@endid", "staff@n"], multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "guesses", "solfege", "joined", "hidden", "unseen", "courtesy", "clip")} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 

@@ -22,6 +22,18 @@ class SoloTest(unittest.TestCase):
         line = self.document.score().lines[0]
         return [n.ref for n in line.notes if n.solo], line
 
+    def test_two_lines_one_singer(self):
+        """两条线唱同样的独唱：只响一条，前后不变。"""
+        from choir_singer.teams import _one_voice
+        lines = [Line("S", [Note(k, k + 1, 60, "la", solo=k == 4) for k in range(9)]) for _ in range(2)]
+        for line in lines:
+            line.solos = [(4, 5)]
+        for line, level in zip(lines, (1, 0)):
+            points = _one_voice([(0.0, .5)], line, lines)
+            self.assertEqual([round(float(np.interp(t, *zip(*points))), 3) for t in (3, 4, 4.9, 6)], [.5, level, level, .5])
+        lines[1].notes[4].midi = 57                      # 两个人唱不一样的音，就是两个人
+        self.assertEqual(_one_voice([(0.0, .5)], lines[1], lines), [(0.0, .5)])
+
     def test_words(self):
         for words in ("Solo", "(solo)", "S. Solo", "Tenor solo", "独唱", "男声领唱", "One voice"):
             self.assertEqual(crew_of(words), "solo", words)

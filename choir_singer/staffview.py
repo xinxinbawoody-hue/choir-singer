@@ -15,7 +15,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, glides, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, showing, repeats, scaled, settings, singalong, snippet, solfege, syllab, wordsheet
+from . import chords, clefs, explode, fonts, ghost, glides, guess, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, showing, repeats, scaled, settings, singalong, snippet, solfege, syllab, wordsheet
 from .bow import Bow
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
@@ -143,8 +143,8 @@ class StaffView:
         self._explain(self.side_button, t("打开或收起右边的音量、静音、独奏、人数和声音"), "F10").pack(side="right")
         self.bottom_button = self.app._button(tools, t("底栏"), lambda: self.app.toggle_shown("bottom"), width=60)
         self._explain(self.bottom_button, t("打开或收起最下面的演唱和播放那几行"), "F9").pack(side="right", padx=(0, 8))
-        self.rehearse_button = self.app._button(tools, t("排练"), self.app.open_rehearsal, width=60)
-        self._explain(self.rehearse_button, t("合唱排练：选自己的声部，它会突出来，别的变淡变轻；还可以放慢、循环、给起音"), "").pack(side="right", padx=(0, 8))
+        self.rehearse_button = self.app._button(tools, t("排练和打分"), self.app.open_rehearsal, width=96)
+        self._explain(self.rehearse_button, t("合唱排练：选自己的声部，它会突出来，别的变淡变轻；还可以放慢、循环、给起音。戴上耳机跟着唱，能给每个音打分"), "").pack(side="right", padx=(0, 8))
         self.about = ctk.CTkLabel(tools, text="", font=self.app._font(12), text_color=SOFT, anchor="w")
         self.about.pack(side="left", padx=(14, 8), fill="x", expand=True)
         tools.bind("<Configure>", lambda e: self._fit_tools(tools, e.width), add="+")
@@ -462,9 +462,9 @@ class StaffView:
         for name, (wx, wy) in page.words.items():
             down = round((y - page.top - wy + .8 * g) / (self.app.spacing.verse * g))         # 往下第几行；字的中间比底线高 .8 格
             if -.8 * g < x - wx < 20 * g and 0 <= down < 9 and name in document.notes:
-                verses = document.verses(name)
-                if verses and verses[0] + down in verses:
-                    text = document.lyric(name, verses[0] + down)[0].partition("=")[0]
+                verses = document.verses(name) or [1]            # 没有的是猜的歌词
+                if verses[0] + down in verses:
+                    text = (document.lyric(name, verses[0] + down)[0] or self._guess(name)).partition("=")[0]
                     if x - wx < max(4, sum(2.5 if HANZI.match(c) else 1.2 for c in text)) * g:
                         near.append((x < wx, abs(x - wx), name, verses[0] + down))      # 先看从左边开始的字，再看离得近的
         return min(near)[2:] if near else None
@@ -2002,6 +2002,7 @@ class StaffView:
         try:
             name = document.event(name)[3].notes[0].get("id")      # 和弦的歌词写在第一个音上
             words, joined = document.lyric(name, verse)
+            words = words or self._guess(name) * (not document.verses(name))         # 猜的歌词也可以接着改；没改就还是猜的
         except EditError as e:
             self.app.tell(t(str(e)))
             return
@@ -2086,13 +2087,13 @@ class StaffView:
         document, page = self.app.document, self.pages[self._page_of(name)]
         line = lambda n: (page.spots[n][2], document.place[n][0], staff_of(document.notes[n]))
         heads = {document.event(n)[3].notes[0].get("id") for n in among if not document.is_grace(n)} if among else page.words
-        found = [n for n in page.words if n in heads and n in page.spots and n in document.notes and line(n) == line(name)]
+        found = [n for n in page.words if n in heads and n in page.spots and n in document.notes and document.verses(n) and line(n) == line(name)]
         return found if name in found else []
 
     def _drag_words(self, event):
         """上下拖歌词：先画出松手以后的样子。"""
         (name, verse), begun, names, _ = self.word
-        if self.app.blocked or abs(event.y - begun) < 4 * self.s and not self.word[3]:
+        if self.app.blocked or not self.app.document.verses(name) or abs(event.y - begun) < 4 * self.s and not self.word[3]:
             return
         now = word_down(self.app.document.event(name)[3].notes[0].find("lyric"))
         there = round((now + (event.y - begun) / self.gap) * 4) / 4         # 四分之一格一停
@@ -2262,16 +2263,47 @@ class StaffView:
     def look(self):
         gone = showing.unseen(self.app)
         unseen = frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p in gone) if gone else None
-        return self.app.spacing.options + (("hints", self.hints()), ("solfege", self.sung_names()), ("unseen", unseen), ("hidden", showing.condensed(self.app)), ("courtesy", self.app.courtesy)), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
+        return self.app.spacing.options + (("hints", self.hints()), ("guesses", self.guesses()), ("solfege", self.sung_names()), ("unseen", unseen), ("hidden", showing.condensed(self.app)), ("courtesy", self.app.courtesy)), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
 
     def hints(self):
         """歌词下面要写的发音提示：{音: 怎么读}，没打开就是空的。改了谱子才重新查。"""
         if not self.app.hinting or not self.app.score:
             return {}
-        key = self.app.document, self.app.document.version, self.app.latin_way
+        key = id(self.app.score), self.app.latin_way     # 旋律重新读过才重新查
         if self.hinted[0] != key:
-            self.hinted = key, hints.of_score(self.app.score, self.app.latin_way)
+            self.hinted = key, hints.of_score(self.app.score, self.app.latin_way), self.app.score
         return self.hinted[1]
+
+    def guesses(self):
+        """谱上没写歌词、软件猜着唱的字：{音: 唱什么}。"""
+        return guess.of_score(self.app.score) if self.app.score else {}
+
+    def _guess(self, name):
+        """这个音（或者它所在的和弦）猜着唱什么，没有就是空的。"""
+        found = self.guesses()
+        return next((found[n.get("id")] for n in self.app.document.event(name)[3].notes if n.get("id") in found), "")
+
+    def keep_guesses(self):
+        """把猜的歌词真的写进谱子，以后就和自己写的一样，可以改，也可以撤回。"""
+        self.close_entry()
+        self.app._settle()
+        found = {}
+        for line in self.app.score.lines:
+            for n in line.notes:
+                if n.guessed and n.lyric and n.ref not in found:
+                    found[n.ref] = n.lyric, n.joined
+        if not found:
+            self.app.tell(t("没有猜的歌词：每个要唱的音都写着歌词"))
+            return
+
+        names = [next(iter(found))]
+
+        def write(document):
+            for name, (word, joined) in found.items():
+                document.set_lyric(name, word, joined)
+            return names
+        if self._edit(names, write, sound=False):
+            self.app.tell(t("写进谱子了：{count} 个字。不想要就撤回", count=len(found)))
 
     def sung_names(self):
         """音符下面要写的唱名：{音: do}，没打开就是空的。"""
@@ -2385,9 +2417,9 @@ class StaffView:
             self.engrave_soon()
 
     def print_out(self, done, joined=False, hidden=False, clip=None, units=None, only=None):
-        """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印，units 是换一种大小的纸，only 是只排哪几个声部。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
+        """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印，猜的歌词也不印，units 是换一种大小的纸，only 是只排哪几个声部。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
         unseen = None if only is None else frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p not in only)
-        look = (self.look[0] + (("joined", joined), ("hidden", hidden), ("unseen", unseen), ("clip", clip)), "#000000", "#FFFFFF", self.look[3], units or self.look[4])
+        look = (tuple(x for x in self.look[0] if x[0] != "guesses") + (("joined", joined), ("hidden", hidden), ("unseen", unseen), ("clip", clip)), "#000000", "#FFFFFF", self.look[3], units or self.look[4])
         self.printing = self.engraver.ask_print(self.app.document.xml, look), done
 
     def _printed(self, pages):
