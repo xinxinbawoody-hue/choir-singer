@@ -192,10 +192,53 @@ def load_tree(path):
         verse = re.fullmatch(r"part\d+verse(\d)", lyric.get("number", ""))
         if verse:
             lyric.set("number", verse[1])
+    for part in root.findall("part"):
+        _whole_numbers(part)
     for measure in root.iter("measure"):
         _name_chord_voices(measure)
+        _within(measure)
+    for signs in root.iter("attributes"):    # 写坏了的拍号，当作没写
+        for time in signs.findall("time"):
+            if time.find("senza-misura") is None and not (re.fullmatch(r"[1-9]\d?(\s*\+\s*\d+)*", (time.findtext("beats") or "").strip()) and (time.findtext("beat-type") or "").strip() in ("1", "2", "4", "8", "16", "32", "64")):
+                signs.remove(time)
     fill_empty(root)
     return root
+
+
+def _whole_numbers(part):
+    """时值可以写成 1.5，可是改谱子要用整数：整个声部的单位分细一点。"""
+    sizes = [x for name in ("divisions", "duration", "offset") for x in part.iter(name)]
+    if all((x.text or "").strip().lstrip("-").isdigit() for x in sizes):
+        return
+    try:
+        values = [Fraction(float(x.text)).limit_denominator(960) for x in sizes]
+    except (TypeError, ValueError, OverflowError):
+        return
+    times = math.lcm(*(v.denominator for v in values))
+    if times > 960 * 64:
+        return
+    if part.find("measure/attributes/divisions") is None and times > 1:
+        return
+    for x, v in zip(sizes, values):
+        x.text = str(int(v * times))
+
+
+def _within(measure):
+    """有的文件往回退得太多，退到小节开头以前去了：只退到开头。时值写成 2.0 这样的，写成整数。"""
+    now = 0
+    for el in measure:
+        if el.tag in ("note", "forward", "backup") and el.find("duration") is not None:
+            try:
+                size = max(0., float(el.findtext("duration") or 0))
+            except ValueError:
+                continue
+            if el.tag == "backup":
+                size = min(size, now)
+                now -= size
+            elif el.find("chord") is None and el.find("grace") is None:
+                now += size
+            if size.is_integer() and el.findtext("duration") != str(int(size)):
+                el.find("duration").text = str(int(size))
 
 
 def _reaches(measure):

@@ -1,10 +1,12 @@
 """同时打开几份谱子、自动加踏板、别的软件送谱子来打开。"""
+import copy
 import json
 import sys
 import tempfile
 import threading
 import time
 import unittest
+import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
@@ -163,6 +165,33 @@ class RepeatsTest(unittest.TestCase):
         self.assertEqual([n.lyric for n in notes if n.ref == name], ["Eve", "Mor"])
         self.document.change(lambda d: d.set_lyric(name, "", verse=2), self.document)
         self.assertEqual(self.document.verses(name), [1, 3])
+
+    def test_a_file_with_mistakes(self):
+        root = ET.fromstring(self.document.text())
+        bars = root.find("part").findall("measure")
+        ET.SubElement(ET.SubElement(bars[0], "backup"), "duration").text = "9999"
+        bars[0].append(copy.deepcopy(bars[0].find("note")))
+        bars[0].find("attributes/time/beat-type").text = "x"
+        bars[1].find("note/duration").text += ".0"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "wrong.musicxml"
+            ET.ElementTree(root).write(path)
+            score = read_tree(load_tree(path))
+        self.assertGreaterEqual(min(n.start for line in score.lines for n in line.notes), 0)
+        self.assertEqual(len(score.bars), 8)
+
+    def test_decimal_durations(self):
+        root = ET.fromstring(self.document.text())
+        for x in [*root.iter("divisions"), *root.iter("duration")]:
+            x.text = str(int(x.text) / 16)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "decimal.musicxml"
+            ET.ElementTree(root).write(path)
+            document = Document(load_tree(path))
+        line = lambda score: [(round(n.start, 6), round(n.end, 6), n.midi) for n in score.lines[0].notes]
+        self.assertEqual(line(document.score()), line(self.document.score()))
+        name = next(n for n, place in document.place.items() if place == (0, 1))
+        document.change(lambda d: d.move([name], 1), document)
 
     def test_jumps(self):
         self.change(repeats.jump, 1, 1, "fine")
