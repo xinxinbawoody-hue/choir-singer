@@ -10,7 +10,7 @@ from .choice import Choice
 from .i18n import t
 from .mixer import SR
 from .popup import Dialog, close
-from .theme import ACCENT, EDGE, INK, PRESSED, SOFT
+from .theme import ACCENT, EDGE, INK, ON_ACCENT, PRESSED, QUIET, QUIET_PRESSED, SOFT
 
 SOFTER = .35                                 # 别的声部先放多响
 SPEEDS = 50, 100
@@ -73,7 +73,7 @@ def reach(page, r, g):
     system = page.systems[r]
     notes = [y for _, y, k in page.spots.values() if k == r]
     hung = system.hems + [m[6] for m in page.marks if m[1] == r]
-    return min(notes + [system.top - .5 * g]) - g, max(notes + hung + [system.bottom + 3 * g]) + g
+    return min(notes + [system.top - .5 * g]) - g, max([max(y, min(y + 3.5 * g, page.floor(r))) for y in notes] + hung + [system.bottom + 3 * g]) + g       # 音符下面可能还有几个重音记号
 
 
 SHARED = {"words", "metronome", "rehearsal", "chord", "number"}         # 写在最上面、大家都要看的字：速度、排练号、和弦、小节号
@@ -193,10 +193,13 @@ class Panel(Dialog):
         page = ctk.CTkFrame(self, fg_color="transparent")
         page.pack(padx=20, pady=16)
         self.found = [(t("还没选"), ())] + choices(app)
-        app._label(page, t("我是"), 14, True).grid(row=0, column=0, sticky="e", padx=(0, 12), pady=(0, 6))
+        self.asked = False                   # 没选声部就按了“开始跟唱”：选好就开始
+        self.me = app._label(page, t("我是"), 14, True)
+        self.me.grid(row=0, column=0, sticky="e", padx=(0, 12), pady=(0, 6))
         now = next((i for i, (_, keys) in enumerate(self.found) if keys == app.work.mine), 0)
         self.who = app._menu(page, [name for name, _ in self.found], now, 300, lambda i: self._pick(i))
         self.who.grid(row=0, column=1, columnspan=2, sticky="w", pady=(0, 6))
+        self.calm()
         app._label(page, t("我的声部")).grid(row=1, column=0, sticky="e", padx=(0, 12), pady=5)
         self.ways = Choice(page, [t(x) for x in WAYS.values()], self._way)
         self.ways.grid(row=1, column=1, columnspan=2, sticky="w", pady=5)
@@ -204,7 +207,7 @@ class Panel(Dialog):
         self.pace = self._slider(page, 3, t("放多快"), *SPEEDS, 10, self._speed)
         self.scorer = singalong.Scorer(page, app, self)
         self.scorer.grid(row=4, column=0, columnspan=3, pady=(10, 8))
-        ticks = ctk.CTkFrame(page, fg_color="transparent")
+        ticks = self.options = ctk.CTkFrame(page, fg_color="transparent")
         ticks.grid(row=5, column=0, columnspan=3, sticky="ew")
         self.ticks = []
         for k, (words, on, change) in enumerate((
@@ -229,6 +232,26 @@ class Panel(Dialog):
         room = app.winfo_screenheight() - self.winfo_reqheight() - 90          # 矮的屏幕也要看得到最下面的按钮
         self.geometry(f"+{app.winfo_rootx() + max(app.winfo_width() - self.winfo_reqwidth() - 30, 20)}+{max(min(app.winfo_rooty() + 60, room), 0)}")
 
+    def grow(self):
+        """分数出来了，里面变高：窗口跟着变高，下面的按钮不能切掉。屏幕放不下，就先收起那几个勾选框，再不够就往上挪。"""
+        if not self.winfo_exists() or not self.shown:
+            return
+        self.update_idletasks()
+        room = self.winfo_screenheight() - round(80 * ctk.ScalingTracker.get_window_scaling(self))     # 标题栏和任务栏
+        extra = self.options.winfo_reqheight()
+        tall = self.winfo_reqheight() + (0 if self.options.winfo_manager() else extra)
+        if self.scorer.places.winfo_children() and tall > room:
+            self.options.grid_remove()
+        else:
+            self.options.grid()
+        self.update_idletasks()
+        if self.winfo_height() != self.winfo_reqheight():
+            self.tk.call("wm", "geometry", self, "")                 # Windows 上按屏幕放大以后，大小就定死了，要叫它重新跟着里面走
+            self.update_idletasks()
+        lowest = max(room - self.winfo_reqheight(), 0)
+        if self.winfo_y() > lowest:
+            self.tk.call("wm", "geometry", self, f"+{self.winfo_x()}+{lowest}")
+
     def _slider(self, page, row, words, low, high, steps, command):
         self.app._label(page, words).grid(row=row, column=0, sticky="e", padx=(0, 12), pady=5)
         slider = ctk.CTkSlider(page, from_=low, to=high, number_of_steps=steps, width=250, height=16, progress_color=ACCENT, fg_color=EDGE,
@@ -244,6 +267,42 @@ class Panel(Dialog):
         self.app.rehearse(self.found[i][1])
         self.scorer.clear()
         self.refresh()
+        asked, self.asked = self.asked, False
+        self.calm()
+        self.scorer.words.configure(text_color=SOFT, font=self.app._font(12))
+        if asked and i:
+            self.scorer.start()
+
+    def calm(self):
+        """“我是”那一行：还没选声部就是蓝的，看得出要先选它；选好了和别的一样。"""
+        if not self.asked:
+            on = not self.app.work.mine
+            self.me.configure(text=t("我是"), text_color=ACCENT if on else INK)
+            self.who.configure(fg_color=ACCENT if on else QUIET, button_color=ACCENT if on else QUIET, button_hover_color=PRESSED if on else QUIET_PRESSED,
+                               text_color=ON_ACCENT if on else INK)
+
+    def remind(self):
+        """没选声部就要跟唱：“我是”那一行变红，闪两下，直接打开单子，选好马上开始。"""
+        if len(self.found) == 2:             # 只有一个声部，不用问
+            self.asked = True
+            self._pick(1)
+            return
+        self.asked = True
+        red = singalong.COLORS["wrong"]
+        words = t("先选你唱哪个声部，选好就开始")
+        self.scorer.words.configure(text=words, text_color=red, font=self.app._font(14, True))
+
+        def flash(k):
+            if self.winfo_exists() and self.asked:
+                on = k % 2 == 0
+                self.me.configure(text_color=red)
+                self.who.configure(fg_color=red if on else QUIET, button_color=red if on else QUIET, button_hover_color=red, text_color=ON_ACCENT if on else INK)
+                if k:
+                    self.after(160, flash, k - 1)
+                else:
+                    self.update_idletasks()
+                    self.who._open_dropdown_menu()
+        flash(4)
 
     def one(self):
         """跟唱以前：一个人只能唱一条线。选的声部分成几条线，就先选第一条。返回选好了没有。"""

@@ -84,48 +84,104 @@ def write(document, p, m, staff, start, place, value, dots=0):
     return document.write_at(p, m, staff, start, place, value, dots, voice)
 
 
+def _tied(document, name):
+    """和这个音用延音线直接连着的音，前面的和后面的。"""
+    note, found = document.notes[name], []
+    for kind, step, other in (("start", 1, "stop"), ("stop", -1, "start")):
+        if any(x.get("type") == kind for x in note.findall("tie")) and (beside := document.around(name, step)):
+            found += [n.get("id") for n in document.event(beside)[3].notes if n.find("pitch") is not None and midi_of(n) == midi_of(note)
+                      and any(x.get("type") == other for x in n.findall("tie"))]
+    return found
+
+
+def _going(document, names):
+    """换声部的时候一起走的音：{(声部, 小节, 哪一层, 从什么时候): (这个音, 走的是和弦里的哪几个)}。延音线连着的整个一起走；
+    另一层在同样的时候也有音，就两边对换，不能把它盖住。"""
+    found, todo = {}, [n for n in names if n in document.notes and not document.is_grace(n) and document.notes[n].find("pitch") is not None]
+    done = set()
+    while todo:
+        name = todo.pop()
+        if name in done:
+            continue
+        done.add(name)
+        p, m, voice, event = document.event(name)
+        if event.tuplet:
+            raise EditError(Text("三连音这样的音还不能换声部"))
+        going = found.setdefault((p, m, voice, event.start), (event, []))[1]
+        going.append(document.notes[name])
+        todo += _tied(document, name)
+        if len(going) < len(event.notes):    # 和弦里只走了一部分：另一层有音的时候，见 swap
+            continue
+        here = voices(document, p, m, staff_of(event.notes[0]))
+        if len(here) > 1:
+            other = here[1] if voice == here[0] else here[0]
+            todo += [n.get("id") for e in document.events(document.measure(p, m), other) if not e.rest and e.start < event.end and e.end > event.start for n in e.notes]
+    return found
+
+
+def layer_of(document, name):
+    """这个音写在它那行谱的第几层：0 或 1。"""
+    p, m, voice, _ = document.event(name)
+    here = voices(document, p, m, staff_of(document.notes[name]))
+    return min(here.index(voice), 1) if voice in here else 0
+
+
 def swap(document, names):
-    """选中的音换到同一行谱的另一个声部，时间、长短、歌词都不变。返回换好的音。"""
-    events, ties, new, bars = {}, [], {}, set()
-    for name in names:
-        if name in document.notes and not document.is_grace(name) and document.notes[name].find("pitch") is not None:
-            p, m, voice, event = document.event(name)
-            if event.tuplet:
-                raise EditError(Text("三连音这样的音还不能换声部"))
-            events[p, m, voice, event.start] = event
-            beside = document.around(event.notes[0].get("id"), 1) if any(t.get("type") == "start" for t in document.notes[name].findall("tie")) else None
-            same = [n.get("id") for n in document.event(beside)[3].notes if n.find("pitch") is not None and midi_of(n) == midi_of(document.notes[name])] if beside else []
-            ties += [(name, n) for n in same if n in names]
+    """选中的音换到同一行谱的另一个声部，时间、长短、歌词都不变。那边同样的时候也有音，就两边对换。返回换好的音。"""
+    events = _going(document, names)
     if not events:
         raise EditError(Text("请先点选一个音符"))
-    for (p, m, voice, start), event in events.items():
-        going = [n for n in event.notes if n.get("id") in names]
+    plan, bars, new = [], set(), {}
+    chain = {n.get("id") for _, going in events.values() for n in going}
+    ties = [(a, b) for a in chain if any(x.get("type") == "start" for x in document.notes[a].findall("tie")) for b in _tied(document, a)
+            if b in chain and document.place[b] >= document.place[a] and (document.place[b] > document.place[a] or document.event(b)[3].start > document.event(a)[3].start)]
+    slurs = [(p, a.get("id"), b.get("id")) for p, voice in {k[::2][:2] for k in events} for (a, _), (b, _) in document._slurs(p, voice)
+             if a.get("id") in chain and b.get("id") in chain]
+    for (p, m, voice, start), (event, going) in events.items():
+        going = [n for n in event.notes if n in going]
         staff = staff_of(going[0])
         here = voices(document, p, m, staff)
         other = second(document, p, m, staff) if len(here) < 2 or voice == here[0] else here[0]
+        beside = [e for e in document.events(document.measure(p, m), other) if not e.rest and e.start < event.end and e.end > start]
+        whole = len(going) == len(event.notes)
+        if not whole and beside and (len(beside) > 1 or (beside[0].start, beside[0].end) != (start, event.end) or (p, m, other, start) in events
+                                     or {midi_of(n) for n in beside[0].notes} & {midi_of(n) for n in going}):
+            raise EditError(Text("另一个声部这时候有别的音，请选中整个和弦再换"))
         moved = [document._copy(n) for n in going]
         for k, note in enumerate(moved):
             drop(note, "chord", "stem", "beam", "tie", "voice")
             for tied in note.findall("notations/tied"):
                 document._remove_notation(note, tied)
-            if k or len(going) < len(event.notes):       # 分开和弦的时候，歌词留在原来的声部
+            if k or not whole:               # 分开和弦的时候，歌词留在原来的声部
                 drop(note, "lyric")
-            if k:
-                note.insert(0, ET.Element("chord"))
             put(note, "voice", other)
-        document.delete([n.get("id") for n in going])
-        document._write(p, m, other, start, event.length, moved)
-        document._index_bar(p, m)
+        joined = beside[0].notes if beside and not whole else []            # 加进那边的和弦
+        plan.append((p, m, other, start, event.length, moved, [n.get("id") for n in joined]))
         new.update((old.get("id"), note) for old, note in zip(going, moved))
         bars.add((p, m, staff))
+    document.delete(list(new))
+    for p, m, other, start, length, moved, joined in plan:
+        if joined:                           # 接在那个和弦的后面，从低到高
+            measure = document.measure(p, m)
+            last = max(list(measure).index(document.notes[n]) for n in joined)
+            for k, note in enumerate(moved):
+                note.insert(0, ET.Element("chord"))
+                measure.insert(last + 1 + k, note)
+        else:
+            for note in moved[1:]:
+                note.insert(0, ET.Element("chord"))
+            document._write(p, m, other, start, length, moved)
+        document._index_bar(p, m)
     for a, b in ties:
         document._tie(new[a], "start"), document._tie(new[b], "stop")
+    for p, a, b in slurs:
+        document._slur(p, voice_of(new[a]), new[a], new[b])
     for p, m, staff in bars:
         tidy(document, p, m, staff)
         for voice in voices(document, p, m, staff):
             _whole_rest(document, p, m, voice)
         document._index_bar(p, m)
-    return [n.get("id") for n in new.values() if n.get("id") in document.notes]
+    return [new[n].get("id") for n in names if n in new and new[n].get("id") in document.notes]
 
 
 def delete(document, names, block=None):

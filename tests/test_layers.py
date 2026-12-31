@@ -69,8 +69,39 @@ class LayersTest(unittest.TestCase):
         self.assertEqual(d.lyric(d.events(d.measure(0, 0), "1")[0].notes[0].get("id")), word)
         lines = [line for line in d.score().lines if line.key.startswith("P1")]
         self.assertEqual([line.notes[0].lyric for line in lines], [word[0]] * 2)
-        d.change(layers.swap, d, chosen)     # 换回去
-        self.assertEqual(layers.voices(d, 0, 0, "1"), ["1"])
+        d.change(layers.swap, d, chosen)     # 再换：两个音对调，一个也不丢
+        self.assertEqual([self.voice(0, 0)[0][2], self.voice(0, 1)[0][2]], [["B"], ["E"]])
+
+    def picture(self):
+        """每个声部里有什么音：(小节, 声部, 开始, 长短, 音名, 歌词, 延音线, 连音线)。"""
+        d = self.d
+        return [(m, v, e.start, e.length, sorted(pitch_of(n)[0] for n in e.notes if n.find("pitch") is not None), [x.findtext("text") for n in e.notes for x in n.findall("lyric")],
+                 sorted(x.get("type") for n in e.notes for x in n.findall("tie")), sorted(x.get("type") for n in e.notes for x in n.findall("notations/slur")))
+                for m in range(4) for v in layers.voices(d, 0, m, "1") for e in d.events(d.measure(0, m), v) if not e.rest]
+
+    def test_two_voices_trade_places(self):
+        """另一个声部同时也有音：两边对换，一个音也不少；延音线过了小节线，连着的一起走。再换一次就和原来一样。"""
+        d = self.d
+        self.write(0, 0, 0, "half"), self.write(0, 2, 1, "half"), self.write(1, 0, 1, "half")
+        high = [n.get("id") for n in d.measure(0, 0).findall("note") if n.findtext("voice") == "1"]
+        low = [n.get("id") for m in (0, 1) for n in d.measure(0, m).findall("note") if n.findtext("voice") == "2" and n.find("pitch") is not None]
+        d.change(d.tie, low[1:3])
+        d.change(d.slur, low[:2])
+        start = d.version
+        before, notes, look = self.picture(), sorted(pitch_of(n) for n in d.root.iter("note") if n.find("pitch") is not None), d.score()
+        self.assertEqual([layers.layer_of(d, n) for n in (high[0], low[0])], [0, 1])
+        for pick in ([low[1]], [low[2]], low, high):
+            chosen = d.change(layers.swap, d, pick)
+            self.assertEqual(sorted(pitch_of(n) for n in d.root.iter("note") if n.find("pitch") is not None), notes)
+            self.assertNotEqual(self.picture(), before)
+            self.assertEqual({layers.layer_of(d, n) for n in chosen}, {1 if pick is high else 0})
+            self.assertEqual(sum("start" in x[6] for x in self.picture()), sum("start" in x[6] for x in before))
+            if len(pick) > 1:
+                d.change(layers.swap, d, chosen)
+                self.assertEqual(self.picture(), before)
+            d.go_to(start)                   # 撤回
+            self.assertEqual(self.picture(), before)
+        self.assertEqual([len(line.notes) for line in d.score().lines], [len(line.notes) for line in look.lines])
 
     def test_a_rest_can_be_hidden(self):
         d = self.d

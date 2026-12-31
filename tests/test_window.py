@@ -12,7 +12,7 @@ from unittest import mock
 import numpy as np
 from PIL import ImageGrab
 
-from choir_singer import ghost, harmonize, heading, i18n, menus, piano, popup, rehearse, settings, staffview
+from choir_singer import ghost, harmonize, heading, i18n, menus, piano, popup, rehearse, settings, singalong, staffview
 from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
@@ -508,6 +508,26 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(self.wait(ask, 5))
         self.assertEqual((ask(), len(tries)), ("sound", 2))
 
+    def test_marks_of_the_sung_notes_sit_above_them(self):
+        """跟唱的记号对准自己的音符：横着一页一页摆、放大以后也一样。"""
+        app, staff = self.app, self.app.staff
+        self.assertTrue(self.wait(lambda: staff.pages and not staff.busy, 30))
+        names = sorted((n for n, x in app.document.notes.items() if x.find("pitch") is not None), key=lambda n: app.document.place[n][1])
+        self.addCleanup(staff.show_sung, [])
+        self.addCleanup(app.set_sideways, staff.sideways)
+        self.addCleanup(app.undo, -1)
+        app.edit(lambda d: d.toggle_break(names[0]))     # 多一行，后面的就到第二页去
+        self.assertTrue(self.wait(lambda: len(staff.pages) > 1, 30))
+        for sideways in False, True:
+            app.set_sideways(sideways)
+            self.assertTrue(self.wait(lambda: not staff.zooming and not staff.busy, 30))
+            for name in names[0], names[-1]:
+                staff.show_sung([SimpleNamespace(note=SimpleNamespace(ref=name), kind="right")])
+                page = staff.pages[staff._page_of(name)]
+                (x0, _, x1, y), (at, high, _) = staff.canvas.coords("sung"), page.spots[name]
+                self.assertLess(abs((x0 + x1) / 2 - at), 2 * staff.gap)
+                self.assertTrue(0 < page.top + high - y < 14 * staff.gap, (high, y))
+
     def test_keys_work_after_a_menu_closes(self):
         app = self.app
         app.staff.canvas.focus_force()
@@ -971,10 +991,14 @@ class WindowTest(unittest.TestCase):
             panel, scorer = app.rehearsal, app.rehearsal.scorer
             self.addCleanup(lambda: panel.winfo_exists() and panel.destroy())
             self.assertTrue(self.wait(lambda: "Mic" in scorer.names))
-            scorer.start()                   # 还没选声部
-            self.assertIsNone(scorer.ear)
-            panel._pick(1)
-            scorer.start()
+            with mock.patch.object(panel.who, "_open_dropdown_menu") as opened:
+                scorer.start()               # 还没选声部：醒目地提醒，打开单子
+                self.assertIsNone(scorer.ear)
+                self.assertTrue(self.wait(lambda: opened.called))
+            self.assertEqual(panel.me.cget("text_color"), singalong.COLORS["wrong"])
+            panel._pick(1)                   # 选好就开始
+            self.assertIsNotNone(scorer.ear)
+            self.assertNotEqual(panel.me.cget("text_color"), singalong.COLORS["wrong"])
             own = scorer.row
             self.assertEqual((own.back, {row.back for row in app.rows if row is not own}), (0, {1}))
             for note in own.line.notes[:12]:
