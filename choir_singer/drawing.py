@@ -103,14 +103,14 @@ class Drawing:
         return self.ready[1]
 
 
-def paint(size, back, sheets, rows, fonts, over=None, room=None, veils=()):
-    """画一块画面，返回 PIL 的图片。
+def paint(size, back, sheets, rows, fonts, over=None, room=None, veils=(), windows=False):
+    """画一块画面，返回 PIL 的图片。windows 是颜色按蓝绿红排，给 system.put_pixels 用，返回的图片就不能要了。
 
     size 是宽和高。sheets 是看得见的纸：[(左, 上, 右, 下, 纸色, 边的颜色)]。rows 是 [(Drawing, 这一行的原点在画面里的 x、y, 放大多少)]。
     over 是最后盖在上面的 (skia.Picture, x, y, 放大多少)。room 是上次用过的 pixels，一帧一帧接着画的时候不用每次都要新的内存。
     """
     pixels = room if room is not None else np.empty((max(size[1], 1), max(size[0], 1), 4), np.uint8)
-    canvas = skia.Surface(pixels, colorType=skia.kRGBA_8888_ColorType).getCanvas()
+    canvas = skia.Surface(pixels, colorType=skia.kBGRA_8888_ColorType if windows else skia.kRGBA_8888_ColorType).getCanvas()
     canvas.clear(skia.Color(*_rgb(back)))
     for left, top, right, bottom, paper, edge in sheets:
         canvas.drawRect(skia.Rect(left, top, right, bottom), skia.Paint(Color=skia.Color(*_rgb(edge))))
@@ -191,11 +191,18 @@ def save_pdf(path, pages, size, heads, fonts, title="", author="", marked=()):
             canvas.drawPicture(drawing.picture(fonts, False))
             canvas.restore()
         _strips(canvas, over)
-        for x, y, high, anchor, words, bold, own in heads if i == 0 else ():
+        for x, y, high, anchor, words, bold, own in [*(heads if i == 0 else ()), *numbered(i, pages, fonts)]:
             _write(canvas, skia.Paint(AntiAlias=True, Color=skia.ColorBLACK), x, y + .34 * high, anchor, _split(words, high, own, bold), own)
         document.endPage()
     document.close()
     Path(path).write_bytes(bytes(stream.detachAsData()))
+
+
+def numbered(i, pages, fonts):
+    """第 i 页的页数，写法和 save_pdf 的 heads 一样。"""
+    from . import heading
+    page = pages[i][0]
+    return [(*spot, fonts) for *spot, _ in heading.number(i, len(pages), page.width, page.height)]
 
 
 def texts(heads):
@@ -211,7 +218,8 @@ def page_pictures(pages, heads, fonts, scale=2):
     """每一页画成一张图片。pages 和 heads 同 save_pdf。scale 是比屏幕上大多少，A4 的两倍是每英寸 250 点左右。"""
     for i, (page, rows) in enumerate(pages):
         size = round(page.width * scale), round(page.height * scale)
-        over = (texts(heads), 0, 0, scale) if i == 0 and heads else None
+        written = [*(heads if i == 0 else ()), *numbered(i, pages, fonts)]
+        over = (texts(written), 0, 0, scale) if written else None
         yield paint(size, "#FFFFFF", [], [(drawing, 0, down * scale, scale) for drawing, down in rows], fonts, over)
 
 

@@ -5,8 +5,10 @@
 import tkinter as tk
 import tkinter.font as tkfont
 
+import customtkinter as ctk
 import numpy as np
 import skia
+from PIL import Image, ImageDraw
 
 from .drawing import MUSIC, _face, _image, _rgb
 from .popup import Sheet, hint
@@ -55,6 +57,19 @@ def icon(name, wide, high, scale, ink, back):
             font.measureText(words, bounds=box)
             canvas.drawString(words, -box.centerX(), -box.centerY() + (0 if len(rows) == 1 else (-3.5, 6)[i]), font, pen)
     return _image(pixels)
+
+
+def window_icon(back):
+    """拆成小窗口（一个框，箭头指向外面）和放回去（箭头指向里面）的图标。"""
+    def draw(ink):
+        big = Image.new("RGBA", (112, 112), (0, 0, 0, 0))
+        pen, color = ImageDraw.Draw(big), "#" + ink.lstrip("#")
+        pen.line([(52, 18), (14, 18), (14, 98), (94, 98), (94, 60)], fill=color, width=11, joint="curve")
+        pen.line([(48, 64), (96, 16)], fill=color, width=11)
+        x, y, way = (46, 66, 1) if back else (98, 14, -1)
+        pen.line([(x, y + way * -36), (x, y), (x + way * 36, y)] if back else [(x - 36, y), (x, y), (x, y + 36)], fill=color, width=11, joint="curve")
+        return big
+    return ctk.CTkImage(*(draw(ink) for ink in ACCENT), size=(14, 14))
 
 
 class Palette(Sheet):

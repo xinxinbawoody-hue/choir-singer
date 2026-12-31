@@ -12,7 +12,7 @@ from unittest import mock
 import numpy as np
 from PIL import ImageGrab
 
-from choir_singer import ghost, harmonize, i18n, menus, piano, popup, rehearse, settings, staffview
+from choir_singer import ghost, harmonize, heading, i18n, menus, piano, popup, rehearse, settings, staffview
 from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
@@ -485,9 +485,6 @@ class WindowTest(unittest.TestCase):
             staff._show()
             return round(right - 2 - staff.canvas.canvasx(0)), round(page.top + top + .5 * staff.gap - staff.canvas.canvasy(0))
         _, y = spot(1, 0)
-        with mock.patch.object(app, "rename_part") as asked:             # 点声部的名字
-            self.click(staff.canvas, staff.pages[0].systems[0].left - 2 * staff.gap - staff.canvas.canvasx(0), y)
-        asked.assert_called_once_with(1)
         self.click(staff.canvas, *spot(0, 1))
         self.assertEqual(staff.block, (0, 0, 1, 1))
         self.assertEqual({document.place[n] for n in staff.selected}, {(0, 1)})
@@ -682,6 +679,41 @@ class WindowTest(unittest.TestCase):
             self.assertTrue(self.wait(lambda: not staff.glide and not staff.zooming, 3))
         self.assertFalse(staff.canvas.find_withtag("glide"))
 
+    def test_text_is_edited_in_place(self):
+        """标题、声部名字这些字：点一下只选中，双击在原地改，不弹窗口；回车确定，Esc 不改。"""
+        app, staff = self.app, self.app.staff
+        texts, document = staff.texts, app.document
+        staff._look_at(y=0)
+        app.update()
+
+        def change(spot, new, key="<Return>"):
+            x, y = (spot.box[0] + spot.box[2]) / 2 - staff.canvas.canvasx(0), (spot.box[1] + spot.box[3]) / 2 - staff.canvas.canvasy(0)
+            staff.canvas.event_generate("<Motion>", x=x, y=y)
+            self.assertEqual(texts.over, spot)
+            self.click(staff.canvas, x, y)
+            self.assertEqual((texts.chosen, texts.entry), (spot, None))
+            self.click(staff.canvas, x, y, twice=True)
+            entry, _ = texts.entry
+            self.assertEqual(entry.get(), spot.text)
+            entry.typed.set(new)
+            entry.event_generate(key)
+            app.update()
+            self.assertIsNone(texts.entry)
+        windows = [w for w in app.winfo_children() if w.winfo_class() == "Toplevel" and w.winfo_viewable()]
+        title, name = document.title(1), heading.read(document.root)["title"]
+        change(next(spot for spot in texts.headings() if spot.kind == "heading" and spot.key[0] == "title"), "New title", "<Escape>")
+        self.assertEqual(heading.read(document.root)["title"], name)
+        change(next(spot for spot in texts.headings() if spot.key[0] == "title"), "New title")
+        self.assertEqual(heading.read(document.root)["title"], "New title")
+        change(next(spot for spot in texts.labels(0) if spot.key == (1, 0, 0)), "Second")
+        self.assertEqual(document.title(1), "Second")
+        app.undo(-1)
+        app.undo(-1)
+        self.assertEqual((document.title(1), heading.read(document.root)["title"]), (title, name))
+        self.assertEqual([w for w in app.winfo_children() if w.winfo_class() == "Toplevel" and w.winfo_viewable()], windows)
+        staff._escape()
+        self.assertIsNone(texts.chosen)
+
     def test_rehearsal(self):
         """选了自己的声部：别的变轻、变淡，自己的不变；结束以后都恢复。"""
         app, staff = self.app, self.app.staff
@@ -710,6 +742,21 @@ class WindowTest(unittest.TestCase):
         self.assertAlmostEqual(app.timeline.position, at, 2)
         self.assertTrue(view.canvas.find_withtag("playhead"))
         self.picture(app, "numbers")
+        app.set_sideways(True)               # 横着一页一页翻
+        self.addCleanup(app.set_sideways, False)
+        app.update()
+        self.assertGreaterEqual(view._corner(0)[1], 0)
+        self.assertLessEqual(view._corner(0)[1] + view.pages[0].height * view.k, view.canvas.winfo_height())
+        rights = [view._corner(i) for i in range(len(view.pages))]
+        self.assertEqual(rights, sorted(rights))
+        view.turn(1e6)
+        self.assertTrue(self.wait(lambda: not view.turning))
+        self.assertAlmostEqual(view.left, view._ends()[1])
+        x, top, low = view._box(place)
+        self.click(view.canvas, x + 1, (top + low) / 2)
+        self.assertAlmostEqual(app.timeline.position, at, 2)
+        app.set_sideways(False)
+        self.assertEqual(view._corner(0)[0], view._corner(len(view.pages) - 1)[0])
         old = view.pages
         app.staff.selected = [next(n for n in self.notes if app.document.notes[n].find("pitch") is not None)]
         app.staff.move(semitones=1)

@@ -67,6 +67,13 @@ class SpeedLog:
             self.note(f"window paused {(now - self.last) * 1000:.0f} ms" + "".join(f"\n    in {where}" for where in dict.fromkeys(during)))
         self.last = now
 
+    def zoomed(self, waited, started, frames, landed, size):
+        """放大或缩小了一次：滚轮转了多久才看见第一帧，其中准备用了多久，每一帧多久，停下来又用了多久。时间都是秒。"""
+        ms = lambda seconds: f"{seconds * 1000:.0f}"
+        frames = sorted(frames) or [0]
+        self.note(f"zoomed: first frame after {ms(waited)} ms (prepared {ms(started)}), {len(frames)} frames, usual {ms(frames[len(frames) // 2])}, "
+                  f"longest {ms(frames[-1])}, landing {ms(landed)}, {size[0]}x{size[1]}")
+
     def asked(self, number, began):
         """began 开始的修改，要第 number 次排版的结果。时间都是 time.time()，几个进程里是同一个钟。"""
         self.edits[number] = began, time.time()

@@ -65,7 +65,7 @@ class Page:
     spots: dict = field(default_factory=dict)            # 编号 -> (x, y, 第几行谱)
     hollow: set = field(default_factory=set)             # 二分音符和全音符：符头是空心的
     words: dict = field(default_factory=dict)            # 编号 -> 歌词的 (x, y)
-    marks: list = field(default_factory=list)            # 强弱、渐强渐弱和踏板：[(种类, 第几行谱, 这一行的第几小节（歌词延长线是哪个音，强弱是哪几个字母）, 左, 上, 右, 下)]
+    marks: list = field(default_factory=list)            # 强弱、渐强渐弱和踏板：[(种类, 第几行谱, 这一行的第几小节（歌词延长线是哪个音，强弱是哪几个字母，左边的声部名字是什么字）, 左, 上, 右, 下)]
     curves: list = field(default_factory=list)           # 延音线和连音线：[((tie 或 slur, 开头的音, 结尾的音, 哪一段), 第几行谱, 左 x, y, 中间 x, y, 右 x, y)]
     downs: dict = field(default_factory=dict)            # 编号 -> 它的歌词往下挪了多少（SVG 里的单位），从上一行接过来的延长线记在 None 里
     systems: list = field(default_factory=list)
@@ -579,6 +579,13 @@ def read_svg(text, moved={}, size=1):
                     size = min(float(re.sub("[^0-9.]", "", x.get("font-size") or "") or 405) for x in runs)
                     x, y = at(text.get("x"), text.get("y"))
                     page.marks.append(("chord", row, None, x, y - .8 * size * scale, x + sum(len(r.text.strip()) for r in runs) * .6 * size * scale, y + .2 * size * scale))
+            if kind in (["label"], ["labelAbbr"]):       # 左边的声部名字
+                text = g.find(SVG + "text")
+                runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip()] if text is not None and text.get("x") else []
+                if runs:
+                    high = float(re.sub("[^0-9.]", "", runs[0].get("font-size") or "") or 405) * scale
+                    x, y = at(text.get("x"), text.get("y"))
+                    page.marks.append(("label", row, " ".join("".join(r.text for r in runs).split()), x - .6 * high * len(runs[0].text), y - .8 * high, x, y + .2 * high))
             if kind in (["dir"], ["tempo"]):  # 表情、速度这些字。第三项记的是字，点的时候好对上
                 text = g.find(SVG + "text")
                 runs = [x for x in text.iter(SVG + "tspan") if x.text and x.text.strip() and x.get("font-family") not in ("Leipzig", "Leland")] if text is not None and text.get("x") else []

@@ -54,7 +54,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - `Ctrl` + `Z` undoes and `Ctrl` + `Y` redoes. `Ctrl` + `S` saves a project file (`.choir`) with the score and the mix. Unsaved changes are backed up automatically.
 - To print one part, choose Tools → Extract parts into a new score. The new score opens in its own tab with tempo and rehearsal marks; export it as a PDF. With a single staff, bars of rest in a row become one multi-bar rest in the PDF or picture.
 - Tools → Check the score lists notes outside a voice's usual range, phrases with no place to breathe, missing lyrics and bars of the wrong length; click one to go there. `Ctrl` + `G` jumps to a bar.
-- Click text on the score, such as dolce, to change or remove it. To add text, click a note and choose Notes → Text (`Ctrl` + `T`), or use Marks. The singers follow rit., cresc., Andante and the like.
+- Double-click any text on the score (title, credits, part names, words such as dolce, chords, rehearsal marks) to edit it in place; Enter confirms, Esc cancels. One click selects it and Delete removes it. To add text, click a note and choose Notes → Text (`Ctrl` + `T`), or use Marks. The singers follow rit., cresc., Andante and the like.
 - For practice, turn on the metronome next to the play buttons, choose Play → Before playing → Count in one bar before playing, or slow playback down to 50–90% at the same pitch. None of this changes exported audio.
 - File → Print opens the score in your PDF viewer, where you choose the printer.
 - `Ctrl` + `P` exports a PDF that looks like the pages in the window. Export also has MusicXML for MuseScore, Sibelius, Dorico and other notation programs (choose `.mxl` for a much smaller file), and MIDI (all parts or just the piano) with tempo, loudness, pedal and lyrics for a DAW. Your original file is never changed.
@@ -92,7 +92,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Tools → Harmonize a melody writes the other three parts around a melody in any voice, either with the same words or as long held notes. Chord symbols on the score are followed; without them the chords are guessed from the melody. The result is a draft to edit.
 - Tools → Write a piano accompaniment fills the empty piano bars from the chords, as a ballad, broken chords or block chords.
 
-Changes are played at once with a simple sound. A second or two after you stop writing, the piano and the voices (once downloaded) are rendered in the background, starting where you are writing, and each finished phrase replaces the simple sound. You can turn this off in the Play menu. You can also play and go on editing while **Sing** is working; what you changed is sung last. Lyric size, the space between words, verses, notes and staves are set in Score → Spacing and text size. Click the title to choose its font, the font of the credits, and whether “Words”, “Music” and “Arr.” are written in Chinese, in English or not at all.
+Changes are played at once with a simple sound. A second or two after you stop writing, the piano and the voices (once downloaded) are rendered in the background, starting where you are writing, and each finished phrase replaces the simple sound. You can turn this off in the Play menu. You can also play and go on editing while **Sing** is working; what you changed is sung last. Lyric size, the space between words, verses, notes and staves are set in Score → Spacing and text size. Right-click the title and choose Title and credits… to set its font, the font of the credits, and whether “Words”, “Music” and “Arr.” are written in Chinese, in English or not at all.
 
 ## Rehearsing
 
@@ -107,7 +107,7 @@ Changes are played at once with a simple sound. A second or two after you stop w
 - **Practice video** (Export): an MP4 in which the score follows the singing. The first time, FFmpeg is downloaded from PyPI (about 39 MB on Windows, 23 MB on a Mac).
 - **Numbers** at the top of the window shows the voices in numbered notation (jianpu) and follows playback. Export → Numbers PDF or Numbers pictures saves it. Curves can be dragged (double-click puts one back) without changing the staff notation. Minor keys start from 6, and men's parts are written an octave higher, as usual in choir scores.
 - View → Also show → How words are said writes pinyin under Chinese and IPA under English and Latin.
-- `F8` lays the pages side by side and turns them like a book.
+- `F8` lays the pages side by side and turns them like a book, in staff and in numbered notation. Scores of more than one page have page numbers, also in PDFs, pictures and print.
 
 ## Mixing
 

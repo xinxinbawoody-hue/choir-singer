@@ -125,6 +125,26 @@ class JianpuTest(unittest.TestCase):
                             bad.append((m, name, midi, midi_of(document.notes[name])))
         return bad
 
+    def test_the_playhead_walks_through_silent_bars(self):
+        """前奏、间奏、结尾里没有人唱，播放线也从第一小节起照拍子走。"""
+        measure = lambda k, inside: f'<measure number="{k}">' + ("<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>" if k == 1 else "") + inside + "</measure>"
+        rest = '<note><rest measure="yes"/><duration>4</duration><voice>1</voice></note>'
+        sung = '<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type><lyric><text>la</text></lyric></note>'
+        again = sung + '<barline location="right"><repeat direction="backward"/></barline>'
+        root = ET.fromstring('<score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Soprano</part-name></score-part></part-list><part id="P1">'
+                             + "".join(measure(k, inside) for k, inside in enumerate((rest, rest, sung, rest, again, rest), 1)) + "</part></score-partwise>")
+        document = Document(root)
+        score = document.score()
+        path = jianpu.path(jianpu.pages(jianpu.read(document, [0]), document.root, Paper(), PLAIN, {"title": PLAIN, "people": PLAIN}), score)
+        self.assertEqual(score.order, [0, 1, 2, 3, 4] * 2 + [5])
+        self.assertEqual(path[0][0], 0)
+        beat = score.seconds(1)
+        starts = [round(at / beat) for at, *_ in path]
+        for bar in (0, 1, 3, 5, 6, 8, 10):                   # 休止的小节，每一拍都有地方
+            self.assertLessEqual({4 * bar + k for k in range(4)}, set(starts))
+        first = [x for at, _, _, x in path if at < 8 * beat - .01]
+        self.assertEqual(first, sorted(set(first)))
+
     def test_pages_and_files(self):
         document = Document(ET.parse(HOME / "examples" / "evening-wind.musicxml").getroot())
         pages = jianpu.pages(jianpu.read(document, [0, 1, 2, 3]), document.root, Paper(), PLAIN, {"title": PLAIN, "people": PLAIN})
