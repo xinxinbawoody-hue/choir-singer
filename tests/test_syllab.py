@@ -34,7 +34,7 @@ class SyllabTest(unittest.TestCase):
 
     def test_reading_of_words_not_in_the_dictionary(self):
         from choir_singer.lyrics import _derived
-        for word, sound in {"maying": "m ey ih ng", "nightingales": "n ay t ih ng g ey l z", "merrier": "m eh r iy er", "slumbered": "s l ah m b er d", "fadeth": "f ey d ih th"}.items():
+        for word, sound in {"maying": "m ey ih ng", "childhood's": "ch ay l d hh uh d z", "nightingales": "n ay t ih ng g ey l z", "merrier": "m eh r iy er", "slumbered": "s l ah m b er d", "fadeth": "f ey d ih th"}.items():
             self.assertEqual(_derived(word)[0], sound.split())
         for word in ("freud'", "saides"):
             self.assertFalse(_derived(word))

@@ -361,6 +361,54 @@ class Curtain:
     先用一张现在的画面盖住整个窗口，下面都挪好、画完了，再一下拿掉。鼠标和键盘照样能用。
     """
     now = None                               # 正盖着的那一张
+    kept = None                              # 窗口大小就要变了，变以前的画面：(图, 宽, 高, 什么时候)
+
+    @classmethod
+    def watch(cls, window):
+        """窗口要一下子变大变小以前，先把画面留下来：大小一变，系统自己挪旧画面，会挪出两份叠在一起，那时再拍就晚了。"""
+        user, gdi, shell, pointer, number = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32"), ctypes.WinDLL("comctl32"), ctypes.c_void_p, ctypes.c_int
+        user.GetParent.restype = user.GetDC.restype = gdi.CreateCompatibleDC.restype = gdi.CreateCompatibleBitmap.restype = gdi.SelectObject.restype = pointer
+        gdi.BitBlt.argtypes = [pointer, number, number, number, number, pointer, number, number, ctypes.c_uint32]
+        kind = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, pointer, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t, ctypes.c_size_t, ctypes.c_size_t)
+        shell.DefSubclassProc.restype, shell.DefSubclassProc.argtypes = ctypes.c_ssize_t, [pointer, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+        shell.SetWindowSubclass.argtypes, shell.RemoveWindowSubclass.argtypes = [pointer, kind, ctypes.c_size_t, ctypes.c_size_t], [pointer, kind, ctypes.c_size_t]
+        top = pointer(user.GetParent(pointer(window.winfo_id())))
+
+        def keep(wide, high):
+            box, now = (ctypes.c_long * 4)(), (ctypes.c_long * 4)()
+            user.GetWindowRect(top, now)
+            if user.IsIconic(top) or not user.IsWindowVisible(top) or max(abs(wide - now[2] + now[0]), abs(high - now[3] + now[1])) < 40 or not user.GetClientRect(top, box):
+                return
+            cls.forget()
+            given = pointer(user.GetDC(top))
+            copy, picture = pointer(gdi.CreateCompatibleDC(given)), pointer(gdi.CreateCompatibleBitmap(given, box[2], box[3]))
+            before = pointer(gdi.SelectObject(copy, picture))
+            gdi.BitBlt(copy, 0, 0, box[2], box[3], given, 0, 0, 0x00CC0020)
+            gdi.SelectObject(copy, before)
+            gdi.DeleteDC(copy)
+            user.ReleaseDC(top, given)
+            cls.kept = picture, box[2], box[3], time.monotonic()
+
+        def heard(handle, message, wide, long, number, extra):
+            """这里不能碰 Tk：它正在等系统回话。"""
+            try:
+                if message == 0x46 and not cls.now:          # WM_WINDOWPOSCHANGING
+                    x, _, across, down, flags = (ctypes.c_int * 5).from_address(long + 2 * ctypes.sizeof(pointer))
+                    if not flags & 1 and x > -30000:
+                        keep(across, down)
+                elif message == 0x82:        # 窗口没有了
+                    shell.RemoveWindowSubclass(handle, cls.ear, 1)
+            except Exception:                # 拍不到就不盖，不能让窗口动不了
+                pass
+            return shell.DefSubclassProc(handle, message, wide, long)
+        cls.ear = kind(heard)                # 要一直留着，系统随时会来叫
+        shell.SetWindowSubclass(top, cls.ear, 1, 0)
+
+    @classmethod
+    def forget(cls):
+        if cls.kept:
+            ctypes.WinDLL("gdi32").DeleteObject(cls.kept[0])
+            cls.kept = None
 
     @classmethod
     def over(cls, window, action):
@@ -376,11 +424,50 @@ class Curtain:
             if cls.now and cls.now.window is window:
                 cls.now.lift_soon()
 
-    def __init__(self, window):
+    @classmethod
+    def resized(cls, window, color, ready=lambda: True):
+        """窗口刚刚一下子变大变小（最大化、还原、贴边）：眼前先留着原来的画面，所有部件都摆好、画完，再一次换上。
+
+        盖着的时候主窗口自己什么也不画，每个部件只画最后的样子。color 是露出来的空地方的颜色。ready() 是真的才算摆好了；最多等一秒。
+        """
+        if cls.now:
+            cls.now.close()                  # 盖着的那张是原来大小的
+        try:
+            cls.now = cover = cls(window, color)
+        except (OSError, AttributeError):
+            cover = None
+        cls.forget()
+        user = ctypes.WinDLL("user32")
+        user.GetParent.restype = ctypes.c_void_p
+        inside, until = ctypes.c_void_p(window.winfo_id()), time.monotonic() + 1
+        top = ctypes.c_void_p(user.GetParent(inside))
+
+        def show():
+            user.SendMessageW(inside, 0x0B, 1, 0)
+            user.RedrawWindow(top, None, None, 0x181)        # 里面的部件全部重画，马上就画
+            if cover and cls.now is cover:
+                cover.lift_soon()
+
+        def settle(rounds):
+            """一层一层地摆：外面的大小定了，里面的才知道自己多大。"""
+            done = True
+            try:
+                window.update_idletasks()
+                done = rounds >= 3 and ready() or time.monotonic() > until
+            finally:
+                if done:
+                    show()
+                else:
+                    window.after(1, settle, rounds + 1)
+        user.SendMessageW(inside, 0x0B, 0, 0)            # WM_SETREDRAW：先不画。只管里面，外面的窗口一停，任务栏上的图标就会闪一下
+        settle(0)
+
+    def __init__(self, window, color=None):
+        """color 是窗口刚变了大小：盖上变以前的画面，多出来的地方涂 color，下面还不能点。"""
         self.window, self.handle, self.waiting = window, None, None
         self.user, self.gdi, self.dwm = (ctypes.WinDLL(name) for name in ("user32", "gdi32", "dwmapi"))
         user, gdi, pointer, number = self.user, self.gdi, ctypes.c_void_p, ctypes.c_int
-        for library, names in ((user, ("GetParent", "GetDC", "GetWindow", "CreateWindowExW")), (gdi, ("CreateCompatibleDC", "CreateCompatibleBitmap", "SelectObject"))):
+        for library, names in ((user, ("GetParent", "GetDC", "GetWindow", "CreateWindowExW")), (gdi, ("CreateCompatibleDC", "CreateCompatibleBitmap", "SelectObject", "CreateSolidBrush"))):
             for name in names:
                 getattr(library, name).restype = pointer
         user.CreateWindowExW.argtypes = [ctypes.c_uint32, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32, number, number, number, number, *[pointer] * 4]
@@ -397,9 +484,19 @@ class Curtain:
         copy, picture = gdi.CreateCompatibleDC(pointer(given)), gdi.CreateCompatibleBitmap(pointer(given), *size)
         before = gdi.SelectObject(pointer(copy), pointer(picture))
         try:
-            fine = gdi.BitBlt(copy, 0, 0, *size, given, 0, 0, 0x00CC0020)
+            if color and self.kept and time.monotonic() - self.kept[3] < 2:
+                red, green, blue = (value >> 8 for value in window.winfo_rgb(color))
+                brush, old = pointer(gdi.CreateSolidBrush(red | green << 8 | blue << 16)), pointer(gdi.CreateCompatibleDC(pointer(given)))
+                user.FillRect(pointer(copy), (ctypes.c_long * 4)(0, 0, *size), brush)
+                held = pointer(gdi.SelectObject(old, self.kept[0]))
+                fine = gdi.BitBlt(copy, 0, 0, *self.kept[1:3], old, 0, 0, 0x00CC0020)
+                gdi.SelectObject(old, held)
+                gdi.DeleteDC(old)
+                gdi.DeleteObject(brush)
+            else:
+                fine = gdi.BitBlt(copy, 0, 0, *size, given, 0, 0, 0x00CC0020)
             # 看得见，但是不接鼠标，不抢键盘，任务栏上也没有
-            self.handle = user.CreateWindowExW(0x08080000 | 0x20 | 0x80, "STATIC", None, 0x80000000, *corner, *size, top, None, None, None) if fine else None
+            self.handle = user.CreateWindowExW(0x08080000 | (0 if color else 0x20) | 0x80, "STATIC", None, 0x80000000, *corner, *size, top, None, None, None) if fine else None
             if not self.handle or not user.UpdateLayeredWindow(self.handle, None, corner, size, copy, (ctypes.c_long * 2)(), 0, None, 4):
                 raise OSError
             above = user.GetWindow(top, 3)   # 紧挨着主窗口放，不挡住别的小窗口
