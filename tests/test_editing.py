@@ -1053,6 +1053,18 @@ class MarksTest(unittest.TestCase):
         set_words(d, next(m for m in words(d) if m.text == "dolce"), "")
         self.assertEqual(len(words(d)), before)
 
+    def test_new_notes_follow_the_accidentals_of_the_bar(self):
+        """同一小节前面写了 F♯，后面再写 F 还是 F♯，和谱子上看到的一样；下一小节、别的八度不管。"""
+        d = document(note("F4") + note(None) + note(None) + note(None), note(None, 4, "whole"))
+        a = list(d.notes)
+        d.change(lambda: d.move([a[0]], semitones=1))
+        d.change(d.write_note, a[1], "F", "quarter")
+        d.change(d.write_at, 0, 0, "1", 2, 3 + 7 * 4, "quarter")
+        d.change(d.write_at, 0, 0, "1", 3, 3 + 7 * 5, "quarter")
+        d.change(d.write_at, 0, 1, "1", 0, 3 + 7 * 4, "quarter")
+        self.assertEqual([midi_of(n) for n in d.root.iter("note") if n.find("pitch") is not None], [66, 66, 66, 77, 65])
+        self.assertEqual([n.findtext("accidental") for n in d.root.iter("note") if n.find("pitch") is not None], ["sharp"] + [None] * 4)
+
     def test_steps_that_change_nothing_are_not_kept(self):
         """删一个休止符，谱子没变：撤回时不多出一步。贴一个休止符，贴的地方还选中着。"""
         d = document(FOUR)

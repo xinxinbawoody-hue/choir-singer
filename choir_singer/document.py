@@ -8,6 +8,7 @@ import re
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
+from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -375,6 +376,22 @@ class Document:
         found = self._attribute(p, m, "key")
         fifths = int(found.findtext("fifths") or 0) if found is not None else 0
         return {s: 1 for s in "FCGDAEB"[:max(fifths, 0)]} | {s: -1 for s in "BEADGCF"[:max(-fifths, 0)]}
+
+    def _alter(self, p, m, staff, start, letter, octave):
+        """在小节里 start 那里写这个音名，该升还是降：同一小节前面这个高度写过升降号就跟着它，和谱子上看到的一样；没写过就看调号。"""
+        found, now = (-1, self.key(p, m).get(letter, 0)), 0
+        for el in self.measure(p, m):
+            if el.tag not in ("note", "backup", "forward"):
+                continue
+            length = int(el.findtext("duration") or 0) * (-1 if el.tag == "backup" else 1)
+            at = now - (length if el.find("chord") is not None else 0)
+            now += length if el.find("chord") is None else 0
+            if found[0] <= at < start and el.find("pitch") is not None and staff_of(el) == str(staff) and not any(
+                    x.get("type") == "stop" for x in el.findall("tie")):
+                step, alter, there = pitch_of(el)
+                if (step, there) == (letter, octave):
+                    found = at, alter
+        return found[1]
 
     def events(self, measure, voice):
         """这个小节里这个声部的所有音，按时间排好。"""
@@ -792,7 +809,8 @@ class Document:
     def name_pitch(self, names, letter):
         """把选中的音改成某个音名，取离原来最近的八度。"""
         for note, p, m in self._tied(names):
-            self._set_pitch(note, letter, self.key(p, m).get(letter, 0), self._nearest(letter, pitch_of(note)))
+            octave, start = self._nearest(letter, pitch_of(note)), self.event(note.get("id"))[3].start if note.find("grace") is None else 0
+            self._set_pitch(note, letter, self._alter(p, m, staff_of(note), start, letter, octave), octave)
         self._respell(names)
         return names
 
@@ -1272,7 +1290,11 @@ class Document:
             note, length = ET.Element("note"), length
             put(note, "voice", voice), put(note, "staff", staff_of(event.notes[0]))
         put(note, "pitch")
-        self._set_pitch(note, *(self._as_key(letter, p, m) if isinstance(letter, int) else (letter, self.key(p, m).get(letter, 0), self._nearest(letter, near))))
+        if isinstance(letter, int):
+            self._set_pitch(note, *self._as_key(letter, p, m))
+        else:
+            octave = self._nearest(letter, near)
+            self._set_pitch(note, letter, self._alter(p, m, staff_of(event.notes[0]), event.start, letter, octave), octave)
         if not event.tuplet:
             self._write(p, m, voice, event.start, length, [note])
         self._index()
@@ -1351,7 +1373,7 @@ class Document:
         at = self._cells(p, m, start)
         length = int(VALUES[value] * (2 - Fraction(1, 2 ** dots)) * self.divisions(p, m))
         letter, octave = STEPS[place % 7], place // 7
-        alter = self.key(p, m).get(letter, 0)
+        alter = self._alter(p, m, staff, at, letter, octave)
         here = next((e for e in self.events(self.measure(p, m), voice) if e.start <= at < e.end), None)
         if here is None:
             raise EditError(Text("这里写不下"))
@@ -1435,7 +1457,7 @@ class Document:
         top = max(event.notes, key=midi_of)
         step, _, octave = pitch_of(top)
         octave += STEPS.index(letter) <= STEPS.index(step)
-        note = self._add_along(event, letter, self.key(p, m).get(letter, 0), octave)
+        note = self._add_along(event, letter, self._alter(p, m, staff_of(top), event.start, letter, octave), octave)
         self._index()
         self._write_accidentals(p, m)
         return [note.get("id")]
@@ -2140,6 +2162,21 @@ class Document:
         return filled, sum(bool(word) for word, _ in words)
 
     # ---------- 小节 ----------
+    def _lanes(self, p, measure):
+        """新加的空小节里，每条谱写一行休止符：[(第几条谱, 哪个 voice)]。
+
+        照旁边的小节 measure 来；左手的音有时候写在右手的谱上，所以看一个 voice 平常在哪条谱上，不会两条谱用同一个。"""
+        homes = {}
+        for note in self.parts[p].iter("note"):
+            homes.setdefault(voice_of(note), Counter())[staff_of(note)] += 1
+        here, found = [voice_of(n) for n in measure.findall("note")], []
+        for staff in map(str, range(1, self.staves(p) + 1)):
+            used = [voice for _, voice in found]
+            own = [v for v, count in homes.items() if v not in used and count.most_common(1)[0][0] == staff]
+            found.append((staff, min(own, key=lambda v: (v not in here, here.index(v) if v in here else -homes[v][staff])) if own else
+                          next(str(v) for v in range(4 * int(staff) - 3, 99) if str(v) not in used and str(v) not in homes)))
+        return found
+
     def add_measure(self, name):
         """在选中的小节后面，给所有声部加一个空小节。"""
         _, at = self.place[name]
@@ -2154,8 +2191,7 @@ class Document:
                 old.remove(barline)          # 结尾线跟着移到新的最后一小节
                 new.append(barline)
             self._untie_edge(old, "start")   # 中间隔了一小节，延音线连不过去了
-            voices = {staff_of(n): voice_of(n) for n in reversed(old.findall("note"))} or {"1": "1"}
-            for i, (staff, voice) in enumerate(sorted(voices.items())):
+            for i, (staff, voice) in enumerate(self._lanes(p, old)):
                 if i:
                     ET.SubElement(ET.SubElement(new, "backup"), "duration").text = str(length)
                 rest = ET.SubElement(new, "note")

@@ -5,7 +5,7 @@ from fractions import Fraction
 
 import customtkinter as ctk
 
-from .document import EditError, put, staff_of, voice_of
+from .document import EditError, put, voice_of
 from .i18n import Text, t
 from .popup import Dialog
 from .score import tempo_of
@@ -104,8 +104,7 @@ def _add_first(document, size):
         for item in old.findall("print"):
             old.remove(item)
             new.insert(0, item)
-        voices = {staff_of(n): voice_of(n) for n in reversed(old.findall("note"))} or {"1": "1"}
-        for i, (staff, voice) in enumerate(sorted(voices.items())):
+        for i, (staff, voice) in enumerate(document._lanes(p, old)):
             if i:
                 ET.SubElement(ET.SubElement(new, "backup"), "duration").text = str(signs[0])
             for rest in document._spread(None, 0, signs[0], signs[1], voice, staff):
