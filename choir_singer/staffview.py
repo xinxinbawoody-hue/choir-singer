@@ -1534,13 +1534,16 @@ class StaffView:
         for p in range(len(document.parts)):
             for mark in self._marks(p):
                 until = mark.end or mark.start
-                if mark.kind != kind or kind == "words" and mark.text != said or kind == "dynamics" and isinstance(said, str) and mark.text != said or (p, mark.staff) not in table or mark.start[0] > bars[-1] or until[0] < bars[0]:
+                if mark.kind != kind or kind == "words" and mark.text != said or kind == "dynamics" and isinstance(said, str) and mark.text != said or mark.start[0] > bars[-1] or until[0] < bars[0]:
                     continue
-                top, bottom = staves[table.index((p, mark.staff))]
+                lent = (p, mark.staff) not in table          # 它的谱表收起来了，和弦和速度搬到了看得见的谱表上
+                if lent and kind not in ("chord", "words"):
+                    continue
+                top, bottom = staves[0 if lent else table.index((p, mark.staff))]
                 away = max(top - y1, y0 - bottom, 0)
                 start = self._x_at(i, row, mark.start)
                 far = abs(x0 - start) + (abs(x1 - self._x_at(i, row, mark.end)) if mark.end else 0)
-                best.append((far + 2 * away, mark))
+                best.append((far + 2 * away + lent * self.gap, mark))
         cost, mark = min(best, key=lambda x: x[0], default=(0, None))
         return mark if cost < 30 * self.gap else None
 
@@ -2017,7 +2020,7 @@ class StaffView:
             self._show(repaint=True)
 
     def _bands(self):
-        """自己的声部在画布上占哪里：[(第几页, 左, 右, 这一行谱的上边, 下边, [(上, 下)])]，没在排练是空的。"""
+        """自己的声部在画布上占哪里：[(第几页, 第几行谱, 左, 右, [(上, 下)])]，没在排练是空的。"""
         if not self.mine or not self.app.score:
             return
         g, sight = self.gap, self._sight()
@@ -2027,23 +2030,21 @@ class StaffView:
             for r in range(len(page.systems)):
                 found = rehearse.bands(page, r, [p for p, _ in self.table(page.systems[r])], self.mine, g)
                 if found:
-                    yield i, page.left + 1, page.left + page.width - 1, *rehearse.reach(page, r, g), found
+                    yield i, r, page.left + 1, page.left + page.width - 1, found
 
     def _bright(self, left, top, n=1):
         """自己的声部下面垫一条浅浅的颜色，给 paint 用。"""
         color = blend(shade(CARD), shade(ACCENT), .07)
         return [(*(round(v * n) for v in (x0 - left, self.pages[i].top + a - top, x1 - left, self.pages[i].top + b - top)), color, color)
-                for i, x0, x1, _, _, found in self._bands() for a, b in found]
+                for i, _, x0, x1, found in self._bands() for a, b in found]
 
     def _veils(self, left, top, n=1):
         """别的声部上面蒙的纸色，给 paint 用。"""
         made = []
-        for i, x0, x1, high, low, found in self._bands():
-            at = high
-            for a, b in found + [(low, low)]:
-                if a > at:
-                    made.append((*(round(v * n) for v in (x0 - left, self.pages[i].top + at - top, x1 - left, self.pages[i].top + a - top)), shade(CARD), .62))
-                at = max(at, b)
+        for i, r, x0, x1, found in self._bands():
+            down = self.pages[i].top - top
+            for a, b, c, d in rehearse.veils(self.pages[i], r, found, self.gap):
+                made.append((*(round(v * n) for v in (max(a, x0) - left, down + b, min(c, x1) - left, down + d)), shade(CARD), .62))
         return made
 
     # ---------- 小节、拍号和调号 ----------

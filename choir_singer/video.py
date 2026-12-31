@@ -160,6 +160,10 @@ class Film:
             now += (to - now) * part * part * (3 - 2 * part)
         return now
 
+    def _row_of(self, i, y):
+        """第 i 页上 y 这么高的地方，离哪一行谱最近。"""
+        return min(range(len(self.sheets[i].systems)), key=lambda r: max(self.sheets[i].systems[r].top - y, y - self.sheets[i].systems[r].bottom, 0))
+
     def _scene(self, y):
         """镜头在 y 时的谱子，没有光标。"""
         k, (wide, high), rows, under, over = self.scale, self.size, [], [], []
@@ -171,9 +175,9 @@ class Film:
             drawing, down = self.pages[i][1][r]
             rows.append((drawing, self.shift, at + (down - top) * k, k))
             for strips, found in zip((under, over), self.marked[i] if self.marked else ((), ())):
-                for _, a, _, b, color, part in found:
-                    if top <= a and b <= bottom:
-                        strips.append((0, at + (a - top) * k, wide, at + (b - top) * k, color, part))
+                for x0, a, x1, b, color, part in found:
+                    if r == self._row_of(i, (a + b) / 2):
+                        strips.append((0 if x0 <= 0 else self.shift + x0 * k, at + (max(a, top) - top) * k, wide if x1 >= self.sheets[i].width else self.shift + x1 * k, at + (b - top) * k, color, part))
         head = None
         if self.head and y < high:
             picture, x, down, scale = self.head

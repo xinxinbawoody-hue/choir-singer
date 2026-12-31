@@ -61,8 +61,8 @@ class FilmTest(unittest.TestCase):
         document = Fake(parts=[0, 1], staves=lambda p: 1)
         plain = film()
         under, over = pack.marked(plain.pages, document, {1})[0]
-        self.assertEqual((len(under), len(over)), (3, 3))
-        self.assertTrue(all(a[1] >= b[3] - .1 for a, b in zip(under, over)))          # 上面的声部蒙住，下面的露出来
+        self.assertEqual((len(under), len(over)), (3, 6))                    # 每行上面的一截单独蒙，中间要给速度留出空
+        self.assertTrue(all(a[1] >= b[3] - .1 for a, b in zip(under, over[1::2])))          # 上面的声部蒙住，下面的露出来
         marked = film(marked=[(under, over)]).frame(-.5)
         self.assertTrue(((marked[..., 2].astype(int) - marked[..., 0]) > 10).any())
 

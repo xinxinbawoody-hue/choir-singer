@@ -635,6 +635,7 @@ ENGLISH = {
     "选你的声部，跟着唱": "Choose your part and sing", "点这里选你唱哪个声部：它会突出来，还能放慢、循环，用麦克风听你唱得准不准。": "Choose the part you sing here: it stands out, you can slow down or loop, and the microphone tells you whether you are in tune.",
     "直接在谱子上改": "Edit right on the score", "点一个音，按 ↑ ↓ 改高低；双击歌词就能改字。改错了按 Ctrl+Z。": "Click a note and press ↑ ↓ to move it; double-click a lyric to change it. Ctrl+Z undoes a mistake.",
     "发给大家": "Share it", "PDF、音频、给团员练唱的网页，都从这里导出。以后想再看一遍：“帮助 → 新手引导”。": "Export a PDF, audio or a practice web page for your singers here. To see this again: Help → Quick tour.",
+    "：": ": ",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

@@ -54,7 +54,9 @@ def lines(pages, table, times, fonts, refs, silent=()):
             picture = np.asarray(paint((DOTS, max(round(high * k), 1)), "#FFFFFF", [], [(drawing, 0, (down - top) * k, k)], fonts))[..., :3].copy()
             file, share = io.BytesIO(), lambda y: round(float((y - top) / high), 4)
             Image.fromarray(picture).convert("L").quantize(16).save(file, "PNG", optimize=True)
+            above, begin = rehearse.crown(page, r, g)
             made.append(dict(
+                crown=[[round(float(v / page.width), 4) if k % 2 == 0 else max(share(v), 0) for k, v in enumerate(box)] for box in above], begin=share(begin),
                 image=base64.b64encode(file.getvalue()).decode(), size=[DOTS, picture.shape[0]],
                 path=[[round(float(at), 3), round(float((x + .5 * g) / page.width), 4)] for at, a, b, x in path if (a, b) == (i, r)],
                 right=round(float(system.right / page.width), 4), staff=[share(system.top - 1.5 * g), share(system.bottom + 1.5 * g)],

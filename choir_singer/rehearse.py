@@ -76,6 +76,44 @@ def reach(page, r, g):
     return min(notes + [system.top - .5 * g]) - g, max(notes + hung + [system.bottom + 3 * g]) + g
 
 
+SHARED = {"words", "metronome", "rehearsal", "chord", "number"}         # 写在最上面、大家都要看的字：速度、排练号、和弦、小节号
+
+
+def crown(page, r, g):
+    """最上面那条五线谱上面的一截怎么变淡：符杆、强弱、连线要淡，夹在中间的速度和排练号不能淡。
+
+    返回 ([(左, 上, 右, 下)], 到多低为止)，再往下就可以整条变淡了。"""
+    system, high = page.systems[r], reach(page, r, g)[0]
+    mine = [m for m in page.marks if m[1] == r]
+    clear = [(m[3] - .3 * g, m[4] - .2 * g, m[5] + .3 * g, min(m[6] + .1 * g, system.top)) for m in mine if m[0] in SHARED and m[4] < system.top]
+    top = min([high - 2.5 * g] + [m[4] - .3 * g for m in mine if m[0] in ("dynamics", "wedge", "octave") and m[6] < system.top + g])
+    top = max(top, reach(page, r - 1, g)[1] if r else 0)
+    left, right = page.left, page.left + page.width
+    cuts = sorted({left, right} | {min(max(x, left), right) for box in clear for x in (box[0], box[2])})
+    made = []
+    for a, b in zip(cuts, cuts[1:]):
+        at = top
+        for low, high in sorted((y0, y1) for x0, y0, x1, y1 in clear if x0 < b and x1 > a) + [(system.top, system.top)]:
+            if low > at:
+                made.append((a, at, b, low))
+            at = max(at, high)
+    return made, system.top
+
+
+def veils(page, r, found, g):
+    """别的声部上面蒙的纸色：[(左, 上, 右, 下)]。found 是 bands 给的。"""
+    if not found:
+        return []
+    made, at = crown(page, r, g)
+    if found[0][0] < at:                     # 自己就是最上面的
+        made, at = [], found[0][0]
+    for a, b in found + [(reach(page, r, g)[1],) * 2]:
+        if a > at:
+            made.append((page.left, at, page.left + page.width, a))
+        at = max(at, b)
+    return made
+
+
 def bands(page, r, table, chosen, g):
     """自己的声部在这一行谱上占哪些高度：[(上, 下)]。g 是两条线之间的距离。"""
     system, (high, low) = page.systems[r], reach(page, r, g)

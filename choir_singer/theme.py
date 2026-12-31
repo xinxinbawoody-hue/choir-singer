@@ -56,6 +56,8 @@ def _quietly(draw):
     def drawn(self, no_color_updates=False):
         self._canvas.update_idletasks = lambda: None
         draw(self, no_color_updates)
+        if hasattr(self, "_start_value"):    # 全都看得见，没有什么可滚的：不画那一长条
+            self._canvas.itemconfigure("scrollbar_parts", state="hidden" if self._start_value <= 0 and self._end_value >= 1 else "normal")
     return drawn
 
 
