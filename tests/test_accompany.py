@@ -8,7 +8,7 @@ from choir_singer import accompany, chords
 from choir_singer.blank import HIGH, KINDS, make
 from choir_singer.document import Document, EditError, midi_of
 from choir_singer.harmonize import arrange, forget
-from choir_singer.marks import marks, place
+from choir_singer.marks import marks, place, set_rehearsal
 from choir_singer.score import load_tree
 from tests.test_harmonize import tune
 
@@ -53,6 +53,19 @@ class AccompanyTest(unittest.TestCase):
             right, left = self.hands(document, 4, m)
             self.assertEqual({x % 12 for *_, notes in right for x in notes}, tones)
             self.assertEqual(left[0][2][0] % 12, 9)
+
+    def test_sections_are_played_differently(self):
+        names = ["C5", "E5", "D5", "C5"]
+        document = tune(names * 4 + ["G5", "A5", "G5", "F5"] * 4 + names * 4, parts=KINDS["女高、女低、男高、男低和钢琴"], bars=12)
+        for m, text in ((0, "A"), (4, "B"), (8, "C")):
+            document.change(lambda d: set_rehearsal(d, (m, Fraction(0)), text) and [], document)
+        self.write(document, "varied")
+        played = [[[x[:2] for x in hand] for hand in self.hands(document, 4, m)] for m in range(12)]
+        self.assertNotEqual(played[1], played[5])
+        self.assertNotEqual(played[5], played[9])
+        loud = [(x.start[0], x.text) for x in marks(document, 4) if x.kind in ("dynamics", "wedge")]
+        self.assertEqual([m for m, text in loud if text not in ("crescendo", "diminuendo")], [0, 4, 8])
+        self.assertEqual([text for _, text in loud if text in ("crescendo", "diminuendo")], ["crescendo", "diminuendo"])
 
     def test_marks_stay_on_their_beats(self):
         document = tune(["C5"] * 8, parts=KINDS["女高、女低、男高、男低和钢琴"], bars=2)
