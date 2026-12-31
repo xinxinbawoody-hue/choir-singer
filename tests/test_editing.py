@@ -1053,6 +1053,18 @@ class MarksTest(unittest.TestCase):
         set_words(d, next(m for m in words(d) if m.text == "dolce"), "")
         self.assertEqual(len(words(d)), before)
 
+    def test_steps_that_change_nothing_are_not_kept(self):
+        """删一个休止符，谱子没变：撤回时不多出一步。贴一个休止符，贴的地方还选中着。"""
+        d = document(FOUR)
+        a = list(d.notes)
+        rest, = d.change(d.delete, [a[1]])
+        before = d.version
+        self.assertEqual(d.change(d.delete, [rest]), [rest])
+        self.assertEqual(d.version, before)
+        there, = d.change(d.paste, a[2], d.copy([rest]))
+        self.assertTrue(d.event(there)[3].rest)
+        self.assertNotEqual(d.version, before)
+
     def test_rehearsal_marks_move_along(self):
         d = document(*[note("C4") * 4] * 7)
         for m, text in ((1, "A"), (3, "B"), (4, "副歌"), (5, "C"), (6, "E")):

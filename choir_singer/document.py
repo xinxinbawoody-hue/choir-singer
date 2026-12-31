@@ -669,8 +669,10 @@ class Document:
         self._mend(chosen)
         from . import glides
         glides.mend(self)
-        self.version = next(self.numbers)
-        self._keep()
+        now = self.look()
+        if now != self.kept[self.version]:   # 什么也没变（比如删一个休止符）就不算一步，不然撤回像是没反应
+            self.version = next(self.numbers)
+            self.kept[self.version] = now
         return chosen
 
     def _mend(self, names):
@@ -1861,7 +1863,11 @@ class Document:
             to, own = self._beside_lane(lane, clip[0], p, m, voice, event)
             staff = table[row + lane.row - clip[0].row][1]
             chosen += self._paste_lane(lane, to, m, own, staff, beat, len(clip) == 1)
-        return [n for n in chosen if n in self.notes]
+        chosen = [n for n in chosen if n in self.notes]
+        if not chosen:                       # 贴上去的只有休止符：选中那个地方现在的休止符
+            now = beat * self.divisions(p, m)
+            chosen = [e.notes[0].get("id") for e in self.events(self.measure(p, m), voice) if e.start <= now < e.end]
+        return chosen
 
     def _paste_lane(self, lane, p, m, voice, staff, beat, close):
         """贴一个声部。close：没有连着的音也一个挨一个地贴；不然中间空着的地方留着原来的音。"""

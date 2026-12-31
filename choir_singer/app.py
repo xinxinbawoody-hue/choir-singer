@@ -528,7 +528,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         frames[view].grid(row=2, column=0, columnspan=1 if view == "staff" else 2, sticky="nsew", padx=3, pady=(0, 12))
         self._place_headers()
         if view == "staff":
-            self.staff.focus()
+            typing = self.focus_widget()
+            if not (isinstance(typing, tk.Entry) and str(typing).startswith(str(self.staff.canvas))):        # 正在谱子上写歌词，别把光标抢走
+                self.staff.focus()
             self.staff.move_to(self.timeline.position)
         elif view == "numbers":
             self.numbers.canvas.focus_set()
@@ -1503,6 +1505,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.document.go_to(before)
             self.tell(t(str(e)))
             return None
+        if self.document.version == before:
+            return chosen
         self.document.chosen[before], self.work.eager = self.staff.selected, True
         changed = self._bars_since(before)
         self.staff.changed(changed, began)   # 排版在别的进程里，和下面的读谱同时进行
