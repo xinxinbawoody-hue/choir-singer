@@ -99,7 +99,7 @@ def set_key(document, name, fifths, last=None):
             continue
         # 移调乐器的调号和别人不一样，跟着一起变
         new = fifths_at(document, p, at) + change
-        new += -12 if new > 7 else 12 if new < -7 else 0
+        new += -12 if new > 7 else 12 if new < -7 else 0          # 用户自己选的七个升号照写
         _remove_attribute(measure, "key")
         if not at or fifths_at(document, p, at) != new:
             key = ET.Element("key")
@@ -120,7 +120,12 @@ def shift(document, semitones):
     keys = [fifths_at(document, p, m) for p in range(len(document.parts))
             if document._attribute(p, 0, "transpose") is None for m, _ in signs(document, "key")] or [0]
     more = 7 * semitones % 12
-    return min((more, more - 12), key=lambda d: (max(abs(k + d) for k in keys), sum(abs(k + d) for k in keys), abs(d)))
+    return min((more, more - 12), key=lambda d: (max(abs(plain(k + d)) for k in keys), sum(abs(plain(k + d)) for k in keys), abs(d)))
+
+
+def plain(fifths):
+    """同样的调有两种写法的，用升降号少的：七个升号写成五个降号。"""
+    return fifths - 12 if fifths > 6 else fifths + 12 if fifths < -6 else fifths
 
 
 def _turn(step, alter, more):
@@ -139,10 +144,8 @@ def transpose(document, semitones):
             local = more
             for item in measure.findall("attributes/key/fifths"):
                 fifths = int(item.text or 0)
-                new = fifths + more
-                item.text = str(new + (-12 if new > 7 else 12 if new < -7 else 0))
-            if not -7 <= fifths + more <= 7:
-                local += -12 if fifths + more > 7 else 12
+                item.text = str(plain(fifths + more))
+            local = plain(fifths + more) - fifths
             for note in measure.findall("note"):
                 if note.find("pitch") is not None:
                     midi = midi_of(note) + semitones
@@ -159,7 +162,7 @@ def transpose(document, semitones):
                             ET.SubElement(box, f"{kind}-alter").text = str(alter)
         if part.find("measure/attributes/key") is None:      # 没写调号就是 C 大调
             key = ET.Element("key")
-            ET.SubElement(key, "fifths").text = str(more)
+            ET.SubElement(key, "fifths").text = str(plain(more))
             _write_attributes(part.find("measure"), [key])
     document._index()
     for p, part in enumerate(document.parts):

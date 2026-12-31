@@ -16,7 +16,8 @@ from choir_singer import ghost, harmonize, heading, i18n, menus, piano, popup, r
 from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
-from choir_singer.marks import add_line, marks
+from choir_singer import pedal
+from choir_singer.marks import add_line, marks, moment
 from choir_singer import pack
 from choir_singer.i18n import t
 from choir_singer.mixer import SR, Track
@@ -97,7 +98,11 @@ class WindowTest(unittest.TestCase):
         self.wait(lambda: not staff.busy and not staff.zooming)
         i = staff._page_of(name)
         x, y = staff.pages[i].words[name]
-        self.click(staff.canvas, x + 2 - staff.canvas.canvasx(0), y - 3 + staff.pages[i].top - staff.canvas.canvasy(0))
+        at = x + 2 - staff.canvas.canvasx(0), y - 3 + staff.pages[i].top - staff.canvas.canvasy(0)
+        self.click(staff.canvas, *at)
+        self.assertEqual((staff.entry, staff.texts.chosen.key), (None, (name, 1)))       # 点一下只是选中
+        self.wait(lambda: False, .6)
+        self.click(staff.canvas, *at, twice=True)
         self.assertTrue(staff.entry)
         self.typed("zoo")
         self.assertEqual(self.app.document.lyric(name)[0], "zoo")
@@ -200,7 +205,7 @@ class WindowTest(unittest.TestCase):
         self.wait(lambda: not staff.busy and not staff.zooming)
         for signs, then in ((("comma",), "zoo,"), (("comma", "exclam"), "zoo,!"), (("a",), "a")):
             self.app.edit(lambda d: d.set_lyric(name, "zoo"))
-            self.click(staff.canvas, *self.word_at(name))
+            self.click(staff.canvas, *self.word_at(name), twice=True)
             for sign in signs:               # 点开就打，字还全选着
                 self.app.focus_get().event_generate(f"<Key-{sign}>")
             self.app.focus_get().event_generate("<Return>")
@@ -258,7 +263,7 @@ class WindowTest(unittest.TestCase):
             app.start()
             self.wait(lambda: given)
             self.assertTrue(app.working and app.undo_button.cget("state") == "normal")
-            self.click(staff.canvas, *self.word_at(name))
+            self.click(staff.canvas, *self.word_at(name), twice=True)
             self.typed("sun")
             staff.close_entry()
             self.assertEqual(app.document.lyric(name)[0], "sun")
@@ -284,8 +289,7 @@ class WindowTest(unittest.TestCase):
     def test_staccato_button(self):
         staff, name = self.app.staff, self.notes[1]
         self.wait(lambda: not staff.busy and not staff.zooming)
-        self.click(staff.canvas, *self.word_at(name))
-        staff.close_entry()
+        staff.select([name])
         dots = lambda: self.app.document.notes[name].find("notations/articulations/staccato") is not None
         staff.keys["staccato"].event_generate("<Button-1>")
         self.assertTrue(dots() and staff.keys["staccato"].pressed)
@@ -348,6 +352,35 @@ class WindowTest(unittest.TestCase):
         while app.history.can_undo:
             app.undo(-1)
         self.assertTrue(self.wait(lambda: piano().line.own))
+
+    def test_one_pedal_over_the_selection(self):
+        """自动踏板开着时，选中一段按 P：别的地方照样踩；再按 Shift+右 长一个音，挨着的跟着走。"""
+        app, staff = self.app, self.app.staff
+        piano = next(r for r in app.rows if r.line.piano)
+        self.wait(lambda: not staff.busy)
+        app._own_pedal(piano, True)
+        p = app._part_of(piano)
+        many = len(pedal.spans(app.document, p))
+        lines = lambda: [m for m in marks(app.document, p) if m.kind == "pedal"]
+        names = [n.get("id") for n in app.document.measure(p, 1).findall("note") if n.find("pitch") is not None and n.findtext("staff") == "1"]
+        staff.select(names)
+        staff.canvas.event_generate("<Key-p>")
+        self.assertTrue(self.wait(lambda: not staff.busy))
+        one = next(m for m in lines() if m.start == (1, 0))
+        self.assertEqual(moment(app.document, p, one.end), (2, 0))
+        self.assertGreater(len(lines()), many / 2)
+        self.assertTrue(self.wait(lambda: any(m[0] == "pedal" for m in staff.pages[0].marks)))
+        i, drawn = next((i, m) for i, page in enumerate(staff.pages) for m in page.marks if m[0] == "pedal" and staff._written(i, m) == one)
+        staff._pick(one, i, drawn)
+        staff._shift(1)
+        now = lines()
+        longer = next(m for m in now if m.start == (1, 0))
+        self.assertGreater(moment(app.document, p, longer.end), (2, 0))
+        self.assertEqual(staff.picked[0], longer)
+        self.assertTrue(all(moment(app.document, p, a.end) <= moment(app.document, p, b.start) for a, b in zip(now, now[1:])))
+        while app.history.can_undo:
+            app.undo(-1)
+        self.assertTrue(self.wait(lambda: not staff.busy))
 
     def test_automatic_pedal_changed_by_hand(self):
         app, staff = self.app, self.app.staff
@@ -564,8 +597,9 @@ class WindowTest(unittest.TestCase):
         app, heard = self.app, []
         name = next(n for n in self.notes if app.document.notes[n].find("pitch") is not None)
         midi = midi_of(app.document.notes[name])
-        keys = np.zeros((88, 300, 2), np.float16)
-        keys[midi - piano.LOWEST] = .5
+        layers = np.zeros((len(piano.LAYERS), 88, 300, 2), np.float16)
+        layers[:, midi - piano.LOWEST] = .5
+        keys = piano.Keys(layers)
         row = next(row for row in app.rows if app._part_of(row) == app.document.place[name][0])
         with mock.patch.object(app.player, "ping", heard.append), mock.patch.object(app, "_keys", lambda row: keys):
             app.sound([name])
@@ -575,7 +609,14 @@ class WindowTest(unittest.TestCase):
         voice, struck = heard
         self.assertEqual((voice.shape[1], struck.shape), (2, (300, 2)))
         self.assertGreater(len(voice), 10000)
-        self.assertTrue(np.allclose(struck, .25))
+        self.assertGreater(struck.min(), 0)
+        with mock.patch.object(app.player, "ping", heard.append), mock.patch.object(app, "_keys", lambda row: keys), \
+                mock.patch.object(row.line, "piano", True):
+            for hard in 40, 70, 110:         # 写了多大的力度就多响
+                with mock.patch("choir_singer.app.piano.touch", lambda line, note: hard):
+                    app.sound([name])
+        soft, usual, loud = (wave.max() for wave in heard[2:])
+        self.assertTrue(soft < .9 * usual < usual < .6 * loud, (soft, usual, loud))
 
     def test_zoom_glides_and_lands(self):
         staff = self.app.staff
@@ -689,7 +730,7 @@ class WindowTest(unittest.TestCase):
         def change(spot, new, key="<Return>"):
             x, y = (spot.box[0] + spot.box[2]) / 2 - staff.canvas.canvasx(0), (spot.box[1] + spot.box[3]) / 2 - staff.canvas.canvasy(0)
             staff.canvas.event_generate("<Motion>", x=x, y=y)
-            self.assertEqual(texts.over, spot)
+            self.assertEqual(texts.over or texts.chosen, spot)      # 选中的已经是蓝的，不再垫浅蓝色
             self.click(staff.canvas, x, y)
             self.assertEqual((texts.chosen, texts.entry), (spot, None))
             self.click(staff.canvas, x, y, twice=True)
@@ -713,6 +754,15 @@ class WindowTest(unittest.TestCase):
         self.assertEqual([w for w in app.winfo_children() if w.winfo_class() == "Toplevel" and w.winfo_viewable()], windows)
         staff._escape()
         self.assertIsNone(texts.chosen)
+
+    def test_playhead_of_the_numbers_view_before_it_is_shown(self):
+        """刚换到简谱、画面还没有摆好的时候，播放线不能出错，出了错也要接着走。"""
+        app, numbers = self.app, self.app.numbers
+        with mock.patch.object(numbers.canvas, "winfo_width", lambda: 1):
+            numbers.move_to(3, follow=True)
+        with mock.patch.object(app, "_keep_up", side_effect=IndexError), mock.patch.object(app, "after") as later:
+            self.assertRaises(IndexError, app._follow)
+        later.assert_called_once()
 
     def test_rehearsal(self):
         """选了自己的声部：别的变轻、变淡，自己的不变；结束以后都恢复。"""
@@ -786,6 +836,33 @@ class WindowTest(unittest.TestCase):
             box.board.event_generate("<ButtonRelease-1>", x=x + 5, y=y + 5)
             self.assertTrue(self.wait(lambda: asked))
         self.assertEqual((asked, box.winfo_exists()), ([".png"], 0))
+
+    def test_guide(self):
+        """新手引导：一步一步走，照着做了自己到下一步，卡片不挡住说的那个按钮；换语言、关掉都不出错。"""
+        from choir_singer import guide
+        app = self.app
+        self.addCleanup(app.rehearse, ())
+        guide.start(app)
+        seen = []
+        while app.guide:
+            now, k = app.guide, app.guide.k
+            self.assertTrue(self.wait(lambda: now.box.winfo_viewable()))
+            app.update()
+            box, target = now.box, guide.steps(app)[k][2]()
+            seen.append(k)
+            if k != 3:
+                apart = box.winfo_rooty() + box.winfo_height() <= target.winfo_rooty() or box.winfo_rooty() >= target.winfo_rooty() + target.winfo_height()
+                self.assertTrue(apart, k)
+                self.assertEqual(len(now.ring), 4)
+            if k == 2:
+                app.rehearse(rehearse.choices(app)[1][1])
+                self.assertTrue(self.wait(lambda: now.k == 3))
+            else:
+                now.go(1)
+        self.assertEqual(seen, [0, 1, 2, 3, 4])
+        guide.start(app)
+        guide.stop(app)
+        self.assertIsNone(app.guide)
 
     def test_only_my_part_is_silent(self):
         """排练时：突出我的，只听我的，不放我的；没选声部时都照常。"""

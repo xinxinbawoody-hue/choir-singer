@@ -70,13 +70,13 @@ class PagesTest(unittest.TestCase):
 
     def test_every_page_becomes_a_picture(self):
         from types import SimpleNamespace as Fake
-        pages = [(Fake(width=100, height=140), [])] * 2
+        pages = [(Fake(width=100, height=140, systems=[], big=1), [])] * 2
         heads = [(50, 20, 10, "middle", "Title", False, (None, None))]
         first, second = drawing.page_pictures(pages, heads, (None, None))
         self.assertEqual(first.size, (200, 280))
         self.assertLess(first.convert("L").getextrema()[0], 100)         # 标题只在第一页
-        self.assertEqual(second.convert("L").crop((0, 0, 200, 150)).getextrema(), (255, 255))
-        self.assertLess(second.convert("L").crop((0, 150, 200, 280)).getextrema()[0], 100)           # 下面有页数
+        self.assertEqual(second.convert("L").crop((0, 90, 200, 280)).getextrema(), (255, 255))
+        self.assertLess(second.convert("L").crop((0, 0, 200, 90)).getextrema()[0], 100)              # 上面有页数
         only, = drawing.page_pictures(pages[:1], [], (None, None))
         self.assertEqual(only.convert("L").getextrema(), (255, 255))     # 只有一页就不写
         with tempfile.TemporaryDirectory() as folder:

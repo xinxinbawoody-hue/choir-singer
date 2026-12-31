@@ -755,20 +755,54 @@ def of_app(app, ink="#000000", mine=(), paper="#FFFFFF"):
     return pages(song, app.document.root, app.paper, app.fonts, faces, app.spacing.air, ink, blend(ink, paper, .6), mine)
 
 
-def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999999", mine=()):
-    """排成一页一页：[Page]，大小是 paper.points。faces 是标题和作者的字体，air 是 (页边距, 标题上下的距离)。"""
-    width, height = paper.points
-    pen = Pen(fonts, EM * paper.size / 100)
-    em, edge = pen.em, EDGE * air[0]
+SIZES = 1, .94, .88, .82                     # 自动排版时试哪几种大小
+
+
+def _plan(song, pen, width, height, edge, start):
+    """用这个字号排，每一页放得下哪几行：(笔, 左边, 一行多宽, 所有的行, [([第几行], 下面空着多高, 是不是最后一页)])。"""
+    em = pen.em
     indent = max([pen.width(row.name, .8) for row in song.rows] + [0]) + .65 if len(song.rows) > 1 else 0
     left, room = edge / em + indent, (width - 2 * edge) / em - indent
     for m in range(len(song.bars)):
         _measure(song, m, pen)
+    systems, bottom, y = [_system(song, bars) for bars in _lines(song, room)], (height - MARGIN) / em, max(start, MARGIN) / em + 1.9
+    sheets, held = [], []
+    for k, system in enumerate(systems):
+        if held and (y + system.high > bottom or system.page):
+            sheets.append((held, bottom - y + .75, system.page))
+            held, y = [], MARGIN / em
+        held.append(k)
+        y += system.high + .75
+    return pen, left, room, systems, sheets + [(held, bottom - y + .75, True)]
+
+
+def _cost(plan, size):
+    """这样排好不好，越小越好：页数少、每一页都排满，字又不太小。"""
+    pen, _, _, _, sheets = plan
+    whole = [blank * pen.em / 700 for _, blank, last in sheets if not last]
+    return len(sheets) - min(sheets[-1][1] * pen.em / 700, 1) * .5 + 2 * sum(b * b for b in whole) / max(len(whole), 1) * 4 + (1 - size) * 4
+
+
+def _apart(blank, count, last):
+    """一页下面空着的，匀到行和行之间，不要全挤在上面。最后一页（或者后面是自己换的页）不拉开。"""
+    return 0 if last or count < 2 else min(blank / (count - 1), 2.6)
+
+
+def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999999", mine=()):
+    """排成一页一页：[Page]，大小是 paper.points。faces 是标题和作者的字体，air 是 (页边距, 标题上下的距离)。"""
+    width, height = paper.points
+    edge = EDGE * air[0]
     unit = paper.mm[0] * 4.9 * 100 / paper.size                 # 标题按五线谱那一页的单位排
     heads = heading.lines(root, air, unit * height / width)
     spots = heading.spots(heads, unit, air[0], lambda words, size: _lay(_split(words, size, faces["people"], False), faces["people"])[1])
-    start = max((line.y + line.size for line in heads), default=0) * width / unit / em
-    y = max(start, MARGIN / em) + 1.9
+    start = max((line.y + line.size for line in heads), default=0) * width / unit
+    sizes = SIZES if getattr(paper, "auto", False) and len(song.bars) < 400 else (1,)
+    plans = [_plan(song, Pen(fonts, EM * paper.size / 100 * k), width, height, edge, start) for k in sizes]
+    k = min(range(len(sizes)), key=lambda k: _cost(plans[k], sizes[k]))
+    pen, left, room, systems, sheets = plans[k] if k == len(sizes) - 1 else _plan(song, Pen(fonts, EM * paper.size / 100 * sizes[k]), width, height, edge, start)
+    em = pen.em
+    y = max(start, MARGIN) / em + 1.9
+    apart = {first: _apart(blank, len(held), last) for held, blank, last in sheets for first in held[:1]}       # 每一页从第几行开始：行和行之间再松开多少
     found, first, recorder, sheet = [], True, None, None
 
     def begin():
@@ -777,9 +811,10 @@ def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999
         sheet = Sheet(recorder.beginRecording(skia.Rect.MakeWH(width, height)), pen, ink)
         found.append(Page(width, height, em))
 
-    def finish(more=True):
-        if more or len(found) > 1:           # 只有一页就不写页数
-            sheet.text(str(len(found)), width / 2 / em, (height - 24) / em, .7)
+    def finish():
+        n = len(found)
+        if n > 1:                            # 和五线谱一样：双数页写在左上角，单数页写在右上角，第一页不写
+            sheet.text(str(n), (EDGE if n % 2 == 0 else width - EDGE) / em, 28 / em, .8, "start" if n % 2 == 0 else "end")
         found[-1].picture = recorder.finishRecordingAsPicture()
     begin()
     for x, middle, high, anchor, words, bold, place in spots:
@@ -793,13 +828,14 @@ def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999
     names = {}                               # 第几小节 -> 里面的音符
     for name, sign in song.where.items():
         names.setdefault(sign.bar, []).append(name)
-    systems = [_system(song, bars) for bars in _lines(song, room)]
-    bottom = (height - MARGIN) / em
+    more = 0
     for k, system in enumerate(systems):
-        if not first and (y + system.high > bottom or system.page):
-            finish()
-            begin()
-            y = MARGIN / em
+        if k in apart:
+            more = apart[k]
+            if not first:
+                finish()
+                begin()
+                y = MARGIN / em
         _place(song, system.bars, left, room, k == len(systems) - 1)
         curves = _draw(sheet, song, system, y, left, mine and [skia.Color(*_rgb(ink if row.part in mine else pale)) for row in song.rows])
         page = found[-1]
@@ -809,9 +845,9 @@ def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999
             page.beats += [(m, at, x * em, len(page.systems)) for at, x in sorted(places.items())]
             page.spots.update((name, (song.where[name].x * em, y * em, len(page.systems))) for name in names.get(m, ()))
         page.systems.append(Box((y + system.top) * em, (y + system.high) * em, (left + room) * em))
-        y += system.high + .75
+        y += system.high + .75 + more
         first = False
-    finish(False)
+    finish()
     return found
 
 

@@ -148,6 +148,9 @@ class JianpuTest(unittest.TestCase):
     def test_pages_and_files(self):
         document = Document(ET.parse(HOME / "examples" / "evening-wind.musicxml").getroot())
         pages = jianpu.pages(jianpu.read(document, [0, 1, 2, 3]), document.root, Paper(), PLAIN, {"title": PLAIN, "people": PLAIN})
+        by_hand = jianpu.pages(jianpu.read(document, [0, 1, 2, 3]), document.root, Paper(auto=False), PLAIN, {"title": PLAIN, "people": PLAIN})
+        self.assertEqual((len(pages), len(by_hand)), (1, 2))                 # 自动排版：不会最后剩一行单独一页
+        self.assertGreater(by_hand[0].em, pages[0].em)
         spots = [(i, x, y) for i, page in enumerate(pages) for x, y, _ in page.spots.values()]
         self.assertTrue(all(0 < x < 595.3 and 0 < y < 842 for _, x, y in spots))
         self.assertTrue(all(box.bottom < 842 for page in pages for box in page.systems))

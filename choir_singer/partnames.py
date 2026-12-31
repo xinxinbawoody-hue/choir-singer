@@ -1,13 +1,56 @@
 """声部的窗口：所有声部列在一起，可以改名、加、删、换先后。"""
+import tkinter as tk
+
 import customtkinter as ctk
 
 from .document import _short
 from .i18n import t
 from .parts import KINDS, free_name
 from .popup import Dialog
-from .theme import CARD, EDGE, INK, SOFT
+from .theme import CARD, EDGE, FONT, INK, PAGE, QUIET, QUIET_PRESSED, SOFT, blend, shade
 
 HIGH = 430                                   # 声部再多，单子也不超过这么高
+
+
+class Signs(tk.Canvas):
+    """一排小方按钮，画在一块画布上：一个声部三个，一个一个地建，声部多的时候窗口要一秒才打得开。"""
+    SIZE, GAP = 34, 6
+
+    def __init__(self, parent, actions):
+        self.s = s = ctk.ScalingTracker.get_widget_scaling(parent)
+        self.actions, self.usable, self.over = list(actions.items()), [True] * len(actions), None
+        super().__init__(parent, width=round((len(actions) * (self.SIZE + self.GAP) - self.GAP) * s), height=round(self.SIZE * s), background=shade(PAGE), highlightthickness=0, borderwidth=0)
+        self.bind("<Motion>", lambda e: self._point(self._at(e)))
+        self.bind("<Leave>", lambda e: self._point(None))
+        self.bind("<ButtonRelease-1>", self._go)
+
+    def allow(self, *usable):
+        self.usable = usable
+        self._draw()
+
+    def _at(self, event):
+        k, rest = divmod(event.x / self.s, self.SIZE + self.GAP)
+        return int(k) if 0 <= k < len(self.actions) and rest < self.SIZE and self.usable[int(k)] else None
+
+    def _point(self, k):
+        if k != self.over:
+            self.over = k
+            self.configure(cursor="" if k is None else "hand2")
+            self._draw()
+
+    def _go(self, event):
+        k = self._at(event)
+        if k is not None:
+            self.actions[k][1]()
+
+    def _draw(self):
+        self.delete("all")
+        s, size = self.s, self.SIZE
+        for k, (sign, _) in enumerate(self.actions):
+            a, c, r = k * (size + self.GAP), k * (size + self.GAP) + size, 13
+            spots = [v * s for v in (a + r, 0, a + r, 0, c - r, 0, c - r, 0, c, 0, c, r, c, r, c, size - r, c, size - r, c, size, c - r, size, c - r, size, a + r, size, a + r, size, a, size, a, size - r, a, size - r, a, r, a, r, a, 0)]
+            self.create_polygon(spots, smooth=True, fill=shade(QUIET_PRESSED if k == self.over else QUIET))
+            self.create_text((a + c) / 2 * s, size / 2 * s, text=sign, font=(FONT, -round(13 * s)), fill=shade(INK) if self.usable[k] else blend(shade(INK), shade(QUIET), .65))
 
 
 def ask(app, document, chosen=0):
@@ -16,7 +59,6 @@ def ask(app, document, chosen=0):
     box.title(t("声部"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page = ctk.CTkFrame(box, fg_color="transparent")
     page.pack(padx=26, pady=22)
     holder = ctk.CTkScrollableFrame(page, width=590, height=100, fg_color="transparent")
@@ -43,8 +85,8 @@ def ask(app, document, chosen=0):
             was[0] = " ".join(field.get().split())
         field.bind("<KeyRelease>", follow, add="+")
         item = (what, field, row, number, brief)
-        for sign, command in (("↑", lambda: move(item, -1)), ("↓", lambda: move(item, 1)), ("✕", lambda: remove(item))):
-            app._button(row, sign, command, width=34).pack(side="left", padx=(6, 0))
+        row.signs = Signs(row, {"↑": lambda: move(item, -1), "↓": lambda: move(item, 1), "✕": lambda: remove(item)})
+        row.signs.pack(side="left", padx=(6, 0))
         rows.append(item)
         return item
 
@@ -53,9 +95,7 @@ def ask(app, document, chosen=0):
             row.pack_forget()
             row.pack(anchor="w", pady=3)
             number.configure(text=str(k + 1))
-            buttons = [x for x in row.winfo_children() if isinstance(x, ctk.CTkButton)]
-            for button, usable in zip(buttons, (k > 0, k + 1 < len(rows), len(rows) > 1)):
-                button.configure(state="normal" if usable else "disabled")
+            row.signs.allow(k > 0, k + 1 < len(rows), len(rows) > 1)
         holder.configure(height=min(42 * len(rows), HIGH))
         holder._scrollbar.grid() if 42 * len(rows) > HIGH else holder._scrollbar.grid_remove()
 

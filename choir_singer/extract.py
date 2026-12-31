@@ -103,7 +103,6 @@ def pick(app, called, title, question, note, button, ticked, most=None):
     box.title(title)
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page, answer = ctk.CTkFrame(box, fg_color="transparent"), []
     page.pack(padx=26, pady=22)
     app._label(page, question, 14, True).pack(anchor="w")

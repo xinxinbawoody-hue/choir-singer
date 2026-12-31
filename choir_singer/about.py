@@ -89,7 +89,6 @@ def show(app):
     box.title(t("关于这个软件"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 200}+{app.winfo_rooty() + 90}")
     page = ctk.CTkFrame(box, fg_color="transparent")
     page.pack(padx=24, pady=20)
     card = ctk.CTkFrame(page, fg_color=CARD, corner_radius=10)

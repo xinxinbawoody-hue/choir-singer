@@ -251,7 +251,6 @@ def ask(app):
     box.title(t("练习视频"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page, answer, now = ctk.CTkFrame(box, fg_color="transparent"), [], [0]
     found = [None] + [x for x in pack.voices(app) if all(row.track for row in x[2])]
     page.pack(padx=26, pady=22)

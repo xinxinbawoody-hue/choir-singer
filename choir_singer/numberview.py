@@ -65,6 +65,7 @@ class Numbers:
     def __init__(self, parent, app):
         self.app, self.frame = app, ctk.CTkFrame(parent, fg_color="transparent")
         self.pages, self.path, self.starts = [], [], []
+        self.wide = 0                        # 画面上次多宽
         self.key = self.photo = self.shown = self.waiting = self.turning = None
         self.zoom, self.top, self.left, self.clicked, self.following = 1.0, 0.0, 0.0, False, True
         self.s = ctk.ScalingTracker.get_widget_scaling(parent)
@@ -75,7 +76,7 @@ class Numbers:
         self.bar = ctk.CTkScrollbar(self.frame, width=14, command=self._drag)
         self.bar.grid(row=0, column=1, sticky="ns", padx=(4, 6))
         self.across = ctk.CTkScrollbar(self.frame, orientation="horizontal", height=12, command=self._drag_across, button_color=EDGE, button_hover_color=SOFT)
-        c.bind("<Configure>", lambda e: self.app.view == "numbers" and self.draw())
+        c.bind("<Configure>", self._resized)
         self.arcs = Arcs(self)
         c.bind("<Button-1>", self._press)
         c.bind("<B1-Motion>", lambda e: self.arcs.grab and self.arcs.drag(e))
@@ -93,6 +94,14 @@ class Numbers:
         for key, step in {"<Left>": -1, "<Right>": 1}.items():
             c.bind(key, lambda e, step=step: self.turn(step) if self.sideways else self.scroll(0, 60 * step))
         on_recolor(c, self._recolor)
+
+    def _resized(self, event):
+        if self.app.view != "numbers":
+            return
+        first, self.wide = self.wide < 10, event.width
+        self.draw()
+        if first:
+            self.move_to(self.app.timeline.position, follow=True)
 
     # ---------- 大小和位置 ----------
     @property
@@ -328,6 +337,8 @@ class Numbers:
             return
         spot = self._mark()
         high = self.canvas.winfo_height()
+        if self.canvas.winfo_width() < 10:   # 刚换过来，窗口还没有摆好：摆好以后 _resized 再跟
+            return
         if spot and follow and self.following and not (spot[0] >= 0 and spot[1] <= high):
             self.top += spot[0] - .06 * high
             self.draw()
@@ -335,7 +346,7 @@ class Numbers:
             i, wide = playhead.place_at(self.path, self.starts, self.pages, self.app.score.end, self.app.timeline.position)[0], self.canvas.winfo_width()
             left, across = self._corner(i)[0], self.pages[0].width * self.k
             if across > wide:                # 纸比窗口宽：跟着竖线走
-                x = self.canvas.coords("playhead")[0]
+                x = self._box(playhead.place_at(self.path, self.starts, self.pages, self.app.score.end, self.app.timeline.position))[0]
                 if not .04 * wide <= x <= .92 * wide:
                     self.left += x - .15 * wide
                     self.draw()

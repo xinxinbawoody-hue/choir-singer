@@ -4,7 +4,7 @@ import unittest
 from choir_singer import solfege
 from choir_singer.document import Document, pitch_name
 from choir_singer.score import load_tree
-from choir_singer.signatures import transpose
+from choir_singer.signatures import set_key, signs, transpose
 
 
 class SolfegeTest(unittest.TestCase):
@@ -23,6 +23,17 @@ class SolfegeTest(unittest.TestCase):
         for steps in 3, 5, -4:
             doc.change(lambda d: transpose(d, steps), doc)
             self.assertEqual(solfege.of_score(doc.score(), doc), before)
+
+    def test_fewest_sharps_or_flats(self):
+        """移到升降号少的写法：D 大调降半音是五个降号的 D♭，不是七个升号；中间换过调的，每一段都这样。"""
+        doc = Document(load_tree("examples/evening-wind.musicxml"))
+        before = solfege.of_score(doc.score(), doc)
+        doc.change(lambda d: transpose(d, 7), doc)                           # 本来是 G 大调，先移到 D
+        name = next(n for n, (p, m) in doc.place.items() if m == 4)
+        doc.change(lambda d: set_key(d, name, -1), doc)
+        doc.change(lambda d: transpose(d, -1), doc)
+        self.assertEqual([x for _, x in signs(doc, "key")], [-5, 4])
+        self.assertEqual({k: v for k, v in solfege.of_score(doc.score(), doc).items() if doc.place[k][1] < 4}, {k: v for k, v in before.items() if doc.place[k][1] < 4})
 
     def test_names_follow_the_key(self):
         names = lambda fifths: " ".join(pitch_name(midi, fifths)[:-1] for midi in range(60, 72))

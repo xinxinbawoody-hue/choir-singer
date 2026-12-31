@@ -3,6 +3,7 @@
 排版进程先把一行谱从 SVG 变成 Drawing：线条和符号记成 Skia 的一份“画法”，文字单独记下来。画法和大小无关，
 所以放大缩小、翻页都是当场重画看得见的那一块，不用等图片，也不会模糊。
 """
+import math
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -35,6 +36,7 @@ class Drawing:
         """loose 是 (去掉能动的东西以后的 shapes, [Piece], 它们的变换, 每条五线谱的上下两条线)，改音符的时候才用。"""
         self.shapes, self.texts, self.ink, self.loose = shapes, texts, ink, loose
         self.ready = None                    # (字体, 画法)
+        self.tints = {}                      # texts 里的第几个 -> 别的颜色
 
     def __getstate__(self):
         return self.shapes, self.texts, self.ink, self.loose
@@ -42,10 +44,12 @@ class Drawing:
     def __setstate__(self, state):
         self.__init__(*state)
 
-    def altered(self, change):
-        """能动的东西换过以后的样子。change 收到 ([Piece], 每条五线谱的上下两条线)，返回新的 [Piece]。"""
+    def altered(self, change, tints={}):
+        """能动的东西换过以后的样子。change 收到 ([Piece], 每条五线谱的上下两条线)，返回新的 [Piece]。tints 是哪几个字换颜色。"""
         base, pieces, matrix, staves = self.loose
-        return Drawing(None, self.texts, self.ink, (base, change(pieces, staves), matrix, staves))
+        new = Drawing(None, self.texts, self.ink, (base, change(pieces, staves), matrix, staves))
+        new.tints = dict(tints)
+        return new
 
     def _draw_loose(self, canvas):
         base, pieces, matrix, _ = self.loose
@@ -97,8 +101,8 @@ class Drawing:
             else:
                 canvas.drawPicture(skia.Picture.MakeFromData(skia.Data(self.shapes)))
             paint = skia.Paint(AntiAlias=True, Color=skia.Color(*_rgb(self.ink)))
-            for x, y, anchor, pieces in self.texts:
-                _write(canvas, paint, x, y, anchor, pieces, fonts, screen)
+            for k, (x, y, anchor, pieces) in enumerate(self.texts):
+                _write(canvas, skia.Paint(AntiAlias=True, Color=skia.Color(*_rgb(self.tints[k]))) if k in self.tints else paint, x, y, anchor, pieces, fonts, screen)
             self.ready = fonts, recorder.finishRecordingAsPicture()
         return self.ready[1]
 
@@ -121,7 +125,7 @@ def paint(size, back, sheets, rows, fonts, over=None, room=None, veils=(), windo
         canvas.scale(scale, scale)
         canvas.drawPicture(drawing.picture(fonts))
         canvas.restore()
-    _strips(canvas, veils)                   # 合唱排练时，别的声部上面蒙一层半透明的纸色
+    _strips(canvas, veils)                   # 跟唱练习时，别的声部上面蒙一层半透明的纸色
     if over:
         canvas.translate(*over[1:3])
         canvas.scale(over[3], over[3])
@@ -132,6 +136,42 @@ def paint(size, back, sheets, rows, fonts, over=None, room=None, veils=(), windo
 def _image(pixels):
     """不用再抄一遍内存：PIL 的 RGB 本来就是四个字节一个点。"""
     return Image.frombuffer("RGB", pixels.shape[1::-1], pixels, "raw", "RGBX", 0, 1)
+
+
+def knob(across, line, color, inside):
+    """两头能拉的小圆点：直径、边的粗细、边和里面的颜色。"""
+    size = round(across) + 3
+    pixels = np.zeros((size, size, 4), np.uint8)
+    canvas, middle = skia.Surface(pixels, colorType=skia.kRGBA_8888_ColorType).getCanvas(), size / 2
+    for radius, look in (across / 2, color), (across / 2 - line, inside):
+        canvas.drawCircle(middle, middle, radius, skia.Paint(AntiAlias=True, Color=skia.Color(*_rgb(look))))
+    pixels[..., :3] = np.where(pixels[..., 3:] > 0, np.minimum(pixels[..., :3] * 255. / np.maximum(pixels[..., 3:], 1), 255), 0)      # 边上半透明的点，颜色还原
+    return Image.fromarray(pixels, "RGBA")
+
+
+def traced(lines, thick, color):
+    """几条折线，边是透明的：(图片, 左, 上)。"""
+    left, top = (math.floor(min(p[k] for line in lines for p in line) - thick - 1) for k in (0, 1))
+    right, bottom = (math.ceil(max(p[k] for line in lines for p in line) + thick + 1) for k in (0, 1))
+    pixels = np.zeros((bottom - top, right - left, 4), np.uint8)
+    canvas = skia.Surface(pixels, colorType=skia.kRGBA_8888_ColorType).getCanvas()
+    paint = skia.Paint(AntiAlias=True, Style=skia.Paint.kStroke_Style, StrokeWidth=thick, StrokeCap=skia.Paint.kRound_Cap, StrokeJoin=skia.Paint.kRound_Join)
+    for line in lines:
+        path = skia.Path()
+        path.addPoly([skia.Point(x - left, y - top) for x, y in line], False)
+        canvas.drawPath(path, paint)
+    pixels[..., :3] = _rgb(color)
+    return Image.fromarray(pixels, "RGBA"), left, top
+
+
+def tinged(picture, ink, paper, color):
+    """一小块图里的墨换成另一种颜色，纸和深浅都不变。"""
+    ink, paper, color = (np.array(_rgb(v), np.float32) for v in (ink, paper, color))
+    pixels = np.asarray(picture)[..., :3].astype(np.float32)
+    part = np.clip(((pixels - paper) @ (ink - paper)) / float((ink - paper) @ (ink - paper)), 0, 1)[..., None] ** .6      # 细线变了颜色会显得淡，加深一点
+    found = np.full((*pixels.shape[:2], 4), 255, np.uint8)
+    found[..., :3] = paper + (color - paper) * part
+    return _image(found)
 
 
 def save(picture, path):
@@ -202,7 +242,8 @@ def numbered(i, pages, fonts):
     """第 i 页的页数，写法和 save_pdf 的 heads 一样。"""
     from . import heading
     page = pages[i][0]
-    return [(*spot, fonts) for *spot, _ in heading.number(i, len(pages), page.width, page.height)]
+    edge = min((s.left for s in page.systems), default=heading.SIDE) if i else 0
+    return [(*spot, fonts) for *spot, _ in heading.number(i, page.width, min(edge / heading.SIDE, 1.5 * page.big), page.big)]
 
 
 def texts(heads):

@@ -23,7 +23,7 @@ from choir_singer.document import STEPS, VALUES, Document, EditError, midi_of, p
 from choir_singer.drawing import paint, read_path, read_row, save, save_pdf
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
-from choir_singer.marks import add_line, add_words, change_dynamic, delete_mark, marks, next_rehearsal, rehearsals, set_dynamic, set_rehearsal, set_strength, set_tempo, set_words, strength, stretch, tempos
+from choir_singer.marks import add_line, add_words, change_dynamic, delete_mark, marks, moment, step_from, next_rehearsal, rehearsals, set_dynamic, set_rehearsal, set_strength, set_tempo, set_words, strength, stretch, tempos
 from choir_singer.mixer import SR, Mixer, Track
 from choir_singer.paper import OWN, Paper
 from choir_singer.pieces import shift
@@ -660,7 +660,7 @@ class EngravingTest(unittest.TestCase):
         d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (Spacing().options, "#000000", "#FFFFFF", (None, None), Paper().units)
         self.addCleanup(engraver.close)
         first = engraver.ask(d.xml, look)
-        kind, _, pages = engraver.wait_for(first)
+        kind, _, pages, _ = engraver.wait_for(first)
         self.assertEqual(kind, "whole")
         self.assertEqual(set().union(*(p.spots for p in pages)), set(d.notes))
         self.assertEqual({(p.width, p.height) for p in pages}, {(1034, 1462)})        # 每一页都一样大
@@ -975,6 +975,27 @@ class MarksTest(unittest.TestCase):
             self.assertGreater(len(lines), 1)
         again = Document(ET.fromstring(d.text().split("\n", 2)[2]))
         self.assertEqual(marks(again, 0), marks(d, 0))
+
+    def test_pedal_lines_share_their_border(self):
+        """拖两条挨着的踏板中间那个地方，旁边的跟着走，不留空也不叠；整条被盖住的就没有了。写的先后和时间一样，排版才画得对。"""
+        from choir_singer.blank import KINDS, make
+        d = Document(make(next(x for x in KINDS.values() if len(x) == 5), bars=6))
+        d.change(lambda d: [d.write_note(d.measure(4, m).find("note").get("id"), "C", "whole", 0) for m in range(6)] and [], d)
+        name = lambda m: next(n.get("id") for n in d.measure(4, m).findall("note") if n.findtext("staff") == "1")
+        for m in range(4):
+            d.change(lambda d: add_line(d, [name(m)], "pedal"), d)
+        lines = lambda: [(m.start, m.end) for m in marks(d, 4) if m.kind == "pedal"]
+        pick = lambda k: [m for m in marks(d, 4) if m.kind == "pedal"][k]
+        d.change(stretch, d, pick(1), (1, Fraction(0)), (2, Fraction(1)))
+        self.assertEqual([(moment(d, 4, a), moment(d, 4, b)) for a, b in lines()], [((0, 0), (1, 0)), ((1, 0), (2, 1)), ((2, 1), (3, 0)), ((3, 0), (4, 0))])
+        d.change(stretch, d, pick(1), (0, Fraction(2)), pick(1).end)
+        self.assertEqual(lines()[0], ((0, 0), (0, 2)))
+        d.change(stretch, d, pick(1), pick(1).start, (3, Fraction(2)))
+        self.assertEqual([(a, moment(d, 4, b)) for a, b in lines()], [((0, 0), (0, 2)), ((0, 2), (3, 2)), ((3, 2), (4, 0))])
+        kinds = [x.get("type") for x in d.parts[4].iter("pedal")]
+        self.assertEqual(kinds, ["start", "stop"] * 3)
+        self.assertEqual([step_from(d, 4, (1, Fraction(0)), 1), step_from(d, 4, (1, Fraction(4)), -1), step_from(d, 4, (0, Fraction(0)), -1)], [(2, 0), (1, 0), None])
+        self.assertEqual(step_from(d, 4, (5, Fraction(0)), 1), (5, 4))       # 最后一个小节的结尾
 
     def test_strength_of_one_note(self):
         d, name = self.d, self.names[0]

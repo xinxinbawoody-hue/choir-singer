@@ -24,7 +24,7 @@ ALSO = {"复制成图片": "截图 剪贴板 screenshot image capture picture",
         "颤音": "trill", "琶音（和弦）": "arpeggio",
         "整首移调…": "transpose 升调 降调 变调", "人数怎么分…": "divisi", "抽出声部，做成分谱…": "extract part 分谱", "移高或移低…": "transpose 八度 octave",
         "音频": "wav mp3 flac 保存音频 混音 音轨", "MIDI（全部声部）": "DAW 编曲软件", "MusicXML": "打谱软件 finale sibelius dorico", "打印…": "print pdf 打印机", "五线谱图片": "png 图片 picture", "简谱图片": "png jianpu", "简谱 PDF": "jianpu", "练习网页": "html 浏览器 web 打分", "放大": "zoom", "缩小": "zoom", "自动配和声…": "satb harmonize 女高 女低 和声", "自动写钢琴伴奏…": "piano accompaniment 伴奏 编配", "粘贴歌词": "lyrics paste 复制 文字", "加一行钢琴缩谱": "reduction",
-        "反复、结尾和 D.C.…": "repeat volta coda segno 房子", "三连音": "tuplet triplet 连音", "合唱排练和跟唱打分…": "practice 练习 karaoke 录音 mic sing along score 音准",
+        "反复、结尾和 D.C.…": "repeat volta coda segno 房子", "三连音": "tuplet triplet 连音", "跟唱练习…": "practice 练习 karaoke 录音 mic sing along score 音准",
         "外观": "dark 深色 黑色 theme", "弱起和不完全小节…": "pickup anacrusis", "插入几个小节…": "insert bar measure", "在后面加一个小节": "add bar measure", "声部…": "part instrument staff 乐器"}
 
 
@@ -53,7 +53,7 @@ def everything(app):
         look(items, (title,))
     if app.score:
         for group, items in menus.exports(app):
-            for words, about, key, action in items:
+            for words, about, key, action, *_ in items:
                 found.append((f"{t('导出')} · {group}", words, key, action, _plain(other(words)) + _plain(other(group)) + _plain(other(about)) + _plain(other("导出"))))
         ready = app.view == "staff" and not app.blocked
         for words in PANEL:
