@@ -38,6 +38,9 @@ SUNG = {"live": "l ih v", "lives": "l ih v z", "wind": "w ih n d", "tear": "t ih
         "lullabye": "l ah l ax b ay", "balulalow": "b ax l uw l ax l ow", "lully": "l ah l iy", "lomond": "l ow m ax n d", "kum": "k uw m", "kumbaya": "k uw m b ay aa", "dontcha": "d ow n ch ax",
         "siyahamba": "s iy aa hh aa m b aa", "e'en": "iy n", "ta'en": "t ey n", "o'": "ax", "ye'll": "y iy l", "ye're": "y iy r", "ye've": "y iy v", "thou'rt": "dh aw r t", "thou'lt": "dh aw l t",
         "'twere": "t w er", "'twould": "t w uh d", "'twas": "t w ah z", "oohwee": "uw w iy"}
+# 词典里这些词开头的 e 写成了 iy，平常说话、唱歌都轻轻带过：pretend 是 prih-tend，不是 pree-tend
+LIGHT = tuple("""pretend pretens prepar preventi predictio release remind remission remit remov resolv restrain restrict retreat reveng revolv revil repos relation repress reproach
+    repuls reprieve rebuk relaps replenish resound begot beheld benight beseech betak betwixt""".split())
 # 没有意思、只是跟着哼的音节。连着写的时候（ooh-ooh、la-la-la）一个一个地读，不能拼成一个词
 VOCAL = {piece: sound.split() for pieces, sound in (
     ("ooh oo oooh ooo", "uw"), ("oh ohh o", "ow"), ("ah ahh aah a", "aa"), ("uh", "ah"), ("eh", "eh"), ("ey ay ayy", "ey"), ("ee", "iy"), ("eah", "ae"),
@@ -166,7 +169,7 @@ def to_sounds(notes, bank, latin="english"):
     sounds, unknown = [None] * len(notes), []
     notes, given = _given(notes)
     if latin == "english":
-        notes = _mended(notes)
+        notes = _mended(_lettered(notes))
     pinyin = iter(read(_sentences(notes)))
     said = iter(tones(_sentences(notes))) if any(n.spoken for n in notes) else None
     stutters = {}                            # 重复的音节属于哪个单词，比如 ri 属于 rise
@@ -244,6 +247,36 @@ def _mended(notes):
                 and not (key := _letters(n.lyric)) in words and not _derived(key) and _letters(before.lyric) + key in words):
             notes[i] = replace(n, joined=True)
         last = i
+    return notes
+
+
+def _lettered(notes):
+    """L 和 A 分在两个音上，是一个字母一个字母地读。单独的 A 和 I 平常是词，挨着别的大写字母、或者前面是 an 才是字母。"""
+    notes = list(notes)
+    sung = [i for i, n in enumerate(notes) if n.lyric]
+    bare = {i: re.sub(r"[^A-Za-z']", "", notes[i].lyric) for i in sung}
+    lower = any(re.search("[a-z]{2}", notes[i].lyric) for i in sung)
+
+    def spell(run):
+        for i in run:
+            letters = bare[i]
+            notes[i] = replace(notes[i], lyric="ay" if letters == "A" else letters if len(letters) == 1 else ".".join(letters) + ".", joined=False)
+    run = []
+    for i in sung + [None]:
+        word = i is not None and re.fullmatch(r"[^A-Za-z]*[A-Z]\.?[^A-Za-z]*", notes[i].lyric)
+        apart = run and i is not None and (notes[i].start - notes[i - 1].end > PAUSE or re.search("[,;:!?]", notes[run[-1]].lyric))
+        if run and (not word or apart):
+            if len(run) > 1 and any(bare[k] not in "AIO" for k in run):
+                spell(run)
+            run = []
+        if word:
+            run.append(i)
+    for before, i, after in zip([None] + sung, sung, sung[1:] + [None]):
+        near = [bare[k].lower() for k in (before, after) if k is not None]
+        if bare[i] == "A" and before is not None and bare[before].lower() == "an":
+            spell([i])                       # He got an A
+        elif bare[i] == "LA" and lower and "la" not in near and not notes[i].joined and not (after is not None and notes[after].joined):
+            spell([i])
     return notes
 
 
@@ -370,6 +403,8 @@ def _phonemes(word, count, bank, unknown, around):
     phonemes = near[0] if near else next((way for way in ways if beats(way) == count), ways[0]) if count > 1 else ways[0]
     if beats(phonemes) == count - 1 and key.endswith("ed") and phonemes[-1] in ("t", "d", "dx"):
         phonemes = phonemes[:-1] + ["ih", "d"]                   # bless-ed 这样分成两个音的，最后的 ed 要唱出来
+    if _letters(word).startswith(LIGHT) and (first := next((i for i, p in enumerate(phonemes) if p in OPEN), None)) is not None and phonemes[first] == "iy":
+        phonemes = [*phonemes[:first], "ih", *phonemes[first + 1:]]
     if key == "the" and _opening(around[1]) in OPEN:
         phonemes = ["dh", "iy"]                                  # the end：元音前面的 the
     return phonemes

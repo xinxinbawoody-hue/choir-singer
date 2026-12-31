@@ -596,6 +596,9 @@ ENGLISH = {
     "跳转": "Jumps",
     "跳回去以后，唱到 Fine 就结束，唱到 To Coda 就跳到 Coda":
         "After jumping back, it ends at Fine, or goes on at Coda from To Coda",
+    "改读音…": "Change pronunciation…", "改读音": "Change pronunciation", "按字母读": "Spell it out", "唱成：{sound}": "Sung as: {sound}",
+    "汉字写拼音，例如 de": "Type pinyin, such as de", "写一个读音一样的词，例如 red。空着就是自动": "Type a word that sounds the same, such as red. Leave it empty for automatic",
+    "先点选一个有歌词的音": "First select a note with a lyric",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
@@ -1015,8 +1018,8 @@ ENGLISH = {
     "和窗口一样宽": "Fit to window width",
     "字后面的延长线：在字的末尾加上下划线 _ 就有，删掉 _ 就没有；也可以直接点那条线，按 Delete。":
         "Extender line after a word: type _ at the end of the word to add it, remove the _ to take it away. Or click the line and press Delete.",
-    "唱错了读音，就在歌词后面写等号和读音：汉字写拼音，例如 地=de；英文写一个读音一样的词，例如 read=red。谱子上不会显示等号后面的部分。":
-        "If a word is sung with the wrong sound, add an equals sign and the right one: a word that sounds the same, as in read=red, "
+    "唱错了读音，在那个音上点右键，选“改读音…”；也可以直接在歌词后面写等号和读音：汉字写拼音，例如 地=de；英文写一个读音一样的词，例如 read=red。谱子上不会显示等号后面的部分。":
+        "If a word is sung with the wrong sound, right-click its note and choose Change pronunciation…, or add an equals sign and the right one: a word that sounds the same, as in read=red, "
         "or pinyin for a Chinese character, as in 地=de. The score does not show the part after the equals sign.",
     "拖两头的圆点改长短，按 Delete 去掉": "Drag the dots at both ends to change the length, press Delete to remove",
     "歌词延长线（加上或去掉）": "Lyric extender (add or remove)",

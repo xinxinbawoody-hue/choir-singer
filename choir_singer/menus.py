@@ -47,7 +47,7 @@ HELP = (
         "找一句歌词：按 Ctrl+F。一个词分成几个音唱也找得到，字数一样的话可以把每一处都换掉。",
         "字后面的延长线：在字的末尾加上下划线 _ 就有，删掉 _ 就没有；也可以直接点那条线，按 Delete。",
         "想知道一个字怎么读：“视图 → 歌词下面写怎么读”，汉字下面写拼音，英文和拉丁文写国际音标，导出的 PDF 里也有。",
-        "唱错了读音，就在歌词后面写等号和读音：汉字写拼音，例如 地=de；英文写一个读音一样的词，例如 read=red。谱子上不会显示等号后面的部分。")),
+        "唱错了读音，在那个音上点右键，选“改读音…”；也可以直接在歌词后面写等号和读音：汉字写拼音，例如 地=de；英文写一个读音一样的词，例如 read=red。谱子上不会显示等号后面的部分。")),
     ("力度、渐强渐弱和踏板", (
         "选中音，点“记号”，再选 p、f、渐强渐弱或者踏板线。要画在一段音下面，先点第一个音，按住 Shift 点最后一个音。",
         "点谱上的 p、f 会变成蓝色，旁边的小窗口里可以换成别的；小窗口能拖开，点 ✕ 关掉。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。",
@@ -163,7 +163,7 @@ def _contents(app):
                 (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words), None,
                 (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), (t("去掉所有和弦"), "", staff.clear_chords)])),
             (t("歌词"), only(editing, [
-                (t("写歌词"), "Ctrl+L", staff.write_words), (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),
+                (t("写歌词"), "Ctrl+L", staff.write_words), (t("改读音…"), "", staff.edit_sound), (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),
                 (tick(settings.get("syllables") is not False, t("粘贴英文歌词时自动分音节")), "", staff.toggle_syllables),
                 (t("写上 ooh、ah、mm…（伴唱）"), "", staff.hum), (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), None,
                 (tick(guess.on, t("没写歌词的音自动猜（doo，或者借别的声部的词）")), "", app.toggle_guess),
@@ -252,7 +252,7 @@ def beside(app):
             (t("在后面加一个小节"), "", staff.add_measure), (t("插入几个小节…"), "", staff.insert_measures), (t("删掉这个小节"), "", staff.delete_measure),
             (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break), None]) + playing
     return clip + usable([
-        (t("写歌词"), "Ctrl+L", staff.write_words), (t("力度记号、踏板线、断音、装饰音…"), "", staff.show_marks), (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words),
+        (t("写歌词"), "Ctrl+L", staff.write_words), (t("改读音…"), "", staff.edit_sound), (t("力度记号、踏板线、断音、装饰音…"), "", staff.show_marks), (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words),
         (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), None,
         (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie), (t("符尾连起来或断开"), "", staff.join_beams), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
         (t("移高或移低一个音程…"), "", staff.transpose), (t("换一种写法（♯ 和 ♭）"), "J", staff.respell), None]) + playing

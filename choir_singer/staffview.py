@@ -15,7 +15,7 @@ import numpy as np
 import resvg_py
 from PIL import Image
 
-from . import chords, clefs, explode, fonts, ghost, glides, guess, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, showing, repeats, scaled, settings, singalong, snippet, solfege, syllab, wordsheet
+from . import chords, clefs, explode, fonts, ghost, glides, guess, heading, hints, humming, layers, measures, menus, pedal, pickup, playhead, rehearse, sayas, showing, repeats, scaled, settings, singalong, snippet, solfege, syllab, wordsheet
 from .bow import Bow
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
@@ -1954,6 +1954,22 @@ class StaffView:
             self.typing = False
             if self._edit([name], action, sound=False, quick=False):
                 self.app.tell(words)
+        self.canvas.focus_set()
+
+    def edit_sound(self):
+        """改选中的音上那个字的读音。"""
+        self.close_entry()
+        self.app._settle()
+        document, name = self.app.document, self._first()
+        name = document.sung_at(name) if name and document.notes[name].find("pitch") is not None and document.notes[name].find("grace") is None else None
+        line = next((line for line in self.app.score.lines if not line.piano and any(n.ref == name for n in line.notes)), None)
+        if not name or not line:
+            self.app.tell(t("先点选一个有歌词的音"))
+            return
+        (written, joined) = document.lyric(name)
+        new = sayas.ask(self.app, line, name, written)
+        if new is not None and new != written:
+            self._edit([name], lambda d: d.set_lyric(name, new, joined), sound=False)
         self.canvas.focus_set()
 
     def edit_words(self, mark=None):
