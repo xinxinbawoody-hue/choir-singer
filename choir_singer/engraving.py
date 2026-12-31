@@ -550,6 +550,10 @@ def read_svg(text, moved={}, size=1):
                     page.spots[name] = (*spot, row)
                     if any(code in use.get(LINK, use.get("href", "")) for use in head.iter(SVG + "use") for code in ("E0A2", "E0A3")):
                         page.hollow.add(name)
+            elif kind == ["multiRest"] and name:
+                bars = [(float(x.get("x")), float(x.get("y")), float(x.get("width")), float(x.get("height"))) for x in g.findall(SVG + "rect")]
+                if bars:
+                    page.spots[name] = (*at((min(b[0] for b in bars) + max(b[0] + b[2] for b in bars)) / 2, bars[0][1] + bars[0][3] / 2), row)
             if kind in (["tie"], ["slur"]):
                 key = kind[0], (g.get("data-startid") or "")[1:], (g.get("data-endid") or "")[1:]
                 for which in ("last",) if "spanning" in g.get("class") else ("whole", "first"):
@@ -716,6 +720,31 @@ def _wide_boxes(svg):
     return re.sub(r'<g [^>]*class="reh".*?</g>', widen, svg, flags=re.S)
 
 
+def _long(text):
+    """一处字大概有多长：汉字一个字宽，别的六成。"""
+    return sum(int(size) * (len(WIDE.findall(said)) + .58 * (len(said) - len(WIDE.findall(said)))) if int(size) < 700 else .5 * int(size)
+               for size, said in re.findall(r'font-size="(\d+)px">([^<]*)', text))
+
+
+def _over_tempo(svg):
+    """排练记号的方框压在前面的速度记号上：Verovio 以为汉字没有多宽，两个就排在一样高的地方了。往上挪到它上面。"""
+    rows = re.split(r'(?=<g [^>]*class="system")', svg)
+    for r, row in enumerate(rows):
+        speeds = [(int(x), int(y), int(x) + _long(rest)) for x, y, rest in re.findall(r'<g [^>]*class="tempo"[^>]*>\s*<text x="(-?\d+)" y="(-?\d+)"(.*?)</text>', row, flags=re.S)]
+
+        def up(found):
+            box = re.search(r'<rect [^>]*?x="(-?\d+)" y="(-?\d+)" height="(\d+)" width="(\d+)', found[0])
+            if not box:
+                return found[0]
+            x, y, high, wide = map(int, box.groups())
+            under = [b - 330 for a, b, c in speeds if a < x + wide and c + 40 > x and b - 330 < y + high and b + 90 > y]
+            by = y + high + 50 - min(under) if under else 0
+            return re.sub(r'(<(?:rect|text)\b[^>]*? y=")(-?\d+)', lambda m: f"{m[1]}{int(m[2]) - by}", found[0]) if 0 < by < y else found[0]
+        if speeds:
+            rows[r] = re.sub(r'<g [^>]*class="reh".*?</g>', up, row, flags=re.S)
+    return "".join(rows)
+
+
 def _plain_signs(found):
     """和弦里的升降号用普通的字来写：Verovio 用的那几个，乐谱字体里没有。"""
     for sign, code in {"♭": 0xEA64, "♮": 0xEA65, "♯": 0xEA66}.items():
@@ -797,7 +826,7 @@ class Sheet:
         svg = curves.shape(svg, lines)
         # 短得只剩一个点的歌词延长线，不如不画
         svg = re.sub(r'<rect x="\d+" y="\d+" height="22" width="(\d\d?|1[0-4]\d)" />', "", svg)
-        svg = _wide_boxes(_part_pedals(svg))
+        svg = _over_tempo(_wide_boxes(_part_pedals(svg)))
         svg = re.sub(r'(<g [^>]*class="harm".*?</g>)', _plain_signs, svg, flags=re.S)
         chinese, english = look[3]
         if english:
@@ -896,6 +925,7 @@ def _work(asked, done):
     given = lambda file: base64.b64encode(Path(file).read_bytes()).decode()          # 音符和文字都用 MuseScore 的字体
     music = tools.registerMusicFontBase64(given(OWN / "Leland.otf"), (OWN / "leland_metadata.json").read_text("utf-8")) or "Leipzig"
     plain = [tools.registerTextFontBase64(given(edwin(bold, italic))) for bold in (False, True) for italic in (False, True)][0] or "Tinos"
+    resting = []                             # 合成一条的休止，每条第一个休止符的编号
     whole_lines, loaded = [{}, ({}, {})], [None]          # 整份谱子的歌词和弧线挪了多少，画每一页的时候要用；Verovio 里现在是哪一份、照什么排的
     layouts = {}                             # 第几次排的 -> ([Page], {(页, 行): (Sheet, 里面第几行, 往下移多少)})
 
@@ -982,11 +1012,13 @@ def _work(asked, done):
         if loaded[0] != (id(xml), look):     # 挑大小的时候最后试的就是它，不用再来一遍
             load_whole(xml, look, big)
         loaded[0] = None
-        pages, sheets = [], {}
+        pages, sheets, long = [], {}, iter(resting)
         for i in range(tools.getPageCount()):
             if stop():
                 return None
             svg = re.sub(r'<g [^>]*class="pgHead.*?</g>', "", tools.renderToSVG(i + 1), count=1, flags=re.S)
+            if resting:                      # 合成一条的休止，Verovio 随便给了一个编号
+                svg = re.sub(r'id="[^"]*" class="multiRest"', lambda m: f'id="{next(long, "")}" class="multiRest"', svg)
             sheet = Sheet(svg, look, *whole_lines)
             sheet.page.big = big
             pages.append(sheet.page)
@@ -1009,8 +1041,7 @@ def _work(asked, done):
         if options.get("hidden"):
             _wrapped(root)
             _first_line(root)
-        if options.get("joined"):
-            longrests.join(root)
+        resting[:] = longrests.join(root) if options.get("joined") else []
         load(_make_room(root, count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below,
              condenseFirstPage=True, condense="auto" if options.get("hidden") else "none")
         whole_lines[:], loaded[0] = (moved, lines), (id(xml), look)

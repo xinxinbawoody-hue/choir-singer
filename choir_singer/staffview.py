@@ -3286,7 +3286,7 @@ class StaffView:
     def _trace(self):
         """每个时刻光标应该在哪里。"""
         self.mine = rehearse.parts(self.app)
-        self.path = playhead.trace(self.pages, self.app.score.times)
+        self.path = playhead.trace(self.pages, self.app.score.times, silent=self.app.document.silent())
         self.starts = [p[0] for p in self.path]
 
     def _place_at(self, seconds):

@@ -1993,7 +1993,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 if how:
                     mixer.balance(how)
                 block = (lambda at: mixer.part(how, at, SR)) if how else (lambda at: mixer.block(at, SR))
-                film = video.Film(pages, heads(pages), score.times, score.end, faces, pack.marked(pages, document, own) if part else ())
+                film = video.Film(pages, heads(pages), score.times, score.end, faces, pack.marked(pages, document, own) if part else (), silent=document.silent())
                 give_way()
                 video.make(path, film, block, mixer.length, progress("正在做视频……"), stop.is_set)
                 return "saved", path
@@ -2033,11 +2033,12 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         also = {self._part_of(row): self._parts_of(row) for row in self.rows}
         shares, together = self._shares, {x for row in self.rows for x in row.line.also} | {row.line.part[0] for row in self.rows if row.line.named}
         together = {p for p, x in enumerate(document.parts) if x.get("id") in together}
+        silent = document.silent()
 
         def ask():
             name = wanted[len(views)]
             size = webpage.SHEET if name == "all" else webpage.OWN
-            self.staff.print_out(finish, units=paper.Paper("", width=size[0], height=size[1]).units, only=None if name == "all" else also[name],
+            self.staff.print_out(finish, units=paper.Paper("", width=size[0], height=size[1]).units, only=None if name == "all" else also[name], joined=name != "all",
                                  hidden=shares if name == "all" else len(also[name]) > 1)
 
         def finish(pages):
@@ -2055,7 +2056,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 mixer.measure()
                 table = [p for p in range(len(document.parts)) for _ in range(document.staves(p))]
                 webpage.write(path, title, views, table, score, faces, found, also, {name for name, (p, *_) in document.place.items() if p in together}, mixer.length, mixer.master, lambda fraction: self.messages.put(
-                    ("progress", (song, fraction, t("正在做练习网页……")))), stop.is_set, first)
+                    ("progress", (song, fraction, t("正在做练习网页……")))), stop.is_set, first, silent)
                 return "saved", path
             self._work(work)
         mixer = self._exporting(t("正在做练习网页……"))

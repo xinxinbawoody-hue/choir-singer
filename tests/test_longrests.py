@@ -38,5 +38,32 @@ class LongRestsTest(unittest.TestCase):
         self.assertEqual((bars(two, False), bars(two, True)), (12, 12))
 
 
+class CursorTest(unittest.TestCase):
+    """光标走过整小节休止的地方，还有排练记号不压着速度。"""
+
+    def test_silent_bars_begin_at_the_bar(self):
+        from choir_singer.engraving import Page, System
+        from choir_singer.playhead import trace
+        page = Page(100, 100)
+        system = System(0, 10, 0, 100)
+        system.measures = [(0, 60), (60, 100)]
+        page.systems, page.spots = [system], {"rest": (40, 5, 0), "note": (22, 5, 0), "alone": (80, 5, 0)}
+        times = {"rest": [0], "note": [0], "alone": [2]}
+        path = trace([page], times, silent={"rest", "alone"})
+        self.assertEqual(path[0], (0, 0, 0, 22))         # 有音的听音的
+        self.assertTrue(60 < path[1][3] < 64)
+        self.assertEqual(trace([page], times)[1][3], 80)
+
+    def test_rehearsal_mark_clears_a_long_tempo(self):
+        from choir_singer.engraving import _over_tempo
+        tempo = '<g id="t" class="tempo"><text x="100" y="2000" font-size="0px"><tspan font-size="400px">如歌地慢慢唱</tspan></text></g>'
+        mark = '<g id="r" class="reh"><rect stroke-width="20" x="{x}" y="1800" height="500" width="470" /><text x="1" y="2170">A</text></g>'
+        row = '<g id="s" class="system">' + tempo + mark
+        moved = _over_tempo(row.format(x=1500))
+        self.assertIn('y="1120" height="500"', moved)
+        self.assertIn('y="1490">A', moved)
+        self.assertEqual(_over_tempo(row.format(x=4000)), row.format(x=4000))
+
+
 if __name__ == "__main__":
     unittest.main()

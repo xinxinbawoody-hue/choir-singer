@@ -39,17 +39,19 @@ def runs(part):
 
 
 def join(root):
-    """只有一个声部、一行谱的时候才合。"""
+    """只有一个声部、一行谱的时候才合。返回每一条里第一个休止符的编号。"""
     parts = root.findall("part")
     if len(parts) != 1 or any(int(x.text) > 1 for x in parts[0].iter("staves")):
-        return root
-    measures = parts[0].findall("measure")
+        return []
+    measures, names = parts[0].findall("measure"), []
     for begin, count in runs(parts[0]):
         # 另外写一份 attributes：和谱号写在一起，Verovio 会在后面再画一次谱号
         attributes = ET.Element("attributes")
         ET.SubElement(ET.SubElement(attributes, "measure-style"), "multiple-rest").text = str(count)
-        measures[begin].insert(next(i for i, x in enumerate(measures[begin]) if x.tag == "note"), attributes)
+        at = next(i for i, x in enumerate(measures[begin]) if x.tag == "note")
+        names.append(measures[begin][at].get("id") or "")
+        measures[begin].insert(at, attributes)
         for line in measures[begin + count - 1].findall("barline"):          # 合起来以后只看得见第一小节
             measures[begin + count - 1].remove(line)
             measures[begin].append(line)
-    return root
+    return names
