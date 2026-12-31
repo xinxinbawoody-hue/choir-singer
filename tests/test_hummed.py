@@ -29,6 +29,14 @@ class HummedTest(unittest.TestCase):
             self.assertEqual("|".join(" ".join(s.before + s.body) if s else "" for s in sounds), wanted, word)
             self.assertEqual(unknown, [], word)
 
+    def test_letters_on_their_own_notes(self):
+        """L 和 A 分在两个音上，按字母读；平常的 A、I 和 la-la 不受影响。"""
+        for words, wanted in (("in L A now", "ih n|eh l|ey|n aw"), ("L -A", "eh l|ey"), ("U S A", "y uw|eh s|ey"), ("A B C", "ey|b iy|s iy"), ("an A", "ae n|ey"), ("in LA now", "ih n|eh l ey|n aw"),
+                              ("A love", "ax|l ah v"), ("I A", "ay|ax"), ("I LOVE A GIRL", "ay|l ah v|ax|g er l"), ("LA LA", "l aa|l aa"), ("plan B, A new", "p l ae n|b iy|ax|n uw"),
+                              ("A=ay love", "ey|l ah v"), ("pre -tend", "p r ih|t eh n d"), ("pree -tend", "p r iy|t eh n d"), ("re -build", "r iy|b ih l d")):
+            notes = [Note(k, k + 1, 60, piece.lstrip("-"), joined=piece[0] == "-") for k, piece in enumerate(words.split())]
+            self.assertEqual("|".join(" ".join(s.before + s.body) for s in to_sounds(notes, Voice())[0]), wanted, words)
+
 
 if __name__ == "__main__":
     unittest.main()

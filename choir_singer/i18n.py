@@ -104,7 +104,6 @@ ENGLISH = {
     "最底下的说明文字": "Hint line at the very bottom",
     "打开或收起最下面的演唱和播放那几行": "Show or hide the bottom rows for singing and playing",
     "现在点一个音，文字就写在它上面。不写了按 Esc": "Now click a note; the text is written above it. Press Esc to cancel",
-    "文字，写在选中的音上面，例如 dolce、More intense": "Text above the selected note, such as dolce or More intense",
     "写文字（表情、速度）…": "Add text (expression, tempo)…",
     "谱子上的文字": "Text on the score",
     "例如 dolce、More intense、渐弱。写 rit.、accel.、a tempo、cresc.、dim.、Swing、Solo、Tutti 或者 Andante 这样的速度，唱的时候会照着做；别的字只显示在谱子上。":
@@ -183,7 +182,6 @@ ENGLISH = {
     "自动的": "Automatic",
     "踏板用自动的，不用谱上写的": "Use automatic pedal instead of the score's",
     "加踏板线": "Add pedal line",
-    "钢琴踏板。先选中一段音再点“加踏板线”；点谱上的踏板线，拖两头改长短，按 Delete 删掉": "Piano pedal. Select notes, then click Add pedal line. Click a pedal line in the score to drag its ends, or press Delete to remove it",
     "钢琴像真人那样弹，有起伏；谱子没有改": "The piano is played more like a person, with some rise and fall. The score is unchanged",
     "钢琴照着谱子弹，不另外加起伏": "The piano follows the score exactly, with nothing added",
     "重做": "Redo",
@@ -244,7 +242,6 @@ ENGLISH = {
     "声部（改名、加、删、换顺序）…": "Parts (rename, add, remove, reorder)…",
     "要移一个音程，用“音符 → 移高或移低一个音程”。按 J 换写法，例如 C♯ 变成 D♭，音高不变。按 R 把选中的一段在后面再写一遍，选着整个小节也行。": "To move notes by an interval, use “Notes → Move by an interval”. J respells a note, for example C♯ as D♭, at the same pitch. R writes the selection once more right after it; this works for whole bars too.",
     "五连音、六连音这些：点“记号”，在“连音”那一行选平分成几个。": "For quintuplets, sextuplets and so on, click “Marks” and pick the number in the “Tuplets” row.",
-    "连音：把选中的音平分成几个。附点音符能分成 2、4、5、7 个，别的能分成 3、5、6、7 个": "Tuplets: divide the selected note. Dotted notes divide into 2, 4, 5 or 7, others into 3, 5, 6 or 7",
     "附点音符能分成二、四、五、七连音，没有附点的音能分成三、五、六、七连音": "Dotted notes divide into 2, 4, 5 or 7; notes without a dot divide into 3, 5, 6 or 7",
     "这个音太短，不能再分了": "This note is too short to divide",
     "在后面再写一遍": "Repeat right after", "移高或移低一个音程…": "Move by an interval…", "换一种写法（♯ 和 ♭）": "Respell (♯ and ♭)",
@@ -323,7 +320,7 @@ ENGLISH = {
     "同一个小窗口里可以放慢（音高不变）、循环选中的几小节、播放以前给起音（从低到高，选了自己的声部就只给自己的）、打节拍、横着翻页。这些都不改谱子，也不进导出的音频。":
         "The same window slows playback down without changing the pitch, loops the selected bars, gives the starting notes (low to high, or only yours once you chose a part), turns on the metronome and lays the pages side by side. None of this changes the score or the exported audio.",
     "比上面的{name}还高（{own} 和 {other}），两个声部交叉了": "higher than the {name} above it ({own} against {other}): the parts cross",
-    "导出练习包（每个声部的 MP3 和 PDF）…": "Export practice pack (MP3 and PDF for every part)…", "练习包": "Practice pack", "总混音 MP3": "Full mix MP3", "总混音": "Full_mix",
+    "导出练习包（每个声部的 MP3 和 PDF）…": "Export practice pack (MP3 and PDF for every part)…", "练习包": "Practice pack", "总混音 MP3": "Full mix MP3", "完整的总谱 PDF（所有声部都清楚，可以直接打印）": "Full score PDF (all parts clear, ready to print)", "总谱": "Full_score", "总混音": "Full_mix",
     "每个声部一个 MP3（自己的声部响，别的轻）和一个 PDF（自己的声部突出，别的变淡），放在同一个文件夹里，可以直接发给大家。":
         "An MP3 for every part (that part loud, the others soft) and a PDF (that part stands out, the others faded), all in one folder, ready to send to the choir.",
     "还没唱好的声部只有 PDF，没有 MP3：{names}。想要 MP3，先点“开始演唱”。": "Parts that have not been sung yet get a PDF but no MP3: {names}. Click Sing first if you want the MP3s.",
@@ -397,8 +394,6 @@ ENGLISH = {
     "和弦有 {most} 个音，可是只有 {count} 行人声可以放": "The chords have {most} notes, but there are only {count} vocal staves for them",
     "高八度 8va": "Octave up 8va",
     "低八度 8vb": "Octave down 8vb",
-    "八度记号：声音不变，谱子上写低（或写高）一个八度，不用加那么多线。点它可以拖长短，按 Delete 删掉":
-        "Octave lines: the sound stays, the notes are written an octave lower (or higher) with fewer ledger lines. Click the line to change its length, or press Delete",
     "用 MIDI 键盘写音": "Enter notes with a MIDI keyboard",
     "不再听 MIDI 键盘": "MIDI keyboard off",
     "这台电脑上用不了 MIDI 键盘": "MIDI keyboards cannot be used on this computer",
@@ -499,8 +494,6 @@ ENGLISH = {
     "不再写提醒升降号": "Courtesy accidentals are hidden",
     "一个人唱 Solo": "One singer: Solo",
     "大家一起唱 Tutti": "Everybody: Tutti",
-    "几个人唱，从选中的第一个音开始；选中一段再点 Solo，后面会接着写 Tutti。再点一次就去掉":
-        "How many sing, from the first selected note. With several notes selected, Solo also writes Tutti after them. Click again to remove it",
     "打印…": "Print…",
     "正在准备打印……": "Getting ready to print…",
     "谱子已经在看 PDF 的软件里打开了，一共 {count} 页，在那里按 {keys} 打印": "The score is open in your PDF viewer, {count} pages. Press {keys} there to print",
@@ -561,13 +554,14 @@ ENGLISH = {
     "每个声部的 MP3 和 PDF": "MP3s and PDFs of each part",
     "MP3 或 WAV": "MP3 or WAV",
     "要先演唱": "Sing it first",
-    "给 MuseScore": "For MuseScore",
+    "MuseScore、Sibelius、Dorico 等都能打开": "Opens in MuseScore, Sibelius, Dorico…",
+    "选中了弧线：拖线挪位置，拖中间的圆点改弧度，双击放回原位": "Curve selected: drag it to move, drag the middle dot to bend it, double-click puts it back",
     "选中了连线：拖线挪位置，拖中间的圆点改弧度，X 翻到另一边，双击放回原位，Delete 去掉":
         "Curve selected: drag it to move, drag the middle dot to bend it, X flips it, double-click puts it back, Delete removes it",
     "翻到另一边": "Flip to the other side", "放回自动的位置": "Back to the automatic position", "双击": "Double-click", "删除这条线": "Delete this curve",
-    "收起空着的谱表": "Hide empty staves", "所有谱表都画出来了": "All staves are shown", "把“{name}”从谱子上收起来": "Hide “{name}” from the score",
-    "每一行里整条都空着的谱表收起来了，第一行还是全的。要往空的谱表里写音，再点一次“视图 → 收起空着的谱表”":
-        "Staves that are empty for a whole line are hidden; the first line still shows them all. To write in an empty staff, choose View → Hide empty staves again",
+    "收起空着的谱表": "Hide empty staves", "所有谱表都画出来了": "All staves are shown", "整首都收起“{name}”": "Hide “{name}” in the whole score", "只收起空着的谱表": "Hide only the empty staves",
+    "每一行里整条都空着的谱表收起来了，第一行还会列出各个声部。要往空的谱表里写音，再点一次“视图 → 收起空着的谱表”":
+        "Staves that are empty for a whole line are hidden; the first line still lists the voices. To write in an empty staff, choose View → Hide empty staves again",
     "没写歌词的音自动猜（doo，或者借别的声部的词）": "Guess words for notes without lyrics (doo, or another part's words)", "把猜的歌词写进谱子": "Write the guessed words into the score",
     "没有猜的歌词：每个要唱的音都写着歌词": "Nothing is guessed: every sung note has its words", "写进谱子了：{count} 个字。不想要就撤回": "Written into the score: {count} words. Undo to take them back",
     "猜了 {count} 个音的歌词，斜着的小字就是。谱子本身没有改": "Guessed the words of {count} notes, shown small and slanted. The score itself is unchanged",
@@ -577,8 +571,35 @@ ENGLISH = {
         "{count} notes have no lyrics, so their words are guessed: carrying on with doo, or borrowed from a part with the same rhythm. They are small and slanted on the score. What you write replaces them; to turn them all off, use Lyrics → Guess words for notes without lyrics",
     "没写歌词的音，软件会猜：别的声部在唱 doo 就跟着唱 doo，节奏一样的声部写着词就借过来。猜的字是斜的小字，只是唱，不改谱子。写上歌词就用你写的；全部不要，点“歌词 → 没写歌词的音自动猜”；想留下来改，点“把猜的歌词写进谱子”。": "Notes without lyrics are guessed: they join in when another part sings doo, and borrow the words of a part with the same rhythm. Guessed words are small and slanted; they are only sung, the score is unchanged. Write your own to replace them, switch them off with Lyrics → Guess words for notes without lyrics, or keep them with Write the guessed words into the score.",
     "连音线和延音线也能用鼠标挪：点一下线，拖中间整条动，拖两头的点只动一头，拖弧顶的点改弯度。按 X 翻到另一边，双击放回自动的位置，按 Delete 删掉。": "Slurs and ties can be moved with the mouse: click one, then drag it whole, drag an end, or drag the dot on top to bend it. X flips it to the other side, a double-click puts it back, Delete removes it.",
-    "SA、TB 另外写在一行的谱子，每一行里整条都空着的谱表会自己收起来，“视图 → 收起空着的谱表”可以开关。要自己收起一个声部，在它的音上点右键；要再打开，点“视图 → 只看几个声部”。": "In scores that also have SA or TB staves, staves that are empty for a whole line are hidden; View → Hide empty staves switches this. To hide a part yourself, right-click one of its notes; View → Show only some parts brings it back.",
+    "SA、TB 另外写在一行的谱子，每一行里整条都空着的谱表会自己收起来，“视图 → 收起空着的谱表”可以开关。要整首都收起一个声部，在它的音上点右键；要再打开，点“视图 → 只看几个声部”。": "In scores that also have SA or TB staves, staves that are empty for a whole line are hidden; View → Hide empty staves switches this. To hide a part in the whole score, right-click one of its notes; View → Show only some parts brings it back.",
     "关闭": "Close",
+    "先选中一段音再点。点谱上的踏板线，拖两头改长短，按 Delete 删掉":
+        "Select notes first. Click a pedal line in the score to drag its ends, or press Delete to remove it",
+    "声音不变，谱子上写低（或写高）一个八度，不用加那么多线。点它可以拖长短，按 Delete 删掉":
+        "The sound stays, the notes are written an octave lower (or higher) with fewer ledger lines. Click the line to change its length, or press Delete",
+    "从选中的第一个音开始；选中一段再点 Solo，后面会接着写 Tutti。再点一次就去掉":
+        "From the first selected note. With several notes selected, Solo also writes Tutti after them. Click again to remove it",
+    "更多强弱": "More dynamics",
+    "写在选中的第一个音那里": "At the first selected note",
+    "唱法和连音": "Articulation and slurs",
+    "加在选中的音上；已经有了就去掉": "For the selected notes; click again to remove",
+    "几连音": "Tuplets",
+    "把选中的音平分成几个。附点音符能分成 2、4、5、7 个，别的能分成 3、5、6、7 个":
+        "Divide the selected note. Dotted notes divide into 2, 4, 5 or 7, others into 3, 5, 6 or 7",
+    "装饰音": "Ornaments",
+    "倚音加在选中的音前面，点它可以改音高，按 Delete 删掉":
+        "Grace notes go before the selected note; click one to change its pitch, Delete removes it",
+    "踏板和八度": "Pedal and octave",
+    "速度和摇摆": "Tempo and swing",
+    "从选中的第一个音开始；再点一次就去掉": "From the first selected note; click again to remove",
+    "文字、排练和独唱": "Text, rehearsal and solo",
+    "写在选中的音上面，例如 dolce、More intense": "Above the selected note, such as dolce or More intense",
+    "跳转": "Jumps",
+    "跳回去以后，唱到 Fine 就结束，唱到 To Coda 就跳到 Coda":
+        "After jumping back, it ends at Fine, or goes on at Coda from To Coda",
+    "改读音…": "Change pronunciation…", "改读音": "Change pronunciation", "按字母读": "Spell it out", "唱成：{sound}": "Sung as: {sound}",
+    "汉字写拼音，例如 de": "Type pinyin, such as de", "写一个读音一样的词，例如 red。空着就是自动": "Type a word that sounds the same, such as red. Leave it empty for automatic",
+    "先点选一个有歌词的音": "First select a note with a lyric",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",
@@ -920,7 +941,6 @@ ENGLISH = {
     "导出 MIDI": "Export MIDI",
     "钢琴": "Piano",
     "MIDI 存好了：{name}": "MIDI saved: {name}",
-    "导出 MusicXML（给 MuseScore）…": "Export MusicXML (for MuseScore)…",
     "没有存成。": "It was not saved.",
     "找不到“{name}”。它或者它的文件夹可能被移走、改名或删掉了。": "“{name}” was not found. It or its folder may have been moved, renamed or deleted.",
     "“{name}”用不了：可能正被别的软件开着，或者这个文件夹不让写。请关掉那个软件，或者换个文件夹再试。":
@@ -930,8 +950,8 @@ ENGLISH = {
         "This score contains invalid data and cannot be read. Open it in MuseScore, export it as MusicXML again and retry.\n({reason})",
     "这个工程文件打不开，可能已经损坏。": "This project file cannot be opened. It may be damaged.",
     "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。": "Ctrl+S saves a project file (.choir) with the score, volumes, dynamics and singer counts, so you can carry on next time.",
-    "要在 MuseScore 里打开，选“导出 → MusicXML”；要给 DAW 或者钢琴软件用，选“导出 → MIDI”。":
-        "To open the score in MuseScore, choose “Export → MusicXML”. For a DAW or piano software, choose “Export → MIDI”.",
+    "要在 MuseScore、Sibelius、Dorico 这些打谱软件里打开，选“导出 → MusicXML”；要给 DAW 或者钢琴软件用，选“导出 → MIDI”。":
+        "To open the score in MuseScore, Sibelius, Dorico and other notation programs, choose “Export → MusicXML”. For a DAW or piano software, choose “Export → MIDI”.",
     # 改谱子
     "请先点选一个音符": "Please select a note first",
     "请先点选一个音符或休止符": "Please select a note or rest first",
@@ -998,10 +1018,9 @@ ENGLISH = {
     "和窗口一样宽": "Fit to window width",
     "字后面的延长线：在字的末尾加上下划线 _ 就有，删掉 _ 就没有；也可以直接点那条线，按 Delete。":
         "Extender line after a word: type _ at the end of the word to add it, remove the _ to take it away. Or click the line and press Delete.",
-    "唱错了读音，就在歌词后面写等号和读音：汉字写拼音，例如 地=de；英文写一个读音一样的词，例如 read=red。谱子上不会显示等号后面的部分。":
-        "If a word is sung with the wrong sound, add an equals sign and the right one: a word that sounds the same, as in read=red, "
+    "唱错了读音，在那个音上点右键，选“改读音…”；也可以直接在歌词后面写等号和读音：汉字写拼音，例如 地=de；英文写一个读音一样的词，例如 read=red。谱子上不会显示等号后面的部分。":
+        "If a word is sung with the wrong sound, right-click its note and choose Change pronunciation…, or add an equals sign and the right one: a word that sounds the same, as in read=red, "
         "or pinyin for a Chinese character, as in 地=de. The score does not show the part after the equals sign.",
-    "强弱，写在选中的第一个音那里": "Dynamics, at the first selected note",
     "拖两头的圆点改长短，按 Delete 去掉": "Drag the dots at both ends to change the length, press Delete to remove",
     "歌词延长线（加上或去掉）": "Lyric extender (add or remove)",
     "渐弱  ＞": "Diminuendo  ＞",
@@ -1041,8 +1060,6 @@ ENGLISH = {
         "Remove this tempo",
     "只能把全音符、二分音符、四分音符这样没有附点的音分成三连音":
         "Only notes without a dot (whole, half, quarter…) can become a triplet",
-    "唱法和连音，加在选中的音上；已经有了就去掉":
-        "Articulation and slurs for the selected notes; choose again to remove",
     "小节、拍号、调号和速度":
         "Bars, time, key and tempo",
     "小节开始，每分钟":
@@ -1071,8 +1088,7 @@ ENGLISH = {
     "先选中一段音，再点。已经有了就去掉": "Select some notes, then click. Click again to remove",
     "D.C.（回到开头）": "D.C. (from the start)",
     "D.S.（回到 Segno）": "D.S. (from Segno)",
-    "跳转。跳回去以后，唱到 Fine 就结束，唱到 To Coda 就跳到 Coda": "Jumps. After jumping back, it ends at Fine, or goes on at Coda from To Coda",
-    "去掉这几个小节里所有的反复和跳转": "Remove all repeats and jumps in these bars",
+    "去掉这几小节的反复和跳转": "Remove all in these bars",
     "同时打开几份谱子": "Several scores at once",
     "“文件 → 打开谱子”、最右边的“＋”，或者把一份或几份谱子拖进窗口，都可以再打开。每份一个标签，点标签换过去，点 × 关掉，Ctrl+Tab 换到下一份。":
         "Use File → Open, the + at the far right, or drop one or more scores onto the window. Each gets a tab: click it to switch, × to close, Ctrl+Tab for the next one.",
@@ -1114,8 +1130,6 @@ ENGLISH = {
         "accel.",
     "回原速 a tempo":
         "a tempo",
-    "速度变化，从选中的第一个音开始；再点一次就去掉":
-        "Tempo changes, from the first selected note; choose again to remove",
     "乐器不唱，用钢琴的声音弹：{names}。要唱就写上歌词":
         "Instruments played with the piano sound, not sung: {names}. Write lyrics to have them sung",
     "“{name}”是打击乐，软件不会弹，只显示在谱子上。":
@@ -1140,8 +1154,6 @@ ENGLISH = {
         "Lower mordent",
     "回音":
         "Turn",
-    "装饰音。倚音加在选中的音前面，点它可以改音高，按 Delete 删掉":
-        "Ornaments. Grace notes go before the selected note; click one to change its pitch, Delete removes it",
     "加好了，现在选中的就是倚音：按 ↑ ↓ 改音高，按 → 回到主音":
         "Added. The grace note is selected: ↑ ↓ changes its pitch, → goes to the main note",
     "倚音只能改音高或者删掉，别的请改它后面的主音":

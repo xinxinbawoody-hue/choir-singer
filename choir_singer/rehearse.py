@@ -6,10 +6,11 @@ import customtkinter as ctk
 import numpy as np
 
 from . import draft, piano, settings, showing, singalong
+from .choice import Choice
 from .i18n import t
 from .mixer import SR
 from .popup import Dialog, close
-from .theme import ACCENT, EDGE, INK, PICKED, PRESSED, QUIET, QUIET_PRESSED, SOFT
+from .theme import ACCENT, EDGE, INK, PRESSED, SOFT
 
 SOFTER = .35                                 # 别的声部先放多响
 SPEEDS = 50, 100
@@ -158,8 +159,7 @@ class Panel(Dialog):
         self.who = app._menu(page, [name for name, _ in self.found], now, 300, lambda i: self._pick(i))
         self.who.grid(row=0, column=1, columnspan=2, sticky="w", pady=(0, 6))
         app._label(page, t("我的声部")).grid(row=1, column=0, sticky="e", padx=(0, 12), pady=5)
-        self.ways = ctk.CTkSegmentedButton(page, values=[t(x) for x in WAYS.values()], command=self._way, font=app._font(), height=32, corner_radius=8, fg_color=QUIET,
-                                           unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED, selected_color=PICKED, selected_hover_color=PICKED, text_color=INK)
+        self.ways = Choice(page, [t(x) for x in WAYS.values()], self._way)
         self.ways.grid(row=1, column=1, columnspan=2, sticky="w", pady=5)
         self.level = self._slider(page, 2, t("别的声部多响"), 10, 100, 18, self._others)
         self.pace = self._slider(page, 3, t("放多快"), *SPEEDS, 10, self._speed)
@@ -238,7 +238,7 @@ class Panel(Dialog):
 
     def refresh(self):
         singing, now = self.scorer.ear is not None, way()
-        self.ways.configure(state="disabled" if singing else "normal")
+        self.ways.enable(not singing)
         self.ways.set(t(WAYS["without" if singing else now]))
         usable = not singing and now == "mine"               # 只有突出自己的时候，才用得着调别的声部
         for (slider, number), value in ((self.level, round(100 * level())), (self.pace, round(self.app.player.speed * 100))):

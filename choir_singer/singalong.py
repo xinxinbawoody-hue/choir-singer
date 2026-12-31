@@ -234,7 +234,7 @@ class Scorer(ctk.CTkFrame):
 
     def start(self):
         app, player = self.app, self.app.player
-        if app.work is not self.work or app.blocked or not app.mixer.tracks:
+        if app.work is not self.work or app.silent or not app.mixer.tracks:
             return
         if not self.panel.one():
             self.words.configure(text=t("先在上面选你唱哪个声部"))

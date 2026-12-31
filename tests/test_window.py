@@ -12,7 +12,7 @@ from unittest import mock
 import numpy as np
 from PIL import ImageGrab
 
-from choir_singer import ghost, harmonize, i18n, piano, popup, rehearse, settings, staffview
+from choir_singer import ghost, harmonize, i18n, menus, piano, popup, rehearse, settings, staffview
 from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
@@ -505,6 +505,37 @@ class WindowTest(unittest.TestCase):
         staff.close_marks()
         self.app.undo(-1)
 
+    def test_marks_panel_is_small_and_finds_a_button(self):
+        """面板很窄，收着的类点一下才展开；从“找功能”来的会展开那一类。"""
+        staff = self.app.staff
+        self.addCleanup(staff.close_marks)
+        staff.show_marks()
+        inside, name = staff.panel.inside, i18n.t("下波音")
+        inside.board.update()
+        self.assertLess(inside.board.winfo_reqwidth(), 250 * inside.s)
+        self.assertNotIn(name, [spot[4] for spot in inside.spots])
+        staff.show_marks(name)
+        self.assertIn(name, [spot[4] for spot in inside.spots])
+        inside._explain(0)
+        self.assertTrue(inside.hint.winfo_exists())
+        inside._point(None)
+        inside._quiet()
+        self.assertIsNone(inside.hint)
+
+    def test_switch(self):
+        """几个选项的横条：点了就换，关着时点了没用，一样的不再做一遍。"""
+        from choir_singer.choice import Choice
+        done = []
+        bar = Choice(self.app, ["a", "b", "c"], done.append)
+        self.addCleanup(bar.destroy)
+        bar.set("a")
+        bar._press(2)
+        bar._press(2)
+        bar.enable(False)
+        bar._press(0)
+        self.app.update()
+        self.assertEqual((bar.get(), done), ("c", ["c"]))
+
     def press(self, panel, words):
         words = {words, *[zh for zh, en in i18n.ENGLISH.items() if en.lower() == words]}
         board = panel.inside.board
@@ -823,14 +854,14 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(self.wait(lambda: not staff.busy and not any(m[0] == "octave" for m in staff.pages[0].marks)))
 
     def test_practice_pack(self):
-        """还没有演唱：每个声部一份五线谱 PDF，勾了简谱就再加一份。"""
+        """还没有演唱：每个声部一份五线谱 PDF，勾了简谱就再加一份；还有一份完整的总谱。"""
         app = self.app
         with tempfile.TemporaryDirectory() as folder:
             home = Path(folder) / "pack"
             picked = pack.voices(app)[:2]
-            with mock.patch("choir_singer.pack.ask", return_value=(home, True, picked, True)):
+            with mock.patch("choir_singer.pack.ask", return_value=(home, True, picked, True, True)):
                 app.export_pack()
-                self.assertTrue(self.wait(lambda: not app.working and home.exists() and len(list(home.iterdir())) == 4, 30))
+                self.assertTrue(self.wait(lambda: not app.working and home.exists() and len(list(home.iterdir())) == 5, 30))
             self.wait(lambda: False, .3)
             self.assertTrue(all(x.read_bytes().startswith(b"%PDF") for x in home.iterdir()))
             app.sent.destroy()
@@ -848,7 +879,12 @@ class WindowTest(unittest.TestCase):
             staff.print_out(lambda pages, hidden=hidden: counted.update({hidden: [len(s.staves) for page, _ in pages for s in page.systems]}), hidden=hidden)
             self.assertTrue(self.wait(lambda: hidden in counted, 20))
         self.assertEqual(set(counted[False]), {6})
-        self.assertEqual(set(counted[True][1:]), {5})
+        self.assertEqual((counted[True][0], set(counted[True][1:])), (6, {5}))      # 第一行还是列出所有声部
+        # 屏幕上收起来以前，在空着的那一行上点右键，可以只收起空着的；有音的行没有这一项
+        labels = lambda name: (staff.select([name]), [x[0] for x in menus.beside(app) if x])[1]
+        rest, sung = (next(n.get("id") for n in part.iter("note")) for part in app.document.parts[:2])
+        self.assertIn("只收起空着的谱表", labels(rest))
+        self.assertNotIn("只收起空着的谱表", labels(sung))
         self.assertEqual({len(s.staves) for page in staff.pages for s in page.systems}, {6})
         app.undo(-1)
         self.assertTrue(self.wait(lambda: not staff.busy))
@@ -888,6 +924,33 @@ class WindowTest(unittest.TestCase):
             app.sent.destroy()
         self.assertEqual(page.count('"image":'), page.count('"staff":'))
         self.assertEqual(page.count('"sound":'), sum(row.track is not None for row in app.rows))
+
+    def test_playing_while_exporting(self):
+        """导出的时候可以播放、跳小节，不能改谱子；导出的是开始那一刻的音量。中途可以不要了。"""
+        app = self.app
+        self.assertTrue(self.wait(lambda: all(row.track or not row.voice for row in app.rows) and not app.working and not app.staff.busy, 30))
+        track, version = app.mixer.tracks[0], app.document.version
+        self.addCleanup(setattr, track, "volume", track.volume)
+        heard = float(np.abs(track.block(0, 44100)).max())
+        still = app._exporting("")
+        try:
+            track.volume = 0
+            self.assertAlmostEqual(float(np.abs(still.twin(track).block(0, 44100)).max()), heard, 5)
+            with mock.patch.object(app.player, "play") as play:
+                app.toggle()
+                self.assertTrue(play.called)
+            app._seek(0)
+            app.skip_bar(1)
+            self.assertGreater(app.timeline.position, 0)
+            self.assertIsNone(app.edit(lambda d: d.delete([self.notes[6]])))
+            self.assertEqual(app.document.version, version)
+            app.stop_export()
+            with tempfile.TemporaryDirectory() as folder, self.assertRaises(InterruptedError):
+                still.export({Path(folder) / "a.wav": None}, cancelled=app.stop.is_set)
+        finally:
+            app._busy(False)
+            app._seek(0)
+        self.assertFalse(app.work.exporting or app.blocked)
 
     def test_only_some_parts(self):
         """收起几个声部：谱子上没有它们，选不到也改不到；要去看的时候自己打开。"""

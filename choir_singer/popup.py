@@ -246,8 +246,8 @@ class Sheet(Choices, tk.Frame):
 class ToolWindow(tk.Toplevel):
     """一直开着的小窗口，像 MuseScore 的面板：由 Windows 自己移动，所以拖的时候不留影子，也能拖到主窗口外面。"""
 
-    def __init__(self, app, title, name, on_close, tall=False):
-        """name 用来记住拖到了哪里；tall 的可以拉高拉矮。"""
+    def __init__(self, app, title, name, on_close, tall=False, inside=None):
+        """name 用来记住拖到了哪里；tall 的可以拉高拉矮；inside 是里面用哪种面板。"""
         super().__init__(app, background=shade(CARD))
         self.withdraw()
         self.app, self.name, self.tall = app, name, tall
@@ -256,7 +256,7 @@ class ToolWindow(tk.Toplevel):
         self.transient(app)                  # 总在主窗口上面，跟着它一起最小化
         self.resizable(False, tall)
         self.protocol("WM_DELETE_WINDOW", on_close)
-        self.inside = Sheet(app, self)
+        self.inside = (inside or Sheet)(app, self)
         self.inside.pack(fill="both", expand=True)
         self.bind("<Key>", self._pass_on)
         self.bind("<Button-1>", lambda e: close(app, e), add="+")            # 主窗口的菜单开着时，点这里也算点了别处

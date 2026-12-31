@@ -47,7 +47,7 @@ HELP = (
         "找一句歌词：按 Ctrl+F。一个词分成几个音唱也找得到，字数一样的话可以把每一处都换掉。",
         "字后面的延长线：在字的末尾加上下划线 _ 就有，删掉 _ 就没有；也可以直接点那条线，按 Delete。",
         "想知道一个字怎么读：“视图 → 歌词下面写怎么读”，汉字下面写拼音，英文和拉丁文写国际音标，导出的 PDF 里也有。",
-        "唱错了读音，就在歌词后面写等号和读音：汉字写拼音，例如 地=de；英文写一个读音一样的词，例如 read=red。谱子上不会显示等号后面的部分。")),
+        "唱错了读音，在那个音上点右键，选“改读音…”；也可以直接在歌词后面写等号和读音：汉字写拼音，例如 地=de；英文写一个读音一样的词，例如 read=red。谱子上不会显示等号后面的部分。")),
     ("力度、渐强渐弱和踏板", (
         "选中音，点“记号”，再选 p、f、渐强渐弱或者踏板线。要画在一段音下面，先点第一个音，按住 Shift 点最后一个音。",
         "点谱上的 p、f 会变成蓝色，旁边的小窗口里可以换成别的；小窗口能拖开，点 ✕ 关掉。点渐强渐弱或踏板线，两头会出现圆点，拖圆点改长短，按 Delete 删掉。",
@@ -59,7 +59,7 @@ HELP = (
         "点一个音，按 Ctrl+K，写上 C、F#m7、Bbmaj7、G/B 这样的和弦，它就写在谱子上面。点写好的和弦可以改，空着就是去掉。",
         "“工具 → 听着谱子自动写和弦”会把整份谱子的和弦都标出来，有不对的点一下就能改。",)),
     ("声部", (
-        "SA、TB 另外写在一行的谱子，每一行里整条都空着的谱表会自己收起来，“视图 → 收起空着的谱表”可以开关。要自己收起一个声部，在它的音上点右键；要再打开，点“视图 → 只看几个声部”。",
+        "SA、TB 另外写在一行的谱子，每一行里整条都空着的谱表会自己收起来，“视图 → 收起空着的谱表”可以开关。要整首都收起一个声部，在它的音上点右键；要再打开，点“视图 → 只看几个声部”。",
         "点谱子左边的名字，或者“谱子 → 声部”：可以改名、加一个声部、删掉一个、按箭头换先后。",)),
     ("排练记号", ("谱子上带方框的 A、B、C1：点它就能改字或者去掉；要加新的，先点那个小节里的音，再用“谱子 → 排练记号”，或者按 Ctrl+M。",)),
     ("反复", ("“谱子”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。",)),
@@ -79,7 +79,7 @@ HELP = (
     ("保存", (
         "Ctrl+S 存成工程文件（.choir），谱子、音量、力度和人数都在里面，下次打开接着改。",
         "没保存的改动会自动备份。软件意外关掉的话，下次打开会问你要不要找回来。",
-        "要在 MuseScore 里打开，选“导出 → MusicXML”；要给 DAW 或者钢琴软件用，选“导出 → MIDI”。")),
+        "要在 MuseScore、Sibelius、Dorico 这些打谱软件里打开，选“导出 → MusicXML”；要给 DAW 或者钢琴软件用，选“导出 → MIDI”。")),
     ("底栏", ("“视图”菜单里可以藏起整个底栏（或按 F9）、效果那一行，或者最底下的说明文字，谱子就能看见更多。藏起来以后，演唱在“播放”菜单里，空格照样是播放和暂停。",)),
     ("自动配和声", (
         "“工具 → 自动配和声”：先在一个声部里写好旋律，选一下，就会写出女低、男高、男低。可以和旋律一起唱歌词，也可以唱长音铺在下面。",
@@ -118,7 +118,7 @@ def exports(app):
     sound = t("音频文件"), [
         (t("音频"), t("MP3 或 WAV") if ready else t("要先演唱"), "Ctrl+E", app.export_audio if ready and idle else None)]
     others = t("给别的软件"), [
-        ("MusicXML", t("给 MuseScore"), "", app.save_score),
+        ("MusicXML", t("MuseScore、Sibelius、Dorico 等都能打开"), "", app.save_score),
         (t("MIDI（全部声部）"), "", "", app.export_midi),
         *([(t("MIDI（只有钢琴）"), "", "", lambda: app.export_midi(True))] if any(line.piano for line in app.score.lines) else [])]
     groups = [numbers, score] if app.view == "numbers" else [score, numbers]                 # 正在看简谱：简谱在最前面
@@ -163,7 +163,7 @@ def _contents(app):
                 (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words), None,
                 (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), (t("去掉所有和弦"), "", staff.clear_chords)])),
             (t("歌词"), only(editing, [
-                (t("写歌词"), "Ctrl+L", staff.write_words), (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),
+                (t("写歌词"), "Ctrl+L", staff.write_words), (t("改读音…"), "", staff.edit_sound), (t("粘贴一段歌词，一个音一个字"), "", staff.paste_words),
                 (tick(settings.get("syllables") is not False, t("粘贴英文歌词时自动分音节")), "", staff.toggle_syllables),
                 (t("写上 ooh、ah、mm…（伴唱）"), "", staff.hum), (t("歌词延长线（加上或去掉）"), "", staff.toggle_extend), None,
                 (tick(guess.on, t("没写歌词的音自动猜（doo，或者借别的声部的词）")), "", app.toggle_guess),
@@ -209,11 +209,11 @@ def _contents(app):
                 (tick(app.naming, t("音符下面写唱名（do re mi）")), "", app.toggle_names if editing else None),
                 (t("谱子上的字体…"), "", app.choose_fonts if editing else None), (t("间距和字号（字间距、行距）…"), "", (lambda: spacing.show(app)) if editing else None), None, t("外观"),
                 *((tick(app.look == look, t(name)), "", lambda look=look: app.choose_look(look)) for look, name in LOOKS)]),
-            (t("播放"), [(t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.blocked, [
+            (t("播放"), [(t("停止导出"), "", app.stop_export) if app.blocked and not app.silent else (t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.silent, [
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,
                 (t("上一小节"), "", lambda: app.skip_bar(-1)), (t("下一小节"), "", lambda: app.skip_bar(1)),
                 (t("回到光标"), "", app.find_playhead),
-                (tick(bool(app.work.mine), t("合唱排练和跟唱打分…")), "", app.open_rehearsal),
+                (tick(bool(app.work.mine), t("合唱排练和跟唱打分…")), "", app.open_rehearsal if free else None),
                 (tick(app.looping, t("循环选中的一段")), "", app.toggle_loop), None,
                 (tick(app.clicking, t("节拍器")), "", app.toggle_clicks)]) + only(idle, [
                 *((tick(on, t(words)), "", lambda row=row, change=change: change(row)) for row in app.rows[:] if has_pedal(row.line)
@@ -238,10 +238,12 @@ def beside(app):
         return usable([(t("翻到另一边"), "X", staff.flip), (t("放回自动的位置"), t("双击"), staff.bow.reset), (t("删除这条线"), "Delete", staff.delete)])
     if not one:
         return usable([(t("全选"), "Ctrl+A", staff.select_all)])
-    playing = [(t("从这里播放"), "", app.play_from_here if app.mixer.tracks and not app.blocked else None),
+    playing = [(t("从这里播放"), "", app.play_from_here if app.mixer.tracks and not app.silent else None),
                (("✓" if app.looping else "") + t("循环选中的一段"), "", app.toggle_loop)]
     part = app.document.place[one][0]
-    hide = [(t("把“{name}”从谱子上收起来", name=app.document.title(part)), "", lambda: app.hide_part(part))] if len(showing.unseen(app)) + 1 < len(app.document.parts) else []
+    hide = [(t("整首都收起“{name}”", name=app.document.title(part)), "", lambda: app.hide_part(part))] if len(showing.unseen(app)) + 1 < len(app.document.parts) else []
+    if not showing.condensed(app) and staff.line_empty(one):        # 只想收起空着的这几行，不是整首都不要这个声部
+        hide.insert(0, (t("只收起空着的谱表"), "", app.toggle_empty))
     playing += [None] + usable(hide + [(t("只看几个声部…"), "", app.choose_parts)]) if hide else []
     clip = usable([(t("剪切"), "Ctrl+X", staff.cut), (t("复制"), "Ctrl+C", staff.copy), (t("粘贴"), "Ctrl+V", staff.paste if app.clip else None),
                    (t("只粘贴歌词"), "Ctrl+Shift+V", staff.paste_lyrics if app.clip else None), (t("在后面再写一遍"), "R", staff.repeat),
@@ -252,7 +254,7 @@ def beside(app):
             (t("在后面加一个小节"), "", staff.add_measure), (t("插入几个小节…"), "", staff.insert_measures), (t("删掉这个小节"), "", staff.delete_measure),
             (t("在这个小节后面换行（再点一次取消）"), t("回车"), staff.toggle_break), None]) + playing
     return clip + usable([
-        (t("写歌词"), "Ctrl+L", staff.write_words), (t("力度记号、踏板线、断音、装饰音…"), "", staff.show_marks), (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words),
+        (t("写歌词"), "Ctrl+L", staff.write_words), (t("改读音…"), "", staff.edit_sound), (t("力度记号、踏板线、断音、装饰音…"), "", staff.show_marks), (t("写文字（表情、速度）…"), "Ctrl+T", staff.edit_words),
         (t("和弦记号（C、Am7）…"), "Ctrl+K", staff.edit_chord), None,
         (t("连音线"), "S", staff.slur), (t("延音线"), "T", staff.tie), (t("符尾连起来或断开"), "", staff.join_beams), (t("三连音（分成三个，或合回一个）"), "", staff.triplet),
         (t("移高或移低一个音程…"), "", staff.transpose), (t("换一种写法（♯ 和 ♭）"), "J", staff.respell), None]) + playing

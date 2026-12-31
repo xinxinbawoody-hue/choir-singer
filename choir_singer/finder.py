@@ -19,6 +19,7 @@ ALSO = {"把选中的小节复制成图片": "截图 剪贴板 screenshot image 
         "符尾连起来或断开": "beam join break 符杠", "提醒升降号（上一小节变过的音加括号）": "courtesy cautionary accidental 还原",
         "只看几个声部…": "隐藏声部 藏起来 hide instruments parts visible","音符下面写唱名（do re mi）": "solfege solfa 视唱 首调 movable",
         "收起空着的谱表": "隐藏谱面 空行 hide empty staves", "没写歌词的音自动猜（doo，或者借别的声部的词）": "补歌词 缺歌词 guess missing lyrics borrow",
+        "改读音…": "发音 念错 唱错 字母 pronunciation sound spell",
         "滑音": "glissando gliss portamento", "断音": "staccato", "重音": "accent", "延长记号": "fermata", "渐强  ＜": "crescendo hairpin", "渐弱  ＞": "diminuendo decrescendo hairpin",
         "颤音": "trill", "琶音（和弦）": "arpeggio",
         "整首移调（移高或移低）…": "transpose 升调 降调 变调", "分开又合起来的声部（人数怎么分）…": "divisi", "抽出声部，做成分谱…": "extract part 分谱", "移高或移低一个音程…": "transpose 八度 octave",
@@ -51,7 +52,7 @@ def everything(app):
                 found.append((f"{t('导出')} · {group}", words, key, action, _plain(other(words)) + _plain(other(group)) + _plain(other(about)) + _plain(other("导出"))))
         ready = app.view == "staff" and not app.blocked
         for words in PANEL:
-            found.append((t("记号"), t(words), "", app.staff.open_marks if ready else None, _plain(other(words))))
+            found.append((t("记号"), t(words), "", (lambda words=words: app.staff.show_marks(t(words))) if ready else None, _plain(other(words))))
     return found
 
 

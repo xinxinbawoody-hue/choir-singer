@@ -1,17 +1,61 @@
 """“简谱”界面：看简谱，跟着播放走，点一个音就从那里开始放。改谱子在五线谱上改，这里马上跟着变。"""
 import tkinter as tk
+from types import SimpleNamespace
 
 import customtkinter as ctk
 import numpy as np
 import skia
 
 from . import heading, i18n, jianpu, playhead, rehearse
+from .bow import Bow
 from .drawing import _image, _rgb
 from .i18n import t
 from .system import CTRL, Picture, density, turned
 from .theme import ACCENT, CARD, EDGE, FONT, NOTES, PAGE, SOFT, on_recolor, shade
 
 GAP = 14                                     # 纸和纸、纸和窗口边隔多少
+
+
+class Arcs(Bow):
+    """在简谱上拖弧线，手法和五线谱上一样；位置记在简谱自己那里。"""
+    move = staticmethod(jianpu.move)
+
+    def __init__(self, numbers):
+        super().__init__(self)
+        self.numbers, self.app, self.canvas, self.s = numbers, numbers.app, numbers.canvas, numbers.s
+
+    @property
+    def gap(self):
+        """记下来的单位的十倍，在屏幕上多大。"""
+        n = self.numbers
+        return 10 * jianpu.MOVE * n.pages[0].em * n.k
+
+    @property
+    def pages(self):
+        n = self.numbers
+        x, k = n._left(), n.k
+        return [SimpleNamespace(top=n._top_of(i) - n.top, curves=[(key, 0, *(x + v * k if j % 2 == 0 else v * k for j, v in enumerate(spots))) for key, *spots in page.curves])
+                for i, page in enumerate(n.pages)]
+
+    def _page_at(self, y, x):
+        n = self.numbers
+        return next((i for i, page in enumerate(n.pages) if 0 <= y - n._top_of(i) + n.top <= page.height * n.k), None)
+
+    def _alone(self):
+        pass
+
+    def pick(self, key):
+        self.key = key
+        self.app.tell(t("选中了弧线：拖线挪位置，拖中间的圆点改弧度，双击放回原位"))
+        self._mark()
+
+    def _mark(self):
+        self.canvas.delete("mark")
+        self.draw()
+
+    def _change(self, action):
+        super()._change(action)
+        self.numbers.refresh()
 
 
 class Numbers:
@@ -28,7 +72,12 @@ class Numbers:
         self.bar = ctk.CTkScrollbar(self.frame, width=14, command=self._drag)
         self.bar.grid(row=0, column=1, sticky="ns", padx=(4, 6))
         c.bind("<Configure>", lambda e: self.app.view == "numbers" and self.draw())
-        c.bind("<Button-1>", self._click)
+        self.arcs = Arcs(self)
+        c.bind("<Button-1>", self._press)
+        c.bind("<B1-Motion>", lambda e: self.arcs.grab and self.arcs.drag(e))
+        c.bind("<ButtonRelease-1>", lambda e: self.arcs.grab and self.arcs.release())
+        c.bind("<Double-Button-1>", self._twice)
+        c.bind("<Escape>", lambda e: self.arcs.leave())
         c.bind("<MouseWheel>", lambda e: self.scroll(-turned(e) * .8))
         c.bind("<Shift-MouseWheel>", lambda e: self.scroll(0, -turned(e) * .8))
         c.bind(f"<{CTRL}-MouseWheel>", lambda e: self.set_zoom(1.15 ** (turned(e) / 120), e.y))
@@ -89,6 +138,8 @@ class Numbers:
         self.pages = jianpu.of_app(app, shade(NOTES), rehearse.parts(app), shade(CARD))
         self.path = playhead.trace(self.pages, app.score.times)
         self.starts = [x[0] for x in self.path]
+        if not any(c[0] == self.arcs.key for page in self.pages for c in page.curves):
+            self.arcs.clear()
         self.draw()
 
     def draw(self):
@@ -130,6 +181,7 @@ class Numbers:
         whole = self._top_of(len(self.pages))
         self.bar.set(self.top / whole, min((self.top + high) / whole, 1))
         self._mark()
+        self.arcs._mark()
 
     def _recolor(self):
         self.canvas.configure(background=shade(PAGE))
@@ -167,9 +219,20 @@ class Numbers:
             self.top += spot[0] - .06 * high
             self.draw()
 
+    def _press(self, event):
+        """按在弧线上就选中它，准备拖；别的地方是从那个音开始放。"""
+        self.canvas.focus_set()
+        if self.pages and not self.arcs.press(event):
+            self.arcs.leave()
+            self._click(event)
+
+    def _twice(self, event):
+        if self.pages and self.arcs.key and self.arcs.at(event):
+            self.arcs.grab = None
+            self.arcs.reset()
+
     def _click(self, event):
         """从点的那个音开始放。"""
-        self.canvas.focus_set()
         if not self.path:
             return
         def far(spot):

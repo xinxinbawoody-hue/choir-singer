@@ -6,10 +6,11 @@ from dataclasses import dataclass
 import customtkinter as ctk
 
 from . import fonts, settings
+from .choice import Choice
 from .i18n import t
 from .popup import Dialog
 from .system import CTRL
-from .theme import CARD, EDGE, INK, PICKED, QUIET, QUIET_PRESSED, SOFT
+from .theme import CARD, EDGE, INK, SOFT
 
 FIELDS = {"title": "标题", "subtitle": "副标题", "lyricist": "作词", "composer": "作曲", "arranger": "编曲"}
 SIDES = {"title": "center", "subtitle": "center", "lyricist": "left", "composer": "right", "arranger": "right"}
@@ -56,7 +57,7 @@ def read(root):
     return {kind: found.get(kind, "") for kind in FIELDS}
 
 
-def _child(parent, tag, before=()):
+def child(parent, tag, before=()):
     """parent 里的 tag，没有就加上，放在 before 里的东西前面。"""
     found = parent.find(tag)
     if found is None:
@@ -72,12 +73,12 @@ def write(document, values):
     wide, high = size("page-width"), size("page-height")
     if values != read(root):
         rest = "movement-title", "identification", "defaults", "credit", "part-list"
-        work = _child(root, "work", ("work", "movement-number") + rest)
-        _child(work, "work-title", ("opus",)).text = values["title"]
+        work = child(root, "work", ("work", "movement-number") + rest)
+        child(work, "work-title", ("opus",)).text = values["title"]
         movement = root.find("movement-title")
         if movement is not None:
             movement.text = values["title"]
-        about = _child(root, "identification", rest[2:])
+        about = child(root, "identification", rest[2:])
         for creator in about.findall("creator"):
             if creator.get("type") in FIELDS:
                 about.remove(creator)
@@ -91,7 +92,7 @@ def write(document, values):
                 if field.get("name") == "subtitle":
                     more.remove(field)
         if values["subtitle"]:
-            more = _child(about, "miscellaneous")
+            more = child(about, "miscellaneous")
             ET.SubElement(more, "miscellaneous-field", name="subtitle").text = values["subtitle"]
     down = 0
     for kind in FIELDS:
@@ -222,9 +223,7 @@ def ask(app, document):
     app._label(page, t("不要的就空着。作者可以写好几行。"), 12, color=SOFT).grid(row=len(FIELDS), column=1, sticky="w")
     app._label(page, t("作词、作曲、编曲这些字")).grid(row=len(FIELDS) + 1, column=0, sticky="e", padx=(0, 12), pady=(10, 0))
     kinds, language = list(LANGUAGES), [called()]
-    way = ctk.CTkSegmentedButton(page, values=[t(x) for x in LANGUAGES.values()], font=app._font(), height=32, corner_radius=8, fg_color=QUIET,
-                                 unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED, selected_color=PICKED, selected_hover_color=PICKED, text_color=INK,
-                                 command=lambda value: language.__setitem__(0, next(k for k in kinds if t(LANGUAGES[k]) == value)))
+    way = Choice(page, [t(x) for x in LANGUAGES.values()], lambda value: language.__setitem__(0, next(k for k in kinds if t(LANGUAGES[k]) == value)))
     way.set(t(LANGUAGES[language[0]]))
     way.grid(row=len(FIELDS) + 1, column=1, sticky="w", pady=(10, 0))
     app._label(page, t("字体")).grid(row=len(FIELDS) + 2, column=0, sticky="e", padx=(0, 12), pady=(10, 0))
