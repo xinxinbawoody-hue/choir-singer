@@ -1,4 +1,5 @@
 """五线谱界面：看谱、选音、改音高和长短、写歌词。画面由 engraving 排好，这里负责显示和操作。"""
+import sys
 import time
 import tkinter as tk
 import unicodedata
