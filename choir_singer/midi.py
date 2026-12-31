@@ -21,8 +21,8 @@ def _track(events):
     """events 是 [(第几格, 同一格里的先后, 内容)]。"""
     data, now = b"", 0
     for at, _, message in sorted(events, key=lambda e: e[:2]):
-        data += _number(at - now) + message
-        now = at
+        data += _number(max(0, at - now)) + message
+        now = max(now, at)
     data += b"\0\xff\x2f\0"
     return b"MTrk" + len(data).to_bytes(4, "big") + data
 
