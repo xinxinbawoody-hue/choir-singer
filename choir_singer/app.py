@@ -911,7 +911,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         before = self.document.version
         if version != before:
             self.document.go_to(version)
-            self.staff.changed(self._bars_since(before))
+            self.staff.changed(self._bars_since(before), old=self.document.kept[before])
             self.document.chosen[before] = self.staff.selected
             self.staff.select(self.document.chosen.get(version, self.staff.selected))        # 选回当时选着的音，可以接着用键盘改
             if states == self._state()[1]:   # 只是谱子变了：先画，停手再读旋律
@@ -1509,12 +1509,13 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return chosen
         self.document.chosen[before], self.work.eager = self.staff.selected, True
         changed = self._bars_since(before)
-        self.staff.changed(changed, began)   # 排版在别的进程里，和下面的读谱同时进行
+        self.staff.changed(changed, began, self.document.kept[before])   # 排版在别的进程里，和下面的读谱同时进行
         try:
             score = None if quick else self.document.score()
         except ScoreError as e:
+            now = self.document.xml
             self.document.go_to(before)
-            self.staff.changed(changed)
+            self.staff.changed(changed, old=now)
             self.tell(t(str(e)))
             return None
         if quick:
