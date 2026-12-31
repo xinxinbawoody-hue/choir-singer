@@ -163,7 +163,7 @@ class Numbers:
         if not self.pages:
             return
         self._stop()
-        place = self.path and playhead.place_at(self.path, self.starts, self.pages, self.app.score.end, self.app.timeline.position)
+        place = self.path and self.app.score and playhead.place_at(self.path, self.starts, self.pages, self.app.score.end, self.app.timeline.position)
         i = place[0] if place else 0
         self.zoom, self.left = 1.0, 0
         self.top = 0 if self.sideways else self._top_of(i) - GAP * self.s
@@ -247,6 +247,8 @@ class Numbers:
     def refresh(self):
         """谱子、纸、字体变了就重新排；没变就什么都不做，所以可以随时叫。"""
         app = self.app
+        if not app.document:                 # 都关掉了
+            return
         key = app.document, app.document.version, app.paper, app.fonts, app.spacing.air, i18n.current, shade(NOTES), heading.called(), app.work.mine, tuple(
             heading.font_of(place, app.fonts) for place in ("title", "people"))
         if key == self.key:
@@ -320,7 +322,7 @@ class Numbers:
 
     def _mark(self):
         c = self.canvas
-        place = self.path and playhead.place_at(self.path, self.starts, self.pages, self.app.score.end, self.app.timeline.position)
+        place = self.path and self.app.score and playhead.place_at(self.path, self.starts, self.pages, self.app.score.end, self.app.timeline.position)
         if not place or not (self.app.sounding or self.clicked):
             c.delete("playhead")
             return None
