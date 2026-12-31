@@ -640,7 +640,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         middle.grid(row=4, sticky="ew", pady=(10, 0))
         self.status = self._label(middle, anchor="w", height=20, size=12, color=SOFT,
                                   text=self._hint())
-        self.status.pack(fill="x")
+        self.status.pack(fill="x", pady=(14, 0))
         self.bar = ctk.CTkProgressBar(middle, height=6, progress_color=ACCENT, fg_color=QUIET)
         self.bar.set(0)
         self.strips = options, bottom, middle
@@ -682,14 +682,14 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         for row, (strip, show) in enumerate(zip(self.strips, (on and self.shown["effects"], on, on and self.shown["words"] or self.working)), 2):
             if show:
                 strip.place_forget()
-                strip.grid(row=row, sticky="ew", pady=(10 if row == 4 else 14, 0))
+                strip.grid(row=row, sticky="ew", pady=(0 if row == 4 else 14, 0))
             else:
                 strip.grid_forget()
         self.drop.grid(rowspan=rows)
         self.staff.show_bottom(on)
         self.handle.configure(text=(t("▾ 收起底栏") if on else t("▴ 显示底栏")) + ("" if MAC else "  F9"))
         if on and self.strips[2].winfo_manager():        # 放在说明那一行的右边，不另外占地方
-            self.handle.grid(row=4, sticky="ne", padx=0, pady=(10, 0))
+            self.handle.grid(row=4, sticky="ne", padx=0, pady=(14, 0))
             self.handle.lift()
         else:
             self.handle.grid(row=5, sticky="e", padx=0, pady=(4, 0))
@@ -1178,7 +1178,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._working_look()
             self._show_progress()
         else:
-            self.bar.pack_forget()
+            self.bar.place_forget()
             self._busy(False)
             for row in self.rows:
                 row.fit(self._patch_soon)
@@ -2380,9 +2380,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _working_look(self):
         self.working = True
-        self._show_bottom()
         self.bar.set(0)
-        self.bar.pack(fill="x", pady=(6, 0))
+        self.bar.place(x=0, y=4, relwidth=1)             # 放在本来就空着的地方，别的都不用挪，不会闪
         if self.tabs:
             self.tabs.refresh()
         self._busy(True)
@@ -3017,7 +3016,9 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         state = "disabled" if busy else "normal"
         self.language.enable(not busy)
         if self.score:
-            self._show_bottom()
+            # 说明那一行藏着的时候，唱的时候才露出来：别的要让地方，盖着挪
+            moves = self.page.winfo_viewable() and (busy or self.shown["bottom"] and self.shown["words"]) != (self.strips[2].winfo_manager() == "grid")
+            Curtain.over(self, self._show_bottom) if moves else self._show_bottom()
             for w in (self.quality, self.latin, self.tuning, self.go):
                 w.configure(state=state)
             for row in self.rows:
@@ -3028,7 +3029,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._show_history()
             if self.changed and not busy:
                 self._show_reload()
-            if self.result and not busy:
+            if self.result:                  # 唱的时候也留着：拿走的话，旁边的进度条会变长
                 self.folder_button.pack(side="right", padx=(0, 8), after=self.save_button)
             else:
                 self.folder_button.pack_forget()
@@ -3135,7 +3136,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self._finished_elsewhere(song, kind, data)
             return
         if self.score:
-            self.bar.pack_forget()
+            self.bar.place_forget()
         if kind == "sung":
             unknown = data
             self.unknown = unknown
