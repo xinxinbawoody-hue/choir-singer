@@ -19,6 +19,7 @@ SMALL, LEADING, PEOPLE = 17, 1.2, 1.3       # 小字的大小；标题一行占�
 UNDER, APART, BELOW = 6, 16, 66             # 副标题离标题、作者离标题、五线谱离作者各多远
 PLAIN, ROOM = 100, 380                       # 没有谱头时第一条线在哪里；有谱头时最多能往下挪到哪里，也不超过一页的 PART
 PART = .3
+FOOT = 32                                    # 页数的中间离纸的下边多远
 CALLED = {"lyricist": ("作词：", "Words by "), "composer": ("作曲：", "Music by "), "arranger": ("编曲：", "Arranged by ")}    # 写在作者前面的字
 SAID = re.compile(r"[:：]|^(作?词|作?曲|编曲?|改编|填词)[ 　]|(作词|作曲|编曲|改编|填词|[ 　][词曲编])$|\b(arr|arranged|words|lyrics|music|composed|by)\b", re.I)
 SIDE, TOP = 194 * .38, 70                    # 页边距 100% 时，左右两边、标题上面各留多少
@@ -32,6 +33,8 @@ class Line:
     y: float                                 # 字的中间
     title: bool = False
     place: str = "people"                    # 用哪里的字体：title 或 people
+    kind: str = "title"                      # FIELDS 里的哪一个
+    row: int = 0                             # 它的第几行
     role: str = ""                           # 对齐的时候前面空出多宽：这几个字的宽度。作者有好几行，名字和名字对齐
 
 
@@ -130,9 +133,14 @@ def font_of(place, score):
     return tuple(own or same for own, same in zip(fonts.saved(f"fonts_{place}"), score))
 
 
+def written(values, kind):
+    """谱子上写了的那几行。"""
+    return list(filter(None, values[kind].split("\n")))
+
+
 def _named(values, kind):
     """作者那几行字：[(文字, 前面空出哪几个字的宽度)]，第一行前面写上是作词还是作曲。用户自己已经写了的不再加。"""
-    texts, language = list(filter(None, values[kind].split("\n"))), called()
+    texts, language = written(values, kind), called()
     if language is False or SAID.search(values[kind]):
         return [(text, "") for text in texts]
     english = language == "en" if language else not re.search("[\u2e80-\u9fff]", "".join(values.values()))
@@ -152,10 +160,10 @@ def lines(root, spacing=(1, 1), high=1753):
     values, credits, (margin, air) = read(root), _credits(root), spacing
     made, y = [], 0.0
     for kind in ("title", "subtitle"):
-        texts = list(filter(None, values[kind].split("\n")))
+        texts = written(values, kind)
         y += UNDER * air if made and texts else 0
-        for text in texts:
-            made.append((text, SIZES[kind], "center", y + SIZES[kind] * LEADING / 2, ""))
+        for k, text in enumerate(texts):
+            made.append((text, SIZES[kind], "center", y + SIZES[kind] * LEADING / 2, "", kind, k))
             y += SIZES[kind] * LEADING
     columns = {"left": [], "center": [], "right": []}
     for kind in ("lyricist", "composer", "arranger"):
@@ -164,15 +172,15 @@ def lines(root, spacing=(1, 1), high=1753):
         words = credits[kind].find("credit-words") if kind in credits else None
         side = words.get("justify") if words is not None else None
         side = side if side in columns else SIDES[kind]
-        columns[side] += _named(values, kind)
+        columns[side] += [(*line, kind, k) for k, line in enumerate(_named(values, kind))]
     if any(columns.values()):
         y += APART * air if made else 0
-        made += [(text, SMALL, side, y + (k + .5) * SMALL * PEOPLE, role) for side, texts in columns.items() for k, (text, role) in enumerate(texts)]
+        made += [(text, SMALL, side, y + (k + .5) * SMALL * PEOPLE, role, kind, row) for side, texts in columns.items() for k, (text, role, kind, row) in enumerate(texts)]
         y += max(map(len, columns.values())) * SMALL * PEOPLE
     top = TOP * margin
     fit = min(1, (_room_for(high) - top) / (y + BELOW * air)) if y else 1
-    return [Line(text, size * fit, side, top + middle * fit, size == SIZES["title"], "people" if size == SMALL else "title", role)
-            for text, size, side, middle, role in made]
+    return [Line(text, size * fit, side, top + middle * fit, size == SIZES["title"], "people" if size == SMALL else "title", kind, row, role)
+            for text, size, side, middle, role, kind, row in made]
 
 
 def spots(found, width, margin=1, wide=lambda words, size: size * sum(1 if ord(c) > 0x2e7f else .5 for c in words)):
@@ -187,6 +195,11 @@ def spots(found, width, margin=1, wide=lambda words, size: size * sum(1 if ord(c
         sides["right"] = width - edge - max(wide(line.role, line.size) + wide(line.text, line.size) for line in right), "start"
     return [(sides[line.side][0] + (wide(line.role, line.size) if line.role and sides[line.side][1] == "start" else 0),
              line.y, line.size, sides[line.side][1], line.text, False, line.place) for line in found]
+
+
+def number(i, count, width, high):
+    """第 i 页（从 0 数）下面正中间的页数，和 spots 一样的写法；只有一页就不写。"""
+    return [(width / 2, high - FOOT, SMALL, "middle", str(i + 1), False, "people")] if count > 1 else []
 
 
 def staff_top(root, spacing=(1, 1), high=1753):

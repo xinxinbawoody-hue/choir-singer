@@ -777,9 +777,9 @@ def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999
         sheet = Sheet(recorder.beginRecording(skia.Rect.MakeWH(width, height)), pen, ink)
         found.append(Page(width, height, em))
 
-    def finish():
-        if len(found) > 1:
-            sheet.text(str(len(found)), width / 2 / em, (height - 24) / em, .6)
+    def finish(more=True):
+        if more or len(found) > 1:           # 只有一页就不写页数
+            sheet.text(str(len(found)), width / 2 / em, (height - 24) / em, .7)
         found[-1].picture = recorder.finishRecordingAsPicture()
     begin()
     for x, middle, high, anchor, words, bold, place in spots:
@@ -811,7 +811,7 @@ def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999
         page.systems.append(Box((y + system.top) * em, (y + system.high) * em, (left + room) * em))
         y += system.high + .75
         first = False
-    finish()
+    finish(False)
     return found
 
 

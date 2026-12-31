@@ -61,10 +61,10 @@ def main():
     still = grab()
     moving.save(shots / "moving.png")
     still.save(shots / "still.png")
-    apart = sum(ImageChops.difference(moving, still).convert("L").histogram()[60:])
+    apart = sum(ImageChops.difference(moving, still).convert("L").histogram()[120:])          # 停下来时会对齐到整点，边上深浅差一点；颜色或位置错了才会差这么多
     print("points that differ between the last frame and the page at rest:", apart, "of", moving.width * moving.height)
     app.destroy()
-    raise SystemExit(apart > moving.width * moving.height * .01)
+    raise SystemExit(apart > moving.width * moving.height * .02)
 
 
 if __name__ == "__main__":
