@@ -12,7 +12,7 @@ from unittest import mock
 import numpy as np
 from PIL import ImageGrab
 
-from choir_singer import ghost, harmonize, heading, i18n, menus, piano, popup, rehearse, settings, singalong, staffview
+from choir_singer import ghost, harmonize, heading, i18n, menus, pastsings, piano, pitch, popup, rehearse, settings, singalong, staffview
 from choir_singer.app import App
 from choir_singer.document import midi_of, word_down
 from choir_singer.headers import COUNT, LEVEL, NAME
@@ -1036,6 +1036,31 @@ class WindowTest(unittest.TestCase):
         self.assertGreaterEqual(len(scorer.results), 11)
         self.assertTrue(scorer.places.winfo_children())
         self.assertFalse(app.player.playing)
+        past = pastsings.of(app.path.stem)[0]                # 自己存好了
+        self.assertEqual((past["part"], past["total"], len(past["notes"])), (own.line.name, pitch.total(scorer.results), len(scorer.results)))
+        marked = dict(app.staff.sung)
+        panel.destroy()                      # 叉掉窗口：记号还在，按 Esc 收起
+        self.wait(lambda: False, .1)
+        self.assertTrue(app.staff.canvas.find_withtag("sung"))
+        app.staff.select([])
+        app.staff._escape()
+        self.assertFalse(app.staff.sung or app.staff.canvas.find_withtag("sung"))
+        app.rehearse(())
+        app.open_rehearsal()
+        panel, scorer = app.rehearsal, app.rehearsal.scorer
+        self.addCleanup(lambda: panel.winfo_exists() and panel.destroy())
+        scorer.look_back(past)               # 再看一次
+        self.assertEqual((app.staff.sung, scorer.row), (marked, own))
+        self.assertTrue(scorer.places.winfo_children())
+        changed = next(iter(marked))
+        app.edit(lambda d: d.move([changed], 2), quick=False)
+        self.assertTrue(self.wait(lambda: not app.staff.busy and not app.settle_wait))
+        scorer.look_back(past)               # 改过的音对不上了，不画
+        self.assertEqual(set(app.staff.sung), set(marked) - {changed})
+        app.undo(-1)
+        pastsings.forget(app.path.stem)
+        self.assertEqual(pastsings.of(app.path.stem), [])
+        own = scorer.row
         self.assertEqual((own.back, {row.back for row in app.rows if row is not own}), (1, {rehearse.SOFTER}))
         panel._leave()
         self.assertEqual({row.back for row in app.rows}, {1})

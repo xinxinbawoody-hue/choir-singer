@@ -287,8 +287,12 @@ class StaffView:
             self._place_words(False)
         elif self.writing:
             self.toggle_writing()
-        elif not self.close_marks():
+        elif self.close_marks():
+            pass
+        elif self.selected or not self.sung:
             self.select([])
+        elif not self.app.rehearsal or not self.app.rehearsal.winfo_exists() or not self.app.rehearsal.scorer.ear:        # 跟唱留下的记号
+            self.show_sung([])
 
     # ---------- 用鼠标写音 ----------
     def toggle_writing(self):
