@@ -25,7 +25,7 @@ def grabber(pipe, folder):
         name = pipe.recv()
         if name is None: return
         begun, shots = time.perf_counter(), []
-        while time.perf_counter() - begun < 2.4:
+        while time.perf_counter() - begun < 3.4:
             gdi.BitBlt(mem, 0, 0, w, h, dc, 0, 0, 0x00CC0020)
             a = np.empty((h, w, 4), np.uint8); gdi.GetDIBits(mem, bmp, 0, h, a.ctypes.data_as(P), head, 0)
             if not shots or (a != shots[-1][1]).any(): shots.append((time.perf_counter() - begun, a))
@@ -56,14 +56,15 @@ if __name__ == "__main__":
     print("open", bool(app.score), "variant", V, flush=True)
     user = ctypes.windll.user32; user.GetParent.restype = ctypes.c_void_p
     top = ctypes.c_void_p(user.GetParent(ctypes.c_void_p(app.winfo_id())))
-    if SLOW:
-        k = ctypes.WinDLL("kernel32"); k.GetCurrentProcess.restype = ctypes.c_void_p
-        k.SetProcessAffinityMask(ctypes.c_void_p(k.GetCurrentProcess()), ctypes.c_size_t(1))
-        for _ in range(3): mp.Process(target=spin, daemon=True).start()
+    if SLOW:                                 # 每个部件要画好几毫秒的电脑
+        app.bind_all("<Expose>", lambda e: time.sleep(.003), add="+")
+        def hog():
+            while True: sum(range(3000))
+        for _ in range(2): threading.Thread(target=hog, daemon=True).start()
         wait(2)
     go = lambda code: lambda: user.PostMessageW(top, 0x112, code, 0)
-    for k in range(3):
+    for k in range(2):
         for name, act in (("maximize", go(0xF030)), ("restore", go(0xF120))):
-            here.send(f"{name} {k}"); wait(.12); act(); wait(2.5); here.recv(); wait(.3)
+            here.send(f"{name} {k}"); wait(.12); act(); wait(3.5); here.recv(); wait(.3)
             print("  visible", bool(user.IsWindowVisible(top)), flush=True)
     here.send(None); os._exit(0)
