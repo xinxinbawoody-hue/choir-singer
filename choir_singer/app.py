@@ -397,7 +397,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         bar = tk.Frame(parent, background=shade(QUIET))
         name = tk.Label(bar, text=("" if out else "⠿  ") + t("音量控制"), font=font, background=shade(QUIET), foreground=shade(INK), cursor="" if out else "fleur")
         name.pack(side="left", padx=pad, pady=round(4 * scale))
-        key = ctk.CTkButton(bar, text=t("放回右边栏") if out else t("拆成小窗口"), image=window_icon(out), command=lambda: self.after_idle(self.move_side, not out), width=0, height=26, corner_radius=6,
+        key = ctk.CTkButton(bar, text=t("放回右边栏") if out else t("拆成小窗口"), image=window_icon(out), command=lambda: self.after(1, self.move_side, not out), width=0, height=26, corner_radius=6,
                             border_width=1, border_color=EDGE, fg_color=CARD, bg_color=QUIET, hover_color=QUIET_PRESSED, text_color=ACCENT, font=self._font(12))
         key.pack(side="right", padx=round(5 * scale), pady=round(4 * scale))
         if not out:

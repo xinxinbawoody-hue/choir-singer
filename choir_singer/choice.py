@@ -100,7 +100,7 @@ class Choice(ctk.CTkFrame):
         if self.usable and self.values[k] != self.value:
             self.set(self.values[k])
             if self.command:
-                self.after_idle(self.command, self.value)       # 先让底色动起来，再去做事
+                self.after(1, self.command, self.value)       # 先让底色动起来，再去做事
 
     def set(self, value):
         """选上这一个。看得见的时候滑过去。"""

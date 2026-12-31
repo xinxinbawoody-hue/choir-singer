@@ -138,7 +138,7 @@ class Tabs(tk.Frame):
             words.configure(text=mark + shorten(name, lambda text: face.measure(mark + text) <= event.width - px(4)))
         words.bind("<Configure>", fit)
         for part in parts:
-            part.bind("<Button-1>", lambda e: app.after_idle(app.switch_to, work))
-            part.bind("<Button-2>", lambda e: app.after_idle(app.close_work, work))
+            part.bind("<Button-1>", lambda e: app.after(1, app.switch_to, work))
+            part.bind("<Button-2>", lambda e: app.after(1, app.close_work, work))
             part.bind("<Enter>", lambda e: work.path and app.tell(str(work.path)))
         return tab
