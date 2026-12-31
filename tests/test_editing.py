@@ -426,6 +426,24 @@ class PhrasingTest(unittest.TestCase):
         self.assertEqual(times()[0], (1, 2, 62))
         self.assertIsNone(d.root.find(".//time-modification"))
 
+    def test_a_rest_over_a_chord_in_a_triplet(self):
+        """三连音里的和弦整个换成休止符；和弦音自己写着别的长度的文件，去掉第一个音也不让小节变长。"""
+        d = document(FOUR)
+        a = self.names(d)
+        d.change(d.triplet, a[1])
+        top, = d.change(d.add_above, a[1], "G")
+        end = d.events(d.measure(0, 0), "1")[-1].end
+        event = d.event(a[1])[3]
+        self.assertEqual(len(event.notes), 2)
+        event.notes[1].find("duration").text = str(int(event.notes[1].findtext("duration")) + 7)
+        before = d.version
+        d.change(d.delete, [event.notes[0].get("id")])
+        self.assertEqual(d.events(d.measure(0, 0), "1")[-1].end, end)
+        d.go_to(before)
+        rest, = d.change(d.write_rest, a[1], "eighth")
+        self.assertTrue(d.event(rest)[3].rest)
+        self.assertEqual(d.events(d.measure(0, 0), "1")[-1].end, end)
+
     def test_grace_note_takes_time_and_the_lyric_from_the_main_note(self):
         d = document(FOUR)
         a, before = self.names(d), tune(d)
