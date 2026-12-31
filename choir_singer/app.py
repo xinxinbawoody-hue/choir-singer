@@ -1908,24 +1908,35 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         chosen = pack.ask(self)
         if not chosen:
             return
-        folder, whole, picked, numbers = chosen
+        folder, whole, picked, numbers, full = chosen
         files, names = pack.sounds(folder, whole, picked, self.rows, self._title_of), pack.names(picked, [True] * len(picked))
         song, size, faces, heads, document = self.work, self.paper.points, self.fonts, self._heads(), self.document
         picked = [(name, set().union(*(self._parts_of(row) for row in rows)), rows) for name, _, rows in picked]       # 要在谱子上突出哪几行
         numbered = [jianpu.of_app(self, mine=p) for _, p, _ in picked] if numbers else []
+        printed, about = [], heading.read(document.root)
 
         def finish(pages):
             """五线谱排好了：先存每个声部的 PDF，再到后台存声音。"""
+            if full and pages is not None and not printed:           # 完整的总谱和“导出 PDF”的一样，要另外排一份
+                printed.append(pages)
+                self.staff.print_out(finish, joined=True, hidden=self._leave_empty)
+                self.staff.engrave_soon()
+                return
+            whole_score, pages = pages, printed[0] if printed and pages is not None else pages
+
             def work():
                 give_way()
                 folder.mkdir(parents=True, exist_ok=True)
+                sheets = [folder / f"0_{t('总谱')}.pdf"] if full else []
+                for path in sheets:
+                    save_pdf(path, whole_score, size, heads(whole_score), faces, about["title"].replace("\n", " ") or song.path.stem, about["composer"].replace("\n", " "))
                 for (name, p, _), (_, pdf) in zip(picked, names):
                     save_pdf(folder / pdf, pages, size, heads(pages), faces, f"{song.path.stem} {name}", marked=pack.marked(pages, document, p))
                 for (name, *_), (_, pdf), drawn in zip(picked, names, numbered):
                     jianpu.save(folder / pdf.replace(".pdf", f"_{t('简谱')}.pdf"), drawn, f"{song.path.stem} {name}")
                 if files:
                     mixer.export(files, lambda fraction: self.messages.put(("progress", (song, fraction, t("正在导出练习包……")))), song.stop.is_set)
-                return "saved", [folder / pdf for _, pdf in names] + sorted(files, key=lambda path: path.name)
+                return "saved", sheets + [folder / pdf for _, pdf in names] + sorted(files, key=lambda path: path.name)
             if pages is None:
                 self._busy(False)
                 self.tell(t("五线谱没有排出来"))
@@ -2069,6 +2080,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._make_pdf(next(name for name in names if not name.exists()), show)
         self.tell(t("正在准备打印……"))
 
+    @property
+    def _leave_empty(self):
+        """印出来的总谱里，空着的谱表收不收起来。"""
+        return settings.get("hide_empty") is True or showing.condensed(self)
+
     def _make_pdf(self, path, done):
         """排好整份谱子，存成 PDF，再叫 done(path, 几页)。"""
         size, chosen, words, heads = self.paper.points, self.fonts, heading.read(self.document.root), self._heads()
@@ -2082,7 +2098,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 messagebox.showerror(t("合唱谱演唱"), t("PDF 没有存成。如果同名的 PDF 正开着，请先关掉它再试。") + f"\n\n{e}")
                 return
             done(path, len(pages))
-        self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True or showing.condensed(self))
+        self.staff.print_out(finish, joined=True, hidden=self._leave_empty)
         self.staff.engrave_soon()            # 只改过几行时别处没有重排，这里一起排新，两边就完全一样
 
     def export_png(self):
@@ -2109,7 +2125,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 return
             self.exported(names, t("一共 {count} 页", count=len(pages)))
         self.tell(t("正在导出图片……"))
-        self.staff.print_out(finish, joined=True, hidden=settings.get("hide_empty") is True or showing.condensed(self))
+        self.staff.print_out(finish, joined=True, hidden=self._leave_empty)
         self.staff.engrave_soon()
 
     def export_numbers(self, pictures=False):

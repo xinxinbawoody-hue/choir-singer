@@ -854,14 +854,14 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(self.wait(lambda: not staff.busy and not any(m[0] == "octave" for m in staff.pages[0].marks)))
 
     def test_practice_pack(self):
-        """还没有演唱：每个声部一份五线谱 PDF，勾了简谱就再加一份。"""
+        """还没有演唱：每个声部一份五线谱 PDF，勾了简谱就再加一份；还有一份完整的总谱。"""
         app = self.app
         with tempfile.TemporaryDirectory() as folder:
             home = Path(folder) / "pack"
             picked = pack.voices(app)[:2]
-            with mock.patch("choir_singer.pack.ask", return_value=(home, True, picked, True)):
+            with mock.patch("choir_singer.pack.ask", return_value=(home, True, picked, True, True)):
                 app.export_pack()
-                self.assertTrue(self.wait(lambda: not app.working and home.exists() and len(list(home.iterdir())) == 4, 30))
+                self.assertTrue(self.wait(lambda: not app.working and home.exists() and len(list(home.iterdir())) == 5, 30))
             self.wait(lambda: False, .3)
             self.assertTrue(all(x.read_bytes().startswith(b"%PDF") for x in home.iterdir()))
             app.sent.destroy()
