@@ -12,7 +12,7 @@
 
 1. 在 [Releases](../../releases) 下载 `ChoirSinger-Windows.zip`，右键**全部解压缩**，再双击里面的 `start.bat`。第一次打开可能要等十几秒。
    如果提示“无法验证发布者”，点“运行”：`start.bat` 没有数字签名。如果杀毒软件说有病毒或威胁，请不要继续，在 [Issues](../../issues) 告诉作者。
-2. 把 MuseScore 文件（`.mscz`）或导出的 MusicXML 拖进窗口，也可以点“选择文件”。`examples` 文件夹里有两份示例。
+2. 把 MuseScore 文件（`.mscz`）或导出的 MusicXML 拖进窗口，也可以点“选择文件”。`examples` 文件夹里有两份示例。第一次用可以点“第一次用？跟着走一遍”，用示范曲五步走完，以后在“帮助 → 新手引导”里还能再看。
 3. 还没演唱时就可以按 ▶，先用简单的音色听一遍旋律。
 4. 在右边的“音量控制”里给每个声部选声音（没看到就按 `F10`），点“开始演唱”。第一次会下载声音，约 1 GB，之后就不用了。
 5. 唱完后按 ▶（或空格键）直接听，旁边的按钮可以从头播放、前后跳一小节、循环一段、打开节拍器。界面右上角可以切换中文和英文。
@@ -265,6 +265,8 @@ Copyright (C) 2026 Woody (xinxinbawoody-hue)
 | `choir_singer/system.py` | Mac 和 Windows 不一样的地方 |
 | `choir_singer/rehearse.py` | 跟唱练习的窗口：突出自己的声部、给起音 |
 | `choir_singer/singalong.py`、`pitch.py` | 跟唱打分：画要唱的音和分数，听音高、比对谱子 |
+| `choir_singer/guide.py` | 新手引导 |
+| `choir_singer/icons.py` | 导出窗口里的小图标 |
 | `choir_singer/pack.py` | 练习包 |
 | `choir_singer/video.py`、`playhead.py` | 练习视频，和播放光标走的路 |
 | `choir_singer/webpage.py`、`data/practice.html` | 练习网页 |

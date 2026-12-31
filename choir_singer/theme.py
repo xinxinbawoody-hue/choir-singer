@@ -34,6 +34,23 @@ def _ours(self, widget, check=ctk.CTkScrollableFrame._check_if_valid_scroll):
 ctk.CTkScrollableFrame._check_if_valid_scroll = _ours
 
 
+def _scrolling(self, *args, begin=ctk.CTkScrollableFrame.__init__, **more):
+    """Windows 上滚动的时候，里面的部件一个一个挪，没来得及重画的地方会留下原来的样子：挪完叫它们马上重画一遍。"""
+    begin(self, *args, **more)
+    canvas, waiting = self._parent_canvas, []
+    move = lambda first, last: (self._scrollbar.set(first, last), waiting or waiting.append(canvas.after_idle(redraw)))
+
+    def redraw():
+        waiting.clear()
+        import ctypes
+        ctypes.windll.user32.RedrawWindow(ctypes.c_void_p(canvas.winfo_id()), None, None, 0x181)
+    if sys.platform == "win32":
+        canvas.configure(yscrollcommand=move)
+
+
+ctk.CTkScrollableFrame.__init__ = _scrolling
+
+
 def _quietly(draw):
     """滚动条和下拉框每画一次，都会让整个窗口当场全部摆好、画好：拉大窗口或者翻页时，同样的事做了好多遍，还看得见画到一半的样子。"""
     def drawn(self, no_color_updates=False):

@@ -12,7 +12,7 @@ You need 64-bit Windows 10 or 11. Python is not required.
 
 1. Download `ChoirSinger-Windows.zip` from [Releases](../../releases), right-click it and choose **Extract All**, then double-click `start.bat` inside. The first start may take more than ten seconds.
    If Windows says it can't verify the publisher, click Run: `start.bat` has no digital signature. If your antivirus reports a virus or a threat, stop and tell the author in [Issues](../../issues).
-2. Drop a MuseScore file (`.mscz`) or a MusicXML file onto the window. There are two samples in the `examples` folder.
+2. Drop a MuseScore file (`.mscz`) or a MusicXML file onto the window. There are two samples in the `examples` folder. New here? The start page offers a five-step tour with a sample score; it is also under Help → Quick tour.
 3. You can press ▶ before anything is sung, to hear the melody with a simple sound.
 4. In the mixer on the right (`F10` if it is hidden), choose a voice for each part, then click Sing. The first time, about 1 GB of voices is downloaded.
 5. When it is done, press ▶ (or the space bar) to listen. Export the audio as WAV or MP3: the full mix, single parts, or practice tracks (one per part, with that part loud and the others soft).

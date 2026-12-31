@@ -837,6 +837,33 @@ class WindowTest(unittest.TestCase):
             self.assertTrue(self.wait(lambda: asked))
         self.assertEqual((asked, box.winfo_exists()), ([".png"], 0))
 
+    def test_guide(self):
+        """新手引导：一步一步走，照着做了自己到下一步，卡片不挡住说的那个按钮；换语言、关掉都不出错。"""
+        from choir_singer import guide
+        app = self.app
+        self.addCleanup(app.rehearse, ())
+        guide.start(app)
+        seen = []
+        while app.guide:
+            now, k = app.guide, app.guide.k
+            self.assertTrue(self.wait(lambda: now.box.winfo_viewable()))
+            app.update()
+            box, target = now.box, guide.steps(app)[k][2]()
+            seen.append(k)
+            if k != 3:
+                apart = box.winfo_rooty() + box.winfo_height() <= target.winfo_rooty() or box.winfo_rooty() >= target.winfo_rooty() + target.winfo_height()
+                self.assertTrue(apart, k)
+                self.assertEqual(len(now.ring), 4)
+            if k == 2:
+                app.rehearse(rehearse.choices(app)[1][1])
+                self.assertTrue(self.wait(lambda: now.k == 3))
+            else:
+                now.go(1)
+        self.assertEqual(seen, [0, 1, 2, 3, 4])
+        guide.start(app)
+        guide.stop(app)
+        self.assertIsNone(app.guide)
+
     def test_only_my_part_is_silent(self):
         """排练时：突出我的，只听我的，不放我的；没选声部时都照常。"""
         app = self.app

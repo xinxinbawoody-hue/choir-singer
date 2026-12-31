@@ -5,7 +5,7 @@ import tkinter.font as tkfont
 
 import customtkinter as ctk
 
-from . import about, compare, guess, i18n, settings, showing, spacing
+from . import about, compare, guess, guide, i18n, settings, showing, spacing
 from .i18n import t
 from .popup import Dialog, Popup, close
 from .headers import has_pedal
@@ -225,7 +225,7 @@ def _contents(app):
                                               *((not row.line.over, "踏板照谱上写的", lambda row=row: app._own_pedal(row, not row.line.over)) for row in pedals if row.line.own))
                         + [(t("钢琴高级选项…"), "", app.piano_options)])] if pedals else []),
                     *marks_of((app.eager, "写谱子时在后台演唱", app.toggle_eager))]))]
-    return found + [(t("帮助"), [(t("找功能…"), "Ctrl+Shift+F", app.find_feature), (t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]
+    return found + [(t("帮助"), [(t("找功能…"), "Ctrl+Shift+F", app.find_feature), (t("新手引导"), "", lambda: guide.start(app), t("跟着示范曲走一遍，一分钟")), (t("怎么写谱"), "F1", app.show_help), None, (t("关于、检查新版本…"), "", lambda: about.show(app))])]
 
 
 def _notes(staff):

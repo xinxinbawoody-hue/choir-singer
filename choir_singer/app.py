@@ -21,7 +21,7 @@ import customtkinter as ctk
 import numpy as np
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-from . import (about, accompany, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, guess, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
+from . import (about, accompany, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, guess, guide, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
                sendout, session, settings, showing, spacing, teams, video, voices, vowel, webpage)
 from .choice import Choice
 from .cache import Cache
@@ -80,6 +80,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         if sys.platform == "win32":
             dress(self)
         self.messages = queue.Queue()
+        self.guide = None                    # 正在走的新手引导
         self.works = [Work()]                # 打开着的谱子
         self.work = self.works[0]            # 正在看的是哪一份；self.score、self.rows 这些说的都是它，见下面的 _of_work
         self.waiting, self.loading = [], False       # 等着打开的文件 [(位置, 备份)]；是不是正在读一份
@@ -287,7 +288,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self._button(middle, t("新建谱子"), self.new_score, width=160).pack(pady=(10, 0))
         recent, example = session.recent(), session.example()
         if example and not recent:           # 第一次用，手边可能还没有谱子
-            self._button(middle, t("先听一份示例"), lambda: self.open_files([example]), width=160).pack(pady=(10, 0))
+            self._button(middle, t("第一次用？跟着走一遍"), lambda: guide.start(self), width=160).pack(pady=(10, 0))
         for i, path in enumerate(recent):
             if not i:
                 self._label(middle, t("最近打开"), 12, color=SOFT).pack(pady=(20, 2))
