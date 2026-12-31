@@ -237,9 +237,11 @@ def fill_empty(root):
         while at and measure[at - 1].tag in ("forward", "backup"):
             at -= 1
             measure.remove(measure[at])
-        now, size = _reaches(measure)[1], int(lasts[m] * unit)
+        now, size, used = _reaches(measure)[1], int(lasts[m] * unit), set()
         for staff in range(1, int(part.findtext("measure/attributes/staves") or 1) + 1):
-            beside = next((n for n in part.iter("note") if (n.findtext("staff") or "1") == str(staff)), None)
+            voice = next((v for n in part.iter("note") if (n.findtext("staff") or "1") == str(staff) and (v := n.findtext("voice") or "1") not in used),
+                         str(4 * staff - 3))
+            used.add(voice)
             if now > 0:
                 back = ET.Element("backup")
                 ET.SubElement(back, "duration").text = str(now)
@@ -248,7 +250,7 @@ def fill_empty(root):
             rest = ET.Element("note")
             ET.SubElement(rest, "rest", measure="yes")
             ET.SubElement(rest, "duration").text = str(size)
-            ET.SubElement(rest, "voice").text = (beside.findtext("voice") if beside is not None else None) or str(4 * staff - 3)
+            ET.SubElement(rest, "voice").text = voice
             if part.find("measure/attributes/staves") is not None:
                 ET.SubElement(rest, "staff").text = str(staff)
             measure.insert(at, rest)

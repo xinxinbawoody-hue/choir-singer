@@ -206,6 +206,20 @@ class PickupTest(unittest.TestCase):
                 self.assertEqual(d.meter(0, 3), meter)
 
 
+class NewBarTest(unittest.TestCase):
+    def test_a_left_hand_that_reaches_into_the_upper_staff(self):
+        """左手这一小节写在右手的谱上：后面加的空小节里，两条谱还是各写各的休止符。"""
+        d = Document(blank.make(blank.KINDS["女高、女低、男高、男低和钢琴"], bars=3))
+        p = len(d.parts) - 1
+        for note in d.measure(p, 2).findall("note"):
+            note.find("staff").text = "1" if note.findtext("staff") == "2" else "2"
+        name = d.measure(p, 2).find("note").get("id")
+        for where in (name, d.measure(p, 0).find("note").get("id")):
+            d.change(d.add_measure, where)
+            m = d.place[where][1] + 1
+            self.assertEqual([(n.findtext("staff"), n.findtext("voice")) for n in d.measure(p, m).findall("note")], [("1", "1"), ("2", "5")])
+
+
 class EmptyBarsTest(unittest.TestCase):
     def test_bars_with_nothing_in_them(self):
         """空小节里什么也没写、有的声部少几个小节：打开时补上休止符，才点得到。"""
