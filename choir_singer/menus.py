@@ -209,11 +209,11 @@ def _contents(app):
                 (tick(app.naming, t("音符下面写唱名（do re mi）")), "", app.toggle_names if editing else None),
                 (t("谱子上的字体…"), "", app.choose_fonts if editing else None), (t("间距和字号（字间距、行距）…"), "", (lambda: spacing.show(app)) if editing else None), None, t("外观"),
                 *((tick(app.look == look, t(name)), "", lambda look=look: app.choose_look(look)) for look, name in LOOKS)]),
-            (t("播放"), [(t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.blocked, [
+            (t("播放"), [(t("停止导出"), "", app.stop_export) if app.blocked and not app.silent else (t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.silent, [
                 (t("播放或暂停"), t("空格"), app.toggle), (t("从头播放"), "Home", app.play_from_start), None,
                 (t("上一小节"), "", lambda: app.skip_bar(-1)), (t("下一小节"), "", lambda: app.skip_bar(1)),
                 (t("回到光标"), "", app.find_playhead),
-                (tick(bool(app.work.mine), t("合唱排练和跟唱打分…")), "", app.open_rehearsal),
+                (tick(bool(app.work.mine), t("合唱排练和跟唱打分…")), "", app.open_rehearsal if free else None),
                 (tick(app.looping, t("循环选中的一段")), "", app.toggle_loop), None,
                 (tick(app.clicking, t("节拍器")), "", app.toggle_clicks)]) + only(idle, [
                 *((tick(on, t(words)), "", lambda row=row, change=change: change(row)) for row in app.rows[:] if has_pedal(row.line)
@@ -238,7 +238,7 @@ def beside(app):
         return usable([(t("翻到另一边"), "X", staff.flip), (t("放回自动的位置"), t("双击"), staff.bow.reset), (t("删除这条线"), "Delete", staff.delete)])
     if not one:
         return usable([(t("全选"), "Ctrl+A", staff.select_all)])
-    playing = [(t("从这里播放"), "", app.play_from_here if app.mixer.tracks and not app.blocked else None),
+    playing = [(t("从这里播放"), "", app.play_from_here if app.mixer.tracks and not app.silent else None),
                (("✓" if app.looping else "") + t("循环选中的一段"), "", app.toggle_loop)]
     part = app.document.place[one][0]
     hide = [(t("把“{name}”从谱子上收起来", name=app.document.title(part)), "", lambda: app.hide_part(part))] if len(showing.unseen(app)) + 1 < len(app.document.parts) else []

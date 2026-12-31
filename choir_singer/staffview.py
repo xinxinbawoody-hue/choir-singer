@@ -2307,14 +2307,13 @@ class StaffView:
             self.app.tell(t("没有猜的歌词：每个要唱的音都写着歌词"))
             return
 
-        names = [next(iter(found))]
+        names, count = [next(iter(found))], []
 
         def write(document):
-            for name, (word, joined) in found.items():
-                document.set_lyric(name, word, joined)
+            count.append(guess.write(document, found))
             return names
         if self._edit(names, write, sound=False):
-            self.app.tell(t("写进谱子了：{count} 个字。不想要就撤回", count=len(found)))
+            self.app.tell(t("写进谱子了：{count} 个字。不想要就撤回", count=count[-1]))
 
     def sung_names(self):
         """音符下面要写的唱名：{音: do}，没打开就是空的。"""

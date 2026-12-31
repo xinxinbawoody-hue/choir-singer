@@ -920,6 +920,33 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(page.count('"image":'), page.count('"staff":'))
         self.assertEqual(page.count('"sound":'), sum(row.track is not None for row in app.rows))
 
+    def test_playing_while_exporting(self):
+        """导出的时候可以播放、跳小节，不能改谱子；导出的是开始那一刻的音量。中途可以不要了。"""
+        app = self.app
+        self.assertTrue(self.wait(lambda: all(row.track or not row.voice for row in app.rows) and not app.working and not app.staff.busy, 30))
+        track, version = app.mixer.tracks[0], app.document.version
+        self.addCleanup(setattr, track, "volume", track.volume)
+        heard = float(np.abs(track.block(0, 44100)).max())
+        still = app._exporting("")
+        try:
+            track.volume = 0
+            self.assertAlmostEqual(float(np.abs(still.twin(track).block(0, 44100)).max()), heard, 5)
+            with mock.patch.object(app.player, "play") as play:
+                app.toggle()
+                self.assertTrue(play.called)
+            app._seek(0)
+            app.skip_bar(1)
+            self.assertGreater(app.timeline.position, 0)
+            self.assertIsNone(app.edit(lambda d: d.delete([self.notes[6]])))
+            self.assertEqual(app.document.version, version)
+            app.stop_export()
+            with tempfile.TemporaryDirectory() as folder, self.assertRaises(InterruptedError):
+                still.export({Path(folder) / "a.wav": None}, cancelled=app.stop.is_set)
+        finally:
+            app._busy(False)
+            app._seek(0)
+        self.assertFalse(app.work.exporting or app.blocked)
+
     def test_only_some_parts(self):
         """收起几个声部：谱子上没有它们，选不到也改不到；要去看的时候自己打开。"""
         app, staff, document = self.app, self.app.staff, self.app.document

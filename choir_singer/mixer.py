@@ -215,7 +215,24 @@ class Mixer:
     def __init__(self):
         self.tracks = []
         self.master = 1.0
+        self.taken = {}                      # 只有 still 出来的才有：原来的音轨 -> 这里的
         self.leaving = None                  # 播放中换了一份声音：下一小段里从这几条旧的淡出
+
+    def still(self):
+        """现在这一刻的样子，给导出用：之后再播放、再调音量，都影响不到它。声音本身不复制，不占内存。"""
+        new = Mixer()
+        new.master, new.taken = self.master, {id(track): copy.copy(track) for track in self.tracks}
+        new.tracks = list(new.taken.values())
+        return new
+
+    def twin(self, track):
+        """still 里和 track 对应的那一条。"""
+        return self.taken.get(id(track)) or self.taken.setdefault(id(track), copy.copy(track))
+
+    def still_files(self, files):
+        """export 要的 files，里面的音轨都换成 still 里的。"""
+        twin = lambda x: Practice([self.twin(track) for track in x.own]) if isinstance(x, Practice) else x and self.twin(x)
+        return {path: twin(x) for path, x in files.items()}
 
     @property
     def length(self):
@@ -273,18 +290,23 @@ class Mixer:
                                       for k, track in enumerate(self.audible(), 1)}})
         return target
 
-    def export(self, files, progress=lambda fraction: None):
+    def export(self, files, progress=lambda fraction: None, cancelled=lambda: False):
         """files 是 {文件位置: 音轨}，None 表示总混音，也可以是 Practice。每个文件都一样长，拖进别的软件里能对齐。"""
         self.measure()
         length = self.length
+
+        def going(block):
+            if cancelled():
+                raise InterruptedError
+            return block
         for k, (path, track) in enumerate(files.items()):
             progress(k / len(files))
             path.parent.mkdir(parents=True, exist_ok=True)
             if isinstance(track, Practice):
                 self.balance(track)
-            _write(path, (lambda at: self.block(at, SR)) if track is None else
-                   (lambda at, track=track: self.part(track, at, SR)) if isinstance(track, Practice) else
-                   (lambda at, track=track: track.block(at, SR) * self.master), length)
+            _write(path, (lambda at: going(self.block(at, SR))) if track is None else
+                   (lambda at, track=track: going(self.part(track, at, SR))) if isinstance(track, Practice) else
+                   (lambda at, track=track: going(track.block(at, SR) * self.master)), length)
 
 
 def safe_name(name):

@@ -207,7 +207,7 @@ def make(path, film, block, length, progress=lambda fraction: None, cancelled=la
     """存成视频。block(从第几个采样开始, 要几个) 是声音，length 是一共几个采样。"""
     total = round((film.lead + max(film.end, length / SR) + TAIL) * FPS)
     half = path.with_name(f"{path.stem}.part{path.suffix}")          # 写完再改名，中途停下也不会留下坏文件
-    quiet = dict(creationflags=subprocess.CREATE_NO_WINDOW) if sys.platform == "win32" else {}
+    quiet = dict(creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS) if sys.platform == "win32" else {}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         sound, said = Path(folder) / "sound.wav", Path(folder) / "said.txt"
         with sf.SoundFile(sound, "w", SR, 2) as f:
