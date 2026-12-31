@@ -1,5 +1,6 @@
 """自动写钢琴伴奏。"""
 import unittest
+import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
 
@@ -7,10 +8,14 @@ from choir_singer import accompany, chords
 from choir_singer.blank import HIGH, KINDS, make
 from choir_singer.document import Document, EditError, midi_of
 from choir_singer.harmonize import arrange, forget
+from choir_singer.marks import marks, place
 from choir_singer.score import load_tree
 from tests.test_harmonize import tune
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "evening-wind.musicxml"
+
+WANTED = (("2", (0, 0), 'pedal type="start"'), ("2", (0, 3), 'pedal type="stop"'), ("2", (0, 3), 'pedal type="start"'), ("2", (1, 2), 'pedal type="stop"'),
+          ("1", (0, 1), 'wedge type="crescendo"'), ("1", (1, 1), 'wedge type="stop"'))
 
 
 class AccompanyTest(unittest.TestCase):
@@ -48,6 +53,14 @@ class AccompanyTest(unittest.TestCase):
             right, left = self.hands(document, 4, m)
             self.assertEqual({x % 12 for *_, notes in right for x in notes}, tones)
             self.assertEqual(left[0][2][0] % 12, 9)
+
+    def test_marks_stay_on_their_beats(self):
+        document = tune(["C5"] * 8, parts=KINDS["女高、女低、男高、男低和钢琴"], bars=2)
+        document.change(lambda d: [place(d, 4, staff, at, ET.fromstring(f"<direction><direction-type><{x}/></direction-type></direction>")) for staff, at, x in WANTED] and [], document)
+        before = [(x.kind, x.staff, x.start, x.end) for x in marks(document, 4)]
+        self.assertEqual(len(before), 3)
+        self.write(document)
+        self.assertEqual([(x.kind, x.staff, x.start, x.end) for x in marks(document, 4)], before)
 
     def test_bars_with_notes_are_kept(self):
         document = tune(["C5"] * 8, parts=KINDS["女高、女低、男高、男低和钢琴"], bars=2)

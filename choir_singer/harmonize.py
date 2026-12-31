@@ -409,9 +409,12 @@ def _line(document, p, q, k, lines, chosen, used, unit, vowel):
         by_bar.setdefault(sound.bar, []).append(i)
     document._cells(q, 0, Fraction(1, unit))                 # 时间分得够细，旋律有的节奏都写得下
     pairs = []                                               # [(第几个音, 写好的音符)]
+    kept = {}                                                # 这个声部本来就有的力度、线，音换掉以后还在原来的拍子上
+    for bar, beat, _, item in timed(document.parts[q]):
+        kept.setdefault(bar, []).append((beat, item))
     for m, measure in enumerate(document.parts[q].findall("measure")):
         inside, own = by_bar.get(m, ()), document.divisions(q, m)
-        for item in [x for x in measure if x.tag in ("note", "backup", "forward")]:
+        for item in [x for x in measure if x.tag in ("note", "backup", "forward", "direction", "harmony")]:
             measure.remove(item)
         ends = [x for x in measure.findall("barline") if x.get("location", "right") == "right"]
         for item in ends:
@@ -444,6 +447,8 @@ def _line(document, p, q, k, lines, chosen, used, unit, vowel):
             _write(document, measure, beats, own, "1", "1", None)
             at = {event.start: event.notes[0] for event in document.events(measure, "1") if not event.rest}
             pairs += [(i, at[int(lines[i].start * own)]) for i in inside]
+        for beat, item in kept.get(m, ()):
+            place(document, q, item.findtext("staff") or "1", (m, beat), item)
         measure.extend(ends)
     document._index()
     notes = dict(pairs)

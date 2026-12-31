@@ -10,6 +10,7 @@ from . import chords, settings
 from .document import EditError
 from .harmonize import SHAPES, _class, _pitch, _written, choose_chords, forget, harmony, tones, tunes
 from .i18n import Text, t
+from .marks import _timed, place
 from .parts import arrange
 from .popup import Dialog
 from .reduce import Beat, _full, _write
@@ -194,7 +195,8 @@ def write(document, style="ballad", show=True, again=False):
 def _bar(document, p, m, hands):
     measure, unit, key = document.measure(p, m), document.divisions(p, m), document.key(p, m)
     length = int(document._long(p, m) * unit)
-    for item in [x for x in measure if x.tag in ("note", "backup", "forward")]:
+    kept = [(beat, x) for bar, beat, _, x in _timed(document, p) if bar == m]           # 本来就有的踏板线、力度，还在原来的拍子上
+    for item in [x for x in measure if x.tag in ("note", "backup", "forward", "direction", "harmony")]:
         measure.remove(item)
     ends = [x for x in measure.findall("barline") if x.get("location", "right") == "right"]
     for item in ends:
@@ -215,6 +217,8 @@ def _bar(document, p, m, hands):
             _write(document, measure, beats, unit, voice, staff, None)
         else:
             _full(measure, length, voice, staff)
+    for beat, item in kept:
+        place(document, p, item.findtext("staff") or "1", (m, beat), item)
     measure.extend(ends)
 
 
