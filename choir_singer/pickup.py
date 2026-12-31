@@ -205,10 +205,7 @@ def ask(app, document):
     show()
     box.bind("<Return>", lambda e: finish())
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    box.focus_set()
-    app.wait_window(box)
+    box.ask()
     return answer[0] if answer else None
 
 

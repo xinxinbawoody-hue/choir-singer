@@ -93,9 +93,7 @@ def ask(app):
     app._button(keys, t("选文件夹并导出"), finish, main=True, width=150).pack(side="right")
     app._button(keys, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    app.wait_window(box)
+    box.ask()
     return answer[0] if answer else None
 
 

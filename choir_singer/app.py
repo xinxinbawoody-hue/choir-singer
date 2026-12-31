@@ -2959,9 +2959,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         buttons.pack(fill="x", pady=(16, 0))
         self._button(buttons, t("同意并下载"), lambda: (answer.append(1), box.destroy()), main=True).pack(side="right")
         self._button(buttons, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
-        box.wait_visibility()
-        box.grab_set()
-        self.wait_window(box)
+        box.ask()
         return bool(answer)
 
     # ---------- 后台工作 ----------

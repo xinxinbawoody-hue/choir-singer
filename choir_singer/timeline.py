@@ -261,7 +261,7 @@ class Timeline:
         r, at, level, on_curve = self._locate(event)
         if not on_curve:
             self.on_seek(at)
-        elif not self.rows[r].locked:
+        elif self.rows and not self.rows[r].locked:
             line = self.rows[r].line
             line.loudness, i = grab(line.loudness, at, level, self._near(r, event))
             self.held = r, i
@@ -293,6 +293,8 @@ class Timeline:
 
     def _remove(self, event):
         r, _, level, on_curve = self._locate(event)
+        if not self.rows:                    # 声部都删光了
+            return
         points, row = self.rows[r].line.loudness, self.rows[r]
         close = [i for i, p in enumerate(points) if i and self._near(r, event)(p)]
         if on_curve and close and not row.locked:

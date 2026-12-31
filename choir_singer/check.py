@@ -249,8 +249,5 @@ def ask_bar(app):
     app._button(page, t("去"), finish, main=True, width=60).pack(side="left")
     box.bind("<Return>", finish)
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    field.focus_set()
-    app.wait_window(box)
+    box.ask(field)
     return answer[0] if answer else ""

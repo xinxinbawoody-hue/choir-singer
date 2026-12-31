@@ -136,8 +136,5 @@ def pick(app, called, title, question, note, button, ticked, most=None):
     show()
     box.bind("<Return>", lambda e: finish())
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    box.focus_set()
-    app.wait_window(box)
+    box.ask()
     return answer

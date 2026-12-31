@@ -239,10 +239,7 @@ def ask(app, rows):
     app._button(buttons, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
     box.bind("<Return>", lambda e: finish())
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    box.focus_set()
-    app.wait_window(box)
+    box.ask()
     return answer[0] if answer else None
 
 

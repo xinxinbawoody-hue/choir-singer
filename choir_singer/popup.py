@@ -524,6 +524,21 @@ class Dialog(ctk.CTkToplevel):
     def _name_of(self):
         return "dialog", self.title()
 
+    def ask(self, field=None, whole=False):
+        """露出来，等它关上。field 是一开始就能打字的格子，whole 是把里面的字先选中。
+
+        还没露出来就被关掉的（手快连按两下），当作取消，不算出错。"""
+        try:
+            self.wait_visibility()
+            self.grab_set()
+            (field or self).focus_set()
+            if whole:
+                field.select_range(0, "end")
+            self.app.wait_window(self)
+        except tk.TclError:
+            if self.winfo_exists():
+                raise
+
     def _settled(self):
         self.shown = self.winfo_exists() and (self.winfo_x(), self.winfo_y())
 
