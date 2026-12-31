@@ -9,7 +9,7 @@ from pypinyin import lazy_pinyin, load_single_dict, pinyin, Style
 # 单独出现时，歌词里通常的读音（pypinyin 按字典排第一的读音来，不一定常用）
 load_single_dict({ord(char): sounds for char, sounds in (
     ("弹", "tán,dàn"), ("长", "cháng,zhǎng"), ("嚼", "jiáo,jué,jiào"), ("佛", "fó,fú"), ("匙", "chí,shi"), ("泊", "bó,pō"),
-    ("勒", "lè,lēi"), ("似", "sì,shì"), ("祢", "nǐ,mí"))})
+    ("勒", "lè,lēi"), ("似", "sì,shì"), ("祢", "nǐ,mí"), ("嗯", "en"), ("呣", "en"), ("唔", "wú"))})
 
 # (括号里的字, 读音)：有几个括号时是其中最后对上的那个；写在后面的说了算
 RULES = [(re.compile(where), sound) for where, sound in (
@@ -32,6 +32,10 @@ RULES = [(re.compile(where), sound) for where, sound in (
     (r"同(行)", "xing"),
     (r"(重)(?:[回见写山来逢复新现唱返聚温生叠演拾围]|头再)", "chong"),
     (r"[一二两三九几千万百](重)", "chong"),
+    (r"(?<![事难机疑虑山])(重)(?=重[的地])|(?<![事难机疑虑山]重)(?<=重)(重)(?=[的地])", "zhong"),
+    (r"(血)", "xue"),
+    (r"(?<!咯)(咯)(?!咯)", "lo"),
+    (r"(?<!磋)(琢)磨", "zuo"),
     (r"(还)(?:[给我债乡家]|你(?!是|会|要|在|有|没|不|能|想|好|爱|记))", "huan"),
     (r"(系)[着住在上紧]", "ji"),
     (r"(?<!大)(都)会(?!里|的)", "dou"),

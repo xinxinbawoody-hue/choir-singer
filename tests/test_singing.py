@@ -29,7 +29,7 @@ from choir_singer.render import Cancelled, Job, default_voice, positions, render
 from choir_singer.score import Line, Note, Score, read_tree, seats
 from choir_singer.singer import FRAME, LAYOUTS, SR, fit_durations, split_long, split_phrases, tune
 from choir_singer.timeline import clip, drag, grab
-from choir_singer.voices import VOICES, parse_dictionary
+from choir_singer.voices import VOICES, completed, parse_dictionary
 
 VOWELS = "a aa ang ong iao ay er ax ae uw iy ih ow eh".split()
 BANK = SimpleNamespace(
@@ -120,6 +120,10 @@ class SingerTest(unittest.TestCase):
         ns = notes("长", "-")
         ns[1].start, ns[1].end = 2, 3
         self.assertEqual(split_phrases(ns, to_sounds(ns, BANK)[0])[1][1][0].body, ["ang"])
+
+    def test_syllables_missing_from_a_dictionary(self):
+        made = completed({"cang": ["ts", "aa", "ng"], "zong": ["dz", "oo", "ng"], "han": ["hx", "a", "xn"], "zou": ["dz", "ow"], "cou": ["own"]})
+        self.assertEqual((made["cong"], made["an"], made["cou"], "xun" in made), (["ts", "oo", "ng"], ["a", "xn"], ["own"], False))
 
     def test_numbers_signs_and_accents(self):
         said = lambda *items, **kw: [s and s[0] + " " + s[1] for s in spell(*items, **kw)[0]]

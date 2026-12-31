@@ -98,6 +98,14 @@ def _unzip(archive, folder):
 
 
 @keeping()
+def completed(chinese):
+    """TIGER 的字典漏了几个音节，“从”“安”“寻”都读不了：声母和韵母从别的音节里各取一半，拼出来。"""
+    for syllable, first, second in ("an", "", "han"), ("cong", "cang", "zong"), ("cou", "cang", "zou"), ("cu", "cang", "zu"), ("xun", "xuan", "jun"), ("zan", "zang", "can"):
+        if syllable not in chinese and second in chinese and (not first or first in chinese):
+            chinese[syllable] = chinese.get(first, [])[:1] + chinese[second][1:]
+    return chinese
+
+
 def parse_dictionary(text):
     """读声库的发音字典（dsdict）。文件很大，通用 YAML 解析很慢，所以按固定格式读。
 
