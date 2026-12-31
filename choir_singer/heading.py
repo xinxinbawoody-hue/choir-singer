@@ -14,9 +14,9 @@ from .theme import CARD, EDGE, INK, SOFT
 
 FIELDS = {"title": "标题", "subtitle": "副标题", "lyricist": "作词", "composer": "作曲", "arranger": "编曲"}
 SIDES = {"title": "center", "subtitle": "center", "lyricist": "left", "composer": "right", "arranger": "right"}
-SIZES = {"title": 38, "subtitle": 24}        # 字有多大，单位和 engraving 里没放大的一页一样（一毫米 4.9）；别的都是 SMALL。和 MuseScore 一样是 22、14、10 号
+SIZES = {"title": 44, "subtitle": 23}        # 字有多大，单位和 engraving 里没放大的一页一样（一毫米 4.9）；别的都是 SMALL
 SMALL, LEADING, PEOPLE = 17, 1.2, 1.3       # 小字的大小；标题一行占字的几倍高，作者一行占几倍高
-UNDER, APART, BELOW = 6, 16, 66             # 副标题离标题、作者离标题、五线谱离作者各多远
+UNDER, APART, BELOW = 7, 20, 66             # 副标题离标题、作者离标题、五线谱离作者各多远
 PLAIN, ROOM = 100, 380                       # 没有谱头时第一条线在哪里；有谱头时最多能往下挪到哪里，也不超过一页的 PART
 PART = .3
 FOLIO = 34                                   # 页数的中间离纸的上边多远
@@ -153,8 +153,8 @@ def _room_for(high):
     return min(ROOM, PART * high)
 
 
-def lines(root, spacing=(1, 1), high=1753):
-    """谱头每一行字放在哪里：[Line]。spacing 是 (页边距, 标题上下的距离)，都是平常的几倍；high 是一页多高。
+def lines(root, spacing=(1, 1), high=1753, big=1):
+    """谱头每一行字放在哪里：[Line]。spacing 是 (页边距, 标题上下的距离)，都是平常的几倍；high 是一页多高；big 是这一页比平常的单位大几倍，见 engraving.Fit。
 
     从上到下是标题、副标题、作者，一层比一层小；左边和右边的作者从同一行开始。太多了就整个缩小一点，第一页还要放得下谱子。"""
     values, credits, (margin, air) = read(root), _credits(root), spacing
@@ -178,8 +178,8 @@ def lines(root, spacing=(1, 1), high=1753):
         made += [(text, SMALL, side, y + (k + .5) * SMALL * PEOPLE, role, kind, row) for side, texts in columns.items() for k, (text, role, kind, row) in enumerate(texts)]
         y += max(map(len, columns.values())) * SMALL * PEOPLE
     top = TOP * margin
-    fit = min(1, (_room_for(high) - top) / (y + BELOW * air)) if y else 1
-    return [Line(text, size * fit, side, top + middle * fit, size == SIZES["title"], "people" if size == SMALL else "title", kind, row, role)
+    fit = min(1, (_room_for(high / big) - top) / (y + BELOW * air)) if y else 1
+    return [Line(text, size * fit * big, side, (top + middle * fit) * big, size == SIZES["title"], "people" if size == SMALL else "title", kind, row, role)
             for text, size, side, middle, role, kind, row in made]
 
 
@@ -194,18 +194,25 @@ def spots(found, width, margin=1, wide=lambda words, size: size * sum(1 if ord(c
     if right and all(line.role or line.text.startswith(labels) for line in right):
         sides["right"] = width - edge - max(wide(line.role, line.size) + wide(line.text, line.size) for line in right), "start"
     return [(sides[line.side][0] + (wide(line.role, line.size) if line.role and sides[line.side][1] == "start" else 0),
-             line.y, line.size, sides[line.side][1], line.text, False, line.place) for line in found]
+             line.y, line.size, sides[line.side][1], _aired(line.text) if line.title else line.text, False, line.place) for line in found]
 
 
-def number(i, width, margin=1):
+def _aired(title):
+    """汉字的标题，字和字之间空开一点：两个字的空得最多，长的不空。"""
+    if not re.fullmatch("[\u3400-\u9fff]{2,6}", title):
+        return title
+    return {2: "\u2003", 3: "\u2002", 4: "\u2005"}.get(len(title), "\u2009").join(title)
+
+
+def number(i, width, margin=1, big=1):
     """第 i 页（从 0 数）的页数，和 spots 一样的写法。写在上面的角上：双数页在左，单数页在右；第一页有标题，不写。"""
     edge = SIDE * margin
-    return [(width - edge if i % 2 == 0 else edge, FOLIO * min(margin, 1), SMALL, "end" if i % 2 == 0 else "start", str(i + 1), False, "people")] if i else []
+    return [(width - edge if i % 2 == 0 else edge, FOLIO * min(margin / big, 1) * big, SMALL * big, "end" if i % 2 == 0 else "start", str(i + 1), False, "people")] if i else []
 
 
-def staff_top(root, spacing=(1, 1), high=1753):
+def staff_top(root, spacing=(1, 1), high=1753, big=1):
     """有谱头的时候，第一条五线谱该在哪里。没有谱头是 None。"""
-    found = lines(root, spacing, high)
+    found = lines(root, spacing, high, big)
     if not found:
         return None
     fit = max(line.size / (SIZES["title"] if line.title else SMALL if line.place == "people" else SIZES["subtitle"]) for line in found)
@@ -219,7 +226,6 @@ def ask(app, document):
     box.title(t("标题和作者"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page = ctk.CTkFrame(box, fg_color="transparent")
     page.pack(padx=26, pady=22)
     look = dict(width=360, corner_radius=8, border_width=1, font=app._font(), fg_color=CARD, border_color=EDGE, text_color=INK)

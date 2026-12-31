@@ -185,6 +185,7 @@ def _contents(app):
                 (t("小节和换行"), "", _bars(staff) + [None, (t("小节线…"), "", staff.change_line, t("双线、终止线、虚线")), (t("弱起和不完全小节…"), "", staff.edit_pickup)]),
                 (t("反复、结尾和 D.C.…"), "", staff.open_repeats),
                 (t("排练记号…"), "" if MAC else "Ctrl+M", lambda: staff.change_sign("rehearsal"), t("带方框的 A、B、C1")), None]) + [
+                    (t("自动排版"), "", app.arrange_pages if free else None, t("挑合适的大小和疏密，让每一页都匀称")),
                     (t("页面设置…"), "", app.set_page if free else None, t("纸张大小、谱子大小"))] + only(editing, [
                         (t("谱子上的字体…"), "", app.choose_fonts), (t("间距和字号…"), "", lambda: spacing.show(app), t("字间距、行距、音符疏密"))])),
             (t("工具"), only(free, [
@@ -389,7 +390,6 @@ def show_help(app):
     box.title(t("怎么写谱"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 120}+{min(app.winfo_rooty() + 40, 60)}")
     page = ctk.CTkFrame(box, fg_color="transparent")
     page.pack(padx=20, pady=16)
     scale = ctk.ScalingTracker.get_widget_scaling(app)

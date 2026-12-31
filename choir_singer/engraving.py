@@ -9,7 +9,6 @@ import multiprocessing
 import os
 import queue
 import re
-import sys
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -73,6 +72,7 @@ class Page:
     top: float = 0                                       # 在整份谱子里从哪里开始
     left: float = 0                                      # 横着摆的时候，纸的左边在哪里。上面所有的 x 都已经加上它了
     scale: float = 1                                     # 现在放大了多少
+    big: float = 1                                       # 谱子自动印小了的时候，标题、页边距要放大几倍才和平常一样大，见 _fitted
 
     def resize(self, scale):
         """连同里面所有位置一起放大或缩小到 scale 倍。"""
@@ -628,7 +628,7 @@ def read_svg(text, moved={}, size=1):
 class Engraver:
     """把排版的要求交给另一个进程。它只管算出各种东西在哪里、怎么画，真正画到窗口里是界面的事，所以放大缩小、翻页都不用问它。
 
-    结果从 results() 拿：("whole", 第几次, [Page])、("system", 第几次, 哪一版排版, (页, 行), Page, Drawing, 往下移多少)、
+    结果从 results() 拿：("whole", 第几次, [Page], 照多大排的)、("system", 第几次, 哪一版排版, (页, 行), Page, Drawing, 往下移多少)、
     ("row", 第几次, 哪一版排版, (页, 行), Drawing, 往下移多少) 或 ("failed", 第几次, 说明)。
     """
 
@@ -823,6 +823,67 @@ class Sheet:
         return read_row(self.head, self.rows[r], self.look[1])
 
 
+def words_larger(big):
+    """谱子自动印小了的时候，歌词没有小那么多，还看得清。"""
+    return max(big, 1) ** .5
+
+
+def _fitted(look):
+    """自动排版挑好的大小和疏密，放进排版的要求里：谱子印小一点，就是纸大一点。返回 (新的要求, 大几倍)。"""
+    options = dict(look[0])
+    size, staves = options.pop("fit", None) or (100, 100)
+    big = 100 / size
+    for name, times in ("pageMarginLeft", big), ("pageMarginRight", big), ("pageMarginTop", big), ("spacingStaff", staves / 100), ("spacingBracketGroup", staves / 100):
+        options[name] = round(options[name] * times)
+    options["lyricSize"] *= words_larger(big)
+    return (tuple(options.items()), *look[1:4], tuple(round(v * big) for v in look[4])), big
+
+
+TRIES = 100, 84, 92, 80, 88, 96, 104         # 自动排版先后试的大小
+STAFF = re.compile(r'class="staff"[^>]*>\s*<path d="M-?\d+ (-?\d+)')
+
+
+def _measure(svg):
+    """一页上每一行谱：[(最上面一条线, 最下面一条线, 几条五线谱)]，SVG 里的单位。"""
+    found = []
+    for row in svg.split('class="system"')[1:]:
+        tops = sorted({int(y) for y in STAFF.findall(row)})
+        if tops:
+            found.append((tops[0], tops[-1] + 4 * SPACE, len(tops)))
+    return found
+
+
+def _spare(rows, high):
+    """一页还空着多少：(空的占几分之几, 摊到每两行谱之间是几分之几)。high 是最低能排到哪里。"""
+    room = high - rows[0][0]
+    empty = max(1 - sum(b - a for a, b, _ in rows) / max(room, 1), 0)
+    return empty, empty / max(len(rows) - 1, 1)
+
+
+def _small(size):
+    """不是平常的大小，要扣多少分。"""
+    return (.6 * (100 - size) if size < 100 else .8 * (size - 100)) / 100
+
+
+def _cost(size, pages, high):
+    """这样排有多不好看：每一页空得多不多，字小了多少，最后一页是不是只有一点点。"""
+    full = pages[:-1]
+    loose = sum(max(_spare(rows, high)[1] - .1, 0) for rows in full) / len(full) if full else 0
+    last = 1 - _spare(pages[-1], high)[0]
+    return loose + _small(size) + (.25 * max(.4 - last, 0) / len(pages) if full else 0)
+
+
+def _looser(pages, high):
+    """五线谱之间可以拉开多少，是平常的百分之几：最挤的那一页也还放得下。"""
+    steps = []
+    for rows in pages[:-1] or pages:
+        gaps = sum(count - 1 for *_, count in rows)
+        room = high - rows[0][0] - sum(b - a for a, b, _ in rows) - 1500 * (len(rows) - 1) - (900 if len(rows) > 1 else 6000)
+        if gaps:
+            steps.append(room * .7 / gaps / (SPACE / 2))
+    return 100 + round(min(max(min(steps, default=0) / 14 * 100, 0), 60))
+
+
 def _work(asked, done):
     """排版进程：总是先排改过的那一行，再准备看得见的几行怎么画，最后才排整份。"""
     import verovio
@@ -835,6 +896,7 @@ def _work(asked, done):
     given = lambda file: base64.b64encode(Path(file).read_bytes()).decode()          # 音符和文字都用 MuseScore 的字体
     music = tools.registerMusicFontBase64(given(OWN / "Leland.otf"), (OWN / "leland_metadata.json").read_text("utf-8")) or "Leipzig"
     plain = [tools.registerTextFontBase64(given(edwin(bold, italic))) for bold in (False, True) for italic in (False, True)][0] or "Tinos"
+    whole_lines, loaded = [{}, ({}, {})], [None]          # 整份谱子的歌词和弧线挪了多少，画每一页的时候要用；Verovio 里现在是哪一份、照什么排的
     layouts = {}                             # 第几次排的 -> ([Page], {(页, 行): (Sheet, 里面第几行, 往下移多少)})
 
     def collect(wait=False):
@@ -872,13 +934,14 @@ def _work(asked, done):
             breaks="auto", header="none", footer="none", condense="none", systemDivider="none",
             pageMarginBottom=140, minLastJustification=.8, measureMinWidth=30,
             lyricTopMinMargin=3, defaultBottomMargin=.8, defaultTopMargin=1, rightMarginBarLine=.6,
-            svgAdditionalAttribute=["tie@startid", "tie@endid", "slur@startid", "slur@endid", "staff@n"], multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "guesses", "solfege", "joined", "hidden", "unseen", "courtesy", "clip")} | options)
+            svgAdditionalAttribute=["tie@startid", "tie@endid", "slur@startid", "slur@endid", "staff@n"], multiRestStyle="block", octaveAlternativeSymbols=True, font=music, staffLineWidth=.2, barLineWidth=.32, fontText=measured(look[3][1])) | {k: v for k, v in look[0] if k not in ("heading", "hints", "guesses", "solfege", "joined", "hidden", "unseen", "courtesy", "clip", "fit")} | options)
         if not tools.loadData(ET.tostring(xml, encoding="unicode")):
             raise ValueError("Verovio")
 
     def system(number, xml, look, layout, place, first, last):
         if layout not in layouts:
             return
+        look, _ = _fitted(look)
         began, (pages, sheets) = time.time(), layouts[layout]
         root = xml.tree()
         _more_words(root, dict(look[0]))
@@ -908,12 +971,35 @@ def _work(asked, done):
         done.put(("system", number, layout, place, new, drawing, down))
 
     def pages_of(xml, look, stop=lambda: False):
-        """排好的每一页，和每一行在哪张 Sheet 里。stop 说不用排了，就返回 None。"""
+        """排好的每一页、每一行在哪张 Sheet 里，和照多大排的。stop 说不用排了，就返回 None。"""
+        if dict(look[0]).get("fit", 1) is None:
+            size = _best(xml, look, stop)
+            if not size:
+                return None
+            look = (*look[0], ("fit", size)), *look[1:]
+        fit = dict(look[0]).get("fit") or (100, 100)
+        look, big = _fitted(look)
+        if loaded[0] != (id(xml), look):     # 挑大小的时候最后试的就是它，不用再来一遍
+            load_whole(xml, look, big)
+        loaded[0] = None
+        pages, sheets = [], {}
+        for i in range(tools.getPageCount()):
+            if stop():
+                return None
+            svg = re.sub(r'<g [^>]*class="pgHead.*?</g>', "", tools.renderToSVG(i + 1), count=1, flags=re.S)
+            sheet = Sheet(svg, look, *whole_lines)
+            sheet.page.big = big
+            pages.append(sheet.page)
+            sheets |= {(i, r): (sheet, r, down) for r, down in enumerate(sheet.page.spread(last=i + 1 == tools.getPageCount()))}
+        return pages, sheets, fit
+
+    def load_whole(xml, look, big):
+        """把整份谱子交给 Verovio。"""
         root = xml.tree()
         options = dict(look[0])
         _more_words(root, options)
         margin = options["pageMarginTop"]
-        top, moved, lines = heading.staff_top(root, (margin / TOP, options["heading"]), look[4][1] * SCALE / 100), words_down(root), curves.read(root)
+        top, moved, lines = heading.staff_top(root, (margin / big / TOP, options["heading"]), look[4][1] * SCALE / 100, big), words_down(root), curves.read(root)
         if options.get("clip"):
             top = None
         count, below = _room(top, margin) if top else (0, 0)
@@ -927,15 +1013,31 @@ def _work(asked, done):
             longrests.join(root)
         load(_make_room(root, count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below,
              condenseFirstPage=True, condense="auto" if options.get("hidden") else "none")
-        pages, sheets = [], {}
-        for i in range(tools.getPageCount()):
+        whole_lines[:], loaded[0] = (moved, lines), (id(xml), look)
+
+    def _best(xml, look, stop):
+        """试几种大小，挑排出来最匀称的：(大小, 五线谱之间多宽)，都是百分之几。"""
+        best, bars = None, sum(len(bars) for _, bars in xml.parts)
+        for size in TRIES[:3 if bars > 800 else 4 if bars > 300 else 7]:             # 谱子长的，少试几种
             if stop():
                 return None
-            svg = re.sub(r'<g [^>]*class="pgHead.*?</g>', "", tools.renderToSVG(i + 1), count=1, flags=re.S)
-            sheet = Sheet(svg, look, moved, lines)
-            pages.append(sheet.page)
-            sheets |= {(i, r): (sheet, r, down) for r, down in enumerate(sheet.page.spread(last=i + 1 == tools.getPageCount()))}
-        return pages, sheets
+            if best and _small(size) >= best[0]:         # 再好也好不过已经有的
+                continue
+            asked, big = _fitted((look[0] + (("fit", (size, 100)),), *look[1:]))
+            load_whole(xml, asked, big)
+            high = 10 * asked[4][1] - BOTTOM * 1000 / SCALE - 10 * dict(asked[0])["pageMarginTop"]
+            count = tools.getPageCount()     # 只看前面几页和最后一页
+            pages = [rows for rows in (_measure(tools.renderToSVG(i + 1)) for i in range(count) if i < 5 or i == count - 1) if rows]
+            if not pages:
+                return 100, 100
+            cost = _cost(size, pages, high)
+            if best is None or cost < best[0]:
+                best = cost, size, _looser(pages, high) if dict(look[0])["spacingStaff"] == 14 else 100, count
+        if best[2] > 100:                    # 拉开以后多出一页来，就不拉了
+            load_whole(xml, *_fitted((look[0] + (("fit", best[1:3]),), *look[1:])))
+            if tools.getPageCount() > best[3]:
+                return best[1], 100
+        return best[1:3]
 
     def whole(number, xml, look):
         def stop():
@@ -944,13 +1046,14 @@ def _work(asked, done):
         found = pages_of(xml, look, stop)
         if not found:
             return
-        layouts[number] = found
+        pages, sheets, fit = found
+        layouts[number] = pages, sheets
         for old in sorted(layouts)[:-3]:
             del layouts[old]
-        done.put(("whole", number, found[0]))
+        done.put(("whole", number, pages, fit))
 
     def everything(number, xml, look):
-        pages, sheets = pages_of(xml, look)
+        pages, sheets, _ = pages_of(xml, look)
         rows = [[(sheet.drawing(r), down) for (i, _), (sheet, r, down) in sheets.items() if i == k] for k in range(len(pages))]
         done.put(("print", number, list(zip(pages, rows))))
 

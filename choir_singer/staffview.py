@@ -1,4 +1,5 @@
 """五线谱界面：看谱、选音、改音高和长短、写歌词。画面由 engraving 排好，这里负责显示和操作。"""
+import hashlib
 import sys
 import time
 import tkinter as tk
@@ -21,7 +22,7 @@ from .bow import Bow, Touch
 from .bars import Bars, copy_bars, names as names_in, paste_bars
 from .document import midi_of, FLAGS, STEPS, VALUES, Document, EditError, pitch_of, staff_of, syllables, word_down
 from .drawing import Drawing, _rgb, copied, paint, picture_of, tinged, width_of
-from .engraving import GAP, SCALE
+from .engraving import GAP, SCALE, words_larger
 from .form import Form
 from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, octaves_at, set_dynamic, set_strength, set_words, share,
@@ -73,6 +74,7 @@ class StaffView:
         self.placing = False                 # 要写文字，正等着点一个音
         self.panel = None                    # 开着的“记号”面板
         self.headed = {}                     # 画好的标题和作者
+        self.fit, self.unfit = (100, 100), True      # 自动排成多大，见 engraving.Fit；还没有挑过
         self.touch = Touch(self)             # 蓝色的线和能拉的小圆点
         self.feet = []                       # 页数写在哪里，也是给动画用
         self.heads, self.blue = [], {}       # 它们写在哪里，给动画用；(页, 行) -> (那行的画法, 有几个符号涂成蓝色的画法)
@@ -476,7 +478,7 @@ class StaffView:
         page, g = self.pages[i], self.gap
         document, near = self.app.document, []
         for name, (wx, wy) in page.words.items():
-            down = round((y - page.top - wy + .8 * g) / (self.app.spacing.verse * g))         # 往下第几行；字的中间比底线高 .8 格
+            down = round((y - page.top - wy + .8 * g) / (self.app.spacing.verse * self.words_big * g))         # 往下第几行；字的中间比底线高 .8 格
             if -.8 * g < x - wx < 20 * g and 0 <= down < 9 and name in document.notes:
                 verses = document.verses(name) or [1]            # 没有的是猜的歌词
                 if verses[0] + down in verses:
@@ -1800,12 +1802,12 @@ class StaffView:
         if not self.pages:
             return
         page, f, n, air = self.pages[0], self.drawn, density(), self.app.spacing.air
-        key = document.version, air, round(page.height / f)
+        key = document.version, air, round(page.height / f), page.big
         if self.titles[0] != key:
-            self.titles = key, heading.lines(document.root, air, page.height / f)
+            self.titles = key, heading.lines(document.root, air, page.height / f, page.big)
         self.heads, self.feet = [], []
         faces, drawn = {place: heading.font_of(place, self.app.fonts) for place in ("title", "people")}, {}
-        for x, y, size, side, words, bold, place in heading.spots(self.titles[1], page.width / f, air[0],
+        for x, y, size, side, words, bold, place in heading.spots(self.titles[1], page.width / f, air[0] * page.big,
                                                                      lambda words, size: width_of(words, size, faces["people"])):
             self.heads.append(("text", (page.left + x * f, page.top + (y + .34 * size) * f), shade(NOTES), "", 0, (words, size * f, side, faces[place], bold)))
             key = words, size * f * n, faces[place], bold, shade(NOTES), shade(CARD)
@@ -1814,7 +1816,7 @@ class StaffView:
                            anchor={"start": "w", "middle": "center", "end": "e"}[side])
         for i, page in enumerate(self.pages):            # 每页上面角上的页数
             edge = min((s.left for s in page.systems), default=heading.SIDE * f) / f
-            for x, y, size, side, words, bold, _ in heading.number(i, page.width / f, min(edge / heading.SIDE, 1.5)):
+            for x, y, size, side, words, bold, _ in heading.number(i, page.width / f, min(edge / heading.SIDE, 1.5 * page.big), page.big):
                 self.feet.append(("text", (page.left + x * f, page.top + (y + .34 * size) * f), shade(NOTES), "", 0, (words, size * f, side, self.app.fonts, bold)))
                 key = words, size * f * n, self.app.fonts, bold, shade(NOTES), shade(CARD)
                 drawn[key] = self.headed.get(key) or Picture(picture_of(*key), c)
@@ -2252,8 +2254,8 @@ class StaffView:
                   and staff and staff[1] < wy < staff[1] + 9 * self.gap]
         first = (self.app.document.verses(name) or [1])[0] if name in page.words else 1
         x, y = page.words.get(name) or (x, min(beside) if beside else (staff[1] if staff else y) + 4 * self.gap)
-        y += (verse - first) * self.app.spacing.verse * self.gap
-        size = max(round(LYRIC * self.app.spacing.lyric / 100 * self.drawn), 8)
+        y += (verse - first) * self.app.spacing.verse * self.words_big * self.gap
+        size = max(round(LYRIC * self.app.spacing.lyric / 100 * self.words_big * self.drawn), 8)
         return x, page.top + y - .335 * size, size
 
     def paste_words(self):
@@ -2362,10 +2364,15 @@ class StaffView:
         return SCALE * self.drawn * GAP
 
     @property
+    def words_big(self):
+        """自动排版把歌词比谱子多放大了几倍。"""
+        return words_larger(self.pages[0].big) if self.pages else 1
+
+    @property
     def look(self):
         gone = showing.unseen(self.app)
         unseen = frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p in gone) if gone else None
-        return self.app.spacing.options + (("hints", self.hints()), ("guesses", self.guesses()), ("solfege", self.sung_names()), ("unseen", unseen), ("hidden", showing.condensed(self.app)), ("courtesy", self.app.courtesy)), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
+        return self.app.spacing.options + (("hints", self.hints()), ("guesses", self.guesses()), ("solfege", self.sung_names()), ("unseen", unseen), ("hidden", showing.condensed(self.app)), ("courtesy", self.app.courtesy), ("fit", self.fit if self.app.paper.auto else (100, 100))), shade(NOTES), shade(CARD), self.app.fonts, self.app.paper.units
 
     def hints(self):
         """歌词下面要写的发音提示：{音: 怎么读}，没打开就是空的。改了谱子才重新查。"""
@@ -2482,6 +2489,25 @@ class StaffView:
         """收起来了，眼前是别的谱子：这时不能排，拿到的会是那一份。"""
         return self.app.staff is not self or not self.app.score
 
+    def fit_again(self, fresh=False):
+        """重新挑最合适的大小和疏密。fresh 是不管以前挑过的。"""
+        if fresh:
+            settings.put("fits", {})
+        self.unfit = True
+        self.engrave_soon()
+
+    def _print_of(self, look):
+        """这份谱子加上排版的要求，缩成一小串字。"""
+        options = [x for x in look[0] if x[0] not in ("fit", "guesses")]
+        return hashlib.md5("".join([self.app.document.xml.head, *(bar for _, bars in self.app.document.xml.parts for bar in bars), repr((options, look[3:]))]).encode()).hexdigest()[:16]
+
+    def keep_fit(self):
+        """记住这份谱子排成多大，下次打开不用再挑，也不会变样子。"""
+        if self.app.paper.auto and self.pages:
+            fits = {k: v for k, v in (settings.get("fits") or {}).items()}
+            fits.pop(key := self._print_of(self.look), None)
+            settings.put("fits", dict([*fits.items(), (key, self.fit)][-80:]))
+
     def engrave_soon(self, wait=1):
         if self.waiting:
             self.canvas.after_cancel(self.waiting)
@@ -2493,7 +2519,11 @@ class StaffView:
         if self.away:                        # 换回来时会重新排
             return
         self.breaks = self.app.document.xml.breaks()
-        self.whole = self.engraver.ask(self.app.document.xml, self.look)
+        look = self.look
+        if self.app.paper.auto and self.unfit:       # 第一次排，或者说了要重新排：由排版进程挑最合适的大小
+            known = (settings.get("fits") or {}).get(self._print_of(look))
+            look = (*look[0], ("fit", tuple(known) if known else None)), *look[1:]
+        self.whole = self.engraver.ask(self.app.document.xml, look)
         if not self.pages:
             self._message(t("正在排五线谱……"))
 
@@ -2520,7 +2550,7 @@ class StaffView:
     def print_out(self, done, joined=False, hidden=False, clip=None, units=None, only=None):
         """重新排一份黑字白纸的。joined 是分谱上连着休止的小节合成一条，hidden 是一行里整条都空着的谱表不印，猜的歌词也不印，units 是换一种大小的纸，only 是只排哪几个声部。排好了调用 done([(Page, 每一行怎么画)])，排不出来是 done(None)。"""
         unseen = None if only is None else frozenset(name for p, name in enumerate(showing.ids(self.app.document)) if p not in only)
-        look = (tuple(x for x in self.look[0] if x[0] != "guesses") + (("joined", joined), ("hidden", hidden), ("unseen", unseen), ("clip", clip)), "#000000", "#FFFFFF", self.look[3], units or self.look[4])
+        look = (tuple(x for x in self.look[0] if x[0] != "guesses") + (("joined", joined), ("hidden", hidden), ("unseen", unseen), ("clip", clip), *([("fit", (100, 100) if units or clip else None)] if self.app.paper.auto and (units or clip or only is not None) else [])), "#000000", "#FFFFFF", self.look[3], units or self.look[4])
         self.printing = self.engraver.ask_print(self.app.document.xml, look), done
 
     def _printed(self, pages):
@@ -2627,8 +2657,12 @@ class StaffView:
         self.canvas.create_text(self.canvas.canvasx(self.canvas.winfo_width() / 2), 120 * self.s, text=words, fill=shade(SOFT),
                                 font=(FONT, 12), tags="message")
 
-    def _put_pages(self, number, pages):
-        """整份谱子排好了：一次全部换上，正在看的地方留在原处。"""
+    def _put_pages(self, number, pages, fit):
+        """整份谱子排好了：一次全部换上，正在看的地方留在原处。fit 是照多大排的。"""
+        self.fit = fit
+        if self.unfit:
+            self.unfit = False
+            self.keep_fit()
         c, place = self.canvas, self.app.document.place
         held = self._held()
         kept = {tuple(bars): self.rows.get((i, r)) for i, page in enumerate(self.pages) for r, bars in enumerate(page.bars)}

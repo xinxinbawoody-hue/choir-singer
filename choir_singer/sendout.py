@@ -32,10 +32,6 @@ def show(app):
     box.board.pack()
     box.bind("<Escape>", lambda e: box.destroy())
     box.update_idletasks()
-    s = ctk.ScalingTracker.get_window_scaling(box)
-    x = app.winfo_rootx() + (app.winfo_width() - box.winfo_reqwidth()) // 2
-    y = app.winfo_rooty() + (app.winfo_height() - box.winfo_reqheight()) // 2
-    box.geometry(f"+{max(x, 10)}+{max(min(y, app.winfo_screenheight() - box.winfo_reqheight() - round(80 * s)), 10)}")
     return box
 
 
@@ -103,7 +99,6 @@ def done(app, files, about=""):
     box.title(t("导出"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 180}+{app.winfo_rooty() + 120}")
     page = ctk.CTkFrame(box, fg_color="transparent")
     page.pack(padx=26, pady=20)
     app._label(page, t("导出好了，{about}", about=about) if about else t("导出好了"), 17, True).pack(anchor="w", pady=(0, 10))

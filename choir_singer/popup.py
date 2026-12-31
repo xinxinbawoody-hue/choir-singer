@@ -364,6 +364,7 @@ class Tip:
         veil(box)
         box.deiconify()
         box.lift()
+        self.waiting = w.after(8000, self.go)
 
 
 def hint(window, lines, y, right=False):
@@ -470,23 +471,53 @@ class ToolWindow(tk.Toplevel):
 
 
 class Dialog(ctk.CTkToplevel):
-    """问话的窗口：里面都画好了才出来。"""
+    """问话的窗口：里面都画好了，才在主窗口中间淡入。拖到过别处的，下次还在那里。自己用 geometry 说了位置的不动。"""
+    put, shown = False, False                # 自己说了位置；露出来以后在哪里
 
     def __init__(self, app):
         super().__init__(app, fg_color=PAGE)
+        self.app = app
         only_close(self)
         self.bind("<Button-1>", lambda e: close(app, e), add="+")
-        if sys.platform == "win32":
+        self.bind("<Configure>", self._moved, add="+")
+        if sys.platform != "linux":
             self.attributes("-alpha", 0.0)
-            self.after(10, self._reveal)
+        self.after(10, self._reveal)
+
+    def geometry(self, wanted=None):
+        self.put = self.put or wanted is not None and "+" in wanted
+        return super().geometry(wanted)
 
     def _reveal(self, tries=0, before=None):
         """窗口真的出来了，大小也定了，再叫它画完露出来。最多等半秒。"""
         size = self.winfo_width(), self.winfo_height(), self.winfo_reqwidth(), self.winfo_reqheight()
         if tries > 50 or self.winfo_viewable() and size == before and size[0] >= size[2] and size[1] >= size[3]:
-            veil(self)
+            if not self.put:
+                self._centre()
+            veil(self, self._settled, fade=True)
         else:
             self.after(10, self._reveal, tries + 1, size)
+
+    def _centre(self):
+        app, wide, high = self.app, self.winfo_width(), self.winfo_height()
+        dx, dy = places.get(self._name_of()) or ((app.winfo_width() - wide) // 2, max((app.winfo_height() - high) * 2 // 5, 0))      # 比正中间高一点，看着才在中间
+        bar = round(80 * ctk.ScalingTracker.get_window_scaling(self))       # 标题栏和任务栏
+        left, up = self.winfo_vrootx(), self.winfo_vrooty()
+        x = max(min(app.winfo_rootx() + dx, left + max(self.winfo_vrootwidth(), self.winfo_screenwidth()) - wide), left)
+        y = max(min(app.winfo_rooty() + dy, up + max(self.winfo_vrootheight(), self.winfo_screenheight()) - high - bar), up)
+        super().geometry(f"+{x}+{y}")
+
+    def _name_of(self):
+        return "dialog", self.title()
+
+    def _settled(self):
+        self.shown = self.winfo_exists() and (self.winfo_x(), self.winfo_y())
+
+    def _moved(self, event):
+        """用户拖走了，记住拖到哪里（相对主窗口）。"""
+        if event.widget is self and self.shown and not self.put and (event.x, event.y) != self.shown:
+            self.shown = event.x, event.y
+            places[self._name_of()] = self.winfo_x() - self.app.winfo_rootx(), self.winfo_y() - self.app.winfo_rooty()
 
 
 places = {}                                  # 小窗口上次拖到了哪里（相对主窗口），下次还在那里打开

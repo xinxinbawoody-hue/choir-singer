@@ -161,7 +161,6 @@ def ask(app, document):
     box.title(t("弱起和不完全小节"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page = ctk.CTkFrame(box, fg_color="transparent")
     page.pack(padx=26, pady=22)
     names = [[t(whole)] + [beats_words(x, size[1]) for x in found]

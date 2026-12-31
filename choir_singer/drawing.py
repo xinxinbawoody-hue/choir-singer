@@ -243,7 +243,7 @@ def numbered(i, pages, fonts):
     from . import heading
     page = pages[i][0]
     edge = min((s.left for s in page.systems), default=heading.SIDE) if i else 0
-    return [(*spot, fonts) for *spot, _ in heading.number(i, page.width, min(edge / heading.SIDE, 1.5))]
+    return [(*spot, fonts) for *spot, _ in heading.number(i, page.width, min(edge / heading.SIDE, 1.5 * page.big), page.big)]
 
 
 def texts(heads):

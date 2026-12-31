@@ -9,7 +9,7 @@ from .document import pitch_name
 from .i18n import t
 from .marks import next_rehearsal, rehearsals, set_rehearsal, set_tempo, tempo_at, tempos
 from .popup import Dialog
-from .signatures import KEY_NAMES, METERS, set_key, set_time, shift, signs, transpose
+from .signatures import KEY_NAMES, METERS, set_key, set_time, plain, shift, signs, transpose
 from .theme import ACCENT, CARD, EDGE, INK, PRESSED, SOFT
 
 
@@ -48,7 +48,6 @@ def ask_sign(app, document, tag, chosen, first):
     box.title(title)
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page, answer = ctk.CTkFrame(box, fg_color="transparent"), []
     page.pack(padx=26, pady=22)
 
@@ -177,14 +176,12 @@ def ask_transpose(app, document):
     box.title(t("整首移调"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page, answer, picked = ctk.CTkFrame(box, fg_color="transparent"), [], [steps.index(-1)]
     page.pack(padx=26, pady=22)
     app._label(page, t("现在是：{what}", what=key_words(first))).pack(anchor="w", pady=(0, 12))
 
     def after(n):
-        new = first + shift(document, n)
-        return new + (-12 if new > 7 else 12 if new < -7 else 0)
+        return plain(first + shift(document, n))
 
     def show():
         n = steps[picked[0]]
@@ -252,7 +249,6 @@ def ask_tempo(app, document, chosen, first):
     box.title(t("换速度"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page, answer = ctk.CTkFrame(box, fg_color="transparent"), []
     page.pack(padx=26, pady=22)
     app._label(page, t("谱子里现在是："), 12, color=SOFT).pack(anchor="w")
@@ -353,7 +349,6 @@ def ask_rehearsal(app, document, chosen, first, there=None):
     box.title(t("排练记号"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page, answer = ctk.CTkFrame(box, fg_color="transparent"), []
     page.pack(padx=26, pady=22)
     typed = ctk.StringVar(box)
@@ -431,7 +426,6 @@ def ask_words(app, now=None):
     box.title(t("谱子上的文字"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page, typed = ctk.CTkFrame(box, fg_color="transparent"), ctk.StringVar(box, now or "")
     page.pack(padx=26, pady=22)
     words = ctk.CTkEntry(page, width=420, height=34, corner_radius=8, border_width=1, font=app._font(), fg_color=CARD,

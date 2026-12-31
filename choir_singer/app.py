@@ -1824,6 +1824,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             messagebox.showerror(t("合唱谱演唱"), t("没有存成。") + "\n\n" + about.explain(e))
             return False
         self.document.saved, self.saved_state = self.document.version, self._settings()
+        self.staff.keep_fit()
         self._drop_backup()
         other = next((work for work in self.works if work is not self.work and work.path and same_file(work.path, path)), None)
         if other:                            # 盖掉了另一个标签里开着的那份：提醒它文件变了
@@ -1896,17 +1897,26 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 self.export_pdf()
             self.staff.focus()
 
+    def arrange_pages(self):
+        """重新把谱子排得匀称：改了很多以后，或者自己选过大小、想换回自动的。"""
+        if self.score and not self.blocked:
+            self.staff.close_entry()
+            self.paper = replace(self.paper, size=100, auto=True)
+            paper.save(self.paper)
+            self.staff.fit_again(fresh=True)
+            self.tell(t("谱子的大小和疏密重新排好了。想自己定，用“谱子 → 页面设置”"))
+
     def _use_paper(self, new):
         self.paper = new
         paper.save(new)
-        self.staff.engrave_soon()
+        self.staff.fit_again()
 
     def _heads(self):
         """标题和作者写在第一页哪里，给导出用。返回一个函数：收到排好的几页，给出 save_pdf 要的 heads。"""
         root, air = self.document.root, self.spacing.air
         faces = {place: heading.font_of(place, self.fonts) for place in ("title", "people")}
         return lambda pages: [(*spot, faces[place]) for *spot, place in heading.spots(
-            heading.lines(root, air, pages[0][0].height), pages[0][0].width, air[0], lambda words, size: width_of(words, size, faces["people"]))]
+            heading.lines(root, air, pages[0][0].height, pages[0][0].big), pages[0][0].width, air[0] * pages[0][0].big, lambda words, size: width_of(words, size, faces["people"]))]
 
     def export_pack(self):
         """练习包：每个声部的 MP3 和 PDF 一起导出。"""
@@ -2882,7 +2892,6 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         box.title(t("下载声音"))
         box.transient(self)
         box.resizable(False, False)
-        box.geometry(f"+{self.winfo_rootx() + 120}+{self.winfo_rooty() + 60}")
         page, answer = ctk.CTkFrame(box, fg_color="transparent"), []
         page.pack(padx=26, pady=22)
         size = sum(voices.VOICES[k].size_mb for k in missing)

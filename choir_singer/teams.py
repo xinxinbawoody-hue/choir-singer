@@ -204,7 +204,6 @@ def ask(app, rows):
     box.title(t("分开又合起来的声部"))
     box.transient(app)
     box.resizable(False, False)
-    box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
     page, answer, menus = ctk.CTkFrame(box, fg_color="transparent"), [], {}
     page.pack(padx=26, pady=22)
     app._label(page, t("哪几行是同一批人在唱？"), 14, True).pack(anchor="w")

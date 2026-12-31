@@ -70,7 +70,7 @@ class PagesTest(unittest.TestCase):
 
     def test_every_page_becomes_a_picture(self):
         from types import SimpleNamespace as Fake
-        pages = [(Fake(width=100, height=140, systems=[]), [])] * 2
+        pages = [(Fake(width=100, height=140, systems=[], big=1), [])] * 2
         heads = [(50, 20, 10, "middle", "Title", False, (None, None))]
         first, second = drawing.page_pictures(pages, heads, (None, None))
         self.assertEqual(first.size, (200, 280))

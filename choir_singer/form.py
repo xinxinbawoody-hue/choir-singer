@@ -14,7 +14,6 @@ class Form:
         self.box.title(title)
         self.box.transient(app)
         self.box.resizable(False, False)
-        self.box.geometry(f"+{app.winfo_rootx() + 160}+{app.winfo_rooty() + 60}")
         self.page = ctk.CTkFrame(self.box, fg_color="transparent")
         self.page.pack(padx=26, pady=22)
         self.rows = ctk.CTkFrame(self.page, fg_color="transparent")

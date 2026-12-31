@@ -660,7 +660,7 @@ class EngravingTest(unittest.TestCase):
         d, engraver, look = Document(load_tree(EXAMPLE)), Engraver(), (Spacing().options, "#000000", "#FFFFFF", (None, None), Paper().units)
         self.addCleanup(engraver.close)
         first = engraver.ask(d.xml, look)
-        kind, _, pages = engraver.wait_for(first)
+        kind, _, pages, _ = engraver.wait_for(first)
         self.assertEqual(kind, "whole")
         self.assertEqual(set().union(*(p.spots for p in pages)), set(d.notes))
         self.assertEqual({(p.width, p.height) for p in pages}, {(1034, 1462)})        # 每一页都一样大
