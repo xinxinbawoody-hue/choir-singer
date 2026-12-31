@@ -231,13 +231,14 @@ class Scorer(ctk.CTkFrame):
             old.destroy()
         self.places.configure(width=1, height=1)
         self.app.staff.show_sung([])
+        self.panel.after(1, self.panel.grow)
 
     def start(self):
         app, player = self.app, self.app.player
         if app.work is not self.work or app.silent or not app.mixer.tracks:
             return
         if not self.panel.one():
-            self.words.configure(text=t("先在上面选你唱哪个声部"))
+            self.panel.remind()
             return
         if player.playing or player.starting:
             player.pause()
@@ -245,6 +246,7 @@ class Scorer(ctk.CTkFrame):
         def now():
             """现在播放到第几秒、放多快；还没开始，或者在数拍子，就是 None。"""
             return (player.seconds, player.speed) if player.playing and not player.counting else None
+        self.panel.calm()
         self.clear()
         self.ear = ear = pitch.Ear(now)
         self.seen, self.tries, self.waiting = 0, 1, 0
@@ -377,3 +379,4 @@ class Scorer(ctk.CTkFrame):
             ctk.CTkButton(self.places, text="●  " + t("第 {number} 小节：{what}", number=self.app.score.bars[self.app._bar_at(note.start)][1], what=t(NAMES[most])), height=30,
                           width=194, corner_radius=8, anchor="w", fg_color=QUIET, hover_color=EDGE, text_color=COLORS[most], font=self.app._font(12),
                           command=lambda note=note: self.app.go_to(note.start, note.ref)).grid(row=k // 2, column=k % 2, padx=3, pady=(6, 0))
+        self.panel.after(1, self.panel.grow)

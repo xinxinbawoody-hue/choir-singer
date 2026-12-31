@@ -139,7 +139,8 @@ class StaffView:
         self.mark_button = self.app._button(tools, t("记号"), self.open_marks, width=60)
         self._explain(self.mark_button, t("给选中的音加 p、f、渐强渐弱、踏板线、连音线、断音、三连音、装饰音……"), "").pack(side="left", padx=(8, 0))
         self.layer_button = self.app._button(tools, t("声部 {k}", k=1), self.switch_layer, width=68)
-        self._explain(self.layer_button, t("同一行谱上写两个声部：第 1 个符干朝上，第 2 个朝下，各写各的长短"), "V")
+        self._explain(self.layer_button, t("同一行谱上写两个声部：第 1 个符干朝上，第 2 个朝下。写着选中的音是第几个，点一下就换到另一个"), "V").pack(side="left", padx=(8, 0), after=self.write_button)
+        self._show_layer()
         self.force_name = self.app._label(tools, t("力度"), 12, color=SOFT)
         self.force_name.pack(side="left", padx=(14, 0))
         self.force = ctk.CTkEntry(tools, width=58, height=32, corner_radius=8, border_width=1, border_color=EDGE, fg_color=CARD,
@@ -166,11 +167,12 @@ class StaffView:
         tools.bind("<Configure>", lambda e: self._fit_tools(tools, e.width), add="+")
 
     def _fit_tools(self, tools, wide):
-        """窗口窄得放不下时，先不要“底栏”按钮（右下角还有一个一样的），再不要“力度”两个字，最后不要“音量控制”按钮（菜单里有，
-        也可以按 F10）：挤掉半个字更难看。"""
+        """窗口窄得放不下时，先不要“底栏”按钮（右下角还有一个一样的），再不要“力度”两个字，然后不要“音量控制”按钮（菜单里有，
+        也可以按 F10），最后不要“声部 1”（V 也一样）：挤掉半个字更难看。"""
         spare = [(self.bottom_button, dict(side="right", padx=(0, 8), after=self.side_button)),
                  (self.force_name, dict(side="left", padx=(14, 0), before=self.force)),
-                 (self.side_button, dict(side="right", before=self.about))]
+                 (self.side_button, dict(side="right", before=self.rehearse_button)),
+                 (self.layer_button, dict(side="left", padx=(8, 0), after=self.write_button))]
         extras = [x for x, _ in spare]
         both = lambda pad: sum(_both(pad))
         left = wide - sum(x.winfo_reqwidth() + both(x.pack_info()["padx"]) for x in tools.winfo_children()
@@ -297,16 +299,20 @@ class StaffView:
                                     text_color=ON_ACCENT if self.writing else INK)
         if self.writing:
             self.layer = 0
-            self.layer_button.pack(side="left", padx=(8, 0), after=self.write_button)
-            self._show_layer()
-        else:
-            self.layer_button.pack_forget()
+        self._show_layer()
         self.app.tell(t("在五线谱上点一下就写一个音，点在原有的音上面或下面就加成和弦。上面换的长短只管下一个音，按 Esc 结束") if self.writing else self.app._hint())
 
     def _show_layer(self):
-        on = self.layer == 1
-        self.layer_button.configure(text=t("声部 {k}", k=self.layer + 1), fg_color=ACCENT if on else QUIET, hover_color=PRESSED if on else QUIET_PRESSED,
-                                    text_color=ON_ACCENT if on else INK)
+        """按钮上写着第几个声部：正在写的，或者选中的音现在的。什么也没选就变淡。"""
+        document = self.app.document
+        names = [] if self.writing or not document else [n for n in self.selected if n in document.notes and document.notes[n].find("pitch") is not None]
+        layer = self.layer if self.writing else layers.layer_of(document, names[0]) if names else 0
+        on, usable = layer == 1, bool(self.writing or names)
+        look = t("声部 {k}", k=layer + 1), on, usable
+        if look != getattr(self, "layer_look", None):        # 选音要快：没变就不重画
+            self.layer_look = look
+            self.layer_button.configure(text=look[0], fg_color=ACCENT if on else QUIET, hover_color=PRESSED if on else QUIET_PRESSED,
+                                        text_color=ON_ACCENT if on else INK if usable else SOFT)
 
     def switch_layer(self):
         """写音的时候：换到这行谱的另一个声部接着写。没在写音：把选中的音换到另一个声部。"""
@@ -318,7 +324,8 @@ class StaffView:
             self.app.tell(t("现在写的是同一行谱的第二个声部，符干朝下，原来的音不动。再按 V 回到第一个") if self.layer else t("现在写的是第一个声部"))
         elif self.selected:
             self.typing, names = False, list(self.selected)
-            self._edit(names, lambda d: layers.swap(d, names), sound=False)
+            if self._edit(names, lambda d: layers.swap(d, names), sound=False) and self.selected:
+                self.app.tell(t("换到同一行谱的声部 {k} 了，再点一下就换回来", k=layers.layer_of(self.app.document, self.selected[0]) + 1))
         else:
             self.app.tell(t("请先点选一个音符"))
 
@@ -847,6 +854,7 @@ class StaffView:
         for value, key in self.keys.items():
             key.press({"dot": self.dots, "tie": tied, "staccato": short}.get(value, value == self.value) if name else False)
         self._show_force()
+        self._show_layer()
 
     def _mark(self, steps=0):
         """给选中的音涂上颜色。steps 是正在拖动时移了几格。"""
@@ -1958,7 +1966,7 @@ class StaffView:
             for name in self.sung.keys() & page.spots.keys():
                 x, y, r = page.spots[name]
                 staff = self._staff_of(page, r, y)
-                x, y, kind = page.left + x + .6 * g, page.top + min(staff[0] if staff else y, y - .6 * g) - 1.7 * g, self.sung[name]
+                x, y, kind = x + .6 * g, page.top + min(staff[0] if staff else y, y - .6 * g) - 1.7 * g, self.sung[name]
                 color, w = shade(singalong.COLORS[kind]), .55 * g
                 if kind in ("high", "low"):
                     up = 1 if kind == "high" else -1
