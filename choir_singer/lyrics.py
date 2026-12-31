@@ -8,6 +8,7 @@ from pathlib import Path
 from . import languages
 from .reading import read, tones
 from .score import HANZI
+from .turns import keeping
 
 
 @dataclass
@@ -90,14 +91,15 @@ class _Words(dict):
 def english_words():
     """CMU 发音词典：约 13 万个英文单词，每个词有一种或者几种读音，常用的在前面。"""
     words = _Words((word, [sound]) for word, sound in (SLANG | SUNG).items())
-    for line in (Path(__file__).parent / "data" / "cmudict.dict").read_text("utf-8").splitlines():
-        word, _, sound = line.partition(" ")
-        if word[-1] == ")":                  # 第二种读法：a(2)
-            word = word.partition("(")[0]
-        if word in words:
-            dict.__getitem__(words, word).append(sound)
-        else:
-            words[word] = [sound]
+    with open(Path(__file__).parent / "data" / "cmudict.dict", encoding="utf-8") as file, keeping():
+        for line in file:                    # 一行一行地读，别的线程随时能插进来
+            word, _, sound = line.rstrip("\n").partition(" ")
+            if word[-1] == ")":              # 第二种读法：a(2)
+                word = word.partition("(")[0]
+            if word in words:
+                dict.__getitem__(words, word).append(sound)
+            else:
+                words[word] = [sound]
     return words
 
 

@@ -19,7 +19,7 @@ from .lyrics import to_sounds
 from .mixer import Track, alone_at
 from .score import _runs
 from .singer import SR, Bank, split_phrases
-from .system import give_way
+from .turns import give_way
 from .voices import VOICES
 
 

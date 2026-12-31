@@ -15,8 +15,15 @@ BLOCK = SR // 4
 LOWEST, RING = 21, 1.1                      # 钢琴最低的键；点音符时响多少秒
 
 
+helper = None                                # 有界面的时候是 pianist.Pianist：在另一个进程里弹
+
+
 class PianoError(Exception):
     """音源用不了，消息可以直接给用户看。"""
+
+
+def cannot_open(soundfont):
+    return Text("这个音源打不开：{name}", name=soundfont)
 
 
 def hold_with_pedal(notes, pedal):
@@ -74,24 +81,39 @@ def play(line, soundfont, length, cancelled=lambda: False):
 
 def play_all(lines, soundfont, length, cancelled=lambda: False):
     """同一架钢琴弹好几遍：好的音源有 1 GB 多，只打开一次。一遍一遍地给出波形。"""
+    if helper:
+        yield from helper.play_all(lines, soundfont, length, cancelled)
+        return
+    opened = open_font(soundfont)
+    for line in lines:
+        yield perform(*opened, line, length, cancelled)
+
+
+def open_font(soundfont):
+    """打开音源：(合成器, 编号, 文件)。"""
     synth = tinysoundfont.Synth(gain=0, samplerate=SR)
     try:
-        sound = synth.sfload(_openable(str(soundfont)))
+        return synth, synth.sfload(_openable(str(soundfont))), soundfont
     except Exception as e:
-        raise PianoError(Text("这个音源打不开：{name}", name=soundfont)) from e
-    for line in lines:
-        yield _perform(synth, sound, line, soundfont, length, cancelled)
+        raise PianoError(cannot_open(soundfont)) from e
 
 
 def keys(soundfont, tool=None):
     """每个琴键单独弹一下，点音符时马上能响。返回 (88, 采样, 2)，第一行是最低的 A。"""
-    synth, count = tinysoundfont.Synth(gain=0, samplerate=SR), int(SR * RING)
+    if helper:
+        return helper.keys(soundfont, tool, (88, int(SR * RING), 2))
+    return strike(*open_font(soundfont), tool)
+
+
+def strike(synth, sound, soundfont, tool):
+    """keys 要的声音，音源已经打开了。"""
+    count = int(SR * RING)
     try:
-        sound = synth.sfload(_openable(str(soundfont)))
         bank, preset = _preset(synth, sound, tool)
         synth.program_select(0, sound, bank, preset)
+        synth.control_change(0, 7, 100)      # 这个通道刚弹过别的也一样响
     except Exception as e:
-        raise PianoError(Text("这个音源打不开：{name}", name=soundfont)) from e
+        raise PianoError(cannot_open(soundfont)) from e
     made = np.zeros((88, count, 2), np.float32)
     for k in range(88):
         synth.control_change(0, 120, 0)      # 上一个音不要留到这一个
@@ -108,19 +130,20 @@ def _preset(synth, sound, tool):
     return next(((b, p) for b in ((128,) if tool == DRUMS else (0, 1, 8, 128)) for p in order if synth.sfpreset_name(sound, b, p)), (0, 0))
 
 
-def _perform(synth, sound, line, soundfont, length, cancelled):
+def perform(synth, sound, soundfont, line, length, cancelled=lambda: False):
     played = performed(line)
     try:
         bank, preset = _preset(synth, sound, line.tool)
         synth.program_select(0, sound, bank, preset)
         # 按音源格式的规定（MuseScore 也是这样），轻的音还要再轻一倍。这个组件少算了一半，
         # 所以每种力度用一个单独的通道，在通道音量上补回来：通道音量是三次方的
+        for channel in list(synth.channel):          # 上一遍的余音不要留到这一遍
+            synth.control_change(channel, 120, 0)
         for strength in {touch(line, n, more) for n, _, _, more in played}:
             synth.program_select(strength, sound, bank, preset)
-            synth.control_change(strength, 120, 0)           # 上一遍的余音不要留到这一遍
             synth.control_change(strength, 7, max(round(127 * (strength / 127) ** (1 / 3)), 1))
     except Exception as e:
-        raise PianoError(Text("这个音源打不开：{name}", name=soundfont)) from e
+        raise PianoError(cannot_open(soundfont)) from e
     events = []
     for n, start, end, more in played:
         strength = touch(line, n, more)

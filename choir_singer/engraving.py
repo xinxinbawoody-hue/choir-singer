@@ -23,6 +23,7 @@ from .drawing import ROOM, read_row
 from .fonts import CHINESE, OWN, edwin, single
 from .harmony import suffix
 from .spacing import TOP
+from .turns import hurry
 
 LINK = "{http://www.w3.org/1999/xlink}href"
 SVG = "{http://www.w3.org/2000/svg}"
@@ -615,24 +616,6 @@ def read_svg(text, moved={}, size=1):
         else:
             page.systems.append(System(0, 0, 0, 0))
     return page
-
-
-def hurry(process=False):
-    """在 Windows 上，让这个线程（或者整个进程）比后台的演唱优先。别的系统不用管。
-
-    没有窗口的进程，Windows 为了省电会让它跑得慢，笔记本上尤其明显。所以整个进程的时候，还要说明不要省电。
-    """
-    if sys.platform == "win32":
-        import ctypes
-        kernel = ctypes.WinDLL("kernel32")
-        kernel.GetCurrentProcess.restype = kernel.GetCurrentThread.restype = ctypes.c_void_p
-        if process:
-            this = ctypes.c_void_p(kernel.GetCurrentProcess())
-            kernel.SetPriorityClass(this, 0x8000)            # 高于正常
-            power = (ctypes.c_uint32 * 3)(1, 1, 0)           # PROCESS_POWER_THROTTLING_STATE：不要为了省电降低速度
-            kernel.SetProcessInformation(this, 4, ctypes.byref(power), ctypes.sizeof(power))
-        else:
-            kernel.SetThreadPriority(ctypes.c_void_p(kernel.GetCurrentThread()), 1)
 
 
 class Engraver:
