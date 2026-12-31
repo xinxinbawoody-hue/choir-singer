@@ -1534,13 +1534,16 @@ class StaffView:
         for p in range(len(document.parts)):
             for mark in self._marks(p):
                 until = mark.end or mark.start
-                if mark.kind != kind or kind == "words" and mark.text != said or kind == "dynamics" and isinstance(said, str) and mark.text != said or (p, mark.staff) not in table or mark.start[0] > bars[-1] or until[0] < bars[0]:
+                if mark.kind != kind or kind == "words" and mark.text != said or kind == "dynamics" and isinstance(said, str) and mark.text != said or mark.start[0] > bars[-1] or until[0] < bars[0]:
                     continue
-                top, bottom = staves[table.index((p, mark.staff))]
+                lent = (p, mark.staff) not in table          # 它的谱表收起来了，和弦和速度搬到了看得见的谱表上
+                if lent and kind not in ("chord", "words"):
+                    continue
+                top, bottom = staves[0 if lent else table.index((p, mark.staff))]
                 away = max(top - y1, y0 - bottom, 0)
                 start = self._x_at(i, row, mark.start)
                 far = abs(x0 - start) + (abs(x1 - self._x_at(i, row, mark.end)) if mark.end else 0)
-                best.append((far + 2 * away, mark))
+                best.append((far + 2 * away + lent * self.gap, mark))
         cost, mark = min(best, key=lambda x: x[0], default=(0, None))
         return mark if cost < 30 * self.gap else None
 

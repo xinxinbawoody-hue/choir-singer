@@ -21,6 +21,8 @@ from . import courtesy, curves, hints, longrests, shared, showing, snippet
 from .drawing import ROOM, read_row
 from .fonts import CHINESE, OWN, edwin, single
 from .harmony import suffix
+from .marks import timed
+from .score import bend_of, tempo_of
 from .spacing import TOP
 from .turns import hurry
 
@@ -834,6 +836,51 @@ def _wrapped(root):
     return root
 
 
+def _folded(root, pages):
+    """收起来的谱表上写着和弦、“渐慢”这些大家都要看的，会跟着看不见：找出来该搬去哪里。
+
+    pages 是排好的。返回 {第几小节: (那一行看得见的是哪几条五线谱, 搬到第几个声部)}。"""
+    table = [p for p, part in enumerate(root.findall("part")) for _ in range(max((int(x.text) for x in part.iter("staves")), default=1))]
+    at, found = 0, {}
+    for page in pages:
+        for system in page.systems:
+            seen = {table[k] for k in system.rows if 0 <= k < len(table)}
+            for m in range(at, at + len(system.measures)):
+                if seen and len(seen) < len(set(table)):
+                    found[m] = seen, min(seen)
+            at += len(system.measures)
+    return found
+
+
+def _lend(root, places):
+    """照 _folded 说的搬过去。返回搬了几个。"""
+    parts, count = root.findall("part"), 0
+    if not places:
+        return 0
+    has = lambda item: (item.tag, "".join(item.itertext()).split())
+    listed = [list(timed(part)) for part in parts]
+    for p, part in enumerate(parts):
+        for m, beat, _, item in listed[p]:
+            if m not in places or p in places[m][0] or not (item.tag == "harmony" or tempo_of(item) or bend_of(item)) or item.find("direction-type/metronome") is not None:
+                continue
+            to = places[m][1]
+            if any((k, b) == (m, beat) and has(x) == has(item) for k, b, _, x in listed[to]):
+                continue
+            measure, item = parts[to].findall("measure")[m], copy.deepcopy(item)
+            unit = next((int(x.text) for bar in reversed(parts[to].findall("measure")[:m + 1]) for x in bar.iter("divisions")), 1)
+            for x in item.findall("offset") + item.findall("staff"):
+                item.remove(x)
+            staff = ET.SubElement(item, "staff")
+            staff.text = "1"
+            if beat:
+                offset = ET.Element("offset")
+                offset.text = str(round(beat * unit))
+                item.insert(list(item).index(staff), offset)
+            measure.insert(next((i for i, x in enumerate(measure) if x.tag == "note"), len(measure)), item)
+            count += 1
+    return count
+
+
 def _more_words(root, options):
     """不改谱子、只画出来的字：怎么读，和唱名。"""
     if options.get("unseen"):
@@ -952,6 +999,7 @@ def _work(asked, done):
     given = lambda file: base64.b64encode(Path(file).read_bytes()).decode()          # 音符和文字都用 MuseScore 的字体
     music = tools.registerMusicFontBase64(given(OWN / "Leland.otf"), (OWN / "leland_metadata.json").read_text("utf-8")) or "Leipzig"
     plain = [tools.registerTextFontBase64(given(edwin(bold, italic))) for bold in (False, True) for italic in (False, True)][0] or "Tinos"
+    held = [None, {}]                       # 收起空谱表的时候：交给 Verovio 的谱子（还没有搬过），和照什么搬的
     resting = []                             # 合成一条的休止，每条第一个休止符的编号
     whole_lines, loaded = [{}, ({}, {})], [None]          # 整份谱子的歌词和弧线挪了多少，画每一页的时候要用；Verovio 里现在是哪一份、照什么排的
     layouts = {}                             # 第几次排的 -> ([Page], {(页, 行): (Sheet, 里面第几行, 往下移多少)})
@@ -1038,7 +1086,18 @@ def _work(asked, done):
         look, big = _fitted(look)
         if loaded[0] != (id(xml), look):     # 挑大小的时候最后试的就是它，不用再来一遍
             load_whole(xml, look, big)
+        made = _drawn(look, big, stop)
+        for _ in range(2):                   # 搬过去的字可能让换行的地方变了，再看一遍
+            places = _folded(held[0], made[0]) if made and dict(look[0]).get("hidden") else {}
+            if places == held[1] or not _lend(copy.deepcopy(held[0]), places):
+                break
+            load_whole(xml, look, big, places)
+            made = _drawn(look, big, stop)
         loaded[0] = None
+        return made and (*made, fit)
+
+    def _drawn(look, big, stop):
+        """排好的画出来：(每一页, 每一行怎么画)。"""
         pages, sheets, long = [], {}, iter(resting)
         for i in range(tools.getPageCount()):
             if stop():
@@ -1050,10 +1109,10 @@ def _work(asked, done):
             sheet.page.big = big
             pages.append(sheet.page)
             sheets |= {(i, r): (sheet, r, down) for r, down in enumerate(sheet.page.spread(last=i + 1 == tools.getPageCount()))}
-        return pages, sheets, fit
+        return pages, sheets
 
-    def load_whole(xml, look, big):
-        """把整份谱子交给 Verovio。"""
+    def load_whole(xml, look, big, places=None):
+        """把整份谱子交给 Verovio。places 见 _folded。"""
         root = xml.tree()
         options = dict(look[0])
         _more_words(root, options)
@@ -1068,6 +1127,8 @@ def _work(asked, done):
         if options.get("hidden"):
             _wrapped(root)
             _first_line(root)
+            held[:] = copy.deepcopy(root), places or {}
+            _lend(root, places)
         resting[:] = longrests.join(root) if options.get("joined") else []
         load(_make_room(root, count), look, breaks="smart", breaksSmartSb=0, header="encoded" if top else "none", bottomMarginHeader=below,
              condenseFirstPage=True, condense="auto" if options.get("hidden") else "none")

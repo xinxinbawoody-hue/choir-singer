@@ -44,5 +44,31 @@ class ShowingTest(unittest.TestCase):
         self.assertEqual([[x.get("type") for x in n.iter("extend")] for n in part.iter("note")], [[None], ["stop"], [], [], [], []])
 
 
+    def test_chords_on_a_folded_staff_are_still_drawn(self):
+        """收起来的谱表上的和弦和“渐慢”搬到看得见的谱表上。"""
+        from choir_singer import chords, marks
+        from choir_singer.blank import HIGH, make
+        from choir_singer.engraving import Engraver
+        from choir_singer.paper import Paper
+        from choir_singer.spacing import Spacing
+        document = Document(make((("Soprano", HIGH), ("Alto", HIGH)), bars=8))
+        first = lambda p, m: document.measure(p, m).find("note").get("id")
+        for m in range(8):
+            document.change(lambda: document.write_note(first(1, m), "D", "whole", 0))
+        document.change(lambda: document.write_note(first(0, 0), "D", "whole", 0))
+        document.change(lambda: document.toggle_break(first(0, 3)) or [])
+        for m, text in (2, "C"), (5, "Am7"):
+            document.change(lambda: chords.set_chord(document, [first(0, m)], text) or [])
+        document.change(lambda: marks.tempo_word(document, [first(0, 6)], "rit.") or [])
+        engraver = Engraver()
+        self.addCleanup(engraver.close)
+        look = Spacing().options + (("hidden", True),), "#000000", "#FFFFFF", (None, None), Paper().units
+        _, _, pages = engraver.wait_for(engraver.ask_print(document.xml, look))
+        systems = [system for page, _ in pages for system in page.systems]
+        self.assertEqual([len(x.staves) for x in systems], [2, 1])
+        kinds = [(m[0], m[1]) for page, _ in pages for m in page.marks if m[0] in ("chord", "words")]
+        self.assertEqual(sorted(kinds), [("chord", 0), ("chord", 1), ("words", 1)])
+
+
 if __name__ == "__main__":
     unittest.main()
