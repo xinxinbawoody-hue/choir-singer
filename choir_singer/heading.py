@@ -288,8 +288,5 @@ def ask(app, document):
         fields[kind].bind("<Return>", lambda e: finish())
     box.bind(f"<{CTRL}-Return>", lambda e: finish())
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    fields["title"].focus_set()
-    app.wait_window(box)
+    box.ask(fields["title"])
     return answer[0] if answer else None

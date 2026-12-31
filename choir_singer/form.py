@@ -87,14 +87,7 @@ class Form:
         self.check()
         self.box.bind("<Return>", lambda e: finish())
         self.box.bind("<Escape>", lambda e: self.box.destroy())
-        self.box.wait_visibility()
-        self.box.grab_set()
-        if self.first:
-            self.first.focus_set()
-            self.first.select_range(0, "end")
-        else:
-            self.box.focus_set()
-        self.app.wait_window(self.box)
+        self.box.ask(self.first, whole=bool(self.first))
         return answer[0] if answer else None
 
 

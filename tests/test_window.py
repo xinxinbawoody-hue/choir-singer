@@ -478,6 +478,24 @@ class WindowTest(unittest.TestCase):
         self.assertIsNone(staff.choice)
         self.assertFalse(window.winfo_exists())
 
+    def test_a_window_closed_before_it_is_seen(self):
+        """小窗口还没露出来就被关掉：当作取消。"""
+        for whole in (False, True):
+            box = popup.Dialog(self.app)
+            field = tk.Entry(box)
+            field.pack()
+            self.app.after(0, box.destroy)
+            box.ask(field, whole)
+            self.assertFalse(box.winfo_exists())
+
+    def test_a_click_beside_no_parts(self):
+        """声部都删光了，点音轨那里不出错。"""
+        tracks = self.app.timeline
+        event = mock.Mock(x=300, y=40)
+        with mock.patch.object(tracks, "rows", []):
+            for act in (tracks._hover, tracks._press, tracks._move, tracks._release, tracks._remove):
+                act(event)
+
     def test_a_menu_closes_from_the_piano_options(self):
         app = self.app
         app.piano_options()

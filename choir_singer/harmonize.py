@@ -551,6 +551,5 @@ def ask(app):
     app._button(buttons, t("写出来"), go, main=True, width=110).pack(side="left")
     box.bind("<Return>", lambda e: go())
     box.bind("<Escape>", lambda e: box.destroy())
-    box.grab_set()
-    app.wait_window(box)
+    box.ask()
     return chosen[0] if chosen else None

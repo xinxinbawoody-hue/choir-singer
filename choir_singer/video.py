@@ -283,7 +283,5 @@ def ask(app):
         go.configure(state="disabled")
     app._button(keys, t("取消"), box.destroy, width=90).pack(side="right", padx=10)
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    app.wait_window(box)
+    box.ask()
     return answer[0] if answer else None

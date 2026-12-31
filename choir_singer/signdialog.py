@@ -161,10 +161,7 @@ def ask_sign(app, document, tag, chosen, first):
     show()
     box.bind("<Return>", lambda e: finish())
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    box.focus_set()
-    app.wait_window(box)
+    box.ask()
     return answer[0] if answer else None
 
 
@@ -224,10 +221,7 @@ def ask_transpose(app, document):
     show()
     box.bind("<Return>", lambda e: finish())
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    box.focus_set()
-    app.wait_window(box)
+    box.ask()
     return answer[0] if answer else None
 
 
@@ -330,11 +324,7 @@ def ask_tempo(app, document, chosen, first):
     show()
     box.bind("<Return>", lambda e: enter())
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    speed.focus_set()
-    speed.select_range(0, "end")
-    app.wait_window(box)
+    box.ask(speed, whole=True)
     return answer[0] if answer else None
 
 
@@ -413,11 +403,7 @@ def ask_rehearsal(app, document, chosen, first, there=None):
     typed.trace_add("write", lambda *_: go.configure(state="normal" if place() and typed.get().strip() else "disabled"))
     box.bind("<Return>", lambda e: finish(typed.get().strip()))
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    words.focus_set()
-    words.select_range(0, "end")
-    app.wait_window(box)
+    box.ask(words, whole=True)
     return answer[0] if answer else None
 
 
@@ -448,9 +434,5 @@ def ask_words(app, now=None):
         app._button(buttons, t("去掉这些字"), lambda: finish(""), width=120).pack(side="left")
     box.bind("<Return>", lambda e: enter())
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    words.focus_set()
-    words.select_range(0, "end")
-    app.wait_window(box)
+    box.ask(words, whole=True)
     return answer[0] if answer else None

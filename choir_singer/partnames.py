@@ -147,9 +147,5 @@ def ask(app, document, chosen=0):
     show()
     box.bind("<Return>", lambda e: finish())
     box.bind("<Escape>", lambda e: box.destroy())
-    box.wait_visibility()
-    box.grab_set()
-    rows[chosen][1].focus_set()
-    rows[chosen][1].select_range(0, "end")
-    app.wait_window(box)
+    box.ask(rows[chosen][1], whole=True)
     return answer[0] if answer else None
