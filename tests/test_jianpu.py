@@ -52,6 +52,13 @@ class JianpuTest(unittest.TestCase):
         self.assertEqual(written(made(bar, clef="<sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change>")), "1 - - -")
         self.assertEqual(written(made(bar)), "1, - - -")
 
+    def test_chords_above_several_parts_are_written_once(self):
+        chord = "<harmony><root><root-step>C</root-step></root><kind>major</kind></harmony>"
+        document = made(chord + chord + note("C", 4, 24, "half") + chord + note("C", 4, 24, "half"))
+        song = jianpu.read(document, [0])
+        self.assertEqual([(at, text) for at, text, kind in song.bars[0].top if kind == "chord"], [(0, "C"), (2, "C")])
+        self.assertTrue(jianpu.pages(song, document.root, Paper(), PLAIN, {"title": PLAIN, "people": PLAIN}))
+
     def test_chords_and_graces(self):
         chord = note("E", 4, 48, "whole") + note("C", 4, 48, "whole", before="<chord/>")
         self.assertEqual(written(made(chord)), "1/3 - - -")

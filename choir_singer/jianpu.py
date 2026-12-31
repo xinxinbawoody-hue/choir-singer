@@ -273,6 +273,8 @@ def read(document, parts):
     for p in parts:
         for mark in marks.marks(document, p):
             if mark.kind == "chord":
+                if any(kind == "chord" and at == mark.start[1] for at, _, kind in bars[mark.start[0]].top):
+                    continue                     # 几个声部上面都写着和弦：只写最上面那个声部的
                 bars[mark.start[0]].top.append((mark.start[1], mark.text, "chord"))
             elif mark.kind in ("dynamics", "wedge", "words") and mark.text and not re.match(r"[♩♪]|\W*=", mark.text):
                 row = next((x for x in rows if x.part == p and x.staff == mark.staff and x.main), None)
