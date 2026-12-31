@@ -437,7 +437,7 @@ def _numbers(ending):
     """这个结尾是第几遍唱的：1、2；“1-3”是 1、2、3。"""
     found = set()
     for first, last in re.findall(r"(\d+)(?:\s*-\s*(\d+))?", ending.get("number", "1")):
-        found |= set(range(int(first), int(last or first) + 1))
+        found |= set(range(int(first), min(int(last or first), int(first) + 98) + 1))
     return found
 
 
