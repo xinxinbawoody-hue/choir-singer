@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src data: blob:; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<title>合唱练习 Choir practice</title>
+<style>
+:root { --page: #EEF1F5; --card: #FFFFFF; --edge: #D8DEE7; --ink: #1B2330; --soft: #5C687B; --accent: #3F55C6; --quiet: #E6EAF1; --bad: #B3261E; color-scheme: light dark }
+@media (prefers-color-scheme: dark) { :root { --page: #171A21; --card: #212630; --edge: #323947; --ink: #EDF0F5; --soft: #97A2B5; --accent: #6C82F0; --quiet: #2D3441; --bad: #F2B8B5 } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif }
+main { max-width: 560px; margin: auto; padding: 24px 16px calc(40px + env(safe-area-inset-bottom)) }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px }
+header img { width: 40px; height: 40px }
+h1 { font-size: 24px; line-height: 1.25; margin: 0; flex: 1 }
+h2 { font-size: 16px; margin: 28px 0 8px }
+button { font: inherit; color: var(--ink); background: var(--quiet); border: 0; border-radius: 8px; padding: 6px 14px; min-height: 44px; cursor: pointer }
+button:focus-visible, label:focus-within { outline: 3px solid var(--accent); outline-offset: 2px }
+#pick { display: block; text-align: center; font-size: 18px; font-weight: 600; background: var(--accent); color: #fff; border-radius: 12px; padding: 18px; cursor: pointer }
+#pick input { position: absolute; opacity: 0; width: 1px; height: 1px }
+body.over #pick { filter: brightness(1.15) }
+p { margin: 12px 0 0; color: var(--soft); font-size: 14px }
+#say { color: var(--bad); font-size: 16px }
+#say:empty, #inside:empty { display: none }
+#inside { background: var(--card); color: var(--ink); border: 2px solid var(--accent); border-radius: 12px; padding: 12px 16px; margin: 0 0 16px; font-size: 16px }
+.old { display: flex; gap: 8px; margin-top: 8px }
+.old button:first-child { flex: 1; min-width: 0; text-align: left; background: var(--card); border: 1px solid var(--edge); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="icon.png" alt=""><h1 id="title"></h1><button id="tongue"></button></header>
+  <div id="inside" role="status"></div>
+  <label id="pick"><span id="pickword"></span><input id="file" type="file" accept=".html,.htm,text/html,application/xhtml+xml,application/octet-stream"></label>
+  <p id="say" role="alert"></p>
+  <p id="where"></p>
+  <section id="olds" hidden><h2 id="oldword"></h2><div id="list"></div></section>
+  <p id="private"></p>
+</main>
+<script>
+"use strict";
+{                                            // 括起来：换成练习网页以后，两边的名字不会撞在一起
+const PAGE = /*PAGE*/null, WORDS = /*WORDS*/null;          // 练习网页本身和它的字，做这个网页的时候放进来
+const $ = id => document.getElementById(id), KEEP = 6;
+const SAID = {
+  zh: { title: "合唱练习", pick: "选择练习文件", where: "选收到的练习网页，文件名最后是 .html。微信里收到的先存到手机。", old: "以前打开过的", drop: "删掉", opening: "正在打开……", other: "English",
+        private: "谱子、声音和你唱的都留在这个手机或电脑里，不会上传。", wrong: "这不是练习网页。请选合唱软件导出的 .html 文件。", early: "这个文件是很早的版本导出的，请用新版软件再导出一次。", broken: "这个文件不完整，请重新传一次。",
+        inside: "现在是在别的软件里打开的，可能用不了麦克风。请点右上角的 ⋯，选“在浏览器中打开”。", back: "换一份谱子" },
+  en: { title: "Choir practice", pick: "Choose a practice file", where: "Pick the practice page you were sent; its name ends in .html. Save it to your phone first if it came in a chat.", old: "Opened before", drop: "Remove", opening: "Opening…", other: "中文",
+        private: "The score, the sound and your singing stay on this device. Nothing is uploaded.", wrong: "This is not a practice page. Choose an .html file exported from the choir program.", early: "This file comes from a very early version. Please export it again with the new program.", broken: "This file is incomplete. Please transfer it again.",
+        inside: "This is open inside another app, where the microphone may not work. Tap ⋯ at the top right and choose to open it in your browser.", back: "Another score" } };
+let tongue = navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en";
+try { tongue = localStorage.getItem("language") || tongue; } catch (e) {}
+const inside = /; wv\)|MicroMessenger|QQ\/|DingTalk|Lark/.test(navigator.userAgent) || /iPhone|iPad/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent);
+
+// ---------- 以前打开过的：只存在这个浏览器里 ----------
+const shelf = (mode, work) => new Promise((done, no) => {
+  const door = indexedDB.open("practice", 1);
+  door.onupgradeneeded = () => { door.result.createObjectStore("list", { keyPath: "id" }); door.result.createObjectStore("text"); };
+  door.onerror = () => no(door.error);
+  door.onsuccess = () => {
+    const deal = door.result.transaction(["list", "text"], mode), asked = work(deal.objectStore("list"), deal.objectStore("text"));
+    deal.oncomplete = () => { door.result.close(); done(asked && asked.result); };
+    deal.onerror = deal.onabort = () => { door.result.close(); no(deal.error); };
+  };
+});
+const known = async () => { try { return (await shelf("readonly", list => list.getAll())).sort((a, b) => b.at - a.at); } catch (e) { return []; } };
+const drop = id => shelf("readwrite", (list, text) => { list.delete(id); text.delete(id); });
+async function keep(title, data) {
+  let hash = 5381;
+  for (let i = 0; i < title.length; i++) hash = (hash * 33 ^ title.charCodeAt(i)) >>> 0;
+  const id = hash.toString(36);                                  // 同一首歌只留最新的一份
+  try {
+    await shelf("readwrite", (list, text) => { list.put({ id, title, at: Date.now() }); text.put(data, id); });
+    for (const x of (await known()).slice(KEEP)) await drop(x.id);
+    return id;
+  } catch (e) { return null; }                                   // 存不下也照样打开
+}
+
+// ---------- 打开 ----------
+function material(text) {                    // 只取文件里的谱子和声音，不运行文件里的程序
+  const begin = text.indexOf("const D = {");
+  if (begin < 0 || text.indexOf("decodeAudioData") < 0) throw new Error(begin < 0 && text.indexOf("decodeAudioData") < 0 ? "wrong" : "broken");
+  const end = text.indexOf("\n", begin), line = text.slice(begin + 10, end < 0 ? undefined : end).trim();
+  if (end < 0) throw new Error("broken");
+  try { return check(JSON.parse(line.replace(/;$/, ""))); } catch (e) { throw e.message === "early" ? e : new Error("broken"); }
+}
+function check(D) {
+  const drawn = D.views && Object.values(D.views);
+  if (!drawn || !D.sounds || !D.parts || !D.bars || !D.sounds.every(s => s.notes) || !D.parts.every(p => p.sounds) || !drawn.flat().every(x => x.path && x.heads && x.staff)) throw new Error("early");
+  for (const x of drawn.flat()) if (!x.crown) { x.crown = []; x.begin = 2; }              // 老一点的文件里没有的东西，补上
+  for (const p of D.parts) p.bands = p.bands || [p.part];
+  for (const s of D.sounds) s.mixed = s.mixed || [];
+  D.wide = D.wide || D.views;
+  D.words = WORDS;
+  return D;
+}
+function show(D) {
+  D.language = tongue;
+  const data = JSON.stringify(D).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  const policy = document.querySelector("meta[http-equiv]").outerHTML, more = `<script>
+{ const back = document.createElement("button"), named = ${JSON.stringify({ zh: SAID.zh.back, en: SAID.en.back })}; back.style.marginBottom = "4px"; back.onclick = () => { location.hash = ""; };
+  const name = () => { back.textContent = "‹ " + named[tongue]; }; name(); document.querySelector("h1").before(back); document.getElementById("language").addEventListener("click", name); addEventListener("hashchange", () => location.reload()); }
+<\/script>`;
+  const [before, after] = PAGE.replace("LANGUAGE", tongue === "zh" ? "zh-CN" : "en").replace("<head>", () => "<head>" + policy).split("/*DATA*/null"), end = after.lastIndexOf("</body>");
+  document.open(); document.write(before + data + after.slice(0, end) + more + after.slice(end)); document.close();
+}
+async function take(file) {
+  if (!file) return;
+  say("opening");
+  try {
+    const D = material(await file.text());
+    const id = await keep(D.title, JSON.stringify(D));
+    if (id) history.pushState(null, "", "#" + id);
+    show(D);
+  } catch (e) { console.error(e); say(SAID.zh[e.message] ? e.message : "broken"); $("file").value = ""; }
+}
+async function again(id) {
+  say("opening");
+  try { const data = await shelf("readonly", (list, text) => text.get(id)); if (!data) throw 0; if (location.hash !== "#" + id) history.pushState(null, "", "#" + id); show(check(JSON.parse(data))); }
+  catch (e) { console.error(e); history.replaceState(null, "", location.pathname); say(""); drop(id).catch(() => {}); olds(); }
+}
+
+// ---------- 这一页的字 ----------
+let told = "";
+function say(what) { told = what; $("say").textContent = SAID[tongue][what] || ""; $("say").style.color = what === "opening" ? "var(--soft)" : ""; }
+async function olds() {
+  const all = await known();
+  $("olds").hidden = !all.length;
+  $("list").replaceChildren(...all.map(x => {
+    const row = document.createElement("div"), open = document.createElement("button"), gone = document.createElement("button");
+    row.className = "old"; open.textContent = x.title; open.onclick = () => again(x.id); gone.textContent = SAID[tongue].drop; gone.setAttribute("aria-label", SAID[tongue].drop + " " + x.title);
+    gone.onclick = async () => { await drop(x.id).catch(() => {}); olds(); };
+    row.append(open, gone); return row;
+  }));
+}
+function speak() {
+  const S = SAID[tongue];
+  document.documentElement.lang = tongue === "zh" ? "zh-CN" : "en"; document.title = S.title;
+  $("title").textContent = S.title; $("pickword").textContent = S.pick; $("where").textContent = S.where; $("oldword").textContent = S.old; $("private").textContent = S.private; $("tongue").textContent = S.other;
+  $("inside").textContent = inside ? S.inside : ""; say(told); olds();
+}
+$("tongue").onclick = () => { tongue = tongue === "zh" ? "en" : "zh"; try { localStorage.setItem("language", tongue); } catch (e) {} speak(); };
+$("file").onchange = () => take($("file").files[0]);
+addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("over"); });
+addEventListener("dragleave", () => document.body.classList.remove("over"));
+addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("over"); take(e.dataTransfer.files[0]); });
+addEventListener("hashchange", () => location.reload());
+if ("serviceWorker" in navigator && location.protocol === "https:" || location.hostname === "localhost") navigator.serviceWorker.register("sw.js").catch(() => {});
+speak();
+if (location.hash.length > 1) again(location.hash.slice(1));
+}
+</script>
+</body>
+</html>

@@ -1081,6 +1081,14 @@ class WindowTest(unittest.TestCase):
         scorer.look_back(past)               # 改过的音对不上了，不画
         self.assertEqual(set(app.staff.sung), set(marked) - {changed})
         app.undo(-1)
+        self.assertTrue(app.staff.legend)
+        one = dict(past, at="2026-01-01T08:00:00", total=1)
+        pastsings.bring_back(one)            # 只删一次，别的都在；还能放回原来的位置
+        kept = pastsings.of(app.path.stem)
+        pastsings.drop(past)
+        self.assertEqual(pastsings.of(app.path.stem), [x for x in kept if x != past])
+        pastsings.bring_back(past)
+        self.assertEqual(pastsings.of(app.path.stem), kept)
         pastsings.forget(app.path.stem)
         self.assertEqual(pastsings.of(app.path.stem), [])
         own = scorer.row

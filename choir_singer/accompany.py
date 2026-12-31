@@ -6,8 +6,8 @@ from fractions import Fraction
 
 import customtkinter as ctk
 
-from . import chords, settings
-from .document import EditError
+from . import chords, settings, textures
+from .document import EditError, midi_of, put
 from .harmonize import SHAPES, _class, _pitch, _spell, _tonic, _written, choose_chords, forget, harmony, singers, tones, tunes
 from .i18n import Text, t
 from .marks import _inside, _write_dynamic, _write_line, marks, place, rehearsals
@@ -15,10 +15,10 @@ from .parts import arrange
 from .popup import Dialog
 from .reduce import Beat, _full, _write
 from .score import PIANO
-from .theme import SOFT
+from .theme import ACCENT, EDGE, INK, PRESSED, SOFT
 
-STYLES = ("varied", "ballad", "broken", "block")
-CALM_TO_STRONG = ("held", "broken", "ballad", "push", "full")            # “一段一段变化”用的弹法，从安静到有力
+STYLES = ("varied", "ballad", "flow", "sway", "pop", "waltz", "hymn", "air", "broken", "block")
+CALM_TO_STRONG = (("air", "held"), ("flow", "broken"), ("ballad", "sway"), ("pop", "push"), ("full", "hymn"))       # “一段一段变化”用的弹法，从安静到有力；同样有力的第二段换一种
 LOUD = ("p", "p", "mp", "mf", "f")
 HALF, BEAT = Fraction(1, 2), Fraction(3, 2)
 RIGHT = 55, 77                               # 右手最低到最高
@@ -76,6 +76,12 @@ def _above(chord, low):
     return next((low + up for up in (7, 8, 6, 9, 5) if (low + up) % 12 in inside), low + 12)
 
 
+def _third(chord, low):
+    """低音上面的三音，低音走路的时候经过它。"""
+    inside = {_class(x) for x in tones(*chord[:2])}
+    return next((low + up for up in (4, 3, 5, 2) if (low + up) % 12 in inside), low)
+
+
 def _grip(chord, before):
     """右手怎么抓这个和弦：三个音，离前一个最近。四个音的和弦，根音交给左手。"""
     names = [_class(x) for x in tones(*chord[:2])]
@@ -100,13 +106,16 @@ def _split(start, long, round_):
     yield start, long
 
 
-def _play(style, long, compound, low, fifth, grip, rest, end):
-    """一段的弹法：(左手, 右手)，每个音是 (从哪里, 多长, [音高])。"""
+def _play(style, long, compound, low, fifth, third, grip, rest, end, turn):
+    """一段的弹法：(左手, 右手)，每个音是 (从哪里, 多长, [音高])。turn 是第几小节。"""
     high, pool = low + 12, [*grip, grip[0] + 12]
     unit = BEAT if compound else Fraction(1)
     if end or long % unit or long < unit:    # 最后一小节，或者长短很特别：一起按下去，留住
         return [(Fraction(0), long, [low, high])], [(Fraction(0), long, grip)]
     count = int(long / unit)
+    played = textures.play(style, long, compound, low, fifth, third, grip, rest, turn)
+    if played:
+        return played
     if style == "held":                      # 整个和弦留着；旋律停下来时，最后一拍动两下
         if rest and not compound and long >= 3:
             return [(Fraction(0), long, [low, fifth])], [(Fraction(0), long - 1, grip), (long - 1, HALF, [grip[1]]), (long - HALF, HALF, [pool[-1]])]
@@ -121,7 +130,10 @@ def _play(style, long, compound, low, fifth, grip, rest, end):
         if compound:
             return [(k * unit, unit, [low, high]) for k in range(count)], [x for k in range(count) for x in ((k * unit, Fraction(1), pool), (k * unit + 1, HALF, grip[1:]))]
         left = [(Fraction(0), long, [low, high])] if long < 4 else [(Fraction(0), BEAT, [low, high]), (BEAT, HALF, [fifth]), (Fraction(2), Fraction(2), [low, high])]
-        return left, [(Fraction(k), Fraction(1), pool) for k in range(count)]
+        right = [(Fraction(k), Fraction(1), pool) for k in range(count)]
+        if turn % 2 and long >= 2:           # 后一小节的最后一拍往下一小节带
+            right[-1:] = [(long - 1, HALF, pool[1:]), (long - HALF, HALF, [pool[0], pool[2]])]
+        return left, right
     if style == "block":
         left = [(Fraction(0), long, [low])]
         if compound:
@@ -211,14 +223,14 @@ def _levels(document, sounds, begins, parts):
         height.append(sum(top[:len(top) // 4 + 1]) / (len(top) // 4 + 1) if top else 0)
     sung = [x for x in height if x]
 
-    def share(value, among):
-        return (value - min(among)) / (max(among) - min(among)) if among and max(among) > min(among) else .5
+    def share(value, among, least):          # 差得不多的几段，不要硬拉成一个最响一个最轻
+        return .5 + (value - (min(among) + max(among)) / 2) / max(max(among) - min(among), least) if among else .5
     raw, levels = [], []
     for many, high, loud in zip(amount, height, _written_loud(document, begins, parts)):
-        level = .5 * share(many, amount) + .5 * share(high, sung)
+        level = .5 * share(many, amount, .5) + .5 * share(high, sung, 7)
         raw.append(level if loud is None else .3 * level + .7 * loud)
     for value, high in zip(raw, height):     # 拉开一点：最安静和最有力的地方要听得出不同
-        level = round(4 * (.5 * value + .5 * share(value, raw))) if high else 0
+        level = round(4 * (.5 * value + .5 * share(value, raw, .4))) if high else 0
         if levels and level == levels[-1]:
             level += 1 if level < 4 and len(levels) % 2 or not level else -1
         levels.append(level)
@@ -254,8 +266,8 @@ def _empty(measure):
     return all(n.find("rest") is not None for n in measure.findall("note"))
 
 
-def write(document, style="ballad", show=True, again=False):
-    """在钢琴的空小节里写伴奏。show 是把猜的和弦也写在谱子上；again 是不要谱子上的和弦，重新猜。返回 (写了哪些音, 和弦是不是猜的)。"""
+def write(document, style="ballad", show=True, again=False, shaped=True):
+    """在钢琴的空小节里写伴奏。show 是把猜的和弦也写在谱子上；again 是不要谱子上的和弦，重新猜；shaped 是每个音的轻重也写好。返回 (写了哪些音, 和弦是不是猜的)。"""
     sounds, begins = tunes(document)
     written = _written(document)
     if not sounds and not written:
@@ -278,11 +290,11 @@ def write(document, style="ballad", show=True, again=False):
     wanted = [m for m in pieces if m < len(measures) and _empty(measures[m])]
     if not wanted:
         raise EditError(Text("钢琴每一小节都写了东西，没有空着的地方可以写伴奏"))
-    document._cells(p, 0, Fraction(1, math.lcm(*(int(x.text) for part in document.parts for x in part.iter("divisions")), 4)))
-    low, grip, made, styles = None, None, [], {}
+    document._cells(p, 0, Fraction(1, math.lcm(*(int(x.text) for part in document.parts for x in part.iter("divisions")), 12 if style in ("sway", "varied") else 4)))
+    low, grip, before, made, styles = None, None, None, [], {}
+    parts = sections(document, min(pieces), max(pieces))
+    levels = _levels(document, sounds, begins, parts)
     if style == "varied":
-        parts = sections(document, min(pieces), max(pieces))
-        levels = _levels(document, sounds, begins, parts)
         intro = _intro(document, sounds, begins, min(pieces))
         if intro and all(_empty(measures[m]) for m in intro):
             if show:
@@ -290,15 +302,20 @@ def write(document, style="ballad", show=True, again=False):
                     chords.place(document, 0, "1", (m, Fraction(0)), chords.parse(_name(piece.chord)))
             pieces, parts, levels = intro | pieces, [(0, min(pieces)), *parts], [int(levels[0] != 1), *levels]
             wanted = sorted({*wanted, *intro})
-        styles = {m: CALM_TO_STRONG[level] for (a, b), level in zip(parts, levels) for m in range(a, b)}
+        styles, used = {}, {}
+        for (a, b), level in zip(parts, levels):
+            ways = CALM_TO_STRONG[level]
+            styles.update(dict.fromkeys(range(a, b), ways[used.get(level, 0) % len(ways)]))
+            used[level] = used.get(level, 0) + 1
     for m in sorted(pieces):
         beats, kind = document.meter(0, m)
         compound = kind == 8 and beats % 3 == 0
         hands, final = ([], []), pieces[m][-1].end
         for piece in pieces[m]:
-            low, grip = _low(piece.chord, low), _grip(piece.chord, grip)
+            low, grip, moved = _low(piece.chord, low), _grip(piece.chord, grip), piece.chord[:2] != before
+            before = piece.chord[:2]
             for start, long in _split(piece.start, piece.end - piece.start, compound):
-                played = _play(styles.get(m, style), long, compound, low, _above(piece.chord, low), grip, piece.rest, m == max(pieces) and start + long == final)
+                played = _play(styles.get(m, style), long, compound, low, low if moved and long == 3 and styles.get(m, style) == "waltz" else _above(piece.chord, low), _third(piece.chord, low), grip, piece.rest, m == max(pieces) and start + long == final, m)
                 for hand, notes in zip(hands, played):
                     hand += [(start + a, b, tones_, piece.chord) for a, b, tones_ in notes]
         if m in wanted:
@@ -309,11 +326,44 @@ def write(document, style="ballad", show=True, again=False):
         for voice in "15":
             document._beam(p, m, voice)
         document._write_accidentals(p, m)
+    if shaped:
+        _weigh(document, p, sounds, begins, parts, levels, made)
     if styles:
         _shape(document, p, parts, levels, made)
         document._index()
     names = [n.get("id") for m in made for n in document.measure(p, m).findall("note") if n.find("pitch") is not None]
     return names, guessed
+
+
+def _weigh(document, p, sounds, begins, parts, levels, made):
+    """写好每个音的轻重。"""
+    first, last = parts[0][0], parts[-1][1] - 1
+    lines, spans, held = textures.phrases(sounds, begins, first, last), [(begins[a], begins[b], level) for (a, b), level in zip(parts, levels)], {}
+    for m in made:
+        unit = document.divisions(p, m)
+        for voice in "15":
+            for event in document.events(document.measure(p, m), voice):
+                notes = {midi_of(n): n for n in event.notes if n.find("pitch") is not None}
+                at = begins[m] + Fraction(event.start, unit)
+                moving = any(at - HALF < x.at <= at + HALF for x in sounds)
+                for midi, value in textures.strengths(at, moving, list(notes), voice, lines, spans, m == last).items():
+                    if any(x.get("type") == "stop" for x in notes[midi].findall("tie")):
+                        value = held.get((voice, midi), value)             # 连着的音和前面一样
+                    held[voice, midi] = value
+                    notes[midi].set("dynamics", f"{value / .9:.2f}")
+
+
+def _triplet(start, long):
+    """三连音照着写的样子：长度是 1/3 或 2/3 拍。"""
+    note = ET.Element("note")
+    put(note, "type", "eighth" if long < HALF else "quarter")
+    change = put(note, "time-modification")
+    ET.SubElement(change, "actual-notes").text, ET.SubElement(change, "normal-notes").text = "3", "2"
+    for kind, on in (("start", start.denominator == 1), ("stop", (start + long).denominator == 1)):
+        if on:
+            holder = note.find("notations")
+            ET.SubElement(holder if holder is not None else ET.SubElement(note, "notations"), "tuplet", type=kind, bracket="no")
+    return note
 
 
 def _bar(document, p, m, hands):
@@ -330,10 +380,11 @@ def _bar(document, p, m, hands):
             ET.SubElement(ET.SubElement(measure, "backup"), "duration").text = str(length)
         beats, now = [], 0
         for start, long, midis, chord in hand:
+            shape = _triplet(start, long) if 3 in (start.denominator, long.denominator) else ET.Element("note")
             start, long = int(start * unit), int(long * unit)
             if start > now:
                 beats.append(Beat(now, start - now, {}, ET.Element("note")))
-            beats.append(Beat(start, long, {x: (_pitch(x, chord, key), False, False) for x in midis}, ET.Element("note")))
+            beats.append(Beat(start, long, {x: (_pitch(x, chord, key), False, False) for x in midis}, shape))
             now = start + long
         if now < length:
             beats.append(Beat(now, length - now, {}, ET.Element("note")))
@@ -358,17 +409,22 @@ def ask(app):
     style = settings.get("accompany")
     pick = [STYLES.index(style) if style in STYLES else 0]
     app._label(page, t("弹法"), 14, True).grid(row=0, column=0, sticky="e", padx=(0, 12), pady=7)
-    app._menu(page, [t("一段一段变化（安静的地方简单，高潮饱满）"), t("流行抒情（左手长音，右手一拍一下）"), t("分解和弦（右手一个一个音弹）"), t("柱式和弦（一起按下去）")], pick[0], 340,
+    app._menu(page, [t("一段一段变化（安静的地方简单，高潮饱满）"), t("流行抒情（左手长音，右手一拍一下）"), t("流动的大琶音（两只手接着弹）"), t("三连音摇晃（慢歌）"), t("切分节奏（流行，往前赶）"), t("圆舞曲（嘣嚓嚓）"),
+                     t("赞美诗（四个声部一起走）"), t("长音留空（停下来时接一句）"), t("分解和弦（右手一个一个音弹）"), t("柱式和弦（一起按下去）")], pick[0], 340,
               lambda i: pick.__setitem__(0, i)).grid(row=0, column=1, sticky="w")
     again = choose_chords(app, page, 1)
     app._label(page, t("写在钢琴谱空着的小节里，别的都不动。这是一份简单的草稿，不满意按 Ctrl+Z 撤回。"),
                12, color=SOFT, wraplength=390, justify="left").grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
+    shaped = ctk.BooleanVar(box, settings.get("accompany_shaped") is not False)
+    ctk.CTkCheckBox(page, text=t("每个音的轻重也写好（以后改强弱记号，这些音不跟着变）"), variable=shaped, font=app._font(), text_color=INK, border_color=EDGE, fg_color=ACCENT, hover_color=PRESSED,
+                    checkbox_width=20, checkbox_height=20, corner_radius=5, border_width=2).grid(row=3, column=0, columnspan=2, sticky="w", pady=(10, 0))
     buttons = ctk.CTkFrame(page, fg_color="transparent")
-    buttons.grid(row=3, column=0, columnspan=2, sticky="e", pady=(14, 0))
+    buttons.grid(row=4, column=0, columnspan=2, sticky="e", pady=(14, 0))
 
     def go():
         settings.put("accompany", STYLES[pick[0]])
-        chosen.append((STYLES[pick[0]], True, bool(again[0])))
+        settings.put("accompany_shaped", bool(shaped.get()))
+        chosen.append((STYLES[pick[0]], True, bool(again[0]), bool(shaped.get())))
         box.destroy()
     app._button(buttons, t("取消"), box.destroy, width=90).pack(side="left", padx=(0, 10))
     app._button(buttons, t("写出来"), go, main=True, width=110).pack(side="left")

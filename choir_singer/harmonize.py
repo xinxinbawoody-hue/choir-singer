@@ -224,6 +224,8 @@ def _guess(document, sounds, begins):
         steps = best[:, None] + walk + (.25 * np.eye(len(best), walk.shape[1]) if same else 0)
         back.append(steps.argmin(0))
         best = steps.min(0) + costs[i]
+        if same and spans[i].bar == 1 and begins[1] - begins[0] < begins[2] - begins[1]:                 # 弱起后面的第一拍才是真正的开头
+            best = best + np.array([0] + [.6] * (len(best) - 1))
         if i >= close:
             best = best + np.array([0] + [2.5] * (len(best) - 1))
     state = int(best.argmin())

@@ -6,7 +6,7 @@ from .pieces import HEAD, SPACE, WHOLE, WIDE, Piece, _ledgers, _rule_down, _tip,
 def note(x, y, staff, value, dots, k=0, down=None):
     """一个单独的音。x 是符头左边，y 是符头中间，staff 是五线谱 (最上面一条线, 最下面一条线)。down 是符干朝不朝下，不写就看高低。返回 [Piece]。"""
     put = lambda kind, x, y, shape: Piece(kind, ("",), k, "glyph", (x, y, HEAD), (shape, "scale(1,-1)"))
-    made, down = [put("head", x, y, HEADS.get(value, HEADS["quarter"]))], _rule_down(y, staff) if down is None else down
+    made, down = [put("head", x, y, HEADS.get(value, HEADS["quarter"]))], _rule_down([y], staff) if down is None else down
     if value != "whole":
         tail = tails(value)
         at, tip = x + 9 if down else x + WIDE - 9, _tip(y, down, staff, tail)

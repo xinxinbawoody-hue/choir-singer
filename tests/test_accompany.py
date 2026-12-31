@@ -44,6 +44,26 @@ class AccompanyTest(unittest.TestCase):
                 self.assertGreater(bars, 2)
                 document.score()
 
+    def test_every_note_has_its_own_strength(self):
+        """一句里先响上去再收下来，低音和最上面的音比中间的响；三连音写得对；不要的时候就不写。"""
+        lines = ["C5", "D5", "E5", "G5", "A5", "G5", "E5", "D5", "C5", "D5", "E5", "D5", "C5", "R", "R", "R"]
+        document = tune(lines * 2, parts=KINDS["女高、女低、男高、男低和钢琴"], bars=8)
+        self.write(document, "sway")
+        loud = {}
+        for m in range(8):
+            for n in document.measure(4, m).findall("note"):
+                if n.find("pitch") is not None:
+                    loud.setdefault(m, []).append(float(n.get("dynamics")) * .9)
+        mean = [sum(x) / len(x) for _, x in sorted(loud.items())]
+        self.assertGreater(mean[1], mean[0] + 5)
+        self.assertGreater(mean[1], mean[3] + 5)
+        self.assertGreater(mean[5], mean[4] + 5)
+        three = [n for n in document.measure(4, 0).findall("note") if n.find("time-modification") is not None]
+        self.assertEqual((len(three), sum(n.find("notations/tuplet[@type='start']") is not None for n in three), sum(n.find("notations/tuplet[@type='stop']") is not None for n in three)), (12, 4, 4))
+        document = tune(lines, parts=KINDS["女高、女低、男高、男低和钢琴"], bars=4)
+        self.write(document, "pop", True, False, False)
+        self.assertFalse(any(n.get("dynamics") for m in range(4) for n in document.measure(4, m).findall("note")))
+
     def test_the_chords_on_the_score_are_followed(self):
         document = tune(["C5"] * 8, parts=KINDS["女高、女低、男高、男低和钢琴"], bars=2)
         document.change(lambda d: [chords.place(d, 0, "1", (m, 0), chords.parse(name)) for m, name in enumerate(("Am", "F/A"))] and [], document)
@@ -60,7 +80,7 @@ class AccompanyTest(unittest.TestCase):
         for m, text in ((0, "A"), (4, "B"), (8, "C")):
             document.change(lambda d: set_rehearsal(d, (m, Fraction(0)), text) and [], document)
         self.write(document, "varied")
-        played = [[[x[:2] for x in hand] for hand in self.hands(document, 4, m)] for m in range(12)]
+        played = [[[(x[0], x[1], len(x[2])) for x in hand] for hand in self.hands(document, 4, m)] for m in range(12)]
         self.assertNotEqual(played[1], played[5])
         self.assertNotEqual(played[5], played[9])
         loud = [(x.start[0], x.text) for x in marks(document, 4) if x.kind in ("dynamics", "wedge")]

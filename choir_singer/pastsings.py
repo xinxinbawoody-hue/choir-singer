@@ -66,6 +66,16 @@ def forget(name):
     _store([x for x in _all() if x["score"] != name])
 
 
+def drop(past):
+    """只删掉这一次。"""
+    _store([x for x in _all() if x != past])
+
+
+def bring_back(past):
+    """删错了，放回去。"""
+    _store(sorted([past] + [x for x in _all() if x != past], key=lambda x: x["at"], reverse=True))
+
+
 def again(document, line, past):
     """把存下来的一次对到现在的谱子上：[Result]。对不上的音不要。"""
     places, notes = _places(document, line.notes), {id(n): n for n in line.notes}
