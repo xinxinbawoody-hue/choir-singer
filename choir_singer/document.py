@@ -1742,8 +1742,8 @@ class Document:
     @contextmanager
     def _steady(self, p, m):
         """里面改这一小节的音；改完以后力度、线这些记号还在原来的拍子上。"""
-        from .marks import place, timed
-        now = lambda: [(beat, x) for bar, beat, _, x in timed(self.parts[p]) if bar == m]
+        from .marks import _inside, place
+        now = lambda: [(beat, x) for beat, _, x in _inside(self.measure(p, m), self.divisions(p, m))]
         before = now()
         yield
         times = {id(x): beat for beat, x in now()}

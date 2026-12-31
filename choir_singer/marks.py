@@ -35,16 +35,23 @@ def timed(part):
     """一个声部里所有的记号，按时间排好；同一个时间上，线的结尾在前。[(第几小节, 第几拍, direction)]。"""
     unit, found = 1, []
     for m, measure in enumerate(part.findall("measure")):
-        unit, now = int(measure.findtext("attributes/divisions") or unit), 0
-        for el in measure:
-            if el.tag == "backup":
-                now -= int(el.findtext("duration"))
-            elif el.tag == "forward" or el.tag == "note" and el.find("chord") is None and el.find("grace") is None:
-                now += int(el.findtext("duration") or 0)
-            elif el.tag in ("direction", "harmony"):
-                ends = any(x.get("type") in ("stop", "discontinue") for x in el.findall("direction-type/*"))
-                found.append((m, Fraction(now + int(float(el.findtext("offset") or 0)), unit), not ends, el))
-    return sorted(found, key=lambda x: x[:3])
+        unit = int(measure.findtext("attributes/divisions") or unit)
+        found += [(m, *x) for x in _inside(measure, unit)]
+    return found
+
+
+def _inside(measure, unit):
+    """一小节里的记号，和 timed 一样排好：[(第几拍, 是不是线的开头, direction)]。"""
+    now, found = 0, []
+    for el in measure:
+        if el.tag == "backup":
+            now -= int(el.findtext("duration"))
+        elif el.tag == "forward" or el.tag == "note" and el.find("chord") is None and el.find("grace") is None:
+            now += int(el.findtext("duration") or 0)
+        elif el.tag in ("direction", "harmony"):
+            ends = any(x.get("type") in ("stop", "discontinue") for x in el.findall("direction-type/*"))
+            found.append((Fraction(now + int(float(el.findtext("offset") or 0)), unit), not ends, el))
+    return sorted(found, key=lambda x: x[:2])
 
 
 def _scan(document, p):
@@ -184,10 +191,9 @@ def _in_order(document, p, staff, m, tag):
 
     有的谱子把它们单独写在小节最后面，新的写在音符旁边，先后就乱了。
     """
-    later = lambda x: x.get("type") not in ("stop", "discontinue")
-    found = [(beat, later(direction.find(f"direction-type/{tag}")), direction) for bar, beat, _, direction in _timed(document, p)
-             if bar == m and (direction.findtext("staff") or "1") == staff and direction.find(f"direction-type/{tag}") is not None]
-    measure = document.measure(p, m)
+    later, measure = lambda x: x.get("type") not in ("stop", "discontinue"), document.measure(p, m)
+    found = [(beat, later(direction.find(f"direction-type/{tag}")), direction) for beat, _, direction in _inside(measure, document.divisions(p, m))
+             if (direction.findtext("staff") or "1") == staff and direction.find(f"direction-type/{tag}") is not None]
     right, written = sorted(found, key=lambda x: x[:2]), {id(x): i for i, x in enumerate(measure)}
     if all(written[id(a[2])] < written[id(b[2])] for a, b in zip(right, right[1:])):
         return
