@@ -389,6 +389,23 @@ def signposts(measure):
     return found - {"coda"} if "tocoda" in found else found
 
 
+def _numbers(ending):
+    """这个结尾是第几遍唱的：1、2；“1-3”是 1、2、3。"""
+    found = set()
+    for first, last in re.findall(r"(\d+)(?:\s*-\s*(\d+))?", ending.get("number", "1")):
+        found |= set(range(int(first), int(last or first) + 1))
+    return found
+
+
+def _passes(measures, i):
+    """第 i 小节后面紧接着还有几个结尾，最后一个是第几遍唱的；后面没有结尾就是 0。"""
+    most = 0
+    while i + 1 < len(measures) and (starts := [e for e in measures[i + 1].iter("ending") if e.get("type") == "start"]):
+        most = max(most, *(max(_numbers(e), default=0) for e in starts))
+        i = next((k for k in range(i + 1, len(measures)) if any(e.get("type") != "start" for e in measures[k].iter("ending"))), len(measures))
+    return most
+
+
 def _play_order(parts, warnings):
     """展开反复和跳转记号，返回 [(第几小节, 唱第几段歌词)]。parts 是每个声部的各小节。"""
     measures = max(parts, key=lambda ms: sum(1 for m in ms for _ in m.iter("repeat")))
@@ -413,7 +430,7 @@ def _play_order(parts, warnings):
             start, turn = i, 1
         for e in m.iter("ending"):
             if e.get("type") == "start":
-                ending = {int(x) for x in re.findall(r"\d+", e.get("number", "1"))}
+                ending = _numbers(e)
                 if jumped:                 # 只走最后一个结尾
                     stop = next((k for k in range(i, len(measures)) if any(x.get("type") != "start" for x in measures[k].iter("ending"))), i)
                     more = any(x.get("type") == "start" for n in measures[stop + 1:stop + 2] for x in n.iter("ending"))
@@ -426,7 +443,7 @@ def _play_order(parts, warnings):
         back = next((r for r in m.iter("repeat") if r.get("direction") == "backward"), None)
         if closing:
             ending = None
-        if back is not None and not skipped and not jumped and turn < int(back.get("times") or 2) and (i, turn) not in played:
+        if back is not None and not skipped and not jumped and turn < max(int(back.get("times") or 2), _passes(measures, i)) and (i, turn) not in played:
             played.add((i, turn))
             i, turn = start, turn + 1
             continue
