@@ -6,10 +6,11 @@ from dataclasses import dataclass
 import customtkinter as ctk
 
 from . import fonts, settings
+from .choice import Choice
 from .i18n import t
 from .popup import Dialog
 from .system import CTRL
-from .theme import CARD, EDGE, INK, PICKED, QUIET, QUIET_PRESSED, SOFT
+from .theme import CARD, EDGE, INK, SOFT
 
 FIELDS = {"title": "标题", "subtitle": "副标题", "lyricist": "作词", "composer": "作曲", "arranger": "编曲"}
 SIDES = {"title": "center", "subtitle": "center", "lyricist": "left", "composer": "right", "arranger": "right"}
@@ -222,9 +223,7 @@ def ask(app, document):
     app._label(page, t("不要的就空着。作者可以写好几行。"), 12, color=SOFT).grid(row=len(FIELDS), column=1, sticky="w")
     app._label(page, t("作词、作曲、编曲这些字")).grid(row=len(FIELDS) + 1, column=0, sticky="e", padx=(0, 12), pady=(10, 0))
     kinds, language = list(LANGUAGES), [called()]
-    way = ctk.CTkSegmentedButton(page, values=[t(x) for x in LANGUAGES.values()], font=app._font(), height=32, corner_radius=8, fg_color=QUIET,
-                                 unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED, selected_color=PICKED, selected_hover_color=PICKED, text_color=INK,
-                                 command=lambda value: language.__setitem__(0, next(k for k in kinds if t(LANGUAGES[k]) == value)))
+    way = Choice(page, [t(x) for x in LANGUAGES.values()], lambda value: language.__setitem__(0, next(k for k in kinds if t(LANGUAGES[k]) == value)))
     way.set(t(LANGUAGES[language[0]]))
     way.grid(row=len(FIELDS) + 1, column=1, sticky="w", pady=(10, 0))
     app._label(page, t("字体")).grid(row=len(FIELDS) + 2, column=0, sticky="e", padx=(0, 12), pady=(10, 0))

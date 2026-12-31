@@ -23,6 +23,7 @@ from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from . import (about, advanced, backup, blank, breaths, check, draft, exporting, extract, find, finder, fonts, guess, harmonize, heading, i18n, jianpu, link, menus, midi, midikeys, pack, paper, partnames, parts, pedal, piano, popup, reduce, rehearse,
                sendout, session, settings, showing, spacing, teams, video, voices, vowel, webpage)
+from .choice import Choice
 from .cache import Cache
 from .clicks import Clicks, count_in
 from .document import Document, EditError, midi_of
@@ -45,7 +46,7 @@ from .signdialog import low_high
 from .staffview import NoteKey, StaffView
 from .system import CTRL, MAC, Curtain, fill_back, give_way, in_front, keep_input_method_out, keep_still, no_black, open_path, reveal, sharp_icon, sweep, turned
 from .tabs import Tabs, Work, same_file
-from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PICKED, PRESSED, QUIET,
+from .theme import (ACCENT, CARD, EDGE, FONT, INK, ON_ACCENT, ON_ACCENT_OFF, PAGE, PARTS, PIANO, PRESSED, QUIET,
                     QUIET_PRESSED, SOFT, fold, on_recolor, set_look, shade)
 from .timeline import ROW, RULER, Timeline
 
@@ -153,7 +154,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.was = self.spot = None
         if sys.platform == "win32":
             self.bind("<Configure>", self._grown, add="+")
-            no_black(self, lambda: shade(PAGE))
+            on_recolor(self, no_black(self, lambda: shade(PAGE)))
             keep_still(self)
         if MAC:
             fill_back(self)
@@ -251,18 +252,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         header = ctk.CTkFrame(self.page, fg_color="transparent")
         header.grid(sticky="ew", pady=(0, 10))
         menus.build(self, header).pack(side="left")
-        self.language = ctk.CTkSegmentedButton(
-            header, values=list(i18n.LANGUAGES.values()), command=self._switch_language, font=self._font(12), height=30,
-            corner_radius=8, fg_color=QUIET, unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED,
-            selected_color=PICKED, selected_hover_color=PICKED, text_color=INK)
+        self.language = Choice(header, i18n.LANGUAGES.values(), self._switch_language, size=12, height=30)
         self.language.set(i18n.LANGUAGES[i18n.current])
         self.language.pack(side="right")
         if self.score:
-            self.switch = ctk.CTkSegmentedButton(
-                header, values=[t(v) for v in VIEWS.values()], font=self._font(13), height=32, corner_radius=8, fg_color=QUIET,
-                command=self._switch_view,
-                unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED, selected_color=PICKED, selected_hover_color=PICKED,
-                text_color=INK)
+            self.switch = Choice(header, [t(v) for v in VIEWS.values()], self._switch_view)
             self.switch.pack(side="right", padx=(0, 16))
         if self.score:
             self._build_score()
@@ -2889,7 +2883,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def _busy(self, busy):
         self.working = busy
         state = "disabled" if busy else "normal"
-        self.language.configure(state=state)
+        self.language.enable(not busy)
         if self.score:
             self._show_bottom()
             for w in (self.quality, self.latin, self.tuning, self.go):

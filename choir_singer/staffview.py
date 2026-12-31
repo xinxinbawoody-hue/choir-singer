@@ -26,6 +26,7 @@ from .i18n import Text, t
 from .marks import (DYNAMICS, MORE_DYNAMICS, Mark, add_line, add_words, change_dynamic, delete_mark, limits, marks, octaves_at, set_dynamic, set_strength, set_words, share,
                     strength, stretch, tempo_word, crew_word,
                     _span as marks_span)
+from .palette import Palette
 from .piano import pressed
 from .pieces import SPACE, shift
 from .popup import Popup, ToolWindow, close as close_popup
@@ -590,10 +591,13 @@ class StaffView:
         menu.rows(menus.beside(self.app))
         menu.show(event.x_root, event.y_root)
 
-    def show_marks(self):
-        """打开“记号”面板；已经开着就不动。"""
+    def show_marks(self, find=None):
+        """打开“记号”面板；已经开着就不动。find 是要圈出来的按钮。"""
         if not (self.panel is not None and self.panel.winfo_exists() and getattr(self.panel, "name", "marks") == "marks"):
-            self.open_marks()
+            self.open_marks(find)
+        elif find:
+            self.panel.inside.point_out(find)
+            self.panel.lift()
 
     def _choose_more(self, event, more):
         """按着 Shift 或 Ctrl 点音符：只管选，开着“写音”也不会写。"""
@@ -1185,42 +1189,48 @@ class StaffView:
                           t("给 {count} 个音写上了歌词；还有 {left} 个字，那里没有对应的音，没有写", count=len(filled), left=left))
 
     # ---------- 强弱、渐强渐弱、踏板和延长线 ----------
-    def open_marks(self):
-        """“记号”面板：给选中的音加记号。它一直开着，可以一边选音一边加；再点一下按钮就收起来。"""
+    def open_marks(self, find=None):
+        """“记号”面板：给选中的音加记号。它一直开着，可以一边选音一边加；再点一下按钮就收起来。find 是要圈出来的按钮。"""
         if self.close_marks() == "marks":
             return
         close_popup(self.app)
-        window = self.panel = ToolWindow(self.app, t("记号"), "marks", self.close_marks)
-        box = window.inside
+        window = self.panel = ToolWindow(self.app, t("记号"), "marks", self.close_marks, inside=Palette)
         add = lambda action: lambda: self._edit(list(self.selected), action, sound=False)
         names = lambda: list(self.selected)
-        box.grid_of([(x, add(lambda d, x=x: set_dynamic(d, names(), x))) for x in DYNAMICS + MORE_DYNAMICS], 6, t("强弱，写在选中的第一个音那里"))
-        box.grid_of([(t("写文字（表情、速度）…"), self.edit_words)], 1, t("文字，写在选中的音上面，例如 dolce、More intense"), plain=True)
+        loud = lambda x: add(lambda d: set_dynamic(d, names(), x))
         line = lambda text: add(lambda d: add_line(d, names(), text))
-        box.grid_of([(t("渐强  ＜"), line("crescendo")), (t("渐弱  ＞"), line("diminuendo")), (t("歌词延长线（加上或去掉）"), self.toggle_extend)], 3,
-                    t("线，画在选中的一段音下面"), plain=True)
-        box.grid_of([(t("加踏板线"), line("pedal")), (t("自动加踏板"), self.app.auto_pedal), (t("去掉所有踏板线"), self.app.clear_pedal)], 3,
-                    t("钢琴踏板。先选中一段音再点“加踏板线”；点谱上的踏板线，拖两头改长短，按 Delete 删掉"), plain=True)
-        box.grid_of([(t("高八度 8va"), line("8va")), (t("低八度 8vb"), line("8vb"))], 3,
-                    t("八度记号：声音不变，谱子上写低（或写高）一个八度，不用加那么多线。点它可以拖长短，按 Delete 删掉"), plain=True)
         word = lambda text: lambda: self._edit(list(self.selected), lambda d, names=names(): tempo_word(d, names, text))
-        box.grid_of([(t("渐慢 rit."), word("rit.")), (t("渐快 accel."), word("accel.")), (t("回原速 a tempo"), word("a tempo")),
-                     (t("摇摆 Swing"), word("Swing")), (t("轻一点 Light swing"), word("Light swing")), (t("回到平均 Straight"), word("Straight"))], 3,
-                    t("速度变化，从选中的第一个音开始；再点一次就去掉"), plain=True)
         crew = lambda text: lambda: self._edit(list(self.selected), lambda d, names=names(): crew_word(d, names, text), sound=False)
-        box.grid_of([(t("一个人唱 Solo"), crew("Solo")), (t("大家一起唱 Tutti"), crew("Tutti"))], 3,
-                    t("几个人唱，从选中的第一个音开始；选中一段再点 Solo，后面会接着写 Tutti。再点一次就去掉"), plain=True)
-        box.grid_of([(t("排练记号 A、B、C1…"), lambda: self.change_sign("rehearsal"))], 1, plain=True)
-        sign = lambda kind: lambda: self.articulate(kind, "ornaments")
-        box.grid_of([(t("连音线"), self.slur), (t("三连音"), self.triplet), (t("断音"), lambda: self.articulate("staccato")),
-                     (t("重音"), lambda: self.articulate("accent")), (t("换气"), lambda: self.articulate("breath-mark")),
-                     (t("延长记号"), self.fermata), (t("琶音（和弦）"), self.roll), (t("翻转符干"), self.flip),
-                     (t("滑音"), self.write_glide), (t("念白 ×"), self.speak)], 3,
-                    t("唱法和连音，加在选中的音上；已经有了就去掉"), plain=True)
-        box.grid_of([(str(k), lambda k=k: self.triplet(k)) for k in (2, 3, 4, 5, 6, 7)], 6, t("连音：把选中的音平分成几个。附点音符能分成 2、4、5、7 个，别的能分成 3、5、6、7 个"))
-        box.grid_of([(t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
-                     (t("上波音"), sign("inverted-mordent")), (t("下波音"), sign("mordent")), (t("回音"), sign("turn"))], 3,
-                    t("装饰音。倚音加在选中的音前面，点它可以改音高，按 Delete 删掉"), plain=True)
+        way, sign = lambda kind: lambda: self.articulate(kind), lambda kind: lambda: self.articulate(kind, "ornaments")
+        lines, pedals = t("线，画在选中的一段音下面"), t("先选中一段音再点。点谱上的踏板线，拖两头改长短，按 Delete 删掉")
+        eighth = t("声音不变，谱子上写低（或写高）一个八度，不用加那么多线。点它可以拖长短，按 Delete 删掉")
+        solo = t("从选中的第一个音开始；选中一段再点 Solo，后面会接着写 Tutti。再点一次就去掉")
+        window.inside.fill("marks", [
+            (t("更多强弱"), t("写在选中的第一个音那里"), [(x, loud(x)) for x in MORE_DYNAMICS] + [
+                (t("渐强  ＜"), line("crescendo"), lines), (t("渐弱  ＞"), line("diminuendo"), lines)]),
+            (t("唱法和连音"), t("加在选中的音上；已经有了就去掉"), [
+                (t("连音线"), self.slur), (t("断音"), way("staccato")), (t("重音"), way("accent")), (t("换气"), way("breath-mark")), (t("延长记号"), self.fermata),
+                (t("滑音"), self.write_glide), (t("念白 ×"), self.speak), (t("琶音（和弦）"), self.roll), (t("翻转符干"), self.flip)]),
+            (t("几连音"), t("把选中的音平分成几个。附点音符能分成 2、4、5、7 个，别的能分成 3、5、6、7 个"),
+             [(t("三连音"), self.triplet), *((str(k), lambda k=k: self.triplet(k)) for k in (2, 4, 5, 6, 7))]),
+            (t("装饰音"), t("倚音加在选中的音前面，点它可以改音高，按 Delete 删掉"), [
+                (t("短倚音"), self.add_grace), (t("长倚音"), lambda: self.add_grace(False)), (t("颤音"), sign("trill-mark")),
+                (t("上波音"), sign("inverted-mordent")), (t("下波音"), sign("mordent")), (t("回音"), sign("turn"))]),
+            (t("踏板和八度"), "", [
+                (t("加踏板线"), line("pedal"), pedals), (t("自动加踏板"), self.app.auto_pedal, ""), (t("去掉所有踏板线"), self.app.clear_pedal, ""),
+                (t("高八度 8va"), line("8va"), eighth), (t("低八度 8vb"), line("8vb"), eighth)]),
+            (t("速度和摇摆"), t("从选中的第一个音开始；再点一次就去掉"), [
+                (t("渐慢 rit."), word("rit.")), (t("渐快 accel."), word("accel.")), (t("回原速 a tempo"), word("a tempo")),
+                (t("摇摆 Swing"), word("Swing")), (t("轻一点 Light swing"), word("Light swing")), (t("回到平均 Straight"), word("Straight"))]),
+            (t("文字、排练和独唱"), "", [
+                (t("写文字（表情、速度）…"), self.edit_words, t("写在选中的音上面，例如 dolce、More intense")),
+                (t("排练记号 A、B、C1…"), lambda: self.change_sign("rehearsal"), ""), (t("歌词延长线（加上或去掉）"), self.toggle_extend, lines),
+                (t("一个人唱 Solo"), crew("Solo"), solo), (t("大家一起唱 Tutti"), crew("Tutti"), solo)])],
+            [(x, x, loud(x)) for x in DYNAMICS] + [
+                ("渐强", t("渐强  ＜")), ("渐弱", t("渐弱  ＞")), *((x, t(x)) for x in ("连音线", "断音", "重音", "延长记号", "换气", "三连音", "短倚音", "颤音", "加踏板线")),
+                ("写文字", t("写文字（表情、速度）…"))])
+        if find:
+            window.inside.point_out(find)
         self._show_panel()
 
     def share_dynamics(self):
@@ -1235,16 +1245,17 @@ class StaffView:
         if self.close_marks() == "repeats":
             return
         close_popup(self.app)
-        window = self.panel = ToolWindow(self.app, t("反复和跳转"), "repeats", self.close_marks)
+        window = self.panel = ToolWindow(self.app, t("反复和跳转"), "repeats", self.close_marks, inside=Palette)
         window.name = "repeats"
         do = lambda action, *more: lambda: self._edit(list(self.selected), lambda d, names=list(self.selected): action(d, names, *more), False, False)
         sign = lambda text, kind: (text, do(repeats.jump, kind))
-        window.inside.grid_of([(t("反复选中的小节  |: :|"), do(repeats.repeat)), (t("第一结尾"), do(repeats.ending, 1)), (t("第二结尾"), do(repeats.ending, 2))],
-                              3, t("先选中一段音，再点。已经有了就去掉"), plain=True)
-        window.inside.grid_of([sign(t("D.C.（回到开头）"), "dacapo"), sign(t("D.S.（回到 Segno）"), "dalsegno"), sign("Segno", "segno"),
-                               sign("Fine", "fine"), sign("To Coda", "tocoda"), sign("Coda", "coda")],
-                              3, t("跳转。跳回去以后，唱到 Fine 就结束，唱到 To Coda 就跳到 Coda"), plain=True)
-        window.inside.grid_of([(t("去掉这几个小节里所有的反复和跳转"), do(repeats.clear))], 1, plain=True)
+        window.inside.fill("repeats", [
+            (t("反复"), t("先选中一段音，再点。已经有了就去掉"),
+             [(t("反复选中的小节  |: :|"), do(repeats.repeat)), (t("第一结尾"), do(repeats.ending, 1)), (t("第二结尾"), do(repeats.ending, 2))]),
+            (t("跳转"), t("跳回去以后，唱到 Fine 就结束，唱到 To Coda 就跳到 Coda"), [
+                sign(t("D.C.（回到开头）"), "dacapo"), sign(t("D.S.（回到 Segno）"), "dalsegno"), sign("Segno", "segno"),
+                sign("Fine", "fine"), sign("To Coda", "tocoda"), sign("Coda", "coda")]),
+            ("", "", [(t("去掉这几小节的反复和跳转"), do(repeats.clear))])])
         self._show_panel()
 
     def _show_panel(self):

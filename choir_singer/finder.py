@@ -51,7 +51,7 @@ def everything(app):
                 found.append((f"{t('导出')} · {group}", words, key, action, _plain(other(words)) + _plain(other(group)) + _plain(other(about)) + _plain(other("导出"))))
         ready = app.view == "staff" and not app.blocked
         for words in PANEL:
-            found.append((t("记号"), t(words), "", app.staff.open_marks if ready else None, _plain(other(words))))
+            found.append((t("记号"), t(words), "", (lambda words=words: app.staff.show_marks(t(words))) if ready else None, _plain(other(words))))
     return found
 
 
