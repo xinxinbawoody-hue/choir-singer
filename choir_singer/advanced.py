@@ -3,10 +3,11 @@ from dataclasses import replace
 
 import customtkinter as ctk
 
+from .choice import Choice
 from .feel import Style
 from .i18n import t
 from .popup import Dialog, close
-from .theme import ACCENT, CARD, EDGE, INK, PRESSED, QUIET, QUIET_PRESSED, SOFT
+from .theme import ACCENT, CARD, EDGE, PRESSED, SOFT
 
 # (名字, Style 里的哪一项, 最小, 最大, 两头各是什么意思)
 HUMAN = (("起伏", "wave", 0, 2, "平稳", "起伏大"), ("段落对比", "contrast", 0, 1, "照谱面", "对比强"),
@@ -46,9 +47,7 @@ class Panel(Dialog):
         for item in HUMAN:
             self._slider(*item)
         self.pedal = self._switch("踏板", lambda: app._pedal(row))
-        self.source = ctk.CTkSegmentedButton(page, values=[t("谱上写的"), t("自动的")], command=lambda words: app._own_pedal(row, words == t("自动的")),
-                                             font=app._font(12), text_color=INK, fg_color=QUIET, unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED,
-                                             selected_color=CARD, selected_hover_color=CARD)
+        self.source = Choice(page, [t("谱上写的"), t("自动的")], lambda words: app._own_pedal(row, words == t("自动的")), size=12, height=28, picked=CARD)
         self.source.grid(row=self.at, column=0, columnspan=4, sticky="w", pady=(2, 4))         # 谱子上写了踏板才有得选
         self.at += 1
         for item in PEDAL:

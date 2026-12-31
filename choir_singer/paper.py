@@ -4,9 +4,10 @@ from dataclasses import asdict, dataclass
 import customtkinter as ctk
 
 from . import settings
+from .choice import Choice
 from .i18n import t
 from .popup import Dialog
-from .theme import ACCENT, CARD, EDGE, INK, PICKED, PRESSED, QUIET, QUIET_PRESSED, SOFT
+from .theme import ACCENT, CARD, EDGE, INK, PRESSED, SOFT
 
 PAPERS = {                                   # 竖着放时的宽和高（毫米）
     "A4": (210, 297), "A3": (297, 420), "A5": (148, 210), "B4": (250, 353), "B5": (176, 250),
@@ -123,9 +124,7 @@ def ask(app, change):
 
     label(2, "方向")
     ways = [t("竖着"), t("横着")]
-    way = ctk.CTkSegmentedButton(page, values=ways, command=lambda value: put(wide=value == ways[1]), font=app._font(), height=32,
-                                 corner_radius=8, fg_color=QUIET, unselected_color=QUIET, unselected_hover_color=QUIET_PRESSED,
-                                 selected_color=PICKED, selected_hover_color=PICKED, text_color=INK)
+    way = Choice(page, ways, lambda value: put(wide=value == ways[1]))
     way.set(ways[now[0].wide])
     way.grid(row=2, column=1, sticky="w", pady=6)
 
