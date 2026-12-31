@@ -361,10 +361,11 @@ function bars() {
 $("loop").onchange = first.oninput = last.oninput = bars;
 
 // ---------- 声音 ----------
-// 各个声部按音量加起来，再按速度一小段一小段地接（WSOLA）：放慢了音高不变，声部之间也永远对得齐。
-const HOP = Math.round(RATE * .032), SEEK = Math.round(RATE * .01);
+// 各个声部按音量加起来。放慢用相位声码器，音高不变，声部之间永远对得齐，办法和软件里的 slow.py 一样：
+// 每个谱峰带着周围一起转，长音就是平滑的；突然响起来的地方按原来的速度走过去，只响一下，前后再多放慢一点补回来。
+const SIZE = 4096, HOP = SIZE / 4, SHORT = 1024, NEAR = HOP / 4;
 const rise = Float32Array.from({ length: HOP }, (_, k) => .5 - .5 * Math.cos(Math.PI * (k + .5) / HOP));
-let head = 0, tail = null, ready = [new Float32Array(HOP), new Float32Array(HOP)], used = HOP, log = [], finished = false;
+let head = 0, voice = null, ready = [new Float32Array(HOP), new Float32Array(HOP)], used = HOP, log = [], finished = false;
 
 function add(from, count, left, right) {
   left.fill(0); right.fill(0);
@@ -375,25 +376,126 @@ function add(from, count, left, right) {
     for (let i = Math.max(0, -from), stop = Math.min(count, s.length - from); i < stop; i++) { const v = s[from + i]; left[i] += a * v; right[i] += b * v; }
   });
 }
-const L = new Float32Array(HOP), R = new Float32Array(HOP), L2 = new Float32Array(HOP), R2 = new Float32Array(HOP);
-const wideL = new Float32Array(HOP + 2 * SEEK), wideR = new Float32Array(HOP + 2 * SEEK);
-function match(want) {                       // 在 want 附近找一个和上一段接得最顺的地方
-  add(want - SEEK, HOP + 2 * SEEK, wideL, wideR);
-  let best = 0, top = -Infinity;
-  const score = (d, step) => { let up = 0, down = 1e-6; for (let i = 0; i < HOP; i += step) { const v = wideL[d + i] + wideR[d + i]; up += v * (L2[i] + R2[i]); down += v * v; } return up / Math.sqrt(down); };
-  for (let d = 0; d <= 2 * SEEK; d += 4) { const v = score(d, 4); if (v > top) { top = v; best = d; } }
-  for (let d = Math.max(best - 3, 0), stop = Math.min(best + 3, 2 * SEEK); d <= stop; d++) { const v = score(d, 2); if (v > top) { top = v; best = d; } }
-  return want - SEEK + best;
+class Fourier {                              // 快速傅里叶变换，实部和虚部各放一个声道
+  constructor(n) {
+    this.n = n; this.cos = new Float64Array(n / 2); this.sin = new Float64Array(n / 2); this.order = new Uint16Array(n);
+    for (let i = 0; i < n / 2; i++) { this.cos[i] = Math.cos(2 * Math.PI * i / n); this.sin[i] = Math.sin(2 * Math.PI * i / n); }
+    for (let i = 1; i < n; i++) this.order[i] = this.order[i >> 1] >> 1 | (i & 1 ? n >> 1 : 0);
+  }
+  run(re, im) {
+    const { n, cos, sin, order } = this;
+    for (let i = 0; i < n; i++) { const j = order[i]; if (j > i) { let v = re[i]; re[i] = re[j]; re[j] = v; v = im[i]; im[i] = im[j]; im[j] = v; } }
+    for (let half = 1; half < n; half *= 2) {
+      const stride = n / (2 * half);
+      for (let i = 0; i < n; i += 2 * half) for (let k = 0; k < half; k++) {
+        const c = cos[k * stride], s = -sin[k * stride], p = i + k, q = p + half, x = re[q] * c - im[q] * s, y = re[q] * s + im[q] * c;
+        re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y;
+      }
+    }
+  }
 }
+const long = new Fourier(SIZE), brief = new Fourier(SHORT), M = SIZE / 2 + 1;
+const pane = Float64Array.from({ length: SIZE }, (_, i) => Math.sin(Math.PI * (i + .5) / SIZE) ** 2), small = Float64Array.from({ length: SHORT }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / (SHORT - 1)));
+class Stretch {
+  constructor() {
+    this.at = null; this.sudden = 0; this.turned = null; this.start = 0; this.known = 0; this.keep = [new Float32Array(8 * SIZE), new Float32Array(8 * SIZE)];
+    this.sum = [new Float64Array(SIZE), new Float64Array(SIZE)];
+  }
+  read(start, count) {                       // 准备好 start 起的 count 个，返回从 keep 的第几个起
+    if (!this.known || start < this.start) { this.start = start; this.known = 0; }
+    if (start + count > this.start + this.known) {
+      const more = Math.max(start + count - this.start - this.known, HOP);
+      if (this.known + more > this.keep[0].length) {         // 前面用过的不要了
+        const drop = Math.max(start - SIZE - this.start, 0);
+        this.keep.forEach(x => x.copyWithin(0, drop, this.known)); this.start += drop; this.known -= drop;
+      }
+      add(this.start + this.known, more, ...this.keep.map(x => x.subarray(this.known, this.known + more)));
+      this.known += more;
+    }
+    return start - this.start;
+  }
+  struck(at) {                               // at 后面的一步里，有没有突然响起来的音
+    const count = HOP / NEAR + 3, from = this.read(at - SHORT - NEAR, HOP + SHORT + 2 * NEAR), parts = [], [l, r] = this.keep;
+    for (let j = 0; j < count; j += 2) {     // 两段一起算
+      const re = new Float64Array(SHORT), im = new Float64Array(SHORT), two = j + 1 < count, one = new Float64Array(SHORT / 2 + 1), other = new Float64Array(SHORT / 2 + 1);
+      for (let i = 0; i < SHORT; i++) { const a = from + j * NEAR + i; re[i] = (l[a] + r[a]) * small[i]; if (two) im[i] = (l[a + NEAR] + r[a + NEAR]) * small[i]; }
+      brief.run(re, im);
+      for (let i = 3; i <= SHORT / 2; i++) { const k = SHORT - i, a = (re[i] + re[k]) / 2, b = (im[i] - im[k]) / 2, c = (im[i] + im[k]) / 2, d = (re[k] - re[i]) / 2; one[i] = Math.sqrt(Math.hypot(a, b)); other[i] = Math.sqrt(Math.hypot(c, d)); }
+      parts.push(one); if (two) parts.push(other);
+    }
+    for (let j = 2; j < count; j++) {
+      let up = 0, all = .01;
+      for (let i = 3; i <= SHORT / 2; i++) { const a = parts[j - 2][i], b = parts[j][i]; if (b > a) up += b - a; all += a + b; }
+      if (up / all > .13) return true;
+    }
+    return false;
+  }
+  look(at) {
+    const from = this.read(at - SIZE / 2, SIZE), re = new Float64Array(SIZE), im = new Float64Array(SIZE), [l, r] = this.keep;
+    for (let i = 0; i < SIZE; i++) { re[i] = l[from + i] * pane[i]; im[i] = r[from + i] * pane[i]; }
+    long.run(re, im);
+    const x = { lr: new Float64Array(M), li: new Float64Array(M), rr: new Float64Array(M), ri: new Float64Array(M) };
+    for (let i = 0; i < M; i++) { const k = (SIZE - i) % SIZE; x.lr[i] = (re[i] + re[k]) / 2; x.li[i] = (im[i] - im[k]) / 2; x.rr[i] = (im[i] + im[k]) / 2; x.ri[i] = (re[k] - re[i]) / 2; }
+    return x;
+  }
+  frame() {                                  // 看一次，转到和上一次接得上，叠上去
+    const at = Math.round(this.at), old = this.turned, before = old && this.look(at - HOP), now = this.look(at);
+    if (before) {
+      const loud = new Float64Array(M), tops = [];
+      for (let i = 0; i < M; i++) loud[i] = (now.lr[i] + now.rr[i]) ** 2 + (now.li[i] + now.ri[i]) ** 2;
+      for (let i = 2; i < M - 2; i++) if (loud[i] > loud[i - 1] && loud[i] >= loud[i + 1] && loud[i] > loud[i - 2] && loud[i] >= loud[i + 2]) tops.push(i);
+      for (let j = 0, i = 0; j < tops.length; j++) {
+        const p = tops[j], a = old.lr[p] + old.rr[p], b = old.li[p] + old.ri[p], c = before.lr[p] + before.rr[p], d = before.li[p] + before.ri[p];
+        let x = a * c + b * d, y = b * c - a * d;
+        const size = Math.hypot(x, y), stop = j + 1 < tops.length ? p + tops[j + 1] + 1 >> 1 : M;
+        if (size > 1e-12) { x /= size; y /= size; } else { x = 1; y = 0; }
+        for (; i < stop; i++) {
+          let u = now.lr[i], v = now.li[i]; now.lr[i] = u * x - v * y; now.li[i] = u * y + v * x;
+          u = now.rr[i]; v = now.ri[i]; now.rr[i] = u * x - v * y; now.ri[i] = u * y + v * x;
+        }
+      }
+    }
+    this.turned = now;
+    const re = new Float64Array(SIZE), im = new Float64Array(SIZE), scale = 1 / (1.5 * SIZE);
+    for (let i = 0; i < M; i++) {            // 倒过来算：两个声道各是实部和虚部；共轭以后正着算一样
+      const k = (SIZE - i) % SIZE;
+      re[i] = now.lr[i] - now.ri[i]; im[i] = -(now.li[i] + now.rr[i]);
+      if (k !== i) { re[k] = now.lr[i] + now.ri[i]; im[k] = -(now.rr[i] - now.li[i]); }
+    }
+    long.run(re, im);
+    this.sum.forEach(x => { x.copyWithin(0, HOP); x.fill(0, SIZE - HOP); });
+    for (let i = 0; i < SIZE; i++) { this.sum[0][i] += re[i] * pane[i] * scale; this.sum[1][i] -= im[i] * pane[i] * scale; }
+  }
+  take(at, left, right) {                    // 从原来的第 at 个起，放出一步
+    const wanted = at + SIZE / 2 * speed;
+    if (this.at === null) {                  // 刚开始：先把前面的几次叠好
+      this.at = wanted - 3 * HOP * speed;
+      for (let k = 0; k < 3; k++) { this.frame(); this.at += HOP * speed; }
+    }
+    this.frame();
+    let pace = speed;
+    if (speed < 1) {
+      if (this.struck(Math.round(this.at + .3 * SIZE))) this.sudden = 3;
+      pace = this.sudden ? 1 : Math.min(Math.max(speed - (this.at - wanted + 1.8 * (1 - speed) * HOP) / (6 * HOP), .35 * speed), 1);
+      if (this.sudden) this.sudden--;
+    }
+    this.at += HOP * pace;
+    left.set(this.sum[0].subarray(0, HOP)); right.set(this.sum[1].subarray(0, HOP));
+  }
+}
+class Plain { take(at, left, right) { add(at, HOP, left, right); } }           // 原来的速度，不用拼
+const L2 = new Float32Array(HOP), R2 = new Float32Array(HOP);
 function step() {
   volumes.forEach((v, k) => gains[k] += (loud(k) - gains[k]) * .35);
-  if (loop && head >= loop[1] * RATE) head = Math.round(loop[0] * RATE);
-  let at = Math.round(head);
-  if (tail === null) { L2.fill(0); R2.fill(0); }
-  else { add(tail, HOP, L2, R2); if (speed !== 1) at = match(at); }
-  add(at, HOP, L, R);
-  for (let i = 0; i < HOP; i++) { const u = rise[i]; ready[0][i] = L[i] * u + L2[i] * (1 - u); ready[1][i] = R[i] * u + R2[i] * (1 - u); }
-  tail = at + HOP; used = 0;
+  const kind = speed === 1 ? Plain : Stretch, back = loop && head >= loop[1] * RATE;
+  const old = voice && (back || voice.constructor !== kind) ? voice : null;
+  if (old) old.take(Math.round(head), L2, R2); else if (!voice) { L2.fill(0); R2.fill(0); }
+  const fade = old || !voice;
+  if (back) head = Math.round(loop[0] * RATE);
+  if (fade) voice = new kind();
+  voice.take(Math.round(head), ready[0], ready[1]);
+  if (fade) for (let i = 0; i < HOP; i++) { const u = rise[i]; ready[0][i] = ready[0][i] * u + L2[i] * (1 - u); ready[1][i] = ready[1][i] * u + R2[i] * (1 - u); }
+  used = 0;
   head += HOP * speed;
 }
 function fill(e) {
@@ -411,7 +513,7 @@ function fill(e) {
 }
 function go(seconds) {
   position = Math.min(Math.max(seconds, 0), D.end);
-  head = position * RATE; tail = null; used = HOP; log = []; finished = false;
+  head = position * RATE; voice = null; used = HOP; log = []; finished = false;
   place(); if (!playing) lane();
 }
 function wake() {
