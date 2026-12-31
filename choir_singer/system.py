@@ -2,6 +2,7 @@
 import ctypes
 import itertools
 import os
+import struct
 import subprocess
 import sys
 import threading
@@ -137,6 +138,28 @@ class Picture:
                 self.tk.call("image", "delete", self.name)
             except (tk.TclError, RuntimeError):
                 pass                         # 窗口已经关了
+
+
+def put_pixels(widget, pixels):
+    """Windows：把画好的一屏（蓝绿红排的 numpy 数组）直接放到窗口上，不经过 Tk 的图片：一屏不到 1 毫秒，Tk 要 20 毫秒。
+
+    Tk 不知道画过，下次它自己重画这个部件时就盖掉了，所以只在动画里用。别的系统返回 False。"""
+    if sys.platform != "win32":
+        return False
+    user, gdi, high, wide = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32"), *pixels.shape[:2]
+    pointer, number = ctypes.c_void_p, ctypes.c_int
+    user.GetDC.restype, user.GetDC.argtypes, user.ReleaseDC.argtypes = pointer, [pointer], [pointer, pointer]
+    gdi.SetDIBitsToDevice.argtypes = [pointer, number, number, ctypes.c_uint, ctypes.c_uint, number, number, ctypes.c_uint, ctypes.c_uint, pointer, pointer, ctypes.c_uint]
+    # BITMAPINFOHEADER：从上往下（高是负的），32 位。颜色要按 Windows 自己的先后（蓝绿红）排，别的排法要一点一点地换，反而更慢
+    head = struct.pack("<IiiHHIIiiII", 40, wide, -high, 1, 32, 0, 0, 0, 0, 0, 0)
+    window = widget.winfo_id()
+    context = user.GetDC(window)
+    if not context:
+        return False
+    try:
+        return gdi.SetDIBitsToDevice(context, 0, 0, wide, high, 0, 0, 0, high, pixels.ctypes.data, head, 0) > 0
+    finally:
+        user.ReleaseDC(window, context)
 
 
 def own_clicks(widget):

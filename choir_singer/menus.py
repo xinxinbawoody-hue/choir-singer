@@ -56,15 +56,16 @@ HELP = (
         "只改一个音：选中它，在工具栏的“力度”里填 1 到 127，按回车。清空就恢复原样。")),
     ("小节、拍号、调号和速度", ("都在最上面的“谱子”菜单里。拍号和调号可以选从第几小节换到第几小节。换谱号要先点那一行谱里的音。",)),
     ("和弦记号", (
-        "点一个音，按 Ctrl+K，写上 C、F#m7、Bbmaj7、G/B 这样的和弦，它就写在谱子上面。点写好的和弦可以改，空着就是去掉。",
-        "“工具 → 和弦 → 听着谱子自动写和弦”会把整份谱子的和弦都标出来，有不对的点一下就能改。",)),
+        "点一个音，按 Ctrl+K，写上 C、F#m7、Bbmaj7、G/B 这样的和弦，它就写在谱子上面。双击写好的和弦可以改，空着就是去掉。",
+        "“工具 → 和弦 → 听着谱子自动写和弦”会把整份谱子的和弦都标出来，有不对的双击就能改。",)),
     ("声部", (
         "SA、TB 另外写在一行的谱子，每一行里整条都空着的谱表会自己收起来，“视图 → 收起空着的谱表”可以开关。要整首都收起一个声部，在它的音上点右键；要再打开，点“视图 → 只看几个声部”。",
-        "点谱子左边的名字，或者“谱子 → 声部”：可以改名、加一个声部、删掉一个、按箭头换先后。",)),
-    ("排练记号", ("谱子上带方框的 A、B、C1：点它就能改字或者去掉；要加新的，先点那个小节里的音，再用“谱子 → 排练记号”，或者按 Ctrl+M。",)),
+        "双击谱子左边的名字就能改名。“谱子 → 声部”里还可以加一个声部、删掉一个、按箭头换先后。",)),
+    ("排练记号", ("谱子上带方框的 A、B、C1：双击改字，点一下再按 Delete 去掉；要加新的，先点那个小节里的音，再用“谱子 → 排练记号”，或者按 Ctrl+M。",)),
     ("反复", ("“谱子”菜单里的“反复、结尾和 D.C.…”：先选中一段音，再点要加的记号。播放和演唱都会照着反复、跳转。",)),
     ("标题、作者和换行", (
-        "点第一页最上面的标题或作者就能改。还没有的话，用“谱子”菜单里的“标题和作者…”。",
+        "谱子上的字（标题、作者、左边的声部名字、dolce 这样的文字、和弦、排练记号）都是双击就在原地改，回车确定，Esc 不改。点一下只是选中，点右键有别的选择，例如标题的字体。",
+        "还没有标题的话，用“谱子”菜单里的“标题和作者…”。",
         "想让某个小节后面换到下一行：点那个小节里的音，再按回车。行尾会出现 ↵。同样再按一次就取消。换到下一页是 Ctrl+回车。",
         "歌词太挤、几段歌词靠得太近、字太小：“谱子 → 间距和字号”，拖着调，谱子跟着变。")),
     ("同时打开几份谱子", (
@@ -207,7 +208,7 @@ def _contents(app):
                     (app.courtesy, "提醒升降号", app.toggle_courtesy, t("上一小节变过的音加括号"))))), None,
                 (tick(app.view == "staff" and app.side_open, t("音量控制")), "F10", app.toggle_side), (tick(app.shown["bottom"], t("底栏")), "F9", lambda: app.toggle_shown("bottom")),
                 (t("窗口布局"), "", marks_of(
-                    (app.side_out, "音量控制单独放", lambda: app.move_side(not app.side_out)), (app.shown["bottom"] and app.shown["effects"], "底栏里的效果和音准", lambda: app.toggle_shown("effects")),
+                    (app.side_out, "音量控制拆成小窗口", lambda: app.move_side(not app.side_out)), (app.shown["bottom"] and app.shown["effects"], "底栏里的效果和音准", lambda: app.toggle_shown("effects")),
                     (app.shown["bottom"] and app.shown["words"], "最底下的说明文字", lambda: app.toggle_shown("words")))),
                 (t("外观"), "", marks_of(*((app.look == look, name, lambda look=look: app.choose_look(look)) for look, name in LOOKS)))]),
             (t("播放"), [(t("停止导出"), "", app.stop_export) if app.blocked and not app.silent else (t("停止演唱") if app.working else t("开始演唱"), "", app.start), None] + only(not app.silent, [
@@ -248,6 +249,11 @@ def beside(app):
     usable = lambda items: _only(editing, items)
     if staff.picked:
         return usable([(t("删除这个记号"), "Delete", staff.delete)])
+    chosen = staff.texts.chosen
+    if chosen:
+        more = {"heading": [(t("标题和作者…"), "", staff.edit_heading, t("字体、位置和作者前面的字"))],
+                "label": [(t("声部…"), "", lambda: app.rename_part(chosen.key[0]), t("改名、加、删、换顺序"))]}.get(chosen.kind, [])
+        return usable([(t("改字"), t("双击"), staff.texts.edit), *more] + [(t("删除"), "Delete", staff.delete)] * (chosen.kind != "label"))
     if staff.bow.key:
         return usable([(t("翻到另一边"), "X", staff.flip), (t("放回自动的位置"), t("双击"), staff.bow.reset), (t("删除这条线"), "Delete", staff.delete)])
     if not one:

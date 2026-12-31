@@ -401,7 +401,7 @@ def ask_rehearsal(app, document, chosen, first, there=None):
         if not at or text == "":
             return
         name = next(n for n, where in document.place.items() if where == (0, at[0]))
-        said = (t("第 {number} 小节写上了排练记号 {text}，点它可以改", number=number(at[0]), text=text) if text else
+        said = (t("第 {number} 小节写上了排练记号 {text}，双击它可以改", number=number(at[0]), text=text) if text else
                 t("第 {number} 小节的排练记号去掉了", number=number(at[0])))
         answer.append((said, name, lambda d: set_rehearsal(d, at, text) or [name]))
         box.destroy()

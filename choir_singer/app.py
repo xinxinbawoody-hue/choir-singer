@@ -37,6 +37,7 @@ from .lyrics import english_words, guess_reading, has_latin
 from .mixer import SR, Practice, safe_name
 from .numberview import Numbers
 from .pianist import Pianist
+from .palette import window_icon
 from .player import BLOCK, Player
 from .popup import Dialog
 from .render import Cancelled, Countdown, Job, default_voice, positions, render
@@ -386,28 +387,24 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         scale = ctk.ScalingTracker.get_widget_scaling(self)
         font, pad = (FONT, -round(12 * scale)), round(8 * scale)
         bar = tk.Frame(parent, background=shade(QUIET))
-        words = [tk.Label(bar, text=t("放回右边栏") if out else "⠿  " + t("音量控制"), font=font, background=shade(QUIET),
-                          foreground=shade(INK), cursor="hand2" if out else "fleur")]
-        words[0].pack(side="left", padx=pad, pady=round(4 * scale))
-        if out:
-            words[0].bind("<ButtonRelease-1>", lambda e: self.move_side(False))
-        else:
-            words.append(tk.Label(bar, text=t("单独放"), font=font, background=shade(QUIET), foreground=shade(ACCENT), cursor="hand2"))
-            words[1].pack(side="right", padx=pad)
-            words[1].bind("<ButtonRelease-1>", lambda e: self.move_side(True))
+        name = tk.Label(bar, text=("" if out else "⠿  ") + t("音量控制"), font=font, background=shade(QUIET), foreground=shade(INK), cursor="" if out else "fleur")
+        name.pack(side="left", padx=pad, pady=round(4 * scale))
+        key = ctk.CTkButton(bar, text=t("放回右边栏") if out else t("拆成小窗口"), image=window_icon(out), command=lambda: self.after_idle(self.move_side, not out), width=0, height=26, corner_radius=6,
+                            border_width=1, border_color=EDGE, fg_color=CARD, bg_color=QUIET, hover_color=QUIET_PRESSED, text_color=ACCENT, font=self._font(12))
+        key.pack(side="right", padx=round(5 * scale), pady=round(4 * scale))
+        if not out:
 
             def pull(event):
-                if event.widget is not words[1] and abs(event.x_root - bar.held[0]) + abs(event.y_root - bar.held[1]) > 24 * scale:
+                if abs(event.x_root - bar.held[0]) + abs(event.y_root - bar.held[1]) > 24 * scale:
                     self.move_side(True, (event.x_root, event.y_root))
-            for part in (bar, words[0]):
+            for part in (bar, name):
                 part.bind("<Button-1>", lambda e: setattr(bar, "held", (e.x_root, e.y_root)))
                 part.bind("<B1-Motion>", pull)
 
         def recolor():
             if bar.winfo_exists():
                 bar.configure(background=shade(QUIET))
-                for k, label in enumerate(words):
-                    label.configure(background=shade(QUIET), foreground=shade(ACCENT if k else INK))
+                name.configure(background=shade(QUIET), foreground=shade(INK))
         on_recolor(bar, recolor)
         return bar
 

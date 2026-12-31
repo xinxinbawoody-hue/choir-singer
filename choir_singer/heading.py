@@ -32,6 +32,8 @@ class Line:
     y: float                                 # 字的中间
     title: bool = False
     place: str = "people"                    # 用哪里的字体：title 或 people
+    kind: str = "title"                      # FIELDS 里的哪一个
+    row: int = 0                             # 它的第几行
     role: str = ""                           # 对齐的时候前面空出多宽：这几个字的宽度。作者有好几行，名字和名字对齐
 
 
@@ -130,9 +132,14 @@ def font_of(place, score):
     return tuple(own or same for own, same in zip(fonts.saved(f"fonts_{place}"), score))
 
 
+def written(values, kind):
+    """谱子上写了的那几行。"""
+    return list(filter(None, values[kind].split("\n")))
+
+
 def _named(values, kind):
     """作者那几行字：[(文字, 前面空出哪几个字的宽度)]，第一行前面写上是作词还是作曲。用户自己已经写了的不再加。"""
-    texts, language = list(filter(None, values[kind].split("\n"))), called()
+    texts, language = written(values, kind), called()
     if language is False or SAID.search(values[kind]):
         return [(text, "") for text in texts]
     english = language == "en" if language else not re.search("[\u2e80-\u9fff]", "".join(values.values()))
@@ -152,10 +159,10 @@ def lines(root, spacing=(1, 1), high=1753):
     values, credits, (margin, air) = read(root), _credits(root), spacing
     made, y = [], 0.0
     for kind in ("title", "subtitle"):
-        texts = list(filter(None, values[kind].split("\n")))
+        texts = written(values, kind)
         y += UNDER * air if made and texts else 0
-        for text in texts:
-            made.append((text, SIZES[kind], "center", y + SIZES[kind] * LEADING / 2, ""))
+        for k, text in enumerate(texts):
+            made.append((text, SIZES[kind], "center", y + SIZES[kind] * LEADING / 2, "", kind, k))
             y += SIZES[kind] * LEADING
     columns = {"left": [], "center": [], "right": []}
     for kind in ("lyricist", "composer", "arranger"):
@@ -164,15 +171,15 @@ def lines(root, spacing=(1, 1), high=1753):
         words = credits[kind].find("credit-words") if kind in credits else None
         side = words.get("justify") if words is not None else None
         side = side if side in columns else SIDES[kind]
-        columns[side] += _named(values, kind)
+        columns[side] += [(*line, kind, k) for k, line in enumerate(_named(values, kind))]
     if any(columns.values()):
         y += APART * air if made else 0
-        made += [(text, SMALL, side, y + (k + .5) * SMALL * PEOPLE, role) for side, texts in columns.items() for k, (text, role) in enumerate(texts)]
+        made += [(text, SMALL, side, y + (k + .5) * SMALL * PEOPLE, role, kind, row) for side, texts in columns.items() for k, (text, role, kind, row) in enumerate(texts)]
         y += max(map(len, columns.values())) * SMALL * PEOPLE
     top = TOP * margin
     fit = min(1, (_room_for(high) - top) / (y + BELOW * air)) if y else 1
-    return [Line(text, size * fit, side, top + middle * fit, size == SIZES["title"], "people" if size == SMALL else "title", role)
-            for text, size, side, middle, role in made]
+    return [Line(text, size * fit, side, top + middle * fit, size == SIZES["title"], "people" if size == SMALL else "title", kind, row, role)
+            for text, size, side, middle, role, kind, row in made]
 
 
 def spots(found, width, margin=1, wide=lambda words, size: size * sum(1 if ord(c) > 0x2e7f else .5 for c in words)):

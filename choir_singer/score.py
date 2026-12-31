@@ -134,6 +134,7 @@ class Score:
     meters: list = field(default_factory=list)                    # 每个小节 (第几拍开始, 几拍长, 谱上的拍号或 None)
     hides: bool = False                                           # 谱子里写明了哪些小节没有印某个声部
     straight: list | None = None                                  # 不算摇摆的速度，导出 MIDI 时用
+    order: list = field(default_factory=list)                     # 一路唱过去，是写着的第几个小节：[从 0 数起]，和 bars 一一对应
 
     def beat(self, seconds):
         """第几秒是第几拍。"""
@@ -555,7 +556,7 @@ def read_tree(root, known=None):
         line.use_auto(False)
         line.away = [(to_sec(a), to_sec(b)) for a, b in line.away]
     return Score(lines, warnings, [(to_sec(t), number) for t, number in bars],
-                 {name: [to_sec(t) for t in starts] for name, starts in times.items()}, marks, meters, hides, straight)
+                 {name: [to_sec(t) for t in starts] for name, starts in times.items()}, marks, meters, hides, straight, [index for index, _ in order])
 
 
 def _rests(measure, divisions):

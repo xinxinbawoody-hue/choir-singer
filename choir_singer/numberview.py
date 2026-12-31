@@ -136,7 +136,7 @@ class Numbers:
             return
         self.key = key
         self.pages = jianpu.of_app(app, shade(NOTES), rehearse.parts(app), shade(CARD))
-        self.path = playhead.trace(self.pages, app.score.times)
+        self.path = jianpu.path(self.pages, app.score)
         self.starts = [x[0] for x in self.path]
         if not any(c[0] == self.arcs.key for page in self.pages for c in page.curves):
             self.arcs.clear()
