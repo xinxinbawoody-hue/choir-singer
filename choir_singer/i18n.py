@@ -637,6 +637,7 @@ ENGLISH = {
     "发给大家": "Share it", "PDF、音频、给团员练唱的网页，都从这里导出。以后想再看一遍：“帮助 → 新手引导”。": "Export a PDF, audio or a practice web page for your singers here. To see this again: Help → Quick tour.",
     "：": ": ",
     "一段一段变化（安静的地方简单，高潮饱满）": "Changes by section (simple when quiet, full at the climax)",
+    "后面的依次往后排：{first} 改成 {then}，一共改 {count} 个": "Move the later ones along: {first} becomes {then} ({count} in all)",
     "加一个声部": "Add a part", "加上": "Add", "女中": "Mezzo-soprano",
     "第一行谱左边写名字，后面几行写右边的简称，空着就不写。删掉的声部按 Ctrl+Z 能找回来。": "The first system shows the names, the following ones the short names on the right. Leave them empty for none. Ctrl+Z brings a removed part back.",
     "声部改好了，不对的话按 Ctrl+Z 撤回": "Parts changed. Press Ctrl+Z to undo",

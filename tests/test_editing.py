@@ -23,7 +23,7 @@ from choir_singer.document import STEPS, VALUES, Document, EditError, midi_of, p
 from choir_singer.drawing import paint, read_path, read_row, save, save_pdf
 from choir_singer.engraving import Engraver, _part_pedals
 from choir_singer.fonts import installed, single
-from choir_singer.marks import add_line, add_words, change_dynamic, delete_mark, marks, moment, step_from, next_rehearsal, rehearsals, set_dynamic, set_rehearsal, set_strength, set_tempo, set_words, strength, stretch, tempos
+from choir_singer.marks import add_line, add_words, change_dynamic, delete_mark, marks, moment, step_from, next_rehearsal, pushed_rehearsals, rehearsals, set_dynamic, set_rehearsal, set_strength, set_tempo, set_words, strength, stretch, tempos
 from choir_singer.mixer import SR, Mixer, Track
 from choir_singer.paper import OWN, Paper
 from choir_singer.pieces import shift
@@ -1052,6 +1052,14 @@ class MarksTest(unittest.TestCase):
         self.assertEqual((direction.find("sound").get("tempo"), direction.findtext("direction-type/words")), (None, "dolce"))
         set_words(d, next(m for m in words(d) if m.text == "dolce"), "")
         self.assertEqual(len(words(d)), before)
+
+    def test_rehearsal_marks_move_along(self):
+        d = document(*[note("C4") * 4] * 7)
+        for m, text in ((1, "A"), (3, "B"), (4, "副歌"), (5, "C"), (6, "E")):
+            set_rehearsal(d, (m, 0), text)
+        self.assertEqual(pushed_rehearsals(d, (2, 0), "B"), [((3, 0), "C"), ((5, 0), "D")])       # E 本来就空着一个，不用动
+        self.assertEqual(pushed_rehearsals(d, (2, 0), "X"), [])
+        self.assertEqual(pushed_rehearsals(d, (6, 0), "E"), [])
 
     def test_rehearsal_marks(self):
         d = document(*[note("C4") * 4] * 4)
