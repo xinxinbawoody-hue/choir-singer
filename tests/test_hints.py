@@ -22,7 +22,7 @@ def line(words, latin="english"):
 class HintsTest(unittest.TestCase):
     def test_mixed_lyrics(self):
         ns = [Note(i, i + 1, 60, words, ref=str(i)) for i, words in enumerate("さ 月=つき ー 你好 卡拉OK 你 20 你".split())]
-        self.assertEqual(list(hints.of_line(ns, "english").values()), ["sɑ", "tsuki", "nǐ hǎo", "kǎ lā", "nǐ", "er ling", "nǐ"])
+        self.assertEqual(list(hints.of_line(ns, "english").values()), ["sɑ", "tsuki", "nǐ hǎo", "kǎ lā", "nǐ", "er shi", "nǐ"])
 
     def test_pinyin_has_tones(self):
         self.assertEqual(line("晚 风 静 静 地 长 大 着 绿"), "wǎn fēng jìng jìng de zhǎng dà zhe lǜ")
