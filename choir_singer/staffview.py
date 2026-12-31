@@ -3210,6 +3210,7 @@ class Glide:
         self.tops = [page.top for page in view.pages]
         self.lefts = [0] * len(view.pages)
         self.n, self.photo = density(), None
+        self.direct = sys.platform == "win32"
         self.rested = None                   # 什么时候到了要的大小
         self.asked, self.prepared, self.waited, self.took = self.last, 0, None, []               # 计时，见 speedlog.zoomed
         self.measure()
@@ -3292,9 +3293,10 @@ class Glide:
         for x0, y0, x1, y1 in view._tints(0, 0):
             sheets.append((*placed(x0, y0, x1, y1), tint, tint))
         picture = paint((wide * n, high * n), shade(PAGE), sheets, rows, view.app.fonts,
-                        (self.over, (self.lefts[i] - left - view.pages[i].left * k) * n, (tops[i] - top - view.pages[i].top * k) * n, k * n), self.room, [(*placed(*box), color, part) for *box, color, part in view._veils(0, 0)])
+                        (self.over, (self.lefts[i] - left - view.pages[i].left * k) * n, (tops[i] - top - view.pages[i].top * k) * n, k * n), self.room, [(*placed(*box), color, part) for *box, color, part in view._veils(0, 0)], self.direct)
         self._playhead(left, top, tops, k)
-        if put_pixels(c, self.room):
+        if self.direct:                      # 不行的话，下一帧起照老办法
+            self.direct = put_pixels(c, self.room)
             return
         if self.photo is None or self.photo.size != picture.size:
             self.photo = Picture(picture, c)
@@ -3319,7 +3321,7 @@ class Glide:
             cover = min(column + 1, middle + half) - max(column, middle - half)          # 盖住这一列的多少：慢慢走的时候才不会一格一格地跳
             if cover > 0:
                 spot = self.room[y0:y1, column, :3]
-                spot[:] = spot * (1 - cover) + np.array(_rgb(shade(ACCENT))) * cover
+                spot[:] = spot * (1 - cover) + np.array(_rgb(shade(ACCENT))[::-1 if self.direct else 1]) * cover
 
     def close(self):
         self.view.canvas.delete("glide")

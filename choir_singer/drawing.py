@@ -103,14 +103,14 @@ class Drawing:
         return self.ready[1]
 
 
-def paint(size, back, sheets, rows, fonts, over=None, room=None, veils=()):
-    """画一块画面，返回 PIL 的图片。
+def paint(size, back, sheets, rows, fonts, over=None, room=None, veils=(), windows=False):
+    """画一块画面，返回 PIL 的图片。windows 是颜色按蓝绿红排，给 system.put_pixels 用，返回的图片就不能要了。
 
     size 是宽和高。sheets 是看得见的纸：[(左, 上, 右, 下, 纸色, 边的颜色)]。rows 是 [(Drawing, 这一行的原点在画面里的 x、y, 放大多少)]。
     over 是最后盖在上面的 (skia.Picture, x, y, 放大多少)。room 是上次用过的 pixels，一帧一帧接着画的时候不用每次都要新的内存。
     """
     pixels = room if room is not None else np.empty((max(size[1], 1), max(size[0], 1), 4), np.uint8)
-    canvas = skia.Surface(pixels, colorType=skia.kRGBA_8888_ColorType).getCanvas()
+    canvas = skia.Surface(pixels, colorType=skia.kBGRA_8888_ColorType if windows else skia.kRGBA_8888_ColorType).getCanvas()
     canvas.clear(skia.Color(*_rgb(back)))
     for left, top, right, bottom, paper, edge in sheets:
         canvas.drawRect(skia.Rect(left, top, right, bottom), skia.Paint(Color=skia.Color(*_rgb(edge))))

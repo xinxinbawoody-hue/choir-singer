@@ -40,15 +40,15 @@ def main():
     wait(4)
     view, shots, direct = app.staff, ROOT / "shots", staffview.put_pixels
     shots.mkdir(exist_ok=True)
-    for name, put in (("through Tk", lambda *_: False), ("as shipped", direct)):
-        staffview.put_pixels = put
-        for turns, gap in ((1, 1), (6, .06), (4, .35)):
+    for name, put in (("through Tk", lambda *_: False), ("as shipped", direct)):          # 前一种只有第一帧颜色不对，不影响计时
+        staffview.put_pixels, app.speed.lines = put, []
+        for turns, gap in ((1, 1), (6, .06)):
             for way in (1, -1):
                 for _ in range(turns):
                     view._turn(way, (400, 300))
                     wait(gap)
                 wait(1.2)
-        app.speed.lines, lines = [], [line for line in app.speed.lines if "zoomed" in line]
+        lines = [line for line in app.speed.lines if "zoomed" in line]
         print(name, *lines, sep="\n", flush=True)
     app.focus_force()
     view._turn(1, (400, 300))

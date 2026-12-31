@@ -12,7 +12,7 @@ from pathlib import Path
 
 import skia
 
-from . import heading, marks
+from . import heading, marks, playhead
 from .document import SEMITONES, STEPS, VALUES, staff_of, voice_of
 from .drawing import CHINESE, MUSIC, _draw_words, _lay, _rgb, _split
 from .i18n import t
@@ -729,7 +729,19 @@ class Page:
     picture: object = None
     systems: list = field(default_factory=list)
     spots: dict = field(default_factory=dict)            # 音符的编号 -> (x, y, 第几行)
+    beats: list = field(default_factory=list)            # 每个写着东西的位置，休止符和延长的横线也算：[(第几小节, 第几拍, x, 第几行)]
     curves: list = field(default_factory=list)           # 弧线：[((tie 或 slur, 开头的音, 结尾的音, 哪一段), 左 x, y, 中间 x, y, 右 x, y)]
+
+
+def path(pages, score):
+    """播放线走的路。没有人唱的小节也照拍子走，不会停在后面第一个音上等。"""
+    bars, more = {}, []
+    for i, page in enumerate(pages):
+        for m, at, x, r in page.beats:
+            bars.setdefault(m, []).append((float(at), i, r, x))
+    for m, (begin, length, _) in zip(score.order, score.meters):
+        more += [(score.seconds(begin + at), i, r, x) for at, i, r, x in bars.get(m, ()) if at < length]
+    return playhead.trace(pages, score.times, more)
 
 
 def of_app(app, ink="#000000", mine=(), paper="#FFFFFF"):
@@ -793,6 +805,8 @@ def pages(song, root, paper, fonts, faces, air=(1, 1), ink="#000000", pale="#999
         page = found[-1]
         page.curves += [(name, *(v * em for v in where)) for name, *where in curves]
         for m in system.bars:
+            places = {Fraction(0): _where(song, m, Fraction(0)), **{sign.at: sign.x for row in song.rows for sign in row.signs[m]}}
+            page.beats += [(m, at, x * em, len(page.systems)) for at, x in sorted(places.items())]
             page.spots.update((name, (song.where[name].x * em, y * em, len(page.systems))) for name in names.get(m, ()))
         page.systems.append(Box((y + system.top) * em, (y + system.high) * em, (left + room) * em))
         y += system.high + .75

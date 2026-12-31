@@ -2,14 +2,17 @@
 from bisect import bisect_right
 
 
-def trace(pages, times):
-    """[(秒, 第几页, 第几行, x)]，按先后排好。times 是 {音: [什么时候响]}。"""
+def trace(pages, times, more=()):
+    """[(秒, 第几页, 第几行, x)]，按先后排好。times 是 {音: [什么时候响]}。more 是别的已经知道的 (秒, 第几页, 第几行, x)。"""
     first = {}
     for i, page in enumerate(pages):
         for name, (x, _, r) in page.spots.items():
             for at in times.get(name, ()):
                 key = round(at, 3), i, r
                 first[key] = min(x, first.get(key, x))
+    for at, i, r, x in more:
+        key = round(at, 3), i, r
+        first[key] = min(x, first.get(key, x))
     path = []
     for (at, i, r), x in sorted(first.items()):
         if not path or path[-1][0] != at:
