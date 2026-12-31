@@ -151,7 +151,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             self.bind(keys, lambda e, step=step: self.undo(step))
         for keys, factor in (("plus", 1.5), ("equal", 1.5), ("KP_Add", 1.5), ("minus", 1 / 1.5), ("KP_Subtract", 1 / 1.5)):
             self.bind(f"<{keys}>", lambda e, factor=factor: isinstance(self.focus_widget(), tk.Entry) or self.zoom(factor))
-        self.was = self.spot = None
+        self.was = self.spot = self.whole = None
         if sys.platform == "win32":
             self.bind("<Configure>", self._grown, add="+")
             on_recolor(self, no_black(self, lambda: shade(PAGE)))
@@ -190,8 +190,8 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         """窗口一下子变大变小很多（最大化、还原）时，部件是一个一个画上去的，慢一点的电脑上要一秒。盖着，画完再一次换上。慢慢拖着边改大小的时候不用。"""
         if event.widget is not self or self.was == (event.width, event.height):
             return
-        before, self.was = self.was, (event.width, event.height)
-        if before and (abs(event.width - before[0]) >= 200 or abs(event.height - before[1]) >= 200) and self.winfo_viewable():
+        before, self.was, whole, self.whole = self.was, (event.width, event.height), self.whole, self.state() == "zoomed"
+        if before and (whole != self.whole or abs(event.width - before[0]) >= 200 or abs(event.height - before[1]) >= 200) and self.winfo_viewable():
             Curtain.resized(self, lambda: not self.score or self.view != "staff" or not self.staff.zooming)
 
     # ---------- 小部件 ----------

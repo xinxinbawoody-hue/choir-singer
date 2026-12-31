@@ -8,7 +8,7 @@ def _grown(self, event):
     if event.widget is not self or self.was == (event.width, event.height):
         return
     before, self.was = self.was, (event.width, event.height)
-    if before is None or event.width - before[0] < 200 and event.height - before[1] < 200:
+    if before is None or event.width - before[0] < 80 and event.height - before[1] < 80:
         return
     import ctypes
     from ctypes import wintypes

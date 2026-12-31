@@ -449,7 +449,7 @@ def _ended(key, words):
     """词典里有原来的词，没有加了后缀的：nightingales 是 nightingale + s，maying 是 may + ing。"""
     known = lambda *stems: next((words[x][0] for x in stems if len(x) > 2 and x in words), None)
     if key[-1:] == "s" and key[-2:] != "ss":
-        base = known(key[:-1], key[:-2] if re.search("([sxzo]|ch|sh)es$", key) else "", key[:-3] + "y" if key.endswith("ies") else "")
+        base = known(key[:-1], key[:-2] if key.endswith("'s") else "", key[:-2] if re.search("([sxzo]|ch|sh)es$", key) else "", key[:-3] + "y" if key.endswith("ies") else "")
         if base:
             return [base + (["ih", "z"] if base[-1] in ("s", "z", "sh", "ch", "jh", "zh") else ["s"] if base[-1] in ("p", "t", "k", "f", "th") else ["z"])]
     if key.endswith("ed"):

@@ -72,6 +72,7 @@ if __name__ == "__main__":
         except Exception as e: notes.append(f"{e!r} {ctypes.get_last_error()}"); raise
     def close(self): notes.append("off " + clock()); gone(self)
     Curtain.__init__, Curtain.close = init, close
+    shut = Curtain.close
     app.bind("<Configure>", lambda e: e.widget is app and notes.append(f"configure {e.width}x{e.height} " + clock()), add="+")
     go = lambda code: lambda: user.PostMessageW(top, 0x112, code, 0)
     for k in range(2):

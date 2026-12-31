@@ -58,6 +58,8 @@ class StaffView:
         self.photo = None                    # 画布上现在的画面
         self.layout = self.whole = self.latest = 0       # 画面上是第几次排的；最近一次排整份、排一行的号码
         self.shown, self.crowd, self.found_marks = None, {}, (None, {})
+        self.tabled, self.turns = (None, []), 0.0            # table 上次的答案；这一帧里滚轮已经放大了多少
+        self.autos, self.autoed = {}, set()                  # (页, 行) -> 自动踏板要画的线和字；哪几行已经在画布上
         self.found_autos, self.unders = (None, {}), {}   # 自动踏板的每一段；(页, 行) -> (哪个声部, 画在多高的地方)
         self.selected, self.anchor, self.typing = [], None, False
         self.glide = None                    # 正在放大或缩小的动画
@@ -200,10 +202,10 @@ class StaffView:
         c.bind("<Leave>", lambda e: c.delete("ghost"))
         c.bind("<MouseWheel>", lambda e: self._wheel(round(-turned(e) * .8)))
         c.bind("<Shift-MouseWheel>", lambda e: self._scroll_across("scroll", round(-turned(e) * .8), "units"))
-        c.bind(f"<{CTRL}-MouseWheel>", lambda e: self.set_zoom(1.15 ** (turned(e) / 120), (e.x, e.y)))
+        c.bind(f"<{CTRL}-MouseWheel>", lambda e: self._turn(turned(e) / 120, (e.x, e.y)))
         for button, step in ((4, -90), (5, 90)):
             c.bind(f"<Button-{button}>", lambda e, step=step: self._wheel(step))
-            c.bind(f"<{CTRL}-Button-{button}>", lambda e, step=step: self.set_zoom(1.15 if step < 0 else 1 / 1.15, (e.x, e.y)))
+            c.bind(f"<{CTRL}-Button-{button}>", lambda e, step=step: self._turn(1 if step < 0 else -1, (e.x, e.y)))
         for keys, action in {
             "<Up>": lambda: self.move(semitones=1), "<Down>": lambda: self.move(semitones=-1),
             f"<{CTRL}-Up>": lambda: self.move(octaves=1), f"<{CTRL}-Down>": lambda: self.move(octaves=-1),
@@ -300,8 +302,10 @@ class StaffView:
 
     def table(self, system=None):
         """画出来的每一条五线谱，从上到下：[(第几个声部, 声部里第几条)]。收起来的声部不算。给了 system 就是这一行谱里的，空着没画的也不算。"""
-        gone = showing.unseen(self.app)
-        found = [x for x in self.app.document.table() if x[0] not in gone]
+        document, gone = self.app.document, showing.unseen(self.app)
+        if self.tabled[0] != (document, document.version, gone):             # 一次重画要问几百遍
+            self.tabled = (document, document.version, gone), [x for x in document.table() if x[0] not in gone]
+        found = self.tabled[1]
         if system is None or len(system.rows) >= len(found) or any(k >= len(found) for k in system.rows):
             return found
         return [found[k] for k in system.rows]
@@ -1824,9 +1828,9 @@ class StaffView:
 
     def draw_pedal(self):
         """自动踏板不写在谱子里，用彩色的虚线画在钢琴下面，和谱子自己的踏板线分得清。"""
-        c, g, color = self.canvas, self.gap, shade(ACCENT)
+        c, g, color, wide = self.canvas, self.gap, shade(ACCENT), 1.3 * self.s
         c.delete("auto")
-        self.unders = {}
+        self.unders, self.autos, self.autoed = {}, {}, set()
         if self.picked and self.picked[0].text == "automatic":
             self._unpick()                   # 位置可能变了
         if not self.pages or not self.app.score:
@@ -1842,11 +1846,24 @@ class StaffView:
             for (i, r), spans in pieces.items():
                 y = self._under(i, r, part)
                 self.unders[i, r] = part, y - self.pages[i].top
+                items = self.autos[i, r] = self.autos.get((i, r), [])
                 for x0, x1, first, last in spans.values():
-                    c.create_line(x0, y, x1, y, fill=color, width=1.3 * self.s, dash=(4, 3), tags="auto")
-                    for x in [x0] * first + [x1] * last:
-                        c.create_line(x, y, x, y - .9 * g, fill=color, width=1.3 * self.s, tags="auto")
-                c.create_text(min(spans.values())[0], y + .25 * g, text=t("自动踏板"), anchor="nw", fill=color, font=(FONT, -max(round(1.5 * g), 8)), tags="auto")
+                    items.append(("line", (x0, y, x1, y), color, "", wide, (4, 3)))
+                    items += [("line", (x, y, x, y - .9 * g), color, "", wide, ()) for x in [x0] * first + [x1] * last]
+                size = max(round(1.5 * g), 8)
+                items.append(("text", (min(spans.values())[0], y + .25 * g + size), color, "", 0, (t("自动踏板"), size, "start", None, False)))
+        self._show_pedal()
+
+    def _show_pedal(self):
+        """自动踏板只把看得见的几页放到画布上：长的谱子有上千条线，全放上去，放大一下就要等一两秒。"""
+        c = self.canvas
+        for place in [place for place in self.autos if place not in self.autoed and self._in_sight(place[0])]:
+            self.autoed.add(place)
+            for kind, spots, color, _, wide, more in self.autos[place]:
+                if kind == "line":
+                    c.create_line(*spots, fill=color, width=wide, dash=more, tags="auto")
+                else:
+                    c.create_text(spots[0], spots[1] - more[1], text=more[0], anchor="nw", fill=color, font=(FONT, -more[1]), tags="auto")
 
     def _pieces(self, down, up):
         """从 down 秒到 up 秒画在哪里：[(第几页, 第几行谱, 左, 右, 是不是开头, 是不是结尾)]，换行就分成几段。"""
@@ -2780,6 +2797,8 @@ class StaffView:
                 self.photo.paste(picture)
                 c.coords("sheet", left, top)
             self.shown = view
+            if not fresh:
+                self._show_pedal()
             if not spare:
                 self._prepare()
         if fresh:
@@ -2815,6 +2834,14 @@ class StaffView:
         if opened:
             self.canvas.after_idle(self.open_repeats if opened == "repeats" else self.open_marks)
 
+    def _turn(self, notches, at):
+        """按着 Ctrl 转滚轮。画面还没跟上时最多先算两格：卡住的时候人会接着转，积下来的一起算，就一下子放得太大。"""
+        left = 2 - self.turns
+        if left > 0:
+            notches = max(-left, min(notches, left))
+            self.turns += abs(notches)
+            self.set_zoom(1.15 ** notches, at)
+
     def set_zoom(self, factor, at=None):
         """放大或缩小。at 是画面里不动的那一点，没有就是中间。"""
         self.close_entry()
@@ -2849,7 +2876,7 @@ class StaffView:
         self.zooming = c.after(1, self._glide_on)
 
     def _glide_on(self):
-        glide = self.glide
+        glide, self.turns = self.glide, 0.0
         self.zooming = None
         going = False
         try:
@@ -2879,10 +2906,11 @@ class StaffView:
 
     def _items(self):
         """画布上除了谱子以外的东西（标题、选中的蓝色、踏板线……），给 copied 用。"""
-        c, found = self.canvas, list(self.heads)
-        for item in c.find_all():
-            kind, tags = c.type(item), c.gettags(item)
-            if kind not in ("polygon", "line", "oval", "text") or {"sheet", "ghost", "glide", "playhead"} & set(tags):
+        c, found = self.canvas, self.heads + [item for items in self.autos.values() for item in items]
+        drawn = {tag: set(c.find_withtag(tag)) for tag in ("sheet", "ghost", "glide", "playhead", "auto")}
+        for item in sorted(set(c.find_all()).difference(*drawn.values())):
+            kind = c.type(item)
+            if kind not in ("polygon", "line", "oval", "text"):
                 continue
             spots = c.coords(item)
             fill = c.itemcget(item, "fill")
@@ -2906,7 +2934,7 @@ class StaffView:
         if self.glide:                       # 动画还没走完就要按别的大小摆：由它停下来
             self._land()
             return
-        self.zooming, c = None, self.canvas
+        self.zooming, self.turns, c = None, 0.0, self.canvas
         if self.app.staff is not self or not self.app.document:      # 刚刚换到别的谱子了，回来时会重新算大小
             self.scale = self.drawn
             return
