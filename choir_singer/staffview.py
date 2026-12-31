@@ -2270,7 +2270,7 @@ class StaffView:
         entry.bind("<Down>", lambda e: (self._other_verse(1), "break")[1])
         entry.bind("<Up>", lambda e: (self._other_verse(-1), "break")[1])
         entry.bind("<<Paste>>", pasted)
-        entry.bind("<Escape>", lambda e: (self.close_entry(save=not words), "break")[1])         # 新写的字留下；改原来的字，就不改了
+        entry.bind("<Escape>", lambda e: (self.close_entry(save=not words), self.app.tell(self.app._hint()), "break")[-1])         # 新写的字留下；改原来的字，就不改了
         entry.bind("<FocusOut>", lambda e: self.close_entry())
         self.app.tell(t("空格或右箭头到下一个音，左箭头回到上一个，减号表示同一个单词的下一个音节，末尾加下划线 _ 画延长线，下箭头写第二段，Ctrl+V 粘贴一整段，Esc 结束") if verse == 1 else
                       t("正在写第 {number} 段歌词，反复到第 {number} 遍时唱。空格到下一个音，上箭头回到上一段，Esc 结束", number=verse))

@@ -108,6 +108,20 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(self.app.document.lyric(name)[0], "zoo")
         staff.close_entry(save=False)
 
+    def test_a_new_voice_does_not_stop_the_typing(self):
+        """写了一个新声部的音，马上写歌词：右边的音量控制多出一行时，输入框还开着。"""
+        staff = self.app.staff
+        self.wait(lambda: not staff.busy and not staff.zooming)
+        staff.select([self.notes[1]])
+        staff.write_words()
+        self.wait(lambda: False, .2)
+        entry = staff.entry[0]
+        self.app.show_view("staff")
+        self.wait(lambda: False, .4)
+        self.assertTrue(staff.entry)
+        self.assertIs(self.app.focus_get(), entry)
+        staff.close_entry(save=False)
+
     def put_back(self):
         """测试完把谱子撤回到现在的样子：别的测试用的是同一份谱子。"""
         app, version = self.app, self.app.document.version
