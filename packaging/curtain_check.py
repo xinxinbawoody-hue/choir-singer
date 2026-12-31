@@ -81,4 +81,7 @@ if __name__ == "__main__":
         for name, act in (("maximize", go(0xF030)), ("restore", go(0xF120))):
             here.send(f"{name} {k}"); wait(.12); T[0] = time.perf_counter(); notes.clear(); act(); wait(3.5); here.recv(); wait(.3)
             print("  visible", bool(user.IsWindowVisible(top)), "after act:", *notes, flush=True)
-    here.send(None); os._exit(0)
+    # 盖着的时候又变大小、最小化再恢复、关掉
+    for act in (go(0xF030), go(0xF120), go(0xF030), go(0xF020), go(0xF120), go(0xF120)): act(); wait(.25)
+    wait(3); inside = ctypes.c_void_p(app.winfo_id()); print("  visible after all", bool(user.IsWindowVisible(inside)), app.state(), Curtain.now, Curtain.kept, flush=True)
+    here.send(None); app.destroy(); print("  visible: closed", flush=True); os._exit(0)

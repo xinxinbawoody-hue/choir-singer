@@ -439,10 +439,11 @@ class Curtain:
         cls.forget()
         user = ctypes.WinDLL("user32")
         user.GetParent.restype = ctypes.c_void_p
-        top, until = ctypes.c_void_p(user.GetParent(ctypes.c_void_p(window.winfo_id()))), time.monotonic() + 1
+        inside, until = ctypes.c_void_p(window.winfo_id()), time.monotonic() + 1
+        top = ctypes.c_void_p(user.GetParent(inside))
 
         def show():
-            user.SendMessageW(top, 0x0B, 1, 0)
+            user.SendMessageW(inside, 0x0B, 1, 0)
             user.RedrawWindow(top, None, None, 0x181)        # 里面的部件全部重画，马上就画
             if cover and cls.now is cover:
                 cover.lift_soon()
@@ -458,7 +459,7 @@ class Curtain:
                     show()
                 else:
                     window.after(1, settle, rounds + 1)
-        user.SendMessageW(top, 0x0B, 0, 0)   # WM_SETREDRAW：先不画
+        user.SendMessageW(inside, 0x0B, 0, 0)            # WM_SETREDRAW：先不画。只管里面，外面的窗口一停，任务栏上的图标就会闪一下
         settle(0)
 
     def __init__(self, window, color=None):
