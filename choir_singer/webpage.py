@@ -40,16 +40,16 @@ def parts(app):
             for (p, named), rows in sorted(found.items(), key=lambda x: x[0][0])]
 
 
-def lines(pages, table, times, fonts, refs):
+def lines(pages, table, times, fonts, refs, silent=()):
     """每一行谱：图片、光标走的路 [(秒, 横着在哪里)]、每个声部占哪些高度、每个音在哪里。位置都是图片的几分之几。
 
     table 是每行谱表属于第几个声部，times 是 {音: [什么时候响]}，refs 是 {音: 号码}，网页里用号码。"""
-    made, path, g = [], trace([page for page, _ in pages], times), GAP * SCALE
+    made, path, g = [], trace([page for page, _ in pages], times, silent=silent), GAP * SCALE
     for i, (page, rows) in enumerate(pages):
         k = DOTS / page.width
         for r, (system, (drawing, down)) in enumerate(zip(page.systems, rows)):
             top, bottom = rehearse.reach(page, r, g)
-            top, bottom = min(top, system.top - 6.5 * g), bottom + g         # 上面还有速度和排练号
+            top, bottom = min(top, system.top - 6.5 * g, *(m[4] - .8 * g for m in page.marks if m[1] == r)), bottom + g         # 上面还有速度和排练号
             high = bottom - top
             picture = np.asarray(paint((DOTS, max(round(high * k), 1)), "#FFFFFF", [], [(drawing, 0, (down - top) * k, k)], fonts))[..., :3].copy()
             file, share = io.BytesIO(), lambda y: round(float((y - top) / high), 4)
@@ -101,8 +101,8 @@ def words():
     return dict(zh=WORDS, en={key: i18n.ENGLISH[said] for key, said in WORDS.items()})
 
 
-def write(path, title, views, table, score, fonts, found, also, mixed, length, master, progress=lambda fraction: None, cancelled=lambda: False, first=""):
-    """存成网页。found 是 parts 给的。also 是 {第几个声部: 它的音写在哪几个声部}，mixed 是几个声部合写的那几行上的音。views 是排好的谱子：{"all": 总谱, 第几个声部: 只有这个声部的}。first 是打开时先选好哪个声部。"""
+def write(path, title, views, table, score, fonts, found, also, mixed, length, master, progress=lambda fraction: None, cancelled=lambda: False, first="", silent=()):
+    """存成网页。found 是 parts 给的。also 是 {第几个声部: 它的音写在哪几个声部}，mixed 是几个声部合写的那几行上的音。views 是排好的谱子：{"all": 总谱, 第几个声部: 只有这个声部的}。first 是打开时先选好哪个声部，silent 是哪些音是整小节的休止。"""
     stems, listed = [(name, bool(piano), track) for _, _, piano, rows in found for name, track in rows], []
     refs, sounds = {}, []
     with ThreadPoolExecutor(max(min((os.cpu_count() or 2) // 2, 4), 1)) as hands:           # 几条线一起压缩，快很多
@@ -123,7 +123,7 @@ def write(path, title, views, table, score, fonts, found, also, mixed, length, m
     for name, pages in views.items():
         if cancelled():
             raise InterruptedError
-        drawn[name] = lines(pages, table if name == "all" else [], score.times, fonts, refs)
+        drawn[name] = lines(pages, table if name == "all" else [], score.times, fonts, refs, silent)
     data = dict(title=title, language=i18n.current, first=first, rate=RATE, end=round(float(score.end), 3), parts=listed, sounds=sounds, views=drawn, words=words(),
                 bars=[[round(float(at), 3), str(number)] for at, number in score.bars])
     page = (Path(__file__).parent / "data" / "practice.html").read_text("utf-8")

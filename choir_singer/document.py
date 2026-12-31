@@ -342,6 +342,11 @@ class Document:
             self.notes[note.get("id")], self.place[note.get("id")] = note, (p, m)
             self.within.setdefault((p, m), {})[note.get("id")] = note
 
+    def silent(self):
+        """哪些是整小节的休止。"""
+        return {name for name, note in self.notes.items()
+                if (rest := note.find("rest")) is not None and (rest.get("measure") == "yes" or note.findtext("type", "whole") == "whole")}
+
     def measure(self, p, m):
         measures = self.parts[p].findall("measure")
         return measures[m] if m < len(measures) else None

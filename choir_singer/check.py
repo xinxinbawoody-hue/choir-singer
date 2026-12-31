@@ -193,6 +193,7 @@ def show(app):
     def look():
         for old in holder.winfo_children():
             old.destroy()
+        ctk.CTkFrame(holder, height=1, fg_color="transparent").pack()    # 什么都没找到时，窗口也跟着变小
         app._settle()
         found = problems(app.score, app.document) if app.score else []
         words.configure(text=t("找到 {count} 处可能要看一下的地方，点一下翻到那里：", count=len(found)) if found else

@@ -2,19 +2,24 @@
 from bisect import bisect_right
 
 
-def trace(pages, times, more=()):
-    """[(秒, 第几页, 第几行, x)]，按先后排好。times 是 {音: [什么时候响]}。more 是别的已经知道的 (秒, 第几页, 第几行, x)。"""
-    first = {}
+def trace(pages, times, more=(), silent=()):
+    """[(秒, 第几页, 第几行, x)]，按先后排好。times 是 {音: [什么时候响]}。more 是别的已经知道的 (秒, 第几页, 第几行, x)。silent 是整小节的休止：画在小节中间，其实从小节开头就开始了。"""
+    first, waiting = {}, {}
     for i, page in enumerate(pages):
         for name, (x, _, r) in page.spots.items():
+            found = first
+            if name in silent:
+                right = next((b for a, b in page.systems[r].measures if a <= x < b), None)
+                if right is not None:        # 它在拍号和小节线的正中间
+                    found, x = waiting, max(2 * x - right, 0) + .04 * (right - x)
             for at in times.get(name, ()):
                 key = round(at, 3), i, r
-                first[key] = min(x, first.get(key, x))
+                found[key] = min(x, found.get(key, x))
     for at, i, r, x in more:
         key = round(at, 3), i, r
         first[key] = min(x, first.get(key, x))
     path = []
-    for (at, i, r), x in sorted(first.items()):
+    for (at, i, r), x in sorted((waiting | first).items()):
         if not path or path[-1][0] != at:
             path.append((at, i, r, x))
     return path

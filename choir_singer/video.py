@@ -87,11 +87,11 @@ def install(progress, cancelled):
 class Film:
     """把所有行接成一长条，镜头跟着唱到的那一行往下走。"""
 
-    def __init__(self, pages, heads, times, end, fonts, marked=(), size=SIZE):
-        """pages 和 heads 同 drawing.save_pdf，marked 同 pack.marked。"""
+    def __init__(self, pages, heads, times, end, fonts, marked=(), size=SIZE, silent=()):
+        """pages 和 heads 同 drawing.save_pdf，marked 同 pack.marked，silent 同 playhead.trace。"""
         self.pages, self.fonts, self.size, self.end = pages, fonts, size, end
         self.sheets = [page for page, _ in pages]
-        self.path = trace(self.sheets, times)
+        self.path = trace(self.sheets, times, silent=silent)
         self.starts = [at for at, *_ in self.path]
         self.marked, g = marked, GAP * SCALE
         self.gap, width, (wide, high) = g, self.sheets[0].width, size
