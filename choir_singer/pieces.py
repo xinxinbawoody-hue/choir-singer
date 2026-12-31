@@ -15,6 +15,8 @@ STEM = 3.5 * SPACE                           # 符干多长
 LEDGER = -48, 282, 22                        # 加线从符头左边多远到多远，多粗
 WHOLE = 34                                   # 全音符的符头宽一些，加线也长一些
 WIDE = 234                                   # 符头连符干有多宽
+ASIDE, ASIDE_WHOLE = 216, 250                # 和弦里相差二度的两个符头，左右错开多远；没有符干的更远
+UP, DOWN = 225, 9                            # 符干在一般的符头左边再往右多远：朝上、朝下
 APART, FAR = 45, 71                          # 升降号和符头隔多远；符头有加线时隔多远
 
 
@@ -56,16 +58,20 @@ def _outside(y, staff):
     return y <= staff[0] - SPACE + 1 or y >= staff[1] + SPACE - 1
 
 
-def _rule_down(y, staff):
-    """没有写明方向的符干朝不朝下。"""
-    return y <= sum(staff) / 2 + 1
+def _rule_down(ys, staff):
+    """没有写明方向的符干朝不朝下：看离中间那条线最远的音；上下一样远就看平均。"""
+    middle, far = sum(staff) / 2, (min(ys) + max(ys)) / 2
+    return far < middle - 1 or far <= middle + 1 and sum(ys) / len(ys) <= middle + 1
 
 
 def _tip(y, down, staff, tail=0):
     """符干另一头在哪里：平常三格半，加线多的音要够到中间那条线。tail：有符尾；2 是朝下而且符尾多的，要更长。"""
     middle = sum(staff) / 2
-    if abs(y - middle) < 1 and down:
-        return y + STEM - 30 + (SPACE / 2 if tail > 1 else 0)
+    over = round((y - middle if down else middle - y) / SPACE * 2)
+    if over >= 0 and tail < 2:               # 从中间那条线往外伸：越往外越短
+        return y + (1 if down else -1) * max(STEM - 30 * (over + 1), 450 if not tail else 540 if down else 510)
+    if not over and down:
+        return y + STEM - 30 + SPACE / 2
     past = SPACE / 2 if tail else 0
     return max(y + STEM + (past if tail > 1 else 0), middle + past) if down else min(y - STEM, middle - past)
 
@@ -85,6 +91,99 @@ def _ledgers(heads, k, staff, stemmed):
             lines.setdefault(round(at), []).append(ends)
             at += SPACE
     return [Piece("ledger", (), k, "line", (min(ends)[0], y, max(e[1] for e in ends), y, LEDGER[2])) for y, ends in lines.items()]
+
+
+def _sides(ys, down):
+    """和弦里哪些符头要错到另一边：相差二度的一串，朝上从最下面数、朝下从最上面数，第二、第四个。ys 是 {音: 高度}。"""
+    aside, before = {}, None
+    for name in sorted(ys, key=ys.get, reverse=not down):
+        near = before is not None and abs(ys[name] - ys[before]) < .75 * SPACE
+        aside[name], before = near and not aside[before], name
+    return aside
+
+
+def _dots(ys, staff):
+    """和弦里的附点写在哪几间：在间上的写在自己那间，在线上的写上面一间；有别的附点了就换。"""
+    lines, taken = [], set()
+    for y in sorted(ys, reverse=True):
+        past = (y - staff[0]) % SPACE
+        lines.append(y) if min(past, SPACE - past) < 1 else taken.add(round(y))
+    free = lambda y, way: round(y + way * SPACE / 2) not in taken
+    for easy in (True, False):
+        for y in list(lines):
+            way = next((way for way in ((-1,) if easy else (-1, 1, -3, 3, -5, 5)) if free(y, way)), None)
+            if way:
+                taken.add(round(y + way * SPACE / 2))
+                lines.remove(y)
+    return sorted(taken)
+
+
+# 上下两个升降号隔 1、2、3……个半格时，可以比并排放再靠近多少；隔得更远就能在同一列
+CLOSER = {(False, False): (0, 0, 0, 31, 63), (True, True): (0, 0, 114, 114, 114), (True, False): (0, 0, 0, 31), (False, True): (0, 0, 0, 32, 114)}
+
+
+def _signs(signs, heads, rules):
+    """和弦里的升降号从右往左排：最上面的、最下面的，再到中间的。rules 是加线。"""
+    placed, waiting, up = [], sorted(signs, key=lambda p: p.numbers[1]), True
+    while waiting:
+        p, up = waiting.pop(0 if up else -1), not up
+        _, y, size = p.numbers
+        plain = re.sub(r" ?([A-Z]) ?", r"\1", p.glyph[0])
+        kind = next((kind for kind, (shape, _) in SIGNS.items() if shape == plain), "sharp")
+        flat, wide = kind.startswith("flat"), int(SIGNS[kind][1] * size)
+        top, bottom = (y - 453 * size, y + 176 * size) if flat else (y - 334 * size, y + 334 * size)
+        right = min([h.numbers[0] - APART for h in heads if h.numbers[1] + SPACE / 2 > top and h.numbers[1] - SPACE / 2 < bottom]
+                    + [line.numbers[0] - LEDGER[0] - FAR for line in rules if top < line.numbers[1] < bottom])
+        for other, x, soft in placed:
+            far, closer = round(abs(other - y) / SPACE * 2), CLOSER[(soft, flat) if other < y else (flat, soft)]
+            if far <= len(closer):
+                right = min(right, x - 28 + closer[max(far, 1) - 1])
+        placed.append((y, right - wide, flat))
+        yield replace(p, numbers=(right - wide, y, size))
+
+
+def _columns(origin, pieces, staves, events):
+    """和弦里的音变成二度，或者不再是二度：符头左右错开的样子，还有升降号、附点跟着在哪里。返回 (新的一组, {音: 往右挪了多少})。"""
+    done, extra, slid, seen, stemmed = {}, [], {}, set(), {name for p in pieces if p.kind == "stem" for name in p.owners}
+    for names in events:
+        heads = {p.owners[0]: p for p in pieces if p.kind == "head" and p.owners[0] in names}
+        stem = next((p for p in pieces if p.kind == "stem" and set(p.owners) & set(names)), None)
+        if len(heads) == 1 and not stem:     # 全音符的和弦没有符干把它们连在一起：同一列的就是
+            (one,) = heads.values()
+            heads = {p.owners[0]: p for p in pieces if p.kind == "head" and p.staff == one.staff and p.owners[0] not in stemmed and abs(p.numbers[0] - one.numbers[0]) <= ASIDE_WHOLE + 1}
+            if tuple(heads) in seen:
+                continue
+            seen.add(tuple(heads))
+        if len(heads) < 2 or len({p.staff for p in heads.values()}) > 1 or next(iter(heads.values())).numbers[2] < HEAD - .01:
+            continue
+        staff = staves[next(iter(heads.values())).staff]
+        old = {p.owners[0]: p for p in origin if p.kind == "head" and p.owners[0] in heads}
+        ys = {name: p.numbers[1] for name, p in heads.items()}
+        if stem:
+            down, apart = stem.numbers[3] > stem.numbers[1], ASIDE
+            base = stem.numbers[0] - (DOWN if down else UP)
+        else:
+            was = [p.numbers[1] for p in old.values()]
+            base, apart = (max if _rule_down(was, staff) else min)(p.numbers[0] for p in old.values()), ASIDE_WHOLE
+            down = _rule_down(ys.values(), staff)
+        sides = _sides(ys, down)
+        for name, p in heads.items():
+            x = base + (0 if not sides[name] else -apart if down else apart)
+            if abs(x - p.numbers[0]) > 1:
+                done[id(p)] = replace(p, numbers=(x, *p.numbers[1:]))
+            slid[name] = x - old[name].numbers[0]
+        placed = [done.get(id(p), p) for p in heads.values()]
+        xs, rules = [p.numbers[0] for p in placed], _ledgers(placed, 0, staff, ())
+        signs = [p for p in pieces if p.kind == "sign" and p.owners[0] in heads]
+        done.update((id(p), None) for p in signs)
+        extra += _signs(signs, placed, rules)
+        dots = [p for p in pieces if p.kind == "dot" and set(p.owners) & set(names)]
+        if dots:
+            move = max(xs) - max(p.numbers[0] for p in old.values())
+            done.update((id(p), None) for p in dots)
+            first = {round(p.numbers[0]): p for p in dots}
+            extra += [replace(p, numbers=(p.numbers[0] + move, y, *p.numbers[2:])) for p in first.values() for y in _dots(ys.values(), staff)]
+    return [q for p in pieces for q in (done.get(id(p), p),) if q is not None] + extra, slid
 
 
 def shift(pieces, staves, changes, stems={}):
@@ -143,12 +242,13 @@ def shift(pieces, staves, changes, stems={}):
                 stem = replace(stem, numbers=(x0, y0 + root, x1, y1, thick))
             else:
                 kind = _tail(flags[0]) if flags else None
-                turn = len(heads) == 1 and (kind or not flags) and down == _rule_down(old[0], staff)
+                turn = (kind or not flags) and down == _rule_down(old, staff) and not any(n in stems for n in names)
                 base = y0 + root
-                if turn and _rule_down(new[0], staff) != down:
+                if turn and _rule_down(new, staff) != down:
+                    over = base - (new[0] if down else new[-1])
                     flipped, down = True, not down
-                    x0 = x1 = 2 * heads[0].numbers[0] + WIDE - x0
-                    base = 2 * new[0] - base
+                    x0 = x1 = x0 + (DOWN - UP if down else UP - DOWN)
+                    base = (new[0] if down else new[-1]) - over
                 tail = tails(kind[1]) if kind else len(flags)
                 tip = _tip(new[-1] if down else new[0], down, staff, tail)
                 stem = replace(stem, numbers=(x0, base, x1, tip, thick))
@@ -159,6 +259,8 @@ def shift(pieces, staves, changes, stems={}):
         if not small:
             crossed.setdefault(k, set()).update(p.numbers[0] for p in heads)
     pieces, moves = _beams(origin, pieces, staves, moves, stems)
+    pieces, slid = _columns(origin, pieces, staves, events)
+    slid = {p.numbers[:2]: slid[p.owners[0]] for p in origin if p.kind == "head" and slid.get(p.owners[0])}
     stemmed = {name for p in pieces if p.kind == "stem" for name in p.owners}
     for k, xs in crossed.items():
         near = lambda left, right: any(left < x + LEDGER[1] and right > x + LEDGER[0] for x in xs)
@@ -166,12 +268,12 @@ def shift(pieces, staves, changes, stems={}):
         beside = [p for p in pieces if p.kind == "head" and p.staff == k and p.numbers[2] > HEAD - .01 and near(p.numbers[0] + LEDGER[0], p.numbers[0] + LEDGER[1])]
         columns = []                         # 一上一下叠在一起的符头共用加线
         for p in sorted(beside, key=lambda p: p.numbers[0]):
-            if columns and p.numbers[0] < columns[-1][-1].numbers[0] + 250:
+            if columns and p.numbers[0] < columns[-1][0].numbers[0] + 260:
                 columns[-1].append(p)
             else:
                 columns.append([p])
         pieces += [line for column in columns for line in _ledgers(column, k, staves[k], stemmed)]
-    return [_tied(p, was, moves) if p.kind == "tie" else p for p in pieces]
+    return [_tied(p, was, moves, slid) if p.kind == "tie" else p for p in pieces]
 
 
 def _beams(origin, pieces, staves, moves, stems):
@@ -207,7 +309,7 @@ def _beams(origin, pieces, staves, moves, stems):
         extra = [d - v for d, v in zip(drawn, (y, y + tilt * (xs[-1] - xs[0])))]             # 平常是零；让开了别的东西就不是
         aside = 0
         if turned != up:
-            aside, extra = round(2 * (own[0][0].numbers[0] - xs[0]) + WIDE), (0, 0)
+            aside, extra = (UP - DOWN) * turned, (0, 0)
             for s in new:
                 s.x += aside
         y, tilt = beams.line(new, turned, black, white)
@@ -235,22 +337,28 @@ def _beams(origin, pieces, staves, moves, stems):
 TIES = ((271, 45), (108, 140), (271, 200), (271, 110), (361, 45), (600, 45))              # 延音线从符头右边、上下多远开始：平常、很短、让开别的、有附点
 
 
-def _tied(tie, heads, moves):
-    """延音线跟着它两头的音走。heads 是动以前的符头。"""
+def _tied(tie, heads, moves, slid):
+    """延音线跟着它两头的音走。heads 是动以前的符头，slid 是往旁边错开了的：{动以前在哪里: 往右多少}。"""
     n = tie.numbers
-    if not any(n[0] - 1000 < move[0] < n[6] + 1000 for move in moves):       # 动过的音离得远，不用细看
+    if not any(n[0] - 1000 < move[0] < n[6] + 1000 for move in (*moves, *slid)):       # 动过的音离得远，不用细看
         return tie
     heads = [head for head in heads if n[0] - 1000 < head[0] < n[6] + 1000]
+    aside = []
     for x, y, side in ((n[0], n[1], 1), (n[6], n[7], -1)):
         def far(head):                       # 结尾的地方和开头左右对称
             dx, dy = (x - head[0]) if side > 0 else (head[0] + WIDE - x), abs(y - head[1])
             return min(abs(dx - a) + 3 * abs(dy - b) for a, b in TIES)
         nearest = min(heads, key=far, default=None)
-        found = next((move for move in moves if move[:2] == nearest), None) if nearest and far(nearest) < 120 else None
+        aside.append((slid.get(nearest, 0) if nearest and far(nearest) < 120 else 0, nearest if nearest and far(nearest) < 120 else None))
+    if any(dx for dx, _ in aside):
+        (left, _), (right, _) = aside
+        tie = replace(tie, numbers=tuple(v if i % 2 else v + left + (right - left) * (v - n[0]) / (n[6] - n[0]) for i, v in enumerate(n)))
+    for _, nearest in aside:
+        found = next((move for move in moves if move[:2] == nearest), None)
         if found:
             _, middle, dy, flipped = found
             if flipped:
-                tie = replace(tie, numbers=tuple(2 * middle - v if i % 2 else v for i, v in enumerate(n)))
+                tie = replace(tie, numbers=tuple(2 * middle - v if i % 2 else v for i, v in enumerate(tie.numbers)))
             return tie.moved(dy)
     return tie
 

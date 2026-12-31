@@ -817,6 +817,36 @@ class EngravingTest(unittest.TestCase):
             self.assertLess((abs(quick - real) > 60).sum(), 12, step)
             drawing = rows()[0][0]
 
+    def test_seconds_stand_side_by_side(self):
+        """和弦里的音变成二度，符头马上左右错开，不再是二度又回到一列；符干、升降号、附点、加线都和重新排好的一样。"""
+        note = lambda h, first, kind, long: (f'<note>{"" if first else "<chord/>"}<pitch><step>{STEPS[h % 7]}</step><octave>{h // 7}</octave></pitch><duration>{long}</duration>'
+                                             f'<voice>1</voice><type>{kind}</type></note>')
+        for kind, long, heights in ("quarter", 1, (35, 37)), ("quarter", 1, (28, 31, 33)), ("whole", 4, (31, 33)), ("half", 2, (41, 43, 45)):
+            chord = "".join(note(h, not k, kind, long) for k, h in enumerate(heights))
+            d = Document(ET.fromstring('<score-partwise><part-list><score-part id="P1"><part-name>S</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions>'
+                                       '<time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>' + chord * (4 // long) + "</measure></part></score-partwise>"))
+            engraver = Engraver()
+            self.addCleanup(engraver.close)
+            look = Spacing().options, "#000000", "#FFFFFF", (None, None), Paper().units
+            drawing = lambda: engraver.wait_for(engraver.ask_print(d.xml, look))[2][0][1][0][0]
+            name = list(d.notes)[-1]         # 最后一个和弦的最高音：它变了，前面的位置不受影响
+            now, seen = drawing(), set()
+            for step in (-1, 1, 1, -1):
+                d.change(lambda: d.move([name], steps=step))
+                quick, real = now.altered(lambda pieces, staves: shift(pieces, staves, {name: (-step, "")})), drawing()
+                found = []
+                for shown in quick, real:
+                    pieces, top = shown.loose[1], shown.loose[3][0][0]
+                    base = min(p.numbers[0] for p in pieces if p.kind == "head" and p.owners[0] in list(d.notes)[:1])
+                    last = [p for p in pieces if p.kind in ("head", "stem", "ledger", "dot", "sign") and p.numbers[0] > base + (600 if long < 4 else -600)]
+                    right = max(p.numbers[0] for p in last if p.kind == "head")
+                    found.append(sorted((p.kind, *(round((v - (top if i % 2 else right)) / 5) for i, v in enumerate(p.numbers[:4 if p.kind in ("stem", "ledger") else 2]))) for p in last))
+                self.assertEqual([x[0] for x in found[0]], [x[0] for x in found[1]])
+                self.assertLessEqual(max(abs(a - b) for x, y in zip(*found) for a, b in zip(x[1:], y[1:])), 2, (kind, heights, step))
+                seen.add(len({p.numbers[0] for p in real.loose[1] if p.kind == "head" and p.owners[0] in list(d.notes)[-len(heights):]}))
+                now = real
+            self.assertEqual(seen, {1, 2}, (kind, heights))
+
     def test_beams_follow_their_notes(self):
         """连着的八分音符：动了一个音，横杠的高低、斜度、在上面还是下面，和重新排好的一样；几根符干都接得上。"""
         note = lambda p, beam: (f'<note><pitch><step>{p[0]}</step><octave>{p[1]}</octave></pitch><duration>1</duration><voice>1</voice>'
