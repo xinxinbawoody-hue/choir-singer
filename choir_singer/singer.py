@@ -11,7 +11,7 @@ import onnxruntime as ort
 
 from .lyrics import Sound
 from .system import giving_way
-from .voices import parse_dictionary, read_phonemes, voices_folder
+from .voices import completed, parse_dictionary, read_phonemes, voices_folder
 
 SR, HOP = 44100, 512
 FRAME = HOP / SR
@@ -75,6 +75,7 @@ class Bank:
         self.depth, self.var_steps, self.min_steps = (layout[k] for k in ("depth", "var_steps", "min_steps"))
 
         self.chinese, types = parse_dictionary((root / "dsdur/dsdict-zh.yaml").read_text("utf-8"))
+        completed(self.chinese)
         if voice_id == "chiaki":             # 她唱 ian 嘴张得太小，“天”像“tie”加个 n。中间加一个更开的元音
             self.chinese = {k: [*ps[:-1], OPEN, ps[-1]] if ps[-2:] == ["zh/iE", "zh/N"] else ps for k, ps in self.chinese.items()}
         self.english, more = parse_dictionary(find(layout["english"]).read_text("utf-8"))

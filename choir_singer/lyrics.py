@@ -22,14 +22,16 @@ class Sound:
 PAUSE = .4                                   # 歇了这么多秒，前后的字就不算一个词
 # 歌词里常见、词典里没有的写法
 SLANG = {"tryna": "t r ay n ax", "coulda": "k uh d ax", "shoulda": "sh uh d ax", "woulda": "w uh d ax", "musta": "m ah s t ax", "sorta": "s ao r t ax",
-         "imma": "ay m ax", "ima": "ay m ax", "finna": "f ih n ax", "cuz": "k ax z", "coz": "k ax z", "woah": "w ow", "whoah": "w ow", "ayy": "ey", "doot": "d uw t", "ooo": "uw", "im": "ay m",
+         "imma": "ay m ax", "vibe": "v ay b", "vibes": "v ay b z", "vibin'": "v ay b ih n", "haha": "hh aa hh aa", "bap": "b aa p", "tiktok": "t ih k t aa k", "psst": "p s t", "shh": "sh", "ima": "ay m ax", "finna": "f ih n ax", "cuz": "k ax z", "coz": "k ax z", "woah": "w ow", "whoah": "w ow", "ayy": "ey", "doot": "d uw t", "ooo": "uw", "im": "ay m",
          "o'er": "ao r", "e'er": "eh r", "ne'er": "n eh r", "where'er": "w eh r eh r", "whene'er": "w eh n eh r", "howe'er": "hh aw eh r",
          "canst": "k ae n s t", "hadst": "hh ae d s t", "didst": "d ih d s t", "wouldst": "w uh d s t", "couldst": "k uh d s t", "shouldst": "sh uh d s t",
          "'neath": "n iy th", "thro'": "th r uw", "hosanna": "hh ow z ae n ax", "lullay": "l ah l ey", "halleluah": "hh ae l ax l uw ax"}
 # 写法一样、读音不一样的词，歌词里通常是这样读的（词典里排第一的常常是另一个）
 SUNG = {"live": "l ih v", "lives": "l ih v z", "wind": "w ih n d", "tear": "t ih r", "tears": "t ih r z", "read": "r iy d", "lead": "l iy d",
         "wound": "w uw n d", "wounds": "w uw n d z", "use": "y uw z", "close": "k l ow s", "bow": "b ow", "bass": "b ey s",
-        "dost": "d ah s t", "doth": "d ah th", "content": "k ax n t eh n t", "cause": "k ao z", "excuse": "ih k s k y uw z",
+        "bae": "b ey", "swaddled": "s w aa d ax l d", "swaddle": "s w aa d ax l", "hearken": "hh aa r k ax n", "amor": "aa m ao r", "baba": "b aa b ax", "livestream": "l ay v s t r iy m",
+        "beauteous": "b y uw t iy ax s", "golgotha": "g aa l g ax th ax", "supplication": "s ah p l ax k ey sh ax n", "effulgence": "ih f uw l jh ax n s", "effulgent": "ih f uw l jh ax n t", "lovelorn": "l ah v l ao r n",
+        "whippoorwill": "w ih p er w ih l", "mahalo": "m ax hh aa l ow", "emoji": "ih m ow jh iy", "d'you": "d y uw", "senorita": "s eh n y ao r iy t ax", "pinata": "p iy n y aa t ax", "wooh": "w uw", "dost": "d ah s t", "doth": "d ah th", "content": "k ax n t eh n t", "cause": "k ao z", "excuse": "ih k s k y uw z",
         "oo": "uw", "ba": "b aa", "fa": "f aa", "pah": "p aa", "dah": "d aa", "lah": "l aa", "moh": "m ow", "noo": "n uw", "tum": "t ah m", "pum": "p ah m",
         "zum": "z ah m", "dn": "d ax n", "dm": "d ax m", "doowop": "d uw w aa p", "shooby": "sh uw b iy", "uhhuh": "ah hh ah",
         "lovin'": "l ah v ih n", "lovin": "l ah v ih n", "outta": "aw t ax", "'gainst": "g eh n s t", "gainst": "g eh n s t", "jesu": "y ey z uw", "excelsis": "eh k sh eh l s ih s", "deo": "d ey ow",
@@ -170,6 +172,7 @@ def to_sounds(notes, bank, latin="english"):
     """
     sounds, unknown = [None] * len(notes), []
     notes, given = _given(notes)
+    notes = _worded(notes, latin)
     if latin == "english":
         notes = _mended(_lettered(notes))
     pinyin = iter(read(_sentences(notes)))
@@ -283,7 +286,62 @@ def _lettered(notes):
 
 
 def _letters(text):
-    return re.sub(r"[^a-zü']", "", text.lower().replace("’", "'"))
+    """只留字母和撇号；é、ñ 当成 e、n，拼音里的 ü 留着。"""
+    text = text.lower().replace("’", "'")
+    if not text.isascii():
+        text = unicodedata.normalize("NFC", re.sub("(?<!u)[\u0300-\u036f]|[\u0300-\u0307\u0309-\u036f]", "", unicodedata.normalize("NFD", text)))
+    return re.sub(r"[^a-zü']", "", text)
+
+
+ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+ORDER = {"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth", "twelve": "twelfth"}
+SIGNS = {"&": "and", "+": "and", "@": "at", "%": "percent"}
+
+
+def _count(n):
+    """一个数用英文怎么说；四位数当成年份。"""
+    if n < 20:
+        return ONES[n]
+    if n < 100:
+        return TENS[n // 10 - 2] + (" " + ONES[n % 10] if n % 10 else "")
+    if n < 1000 or n % 1000 < 100 and n < 10000:
+        big, unit = (1000, " thousand") if n >= 1000 else (100, " hundred")
+        return ONES[n // big] + unit + (" " + _count(n % big) if n % big else "")
+    if n < 10000:
+        return _count(n // 100) + (" hundred" if not n % 100 else (" o " if n % 100 < 10 else " ") + _count(n % 100))
+    return " ".join(ONES[int(c)] for c in str(n))
+
+
+def _spoken(text):
+    """数字和 & 这样的符号写成英文：1st 是 first，24/7 是 twenty four seven。"""
+    words = []
+    for number, end, sign in re.findall(r"(\d+)(st|nd|rd|th)?|([&+@%])", text.lower()):
+        said = SIGNS.get(sign) or _count(int(number[:9]))
+        if end:
+            start, _, last = said.rpartition(" ")
+            said = f"{start} {ORDER.get(last) or (last[:-1] + 'ie' if last[-1] == 'y' else last) + 'th'}".strip()
+        words.append(said)
+    return " ".join(words)
+
+
+def _worded(notes, latin):
+    """歌词里的数字换成字：旁边是汉字就按中文念，不然按英文。只有标点、没有字的，接着唱前一个字。"""
+    notes = list(notes)
+    sung = [i for i, n in enumerate(notes) if n.lyric]
+    words = {i: notes[i].lyric for i in sung}
+    for k, i in enumerate(sung):
+        text = words[i]
+        if any(c.isalpha() for c in re.sub(r"\d(st|nd|rd|th)\b", "", text.lower())):
+            continue
+        number = re.search(r"\d", text)
+        if number and any(HANZI.search(words[j]) for j in sung[max(0, k - 1):k + 2] if j != i):
+            notes[i] = replace(notes[i], lyric="".join("零一二三四五六七八九"[int(c)] for c in re.findall(r"[0-9]", text)).replace("一零", "十") or None)
+        elif latin == "english" and _spoken(text):
+            notes[i] = replace(notes[i], lyric=_spoken(text))
+        elif not number:
+            notes[i] = replace(notes[i], lyric=None)
+    return notes
 
 
 def _syllable(key, text, bank, unknown):
@@ -379,6 +437,8 @@ def _word(word, count, bank, unknown, around=("", "")):
     bare = re.sub(r"[^A-Za-z.'’]", "", word)
     if re.fullmatch(r"([A-Za-z]\.){2,}(['’]?s)?|([A-Za-z]\.)+[A-Za-z]", bare) or bare == "A." and len(around[0]) == 1:
         return _spread([p for c in re.sub(r"['’]?s$", "", bare) if c != "." for p in NAMES[c.lower()]] + (["z"] if bare[-1] == "s" else []), count, bank)
+    if re.fullmatch("[B-DF-HJ-NP-TV-Z]{2,5}", bare) and not re.fullmatch("[SHPTKCR]+", bare) and not _known(bare, bank):
+        return _spread([p for c in bare for p in NAMES[c.lower()]], count, bank)            # NYC：没有元音，只能一个一个地读
     pieces = [x for x in re.split(r"[\s,;:.!?]+", word) if _letters(x)]
     if len(pieces) > 1 and count == 1:       # 一个音上写了两个词，例如 take,Death’s：连着唱
         return _spread([p for piece in pieces for p in _phonemes(piece, 1, bank, unknown, ("", ""))], 1, bank)
@@ -393,9 +453,11 @@ def _phonemes(word, count, bank, unknown, around):
         key = next((x for x in _spellings(key) if x in words), key)
     ways = ([SUNG[key].split()] if key in SUNG else [bank.english[key]] if key in bank.english else []) + words.get(key, [])
     if not ways:
-        ways = _derived(bare)
+        ways = _derived(re.sub("in'$", "ing", key).strip("'")) or _derived(bare)
         if count == 1:                       # 只有一个音：seest 唱成 see'st
             ways.sort(key=lambda way: sum(p in OPEN for p in way))
+    if not ways and bare in MASS:            # 英文的歌里也有 Kyrie eleison
+        ways = [church(bare)]
     if not ways:
         if bare:
             unknown.append(word)
@@ -407,6 +469,10 @@ def _phonemes(word, count, bank, unknown, around):
         phonemes = phonemes[:-1] + ["ih", "d"]                   # bless-ed 这样分成两个音的，最后的 ed 要唱出来
     if _letters(word).startswith(LIGHT) and (first := next((i for i, p in enumerate(phonemes) if p in OPEN), None)) is not None and phonemes[first] == "iy":
         phonemes = [*phonemes[:first], "ih", *phonemes[first + 1:]]
+    if _letters(word).endswith("in'") and phonemes[-2:] == ["ih", "ng"]:
+        phonemes = [*phonemes[:-1], "n"]                         # whisperin'
+    if word.rstrip(" ,.;:!?…”\"").endswith("é") and phonemes[-1] not in ("ey", "iy"):
+        phonemes = [*phonemes, "ey"]                             # rosé 不是 rose
     if key == "the" and _opening(around[1]) in OPEN:
         phonemes = ["dh", "iy"]                                  # the end：元音前面的 the
     return phonemes
@@ -437,6 +503,11 @@ def _derived(key):
     if not found:
         found = _ended(key, words)
     if not found:
+        for front, sound in STARTS.items():
+            stem = key.removeprefix(front)
+            if stem != key and len(stem) > 3 and stem in words:
+                return [sound.split() + words[stem][0]]
+    if not found:
         for i in range(len(key) - 2, 2, -1):
             first, second = key[:i], key[i:]
             if first in words and second in words and (first in ("where", "there", "here") and second in AFTER or min(len(first), len(second)) >= (3 if len(key) > 6 else 4)):
@@ -444,6 +515,7 @@ def _derived(key):
     return found
 
 
+STARTS = {"re": "r iy", "un": "ah n", "over": "ow v er", "under": "ah n d er", "out": "aw t", "mis": "m ih s", "non": "n aa n"}
 ENDS = {"ing": "ih ng", "ings": "ih ng z", "er": "er", "ers": "er z", "ly": "l iy", "ness": "n ax s", "less": "l ax s", "ful": "f ax l", "ment": "m ax n t"}
 
 
@@ -469,7 +541,7 @@ def _ended(key, words):
 def _spellings(key):
     """一个词别的写法：heav'n 是 heaven，mornin' 是 morning，saviour 是 savior，dont 是 don't，yeahh 是 yeah。"""
     bare = key.strip("'")
-    return [key, bare, bare[:-1] + "'" + bare[-1:], bare[:-2] + "'" + bare[-2:], key.replace("'", "e"), re.sub("in'$", "ing", key), bare.replace("our", "or"), re.sub(r"(.)\1\1+", r"\1\1", bare), re.sub(r"(.)\1+", r"\1", bare)]
+    return [key, bare, bare.replace("ü", "u"), bare[:-1] + "'" + bare[-1:], bare[:-2] + "'" + bare[-2:], key.replace("'", "e"), re.sub("in'$", "ing", key), bare.replace("our", "or"), re.sub(r"(.)\1\1+", r"\1\1", bare), re.sub(r"(.)\1+", r"\1", bare)]
 
 
 def _opening(word):
@@ -515,7 +587,7 @@ def church(word):
 
 
 OPEN = set("aa ae ah ao aw ax ay eh er ey ih iy ow oy uh uw".split())
-RULES = [("tion", "sh ax n"), ("igh", "ay"), ("sch", "sh"), ("ch", "ch"), ("sh", "sh"), ("th", "th"), ("ph", "f"),
+RULES = [("ation", "ey sh ax n"), ("tion", "sh ax n"), ("eous", "iy ax s"), ("ious", "iy ax s"), ("tch", "ch"), ("dge", "jh"), ("wh", "w"), ("ce", "s eh"), ("ci", "s iy"), ("cy", "s iy"), ("igh", "ay"), ("sch", "sh"), ("ch", "ch"), ("sh", "sh"), ("th", "th"), ("ph", "f"),
          ("ng", "ng"), ("ck", "k"), ("qu", "k w"), ("ee", "iy"), ("ea", "iy"), ("oo", "uw"), ("ou", "aw"),
          ("ow", "ow"), ("ai", "ey"), ("ay", "ey"), ("oy", "oy"), ("oi", "oy"), ("ae", "ey"), ("er", "er"),
          ("ar", "aa r"), ("or", "ao r"), ("a", "aa"), ("b", "b"), ("c", "k"), ("d", "d"), ("e", "eh"), ("f", "f"),
@@ -527,9 +599,18 @@ RULES = [("tion", "sh ax n"), ("igh", "ay"), ("sch", "sh"), ("ch", "ch"), ("sh",
 def guess(word):
     """单词表里没有的词（人名、拉丁文等），按字母大致猜读音。"""
     word = re.sub(r"([^aeiou])\1", r"\1", re.sub(r"[^a-z]", "", word))
-    if len(word) > 3 and re.search(r"[^aeiou]e$", word):
-        word = word[:-1]
-    out = []
+    out, tail = [], []
+    if re.search(r"[^aeioulr]le$", word):    # -ble、-dle
+        word, tail = word[:-2], ["ax", "l"]
+    elif len(word) > 3 and (found := re.search(r"(?<![aeiou])([aeiou])([bcdfgklmnpstvz])e$", word)):         # 最后的 e 不发音，前面的元音念字母的音
+        word, soft = word[:found.start()], {"c": "s", "g": "jh"}
+        tail = [dict(a="ey", e="iy", i="ay", o="ow", u="uw")[found[1]], soft.get(found[2], found[2])]
+    elif len(word) > 3 and re.search(r"[^aeiou]e$", word):
+        word, tail = (word[:-2], ["s" if word[-2] == "c" else "jh"]) if word[-2] in "cg" else (word[:-1], [])
+    if len(word) > 1 and (front := {"kn": "n", "wr": "r", "ps": "s", "gn": "n"}.get(word[:2])):
+        word, out = word[2:], [front]
+    elif len(word) > 1 and word[0] == "y" and word[1] in "aeiou":
+        word, out = word[1:], ["y"]
     while word:
         for letters, sounds in RULES:
             if word.startswith(letters):
@@ -538,4 +619,4 @@ def guess(word):
                 break
         else:
             word = word[1:]
-    return out or ["aa"]
+    return out + tail or ["aa"]

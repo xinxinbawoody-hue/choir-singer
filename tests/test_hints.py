@@ -22,7 +22,7 @@ def line(words, latin="english"):
 class HintsTest(unittest.TestCase):
     def test_pinyin_has_tones(self):
         self.assertEqual(line("晚 风 静 静 地 长 大 着 绿"), "wǎn fēng jìng jìng de zhǎng dà zhe lǜ")
-        self.assertEqual(line("地=di 女 银 行"), "di nǚ yín háng")
+        self.assertEqual(line("地=di 女 银 行"), "dì nǚ yín háng")
         self.assertEqual(toned("一行行"), ["yī", "háng", "háng"])
 
     def test_words_are_cut_where_they_are_written(self):
