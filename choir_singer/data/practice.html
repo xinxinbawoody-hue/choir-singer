@@ -547,6 +547,7 @@ function finish() {
   results = judge(notes, own.frames, late * speed, step);
   tell(results.length ? "" : W.nothing);
   marks(); report(); lane();
+  if (results.length) $("result").scrollIntoView({ behavior: "smooth", block: "center" });    // 唱的时候翻下去了：回来看分数
 }
 function marks() {                           // 谱子上唱过的音，圈上颜色
   for (const line of lines) {
