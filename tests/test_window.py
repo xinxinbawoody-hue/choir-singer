@@ -814,7 +814,7 @@ class WindowTest(unittest.TestCase):
         app.undo(-1)
         self.wait(lambda: False, .2)
         with tempfile.TemporaryDirectory() as folder, mock.patch("choir_singer.app.filedialog.asksaveasfilename", return_value=f"{folder}/a.pdf"):
-            shown = lambda: app.sent and app.sent.winfo_exists()
+            shown = lambda: getattr(app, "sent", None) and app.sent.winfo_exists()
             app.export_numbers()
             self.assertTrue(self.wait(shown, 20))
             app.sent.destroy()
