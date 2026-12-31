@@ -8,7 +8,7 @@ import customtkinter as ctk
 
 from . import chords, settings
 from .document import EditError
-from .harmonize import SHAPES, _class, _pitch, _written, choose_chords, forget, harmony, singers, tones, tunes
+from .harmonize import SHAPES, _class, _pitch, _spell, _tonic, _written, choose_chords, forget, harmony, singers, tones, tunes
 from .i18n import Text, t
 from .marks import _inside, _write_dynamic, _write_line, marks, place, rehearsals
 from .parts import arrange
@@ -58,6 +58,10 @@ def _pieces(document, sounds, begins):
         else:
             pieces.append(Piece(start, span.end, span.chord, still))
     return found
+
+
+def _name(chord):
+    return chord[0][0] + {1: "#", -1: "b"}.get(chord[0][1], "") + chord[1]
 
 
 def _low(chord, before):
@@ -173,6 +177,17 @@ def sections(document, first, last):
 SOFT_TO_LOUD = {"ppp": 0, "pp": .05, "p": .2, "mp": .4, "mf": .6, "f": .85, "ff": 1, "fff": 1, "sf": .85, "sfz": .85}
 
 
+def _intro(document, sounds, begins, first):
+    """旋律进来以前空着两到八小节：配一个前奏，最后停在属和弦上，把歌引出来。返回 {第几小节: [Piece]}。"""
+    if not 2 <= first <= 8 or not sounds:
+        return {}
+    tonic, minor = _tonic(document, first, sounds[-1].midi)
+    ways = {"I": (0, 0, "m" if minor else ""), "VI": (8, 5, "") if minor else (9, 5, "m"), "IV": (5, 3, "m" if minor else ""), "V": (7, 4, "")}
+    names = ["I", "V"] if first == 2 else ["I", "IV", "V"] if first == 3 else (["I", "VI", "IV", "V"] * 2)[-first:]
+    names[0] = "I"
+    return {m: [Piece(Fraction(0), begins[m + 1] - begins[m], (_spell(tonic, *ways[name][:2]), ways[name][2], None), True)] for m, name in enumerate(names)}
+
+
 def _written_loud(document, begins, parts):
     """人声谱上写的强弱，每一段平均是多少，0 到 1；没写强弱是 None。"""
     end, found = begins[-1], [[] for _ in parts]
@@ -268,6 +283,13 @@ def write(document, style="ballad", show=True, again=False):
     if style == "varied":
         parts = sections(document, min(pieces), max(pieces))
         levels = _levels(document, sounds, begins, parts)
+        intro = _intro(document, sounds, begins, min(pieces))
+        if intro and all(_empty(measures[m]) for m in intro):
+            if show:
+                for m, (piece,) in intro.items():
+                    chords.place(document, 0, "1", (m, Fraction(0)), chords.parse(_name(piece.chord)))
+            pieces, parts, levels = intro | pieces, [(0, min(pieces)), *parts], [int(levels[0] != 1), *levels]
+            wanted = sorted({*wanted, *intro})
         styles = {m: CALM_TO_STRONG[level] for (a, b), level in zip(parts, levels) for m in range(a, b)}
     for m in sorted(pieces):
         beats, kind = document.meter(0, m)

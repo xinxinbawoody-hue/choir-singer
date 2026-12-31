@@ -67,6 +67,16 @@ class AccompanyTest(unittest.TestCase):
         self.assertEqual([m for m, text in loud if text not in ("crescendo", "diminuendo")], [0, 4, 8])
         self.assertEqual([text for _, text in loud if text in ("crescendo", "diminuendo")], ["crescendo", "diminuendo"])
 
+    def test_empty_bars_before_the_tune_become_an_introduction(self):
+        document = tune(["R"] * 16 + ["C5", "E5", "G5", "E5", "D5", "B4", "C5", "C5"], parts=KINDS["女高、女低、男高、男低和钢琴"], bars=6)
+        self.write(document, "varied")
+        left = [next(x[2] for x in self.hands(document, 4, m)[1] if x[2])[0] % 12 for m in range(4)]
+        self.assertEqual(left, [0, 9, 5, 7])                 # C、Am、F、G
+        self.assertEqual([x.text for x in marks(document, 0) if x.kind == "chord" and x.start[0] < 4], ["C", "Am", "F", "G"])
+        document = tune(["R"] * 16 + ["C5"] * 8, parts=KINDS["女高、女低、男高、男低和钢琴"], bars=6)
+        self.write(document, "ballad")       # 别的弹法照旧空着
+        self.assertFalse(any(x[2] for hand in self.hands(document, 4, 0) for x in hand))
+
     def test_marks_stay_on_their_beats(self):
         document = tune(["C5"] * 8, parts=KINDS["女高、女低、男高、男低和钢琴"], bars=2)
         document.change(lambda d: [place(d, 4, staff, at, ET.fromstring(f"<direction><direction-type><{x}/></direction-type></direction>")) for staff, at, x in WANTED] and [], document)
