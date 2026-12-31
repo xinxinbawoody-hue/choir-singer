@@ -90,7 +90,7 @@ Choose New score (`Ctrl` + `N`), then pick the parts, key, time signature, tempo
 - Tools → Compare with another version lists the bars whose notes, words or dynamics changed. Click one to go there.
 - Write chords on one staff, then choose Tools → Chord → Split chords across parts; the highest notes go to the top staff.
 - Tools → Harmonize a melody writes the other three parts around a melody in any voice, either with the same words or as long held notes. Chord symbols on the score are followed; without them the chords are guessed from the melody. The result is a draft to edit.
-- Tools → Write a piano accompaniment fills the empty piano bars from the chords, as a ballad, broken chords or block chords.
+- Tools → Write a piano accompaniment fills the empty piano bars from the chords, changing by section, as a ballad, broken chords or block chords.
 
 Changes are played at once with a simple sound. A second or two after you stop writing, the piano and the voices (once downloaded) are rendered in the background, starting where you are writing, and each finished phrase replaces the simple sound. You can turn this off in the Play menu. You can also play and go on editing while **Sing** is working; what you changed is sung last. Lyric size, the space between words, verses, notes and staves are set in Score → Spacing and text size. Right-click the title and choose Title and credits… to set its font, the font of the credits, and whether “Words”, “Music” and “Arr.” are written in Chinese, in English or not at all.
 
