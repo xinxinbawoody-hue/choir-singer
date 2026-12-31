@@ -57,7 +57,7 @@ def read(root):
     return {kind: found.get(kind, "") for kind in FIELDS}
 
 
-def _child(parent, tag, before=()):
+def child(parent, tag, before=()):
     """parent 里的 tag，没有就加上，放在 before 里的东西前面。"""
     found = parent.find(tag)
     if found is None:
@@ -73,12 +73,12 @@ def write(document, values):
     wide, high = size("page-width"), size("page-height")
     if values != read(root):
         rest = "movement-title", "identification", "defaults", "credit", "part-list"
-        work = _child(root, "work", ("work", "movement-number") + rest)
-        _child(work, "work-title", ("opus",)).text = values["title"]
+        work = child(root, "work", ("work", "movement-number") + rest)
+        child(work, "work-title", ("opus",)).text = values["title"]
         movement = root.find("movement-title")
         if movement is not None:
             movement.text = values["title"]
-        about = _child(root, "identification", rest[2:])
+        about = child(root, "identification", rest[2:])
         for creator in about.findall("creator"):
             if creator.get("type") in FIELDS:
                 about.remove(creator)
@@ -92,7 +92,7 @@ def write(document, values):
                 if field.get("name") == "subtitle":
                     more.remove(field)
         if values["subtitle"]:
-            more = _child(about, "miscellaneous")
+            more = child(about, "miscellaneous")
             ET.SubElement(more, "miscellaneous-field", name="subtitle").text = values["subtitle"]
     down = 0
     for kind in FIELDS:

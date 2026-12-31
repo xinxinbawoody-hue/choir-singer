@@ -1832,7 +1832,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         return json.dumps(session.pack(work.rows, **work.choices))
 
     def save_score(self):
-        """把谱子导出成 MusicXML，给 MuseScore 用。原来的谱子不动。"""
+        """把谱子导出成 MusicXML，给别的打谱软件用。原来的谱子不动。"""
         if not self.score or self.blocked:
             return
         self.staff.close_entry()

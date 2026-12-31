@@ -58,6 +58,34 @@ class JianpuTest(unittest.TestCase):
         song = jianpu.read(made(f'<note><grace/><pitch><step>D</step><octave>4</octave></pitch><voice>1</voice><type>eighth</type></note>{note("C", 4, 48, "whole")}'), [0])
         self.assertEqual([x[0] for x in song.rows[0].signs[0][0].graces], ["2"])
 
+    def test_slashes_and_hanging_ties(self):
+        """即兴的斜杠写成斜杠，也不唱；延音线后面是休止，就不画到很远的音上去。"""
+        slash = note("B", 4, 12, "quarter", "<notehead>slash</notehead>")
+        document = made(note("C", 4, 24, "half", before="") + note("D", 4, 24, "half").replace("<voice>", '<tie type="start"/><voice>'), note("", 0, 48, "whole"), slash * 4, note("D", 4, 48, "whole"))
+        self.assertEqual(written(document, 2), "/ / / /")
+        self.assertEqual(jianpu.read(document, [0]).slurs, [])
+        self.assertEqual([n.midi for line in document.score().lines for n in line.notes], [60, 62, 62])
+
+    def test_curves_do_not_cross(self):
+        """外面的圆滑线整条在里面的延音线上面；接着的两条一样高，两头不碰。拖过的记在简谱自己那里。"""
+        tie = lambda x, *kinds: x.replace("<voice>", "".join(f'<tie type="{k}"/>' for k in kinds) + "<voice>")
+        slur = lambda way: f'<notations><slur type="{way}" number="1"/></notations>'
+        document = made(tie(note("C", 4, 12, "quarter", slur("start")), "start") + tie(note("C", 4, 12, "quarter"), "stop", "start") + tie(note("C", 4, 12, "quarter"), "stop") + note("D", 4, 12, "quarter", slur("stop")))
+        lay = lambda: {c[0]: c[1:] for c in jianpu.pages(jianpu.read(document, [0]), document.root, Paper(), PLAIN, {"title": PLAIN, "people": PLAIN})[0].curves}
+        drawn = lay()
+        (one, two), (big,) = [sorted(c for k, c in drawn.items() if k[0] == kind) for kind in ("tie", "slur")]
+        self.assertLess(one[4], two[0])
+        self.assertEqual(one[1], two[1])
+        self.assertLess(max(big[1], big[5]), min(one[3], two[3]))
+        key, staff = next(k for k in drawn if k[0] == "slur"), ET.tostring(document.parts[0])
+        document.change(jianpu.move, document, key, (0, 10, 0, 10, 0))
+        document.change(jianpu.move, document, key, (0, 0, 5, 0, 2))
+        self.assertEqual(jianpu.moved(document.root), {key[:3]: (0, 10, 5, 10, 2)})
+        self.assertLess(lay()[key][1], big[1])
+        self.assertEqual(ET.tostring(document.parts[0]), staff)
+        document.change(jianpu.move, document, key, None)
+        self.assertEqual((jianpu.moved(document.root), lay()), ({}, drawn))
+
     def test_every_note_can_be_read_back(self):
         """从简谱算回去，每个音的高低和原来一样；每小节的时间也加得满。"""
         for path in sorted((HOME / "examples").glob("*.musicxml")):

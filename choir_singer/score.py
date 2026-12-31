@@ -204,11 +204,16 @@ def keep_away(measure):
             n.set("away", "yes")
 
 
+def silent(note):
+    """看得见但不唱的音：提示音，和即兴、伴奏用的斜杠。"""
+    return note.find("cue") is not None or note.findtext("notehead") == "slash"
+
+
 def _printed(measure):
     """这个小节里哪些声音印在谱上，哪些写明了没有印。"""
     shown, hidden = set(), set()
     for n in measure.iterfind("note"):
-        if n.find("grace") is None and n.find("cue") is None:
+        if n.find("grace") is None and not silent(n):
             gone = n.find("rest") is not None and "no" in (n.get("print-object"), "no" if n.get("away") else None)
             (hidden if gone else shown).add(voice_key(n))
     return shown, hidden - shown
@@ -917,14 +922,14 @@ def _read_measure(measure, divisions, fifths, shift, begin, verse, voices, dyn, 
                 tempos.append((at, Bend("end")))
             for p in el.findall("direction-type/pedal"):
                 pedal.append((at, p.get("type")))
-        elif el.tag == "note" and el.find("grace") is not None and el.find("cue") is None:
+        elif el.tag == "note" and el.find("grace") is not None and not silent(el):
             if el.find("pitch") is not None:
                 group = waiting.setdefault(voice_key(el), [])
                 if el.find("chord") is None or not group:
                     group.append([])
                 group[-1].append(dict(id=el.get("id"), midi=_midi(el.find("pitch")) + shift, short=el.find("grace").get("slash") == "yes",
                                       strength=_strength(el)))
-        elif el.tag == "note" and el.find("cue") is not None:        # 提示音不唱，但占着拍子
+        elif el.tag == "note" and silent(el):    # 提示音不唱，但占着拍子
             now += float(el.findtext("duration") or 0) / divisions if el.find("chord") is None else 0
         elif el.tag == "note":
             length = float(el.findtext("duration") or 0) / divisions
