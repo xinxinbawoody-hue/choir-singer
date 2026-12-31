@@ -505,6 +505,37 @@ class WindowTest(unittest.TestCase):
         staff.close_marks()
         self.app.undo(-1)
 
+    def test_marks_panel_is_small_and_finds_a_button(self):
+        """面板很窄，收着的类点一下才展开；从“找功能”来的会展开那一类。"""
+        staff = self.app.staff
+        self.addCleanup(staff.close_marks)
+        staff.show_marks()
+        inside, name = staff.panel.inside, i18n.t("下波音")
+        inside.board.update()
+        self.assertLess(inside.board.winfo_reqwidth(), 250 * inside.s)
+        self.assertNotIn(name, [spot[4] for spot in inside.spots])
+        staff.show_marks(name)
+        self.assertIn(name, [spot[4] for spot in inside.spots])
+        inside._explain(0)
+        self.assertTrue(inside.hint.winfo_exists())
+        inside._point(None)
+        inside._quiet()
+        self.assertIsNone(inside.hint)
+
+    def test_switch(self):
+        """几个选项的横条：点了就换，关着时点了没用，一样的不再做一遍。"""
+        from choir_singer.choice import Choice
+        done = []
+        bar = Choice(self.app, ["a", "b", "c"], done.append)
+        self.addCleanup(bar.destroy)
+        bar.set("a")
+        bar._press(2)
+        bar._press(2)
+        bar.enable(False)
+        bar._press(0)
+        self.app.update()
+        self.assertEqual((bar.get(), done), ("c", ["c"]))
+
     def press(self, panel, words):
         words = {words, *[zh for zh, en in i18n.ENGLISH.items() if en.lower() == words]}
         board = panel.inside.board
